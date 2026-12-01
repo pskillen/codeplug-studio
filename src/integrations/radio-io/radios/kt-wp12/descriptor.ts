@@ -10,6 +10,7 @@ import {
   extractBtechHydration,
   mergeChannelsIntoBtechHydration,
 } from '../btech-family/hydration.ts';
+import { createBtechPlanStages } from '../btech-family/plannedStages.ts';
 import { createBtechCloneProtocol } from '../btech-family/protocol.ts';
 import { readKtWp12IntoLibrary } from './readIntoLibrary.ts';
 
@@ -34,6 +35,7 @@ export const KT_WP12_DESCRIPTOR: RadioDescriptor = {
   // Hidden on production until the owner's bench write (cleared in a later step).
   prodWriteDisabled: true,
   baudRate: KT_WP12_LAYOUT.baudRate,
+  planStages: createBtechPlanStages(KT_WP12_LAYOUT),
   hydration: {
     extractHydration: (image, meta) => extractBtechHydration(KT_WP12_LAYOUT, image, meta),
     mergeChannelsIntoHydration: (bag, channels, organisation) =>
