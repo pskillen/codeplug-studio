@@ -18,7 +18,9 @@ import {
   RX_LIST_LENGTH,
   channelSlotAddress,
 } from './layout.ts';
-import { serialiseRadioFoundryCodeplug } from './serialise.ts';
+import { radiofoundryExportAdapter } from './adapter.ts';
+import { parseRadioFoundryCodeplug } from './parse.ts';
+import { RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE, serialiseRadioFoundryCodeplug } from './serialise.ts';
 
 const LIMITS = RADIOFOUNDRY_LIMITS;
 
@@ -213,5 +215,157 @@ describe('RadioFoundry contacts: one pool (#2058)', () => {
     const tg = newTalkGroup('p', 'Town', 9);
     const { warnings } = serialiseRadioFoundryCodeplug(assembled({ talkGroups: [row(tg)] }));
     expect(messages(warnings)).toContain('Contact table: 1 of 1024 slots (DMR 1).');
+  });
+});
+
+function m17Contact(name: string, callsign: string) {
+  return { ...newDigitalContact('p', name, 0, 'm17'), callsign };
+}
+
+function m17Channel(name: string, destination: string, contactId?: string): AssembledChannel {
+  const entity: Channel = {
+    ...newChannel('p', name),
+    primaryMode: 'm17',
+    rxFrequency: 433_475_000,
+    txFrequency: 433_475_000,
+    modeProfiles: [
+      {
+        mode: 'm17',
+        can: 0,
+        destination,
+        ...(contactId
+          ? { destinationRef: { kind: 'digitalContact' as const, id: contactId } }
+          : {}),
+      },
+    ],
+  };
+  return { entity, wireName: name };
+}
+
+function slotBytes(bytes: Uint8Array, slot: number): number[] {
+  return [...bytes.subarray(slotOffset(slot), slotOffset(slot) + CONTACT_RECORD_SIZE)];
+}
+
+describe('RadioFoundry contacts: M17 contacts (#2060)', () => {
+  it('writes the record of m17-codeplug.md 5.1: Paddy, MM9PDY', () => {
+    const { bytes, m17ContactCount } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(m17Contact('Paddy', 'MM9PDY'))] }),
+    );
+    const name = [...new TextEncoder().encode('Paddy')];
+    expect(slotBytes(bytes, 1)).toEqual([
+      ...name,
+      ...Array.from({ length: 16 - name.length }, () => 0xff),
+      ...[0x00, 0x00, 0x99, 0x43, 0x86, 0x43, 0x15, 0x01],
+    ]);
+    expect(m17ContactCount).toBe(1);
+  });
+
+  it('puts M17 contacts after DMR in each group, and a picked one before unused DMR rows', () => {
+    const picked = m17Contact('Reflector', 'M17-M17 A');
+    const spare = m17Contact('Paddy', 'MM9PDY');
+    const tg = newTalkGroup('p', 'Called', 2355);
+    const unusedTg = newTalkGroup('p', 'Unused', 91);
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [
+          dmrChannel('DMR', { kind: 'talkGroup', id: tg.id }),
+          m17Channel('M17', 'M17-M17 A', picked.id),
+        ],
+        talkGroups: [row(unusedTg), row(tg)],
+        digitalContacts: [row(spare), row(picked)],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual(['Called TS1', 'Reflector', 'Unused TS1', 'Paddy']);
+    expect(messages(warnings)).toContain('Contact table: 4 of 1024 slots (DMR 2, M17 2).');
+    // The M17 channel is channel 2. It carries the callsign in its tag and no contact slot.
+    expect(channelContact(bytes, 2)).toBe(0);
+  });
+
+  it('never gives an RX list an M17 slot', () => {
+    const contact = m17Contact('Paddy', 'MM9PDY');
+    const list = {
+      ...newRxGroupList('p', 'List'),
+      members: [{ ref: { kind: 'digitalContact' as const, id: contact.id } }],
+    };
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(contact)], rxGroupLists: [row(list)] }),
+    );
+    expect(tableNames(bytes)).toEqual(['Paddy']);
+    expect(bytes[RX_LIST_LENGTH]).toBe(0);
+    expect(messages(warnings)).toContain(
+      'RX list "List" skipped 1 member(s) that are not in the contact table.',
+    );
+  });
+
+  it('writes one record per callsign and drops a contact with no valid callsign', () => {
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        digitalContacts: [
+          row(m17Contact('First', 'MM9PDY')),
+          row(m17Contact('Second', 'mm9pdy')),
+          row(m17Contact('Everyone', 'ALL')),
+        ],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual(['First']);
+    const text = messages(warnings);
+    expect(text).toContain(
+      'M17 contact "Second" was dropped: "First" already has the callsign MM9PDY.',
+    );
+    expect(text).toContain('M17 contact "Everyone" was dropped: "ALL" is not an M17 callsign.');
+  });
+
+  it('reads its own image back: the contacts, and the channel pointing at its contact', () => {
+    const picked = m17Contact('Reflector', 'M17-M17 A');
+    const echo = m17Contact('Parrot', 'ECHO');
+    const friend = newDigitalContact('p', 'Friend', 2_340_003, 'dmr');
+    const file = radiofoundryExportAdapter.serialise(
+      assembled({
+        channels: [m17Channel('Refl', 'M17-M17 A', picked.id), m17Channel('Echo', 'ECHO')],
+        digitalContacts: [row(friend), row(picked), row(echo)],
+      }),
+    );
+    expect(messages(file.warnings)).toContain(RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE);
+    const parsed = parseRadioFoundryCodeplug(file.bytes, 'p');
+    expect(parsed.digitalContacts?.map((c) => [c.name, c.mode, c.digitalId, c.callsign])).toEqual([
+      ['Reflector', 'm17', 0, 'M17-M17 A'],
+      ['Friend', 'dmr', 2_340_003, ''],
+      ['Parrot', 'm17', 0, 'ECHO'],
+    ]);
+    const reflector = parsed.digitalContacts!.find((c) => c.name === 'Reflector')!;
+    const profiles = parsed.channels.map((channel) => channel.modeProfiles[0]);
+    expect(profiles[0]).toMatchObject({
+      mode: 'm17',
+      destination: 'M17-M17 A',
+      destinationRef: { kind: 'digitalContact', id: reflector.id },
+    });
+    // ECHO is a fixed row: it stays text even though a contact has that callsign.
+    expect(profiles[1]).toMatchObject({ mode: 'm17', destination: 'ECHO' });
+    expect(profiles[1]).not.toHaveProperty('destinationRef');
+  });
+
+  it('says nothing about M17 contacts in a file that has none', () => {
+    const file = radiofoundryExportAdapter.serialise(assembled());
+    expect(messages(file.warnings)).not.toContain(RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE);
+  });
+
+  it('reads a contact of another kind as not imported, with a note', () => {
+    const { bytes } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(m17Contact('Paddy', 'MM9PDY'))] }),
+    );
+    const image = bytes.slice();
+    const other = image.subarray(slotOffset(2), slotOffset(3));
+    other.fill(0xff);
+    other.set(new TextEncoder().encode('Other'), 0);
+    other.set([1, 2, 3, 4, 0x85, 5, 6, 0x01], 0x10);
+    // A kind-6 record whose address is not valid (0) is kept by the radio and never listed.
+    const bad = image.subarray(slotOffset(3), slotOffset(4));
+    bad.fill(0xff);
+    bad.set(new TextEncoder().encode('Bad'), 0);
+    bad.set([0, 0, 0, 0, 0x86, 0, 0, 0x01], 0x10);
+    const parsed = parseRadioFoundryCodeplug(image, 'p');
+    expect(parsed.digitalContacts?.map((c) => c.name)).toEqual(['Paddy']);
+    expect(parsed.talkGroups).toEqual([]);
+    expect(parsed.warnings.some((line) => line.startsWith('2 contacts are of a kind'))).toBe(true);
   });
 });

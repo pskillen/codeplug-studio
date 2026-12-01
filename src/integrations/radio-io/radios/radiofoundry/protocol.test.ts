@@ -84,9 +84,11 @@ import {
 import type { RadioSession } from '../../types.ts';
 import { RADIOFOUNDRY_STORAGE_COMMAND } from './storageInfo.ts';
 import {
+  RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE,
   radioFoundryWriteSourceFromAssembled,
   type RadioFoundryWriteSource,
 } from './writeSource.ts';
+import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 
 const REPLY = CODEPLUG_COMMAND | 0x80;
 const DM32UV_VERSION_TEXT =
@@ -902,6 +904,140 @@ describe('DM-32 RadioFoundry contacts and DMR ID database', () => {
     expect(written[at(0x36)]).toBe(0);
     const next = channelSlotAddress(2).record - blockAddr;
     expect(written[next]).toBe(0x00);
+  });
+});
+
+const M17_CONTACTS_VERSION = 'proto=1\nboard=DM-32UV\nfeatures=M17,M17_CONTACTS\n';
+
+function m17Assembled(): AssembledBuild {
+  const base = cableAssembled('Alice');
+  const paddy = { ...newDigitalContact('p', 'Paddy', 0, 'm17'), callsign: 'MM9PDY' };
+  return {
+    ...base,
+    digitalContacts: [...base.digitalContacts, { entity: paddy, wireName: 'Paddy' }],
+  };
+}
+
+function contactSlot(pipe: ScriptedPipe, slot: number): Uint8Array {
+  const offset = CONTACT_BASE + (slot - 1) * CONTACT_RECORD_SIZE;
+  const block = offset & ~(BLOCK_SIZE - 1);
+  // Every slot these tests read sits inside one block.
+  return pipe.block(block).subarray(offset - block, offset - block + CONTACT_RECORD_SIZE);
+}
+
+function radioContact(name: string, type: number): Uint8Array {
+  const record = new Uint8Array(CONTACT_RECORD_SIZE).fill(0xff);
+  record.set(new TextEncoder().encode(name), 0);
+  record.set([1, 2, 3, 4, type, 5, 6, 0x01], 0x10);
+  return record;
+}
+
+function slotName(record: Uint8Array): string {
+  const end = record.indexOf(0xff);
+  return new TextDecoder().decode(record.subarray(0, end < 0 || end > 16 ? 16 : end));
+}
+
+/** Bytes 0x10-0x17 of Paddy, MM9PDY (m17-codeplug.md 5.1). */
+const PADDY_TAIL = [0x00, 0x00, 0x99, 0x43, 0x86, 0x43, 0x15, 0x01];
+
+describe('RadioFoundry cable write: M17 contacts', () => {
+  it('writes the 0x86 record to a radio that reports M17_CONTACTS', async () => {
+    const source = radioFoundryWriteSourceFromAssembled(m17Assembled());
+    expect(source.m17ContactCount).toBe(1);
+    const pipe = new ScriptedPipe(0xff);
+    pipe.versionText = M17_CONTACTS_VERSION;
+    await uploadSource(pipe, source);
+    expect(slotName(contactSlot(pipe, 1))).toBe('Alice');
+    expect(slotName(contactSlot(pipe, 2))).toBe('Paddy');
+    expect([...contactSlot(pipe, 2).subarray(0x10, 0x18)]).toEqual(PADDY_TAIL);
+  });
+
+  it.each([
+    ['no M17_CONTACTS token', 'proto=1\nboard=DM-32UV\nfeatures=M17\n'],
+    ['no VERSION reply', null],
+  ])('leaves M17 contacts out with %s, and writes the slot empty', async (_label, versionText) => {
+    const source = radioFoundryWriteSourceFromAssembled(m17Assembled());
+    const pipe = new ScriptedPipe(0xff);
+    pipe.versionText = versionText;
+    // An older record in the slot must not survive either.
+    contactSlot(pipe, 2).set(radioContact('Stale', 0x00));
+    await uploadSource(pipe, source);
+    expect(slotName(contactSlot(pipe, 1))).toBe('Alice');
+    expect([...contactSlot(pipe, 2)]).toEqual(
+      Array.from({ length: CONTACT_RECORD_SIZE }, () => 0xff),
+    );
+    // The prepared source is not changed: only the armed copy is gated.
+    expect(source.bytes[CONTACT_BASE + CONTACT_RECORD_SIZE + 0x14]).toBe(0x86);
+  });
+
+  it('releases M17 contact slots with library contacts off', () => {
+    const source = radioFoundryWriteSourceFromAssembled(m17Assembled(), {
+      includeLibraryContacts: false,
+    });
+    expect(source.owned[CONTACT_BASE]).toBe(0);
+    expect(source.owned[CONTACT_BASE + CONTACT_RECORD_SIZE]).toBe(0);
+    expect(source.owned[CONTACT_BASE + 2 * CONTACT_RECORD_SIZE]).toBe(1);
+    expect(source.m17ContactCount).toBe(0);
+  });
+});
+
+describe('RadioFoundry cable write: contacts made on the radio', () => {
+  it('keeps a contact of a kind Studio does not know, byte for byte', async () => {
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'));
+    const pipe = new ScriptedPipe(0xff);
+    const other = radioContact('Other', 0x85);
+    contactSlot(pipe, 5).set(other);
+    contactSlot(pipe, 6).set(radioContact('OldDmr', 0x01));
+    await uploadSource(pipe, source);
+    expect(slotName(contactSlot(pipe, 1))).toBe('Alice');
+    expect([...contactSlot(pipe, 5)]).toEqual([...other]);
+    // A numeric contact Studio did not write is still replaced: Studio owns those.
+    expect(contactSlot(pipe, 6)[0]).toBe(0xff);
+  });
+
+  it('moves a kept contact out of a slot this write fills', async () => {
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'));
+    const pipe = new ScriptedPipe(0xff);
+    const other = radioContact('Other', 0x85);
+    contactSlot(pipe, 1).set(other);
+    await uploadSource(pipe, source);
+    expect(slotName(contactSlot(pipe, 1))).toBe('Alice');
+    expect([...contactSlot(pipe, 2)]).toEqual([...other]);
+  });
+
+  it("keeps the radio's M17 contacts when the codeplug has none", async () => {
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'));
+    const pipe = new ScriptedPipe(0xff);
+    pipe.versionText = M17_CONTACTS_VERSION;
+    const onRadio = radioContact('OnRadio', 0x86);
+    contactSlot(pipe, 9).set(onRadio);
+    await uploadSource(pipe, source);
+    expect([...contactSlot(pipe, 9)]).toEqual([...onRadio]);
+  });
+
+  it("replaces the radio's M17 contacts when the codeplug has its own", async () => {
+    const source = radioFoundryWriteSourceFromAssembled(m17Assembled());
+    expect(source.warnings.map(formatExportWarning)).toContain(
+      RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE,
+    );
+    const pipe = new ScriptedPipe(0xff);
+    pipe.versionText = M17_CONTACTS_VERSION;
+    contactSlot(pipe, 9).set(radioContact('OnRadio', 0x86));
+    const other = radioContact('Other', 0x85);
+    contactSlot(pipe, 10).set(other);
+    await uploadSource(pipe, source);
+    expect(slotName(contactSlot(pipe, 2))).toBe('Paddy');
+    expect(contactSlot(pipe, 9)[0]).toBe(0xff);
+    expect([...contactSlot(pipe, 10)]).toEqual([...other]);
+  });
+
+  it('reads the contact table before the write even though it owns every slot', async () => {
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'));
+    const pipe = new ScriptedPipe(0x5a);
+    contactSlot(pipe, 5).set(radioContact('Other', 0x85));
+    await uploadSource(pipe, source);
+    const inner = (CONTACT_BASE & ~(BLOCK_SIZE - 1)) + BLOCK_SIZE;
+    expect(readWireAddresses(pipe)).toContain(inner);
   });
 });
 

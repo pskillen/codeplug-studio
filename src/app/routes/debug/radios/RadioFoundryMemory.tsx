@@ -1,3 +1,4 @@
+import { isM17Contact } from '@core/domain/m17Contacts.ts';
 import { Alert, List, Stack, Text, Title } from '@mantine/core';
 import {
   identityLabel,
@@ -362,9 +363,9 @@ function RadioFoundryMemoryLoaded({ archive }: { archive: DebugArchive }) {
           rows={result.digitalContacts.map((c) => ({
             id: c.id,
             name: identityLabel(c.callsign, c.name),
-            extra: String(c.digitalId),
+            extra: isM17Contact(c) ? `M17 ${c.callsign}` : String(c.digitalId),
           }))}
-          extraHeader="DMR ID"
+          extraHeader="DMR ID or M17 callsign"
         />
       ),
     },

@@ -62,6 +62,8 @@ import {
   type ChannelTagHeader,
 } from './channelTags.ts';
 import { decodeM17CallsignRecord, decodeM17ChannelBlock, M17_RADIO_WIDE_KEY } from './m17.ts';
+import { decodeM17ContactAddress, isKindContactRecord } from './contactRecords.ts';
+import { M17_FIXED_DESTINATIONS } from '@core/domain/m17Address.ts';
 import { radioFoundryByteToLevel } from './power.ts';
 import {
   firstSettingsEntry,
@@ -102,6 +104,12 @@ function zoneEmptyMembersWarning(zone: string, numbers: readonly number[]): stri
   const subject = numbers.length === 1 ? 'which is' : 'which are';
   const left = numbers.length === 1 ? 'It was' : 'They were';
   return `Zone "${zone}" lists ${listNumbers(numbers)}, ${subject} empty in this codeplug. ${left} left out of the zone.`;
+}
+
+function unknownKindContactsWarning(count: number): string {
+  const subject = count === 1 ? '1 contact is' : `${count} contacts are`;
+  const them = count === 1 ? 'It was' : 'They were';
+  return `${subject} of a kind Studio does not know (not DMR, P25, NXDN or M17). ${them} not imported. Writing to the radio over the cable keeps such contacts where there is room; writing a codeplug file does not.`;
 }
 
 function settingsAreaBadWarning(): string {
@@ -158,6 +166,8 @@ interface ParsedContacts {
   digitalContacts: DigitalContact[];
   bySlot: Map<number, EntityRef>;
   rxMemberSlotByContactIndex: Map<number, DMRTimeSlot>;
+  /** Contact records of a kind Studio cannot read (type bit 7, not a valid M17 contact). */
+  unknownKindContacts: number;
 }
 
 export function parseRadioFoundryCodeplug(
@@ -183,6 +193,9 @@ export function parseRadioFoundryCodeplug(
     contacts.rxMemberSlotByContactIndex,
   );
   const warnings: string[] = [];
+  if (contacts.unknownKindContacts > 0) {
+    warnings.push(unknownKindContactsWarning(contacts.unknownKindContacts));
+  }
   const channels = readChannels(
     image,
     projectId,
@@ -202,6 +215,7 @@ export function parseRadioFoundryCodeplug(
     projectId,
     warnings,
   );
+  linkM17Destinations(channels.rows, contacts.digitalContacts);
 
   return {
     channels: channels.rows,
@@ -212,6 +226,32 @@ export function parseRadioFoundryCodeplug(
     ownDigitalIds: radio.ownDigitalIds,
     warnings,
   };
+}
+
+/**
+ * The radio stores a channel's destination as a callsign and shows a contact's name for it when
+ * a contact has that callsign. Point the channel at that contact, so the library reads the same.
+ * The fixed rows (ALL, ECHO, INFO, UNLINK) stay as they are.
+ */
+function linkM17Destinations(channels: Channel[], contacts: readonly DigitalContact[]): void {
+  const byCallsign = new Map<string, DigitalContact>();
+  for (const contact of contacts) {
+    if (contact.mode === 'm17' && !byCallsign.has(contact.callsign)) {
+      byCallsign.set(contact.callsign, contact);
+    }
+  }
+  if (byCallsign.size === 0) return;
+  for (const channel of channels) {
+    channel.modeProfiles = channel.modeProfiles.map((profile) => {
+      if (profile.mode !== 'm17') return profile;
+      if ((M17_FIXED_DESTINATIONS as readonly string[]).includes(profile.destination))
+        return profile;
+      const contact = byCallsign.get(profile.destination);
+      return contact
+        ? { ...profile, destinationRef: { kind: 'digitalContact', id: contact.id } }
+        : profile;
+    });
+  }
 }
 
 function readZoneLayout(image: Uint8Array): ZoneLayout {
@@ -266,11 +306,24 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
   const bySlot = new Map<number, EntityRef>();
   const rxMemberSlotByContactIndex = new Map<number, DMRTimeSlot>();
   const foldedGroups = new Map<number, TalkGroup>();
+  let unknownKindContacts = 0;
   for (let index = 0; index < LIMITS.CONTACTS_MAX; index++) {
     const offset = CONTACT_BASE + index * CONTACT_RECORD_SIZE;
     const first = image[offset] ?? 0xff;
     const callType = image[offset + 0x14] ?? 0xff;
     if (first === 0xff || callType === 0xff) continue;
+    const record = image.subarray(offset, offset + CONTACT_RECORD_SIZE);
+    if (isKindContactRecord(record)) {
+      // A kind contact is never a channel's contact or an RX list member, so it gets no slot entry.
+      const callsign = decodeM17ContactAddress(record.subarray(0x10, 0x18));
+      if (callsign == null) {
+        unknownKindContacts += 1;
+        continue;
+      }
+      const name = readAscii(image, offset, LIMITS.NAME_MAX);
+      digitalContacts.push({ ...newDigitalContact(projectId, name, 0, 'm17'), callsign });
+      continue;
+    }
     const name = readAscii(image, offset, LIMITS.NAME_MAX);
     const tsByte = image[offset + 0x17] ?? 0x01;
     const slot = index + 1;
@@ -304,7 +357,7 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
       bySlot.set(slot, { kind: 'digitalContact', id: row.id });
     }
   }
-  return { talkGroups, digitalContacts, bySlot, rxMemberSlotByContactIndex };
+  return { talkGroups, digitalContacts, bySlot, rxMemberSlotByContactIndex, unknownKindContacts };
 }
 
 function readRxLists(

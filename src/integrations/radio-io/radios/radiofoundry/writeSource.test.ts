@@ -148,6 +148,28 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
     ).toBeUndefined();
   });
 
+  it('counts an M17 contact in the review, with its callsign and no number', () => {
+    const build = assembled();
+    build.digitalContacts.push(
+      {
+        entity: { ...newDigitalContact('p', 'Paddy', 0, 'm17'), callsign: 'MM9PDY' },
+        wireName: 'Paddy',
+      },
+      {
+        entity: { ...newDigitalContact('p', 'Everyone', 0, 'm17'), callsign: 'ALL' },
+        wireName: 'Everyone',
+      },
+    );
+    const reviewed = radioFoundryReviewContacts(build, [], {
+      includeLibraryContacts: true,
+      includeDigitalIdDirectory: false,
+    });
+    expect(reviewed?.map((row) => [row.wireName, row.digitalId, row.callsign])).toEqual([
+      ['Alice', 1001, 'M7ABC'],
+      ['Paddy', 0, 'MM9PDY'],
+    ]);
+  });
+
   it('owns the channel table for a cable merge and does not own the settings sector', () => {
     const source = radioFoundryWriteSourceFromAssembled(assembled());
     expect(source.settings?.ownsChannelTable).toBe(true);

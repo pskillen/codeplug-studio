@@ -10,10 +10,13 @@
  */
 
 import {
+  CONTACT_BASE,
+  CONTACT_RECORD_SIZE,
   RADIOFOUNDRY_IMAGE_SIZE,
   SETTINGS_AREA_ADDRESS,
   SETTINGS_AREA_SIZE,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
+import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
 import { M17_RADIO_WIDE_KEY } from '@core/import-export/formats/radiofoundry/m17.ts';
 import {
   readRadioFoundrySettingsArea,
@@ -79,6 +82,9 @@ import {
   RADIOFOUNDRY_VERSION_TIMEOUT_MS,
 } from './version.ts';
 import {
+  gateRadioFoundryM17Contacts,
+  isRadioFoundryContactTableBlock,
+  keepRadioKindContacts,
   ownedPrivateContactBlocks,
   radioFoundryWriteOwnsChannelTable,
   radioFoundryWriteSourceFromAssembled,
@@ -253,6 +259,9 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   /** Per-block SUMS metadata from the last download; used when a write skips READ on owned blocks. */
   private blockSums: Map<number, BlockSum> | null = null;
   private armed: RadioFoundryWriteSource | null = null;
+  /** The armed source with the radio's own kind contacts kept, for the blocks it was built from. */
+  private merged: { blocks: Map<number, Uint8Array>; source: RadioFoundryWriteSource } | null =
+    null;
   /** Settings sector from a CRC-checked read in this write attempt. Never a synthesised block. */
   private settingsSector: Uint8Array | null = null;
   private settingsFresh = false;
@@ -392,6 +401,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     this.version = null;
     this.invalidateReadCache();
     this.armed = null;
+    this.merged = null;
     this.infoReplyBody = null;
     this.connectVersionText = null;
   }
@@ -431,7 +441,9 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         throw new RadioProtocolError('DMR ID database area 2 passes the native codeplug.');
       }
     }
-    this.armed = source;
+    // M17 contact records go only to a firmware that says it stores them.
+    this.armed = gateRadioFoundryM17Contacts(source, this.version?.features);
+    this.merged = null;
     // A new write attempt must not reuse a settings sector from an earlier read.
     this.forgetSettings();
   }
@@ -497,7 +509,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const addresses = this.readAddresses();
     let read = 0;
     for (const addr of addresses) {
-      if (!blockFullyOwned(addr, source)) read += 1;
+      if (isRadioFoundryContactTableBlock(addr) || !blockFullyOwned(addr, source)) read += 1;
     }
     const area2Blocks = source.area2?.length
       ? dmrIdDatabaseArea2Blocks(source.area2.length, this.info.imageEnd).length
@@ -571,8 +583,12 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       const addr = addresses[i]!;
       const sum = sums.get(addr);
       if (!sum) throw new RadioProtocolError(`No checksum for block ${hex(addr)}.`);
+      // The contact table is always read: the write keeps contacts on the radio that it does not hold.
       const skipRead =
-        preWrite && addr !== SETTINGS_AREA_ADDRESS && blockFullyOwned(addr, this.armed!);
+        preWrite &&
+        addr !== SETTINGS_AREA_ADDRESS &&
+        !isRadioFoundryContactTableBlock(addr) &&
+        blockFullyOwned(addr, this.armed!);
       let block: Uint8Array;
       if (skipRead) {
         const seed = sum.blank ? blankBlock() : new Uint8Array(BLOCK_SIZE).fill(0xff);
@@ -608,7 +624,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   overlayWriteImage(): MemoryMap {
     this.assertSettingsWritable();
     const blocks = this.requireReadBlocks();
-    const source = this.requireArmed();
+    const source = this.writeSource();
     const image = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE);
     image.fill(0xff);
     const info = this.requireInfo();
@@ -724,7 +740,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
 
   /** None of the owned private-contact blocks are in the upload job list. */
   private privateContactTableMatches(jobs: { addr: number; data: Uint8Array }[]): boolean {
-    const source = this.requireArmed();
+    const source = this.writeSource();
     const addrs = ownedPrivateContactBlocks(source);
     if (addrs.length === 0) return false;
     const writing = new Set(jobs.map((job) => job.addr));
@@ -745,7 +761,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
 
   private changedBlocks(): { addr: number; data: Uint8Array }[] {
     const blocks = this.requireReadBlocks();
-    const source = this.requireArmed();
+    const source = this.writeSource();
     const sums = this.blockSums;
     const jobs: { addr: number; data: Uint8Array }[] = [];
     for (const addr of this.readAddresses()) {
@@ -1099,6 +1115,29 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       );
     }
     return this.readBlocks;
+  }
+
+  /**
+   * What the upload stores: the armed source, with the contacts on the radio that this write
+   * neither holds nor understands put back (`keepRadioKindContacts`). Needs the pre-write read.
+   */
+  private writeSource(): RadioFoundryWriteSource {
+    const armed = this.requireArmed();
+    const blocks = this.requireReadBlocks();
+    if (this.merged?.blocks === blocks) return this.merged.source;
+    const tableBytes = RADIOFOUNDRY_LIMITS.CONTACTS_MAX * CONTACT_RECORD_SIZE;
+    const table = new Uint8Array(tableBytes).fill(0xff);
+    const first = CONTACT_BASE - (CONTACT_BASE % BLOCK_SIZE);
+    for (let addr = first; addr < CONTACT_BASE + tableBytes; addr += BLOCK_SIZE) {
+      const block = blocks.get(addr);
+      if (!block) continue;
+      const from = Math.max(addr, CONTACT_BASE);
+      const to = Math.min(addr + BLOCK_SIZE, CONTACT_BASE + tableBytes);
+      table.set(block.subarray(from - addr, to - addr), from - CONTACT_BASE);
+    }
+    const source = keepRadioKindContacts(armed, table);
+    this.merged = { blocks, source };
+    return source;
   }
 
   private requireArmed(): RadioFoundryWriteSource {

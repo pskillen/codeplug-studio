@@ -14,6 +14,7 @@ import {
   STORAGE_FOREIGN_REFUSAL,
 } from './protocol.ts';
 import { RADIOFOUNDRY_M17_PARKED_NOTE, radioFoundryWritePreflight } from './writePreflight.ts';
+import { radioFoundryM17ContactsLeftOutNote } from './writeSource.ts';
 import { ScriptedPipe } from './protocol.test.ts';
 
 describe('RadioFoundry write pre-flight', () => {
@@ -209,5 +210,44 @@ describe('RadioFoundry write pre-flight', () => {
     const result = await radioFoundryWritePreflight(session, { includesM17: false });
     expect(result.rows.some((row) => row.label === 'M17')).toBe(false);
     expect(result.findings).toBeUndefined();
+  });
+
+  it.each([
+    ['features=M17,M17_CONTACTS', '2 to write', false],
+    ['features=M17', 'not in this build: left out', true],
+    ['features=', 'not in this build: left out', true],
+  ])('M17 contacts with %s: %s', async (features, value, leftOut) => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.infoFlags = 0x02;
+    pipe.versionText = `proto=1\nboard=DM-32UV\n${features}\n`;
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    const session = createRadioSession({
+      descriptor: DM32_RADIOFOUNDRY_DESCRIPTOR,
+      pipe,
+      radio: proto,
+    });
+    const result = await radioFoundryWritePreflight(session, { m17ContactCount: 2 });
+    expect(result.refusal).toBeUndefined();
+    expect(result.rows.find((row) => row.label === 'M17 contacts')?.value).toBe(value);
+    const notes = (result.findings ?? []).flatMap((finding) =>
+      finding.kind === 'general' ? [finding.message] : [],
+    );
+    expect(notes.includes(radioFoundryM17ContactsLeftOutNote(2))).toBe(leftOut);
+    expect((result.findings ?? []).every((finding) => finding.severity === 'info')).toBe(true);
+  });
+
+  it('adds no M17 contacts row when the write has none', async () => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.infoFlags = 0x02;
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    const session = createRadioSession({
+      descriptor: DM32_RADIOFOUNDRY_DESCRIPTOR,
+      pipe,
+      radio: proto,
+    });
+    const result = await radioFoundryWritePreflight(session, { m17ContactCount: 0 });
+    expect(result.rows.some((row) => row.label === 'M17 contacts')).toBe(false);
   });
 });

@@ -16,6 +16,8 @@ import {
   type RadioFoundryStorageInfoReply,
 } from './protocol.ts';
 import type { RadioFoundryStorageRegion } from './storageInfo.ts';
+import { RADIOFOUNDRY_M17_CONTACTS_FEATURE } from '@core/import-export/formats/radiofoundry/contactRecords.ts';
+import { radioFoundryM17ContactsLeftOutNote } from './writeSource.ts';
 
 function regionName(region: RadioFoundryStorageRegion): string {
   switch (region) {
@@ -88,6 +90,25 @@ function m17Preflight(
   };
 }
 
+function m17ContactsPreflight(
+  features: readonly string[] | undefined,
+  count: number,
+): { row?: RadioPreflightRow; findings: ExportWarning[] } {
+  if (count <= 0) return { findings: [] };
+  if (features?.includes(RADIOFOUNDRY_M17_CONTACTS_FEATURE)) {
+    return {
+      row: { label: 'M17 contacts', value: `${count} to write`, status: 'ok' },
+      findings: [],
+    };
+  }
+  const findings: ExportWarning[] = [];
+  pushGeneralInfoWarning(findings, radioFoundryM17ContactsLeftOutNote(count));
+  return {
+    row: { label: 'M17 contacts', value: 'not in this build: left out', status: 'warn' },
+    findings,
+  };
+}
+
 function refusalForStorage(
   reply: RadioFoundryStorageInfoReply,
   storageReadyFlagClear: boolean,
@@ -115,7 +136,7 @@ function refusalForStorage(
 
 export async function radioFoundryWritePreflight(
   session: RadioSession,
-  ctx: { signal?: AbortSignal; includesM17?: boolean },
+  ctx: { signal?: AbortSignal; includesM17?: boolean; m17ContactCount?: number },
 ): Promise<RadioPreflightResult> {
   const radio = session.radio;
   if (!isRadioFoundryCableRadio(radio)) {
@@ -130,6 +151,7 @@ export async function radioFoundryWritePreflight(
     ...(summary.notes.length > 0 ? { firmwareNotes: summary.notes } : {}),
   };
   const m17 = m17Preflight(version?.features, ctx.includesM17 === true);
+  const m17Contacts = m17ContactsPreflight(version?.features, ctx.m17ContactCount ?? 0);
   const rows = [
     { label: 'Model', value: radio.board.label, status: 'ok' as const },
     {
@@ -138,8 +160,10 @@ export async function radioFoundryWritePreflight(
       status: firmwareLabel === 'not reported' ? ('warn' as const) : ('ok' as const),
     },
     ...(m17.row ? [m17.row] : []),
+    ...(m17Contacts.row ? [m17Contacts.row] : []),
   ];
-  const findings = m17.findings.length > 0 ? m17.findings : undefined;
+  const allFindings = [...m17.findings, ...m17Contacts.findings];
+  const findings = allFindings.length > 0 ? allFindings : undefined;
   const writable = radio.storageWritable();
   if (writable === true) {
     return {

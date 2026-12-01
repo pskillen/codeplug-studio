@@ -27,8 +27,8 @@ import {
   type TalkGroupTimeslotCloneIndex,
 } from '@core/import-export/channelExpansion/talkGroupTimeslotClones.ts';
 import type { DMRTimeSlot, EntityRef } from '@core/models/libraryTypes.ts';
-import { isM17Can } from '@core/domain/m17Address.ts';
-import { resolveM17Destination } from '@core/domain/m17Contacts.ts';
+import { isM17Can, normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
+import { isM17Contact, resolveM17Destination } from '@core/domain/m17Contacts.ts';
 import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import {
@@ -48,6 +48,7 @@ import { resolveRadioFoundryProfile, type RadioFoundryRadioProfile } from './pro
 import { radioFoundryLevelToByte } from './power.ts';
 import { RADIOFOUNDRY_KIND_M17, writeRadioFoundryChannelTag } from './channelTags.ts';
 import { buildContactPool, describeContactPool, type ContactPoolRow } from './contactPool.ts';
+import { encodeM17ContactAddress } from './contactRecords.ts';
 import {
   encodeM17CallsignRecord,
   encodeM17ChannelBlock,
@@ -118,6 +119,8 @@ export interface RadioFoundryImage {
   warnings: ExportWarning[];
   /** Set when this image wrote at least one M17 channel. Absent from the cable bytes. */
   m17Settings?: RadioFoundryM17SettingsIntent;
+  /** M17 contact records in the contact table (type 0x86). */
+  m17ContactCount: number;
 }
 
 type KeptMode = 'fm' | 'dmr' | 'm17';
@@ -186,13 +189,11 @@ export function serialiseRadioFoundryCodeplugWithProfile(
 
   writeRadioIdentity(image, owned, radio, warnings);
   const profileId = options?.profileId ?? assembled.profileId ?? codec.id;
-  const { slots: contacts, cloneIndex } = writeContacts(
-    image,
-    owned,
-    assembled,
-    warnings,
-    profileId,
-  );
+  const {
+    slots: contacts,
+    cloneIndex,
+    m17ContactCount,
+  } = writeContacts(image, owned, assembled, warnings, profileId);
   writeRxLists(image, owned, assembled, contacts.indexByKey, cloneIndex, warnings);
   const channels = writeChannels(
     image,
@@ -217,7 +218,13 @@ export function serialiseRadioFoundryCodeplugWithProfile(
     warnings,
   );
 
-  return { bytes: image, owned, warnings, ...(m17Settings ? { m17Settings } : {}) };
+  return {
+    bytes: image,
+    owned,
+    warnings,
+    ...(m17Settings ? { m17Settings } : {}),
+    m17ContactCount,
+  };
 }
 
 function requireDefaultDmrId(ids: readonly OwnDigitalId[] | undefined): NumericOwnDigitalId {
@@ -572,6 +579,9 @@ function m17SettingsIntent(
 export const RADIOFOUNDRY_FILE_SETTINGS_REPLACED =
   'Writing this file to a radio replaces its settings area: other channel modes, tones, systems and keys set on the radio are lost. Use Write to radio to keep them.';
 
+export const RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE =
+  'This file holds M17 contacts. They need a RadioFoundry firmware that stores M17 contacts; an older one shows those slots as empty and may reuse them.';
+
 export const RADIOFOUNDRY_M17_FIRMWARE_NOTE =
   'M17 runs only on a firmware build that includes M17. Voice is not part of this firmware yet.';
 
@@ -580,7 +590,12 @@ export const RADIOFOUNDRY_M17_FIRMWARE_NOTE =
  * fresh settings sector. The ownership mask stays clear, so a cable write of
  * the base image never sends that sector or these file-only warnings.
  */
-export function materialiseRadioFoundryFileExport(image: RadioFoundryImage): RadioFoundryImage {
+export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): RadioFoundryImage {
+  // A file has no radio to ask, so M17 contacts are always in it. The cable write asks first.
+  const image = source.m17ContactCount > 0 ? { ...source, warnings: [...source.warnings] } : source;
+  if (source.m17ContactCount > 0) {
+    pushGeneralInfoWarning(image.warnings, RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE);
+  }
   if (!image.m17Settings) return image;
   const entries: SettingsAreaValue[] = [...image.m17Settings.channelTags.entries()]
     .sort((a, b) => a[0] - b[0])
@@ -866,6 +881,7 @@ interface ContactSlots {
 interface CollectedContacts {
   slots: ContactSlots;
   cloneIndex: TalkGroupTimeslotCloneIndex | null;
+  m17ContactCount: number;
 }
 
 function formatRadioFoundryContactTsByte(slot?: DMRTimeSlot): number {
@@ -924,10 +940,80 @@ function writeContacts(
   if (pool.records.length > 0) {
     pushGeneralInfoWarning(warnings, describeContactPool(pool, LIMITS.CONTACTS_MAX));
   }
+  // A channel or RX list must never point at an M17 slot: the radio reads that as "none".
+  const indexByKey = new Map<string, number>();
+  for (const row of rows) {
+    const slot = pool.slotByKey.get(row.key);
+    if (slot != null && row.mode !== 'm17') indexByKey.set(row.key, slot);
+  }
   return {
-    slots: { indexByKey: pool.slotByKey, droppedKeys: pool.droppedKeys },
+    slots: { indexByKey, droppedKeys: pool.droppedKeys },
     cloneIndex,
+    m17ContactCount: pool.slotsByMode.m17,
   };
+}
+
+/** Type 0x86: the name, then the callsign's six address octets around the type byte. */
+function m17ContactRecord(
+  name: string,
+  address: Uint8Array,
+  warnings: ExportWarning[],
+): Uint8Array {
+  const record = new Uint8Array(CONTACT_RECORD_SIZE).fill(0xff);
+  writeAsciiField(record, 0, name, LIMITS.NAME_MAX, 'Contact', warnings);
+  record.set(address, 0x10);
+  return record;
+}
+
+/** Ids of the M17 contacts a channel picks as its destination. */
+function referencedM17ContactIds(assembled: AssembledBuild): Set<string> {
+  const ids = new Set<string>();
+  for (const row of assembled.channels) {
+    for (const profile of row.entity.modeProfiles) {
+      if (profile.mode === 'm17' && profile.destinationRef?.kind === 'digitalContact') {
+        ids.add(profile.destinationRef.id);
+      }
+    }
+  }
+  return ids;
+}
+
+/** One record per callsign: the radio lists contacts in slot order and shows the first. */
+function collectM17Contacts(
+  assembled: AssembledBuild,
+  warnings: ExportWarning[],
+): ContactPoolRow[] {
+  const rows: ContactPoolRow[] = [];
+  const referenced = referencedM17ContactIds(assembled);
+  const byCallsign = new Map<string, string>();
+  for (const row of assembled.digitalContacts) {
+    if (!isM17Contact(row.entity)) continue;
+    const callsign = normalizeM17ContactCallsign(row.entity.callsign);
+    const address = callsign == null ? null : encodeM17ContactAddress(callsign);
+    if (callsign == null || address == null) {
+      pushGeneralWarning(
+        warnings,
+        `M17 contact "${row.wireName}" was dropped: "${row.entity.callsign}" is not an M17 callsign.`,
+      );
+      continue;
+    }
+    const first = byCallsign.get(callsign);
+    if (first != null) {
+      pushGeneralWarning(
+        warnings,
+        `M17 contact "${row.wireName}" was dropped: "${first}" already has the callsign ${callsign}.`,
+      );
+      continue;
+    }
+    byCallsign.set(callsign, row.wireName);
+    rows.push({
+      key: contactKey({ kind: 'digitalContact', id: row.entity.id }),
+      mode: 'm17',
+      referenced: referenced.has(row.entity.id),
+      record: m17ContactRecord(row.wireName, address, warnings),
+    });
+  }
+  return rows;
 }
 
 /** Keys of the DMR private contacts a channel calls or an RX list holds. */
@@ -1020,6 +1106,7 @@ function collectContacts(
 
   const referencedContacts = referencedDmrContactIds(assembled);
   for (const row of assembled.digitalContacts) {
+    if (isM17Contact(row.entity)) continue;
     if (!isDmrDigitalEntity(row.entity)) {
       pushGeneralWarning(warnings, `Contact "${row.wireName}" was dropped because it is not DMR.`);
       continue;
@@ -1039,6 +1126,7 @@ function collectContacts(
       record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
     });
   }
+  rows.push(...collectM17Contacts(assembled, warnings));
   return { rows, cloneIndex };
 }
 

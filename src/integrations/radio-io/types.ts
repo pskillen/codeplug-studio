@@ -294,6 +294,8 @@ export interface RadioDescriptor {
       signal?: AbortSignal;
       /** This write includes a channel with an M17 mode profile. */
       includesM17?: boolean;
+      /** M17 contacts this write would store. */
+      m17ContactCount?: number;
     },
   ): Promise<RadioPreflightResult>;
   /** Satellite keps limits, preview and exclusions; write fn is registered in app. */
