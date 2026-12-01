@@ -338,6 +338,20 @@ export interface CloneImageRadio {
   ): MemoryMap;
   readFirmware(image: MemoryMap): string | undefined;
   /**
+   * Pre-write read plus encode, for a radio that overlays the build on this session's read. When present, the
+   * Write session calls it instead of a per-radio branch and joins `findings` to Review's radio warnings.
+   */
+  prepareWriteImage?(
+    prepared: {
+      channels: readonly import('./radioChannelDto.ts').RadioChannelDto[];
+      organisation: import('./radioWriteProjection.ts').RadioWriteOrganisation;
+    },
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+  ): Promise<{
+    image: MemoryMap;
+    findings: readonly import('@core/import-export/exportWarning.ts').ExportWarning[];
+  }>;
+  /**
    * Replay restorable backup regions onto the live pipe. Missing → Backup/Restore
    * inspect only. Must not call assemble / prepareRadioWriteImage.
    */

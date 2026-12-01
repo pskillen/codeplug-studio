@@ -10,8 +10,10 @@ import {
   extractBtechHydration,
   mergeChannelsIntoBtechHydration,
 } from '../btech-family/hydration.ts';
+import { checkBtechWriteProjection } from '../btech-family/checkWriteProjection.ts';
 import { createBtechPlanStages } from '../btech-family/plannedStages.ts';
 import { createBtechCloneProtocol } from '../btech-family/protocol.ts';
+import { btechWritePreflight } from '../btech-family/writePreflight.ts';
 import { readKtWp12IntoLibrary } from './readIntoLibrary.ts';
 
 export const KT_WP12_DESCRIPTOR: RadioDescriptor = {
@@ -35,7 +37,11 @@ export const KT_WP12_DESCRIPTOR: RadioDescriptor = {
   // Hidden on production until the owner's bench write (cleared in a later step).
   prodWriteDisabled: true,
   baudRate: KT_WP12_LAYOUT.baudRate,
+  // 9600 baud: the default throughput would promise a 3 s Write.
+  nominalBytesPerSecond: 800,
   planStages: createBtechPlanStages(KT_WP12_LAYOUT),
+  checkWriteProjection: (prepared) => checkBtechWriteProjection(KT_WP12_LAYOUT, prepared),
+  writePreflight: btechWritePreflight(KT_WP12_LAYOUT),
   hydration: {
     extractHydration: (image, meta) => extractBtechHydration(KT_WP12_LAYOUT, image, meta),
     mergeChannelsIntoHydration: (bag, channels, organisation) =>
