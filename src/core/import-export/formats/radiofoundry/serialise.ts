@@ -50,10 +50,9 @@ import {
 } from '@core/radios/radiofoundry/firmware.ts';
 import { sanitiseAsciiWireString } from '@core/import-export/sanitiseAsciiWireString.ts';
 import { filterExpandedRowsByOverrides } from '@core/domain/formatBuildOverrides.ts';
-import {
-  RADIOFOUNDRY_STORED_MODES,
-  expandRadioFoundryChannelWireRows,
-} from './radiofoundryExportModes.ts';
+import { RADIOFOUNDRY_STORED_MODES } from './radiofoundryExportModes.ts';
+import { expandChannelsForTarget } from '@core/import-export/channelExpansion/targetChannelRows.ts';
+import { radioTargetIdForProfile } from '@core/radio-targets/index.ts';
 import {
   NXDN_RADIO_WIDE_KEY,
   RADIOFOUNDRY_KIND_NXDN,
@@ -313,20 +312,14 @@ function writeChannels(
   const pending: Array<{ row: AssembledChannel; mode: KeptMode; wireName: string }> = [];
 
   if (expandModes) {
-    const reserved = new Set<string>();
+    // The shared rule says what each channel becomes; the cable and the preview ask the same one.
     const expanded = filterExpandedRowsByOverrides(
-      assembled.channels.flatMap((row) =>
-        expandRadioFoundryChannelWireRows(
-          row.entity,
-          row.wireNameOverride?.trim() || row.wireName,
-          expandModes,
-          channelWireOptions,
-          profileId,
-          reserved,
-          warnings,
-          Boolean(row.wireNameOverride?.trim()),
-        ),
-      ),
+      expandChannelsForTarget({
+        assembled,
+        radioTargetId: radioTargetIdForProfile(profileId) ?? 'baofeng-dm32uv-radiofoundry',
+        options: { ...channelWireOptions, profileId },
+        warnings,
+      }),
       options?.channelOverrides,
     );
     for (const exp of expanded) {

@@ -132,10 +132,9 @@ import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { dropNxdnOnlyChannels } from '@core/services/anytoneChannelBanks.ts';
 import { AT_D890_APRS_CURRENT_CHANNEL_WIRE } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
 import {
-  channelSlotIndexMap,
   expandAssembledChannelsToRadioDtos,
   isOpenGd77RadioIoEgress,
-  openGd77NumbersBySourceChannelId,
+  numbersBySourceChannelIdFromDtos,
   type RadioChannelFkMaps,
   type RadioWireEgressIds,
 } from './radioIoChannelMap.ts';
@@ -236,69 +235,6 @@ function requireNumericLimit(
   throw new RadioIoExportLimitsError(
     `Missing export limit ${field} for ${egress.formatId}/${egress.profileId}`,
   );
-}
-
-function buildNumbersBySourceChannelId(
-  assembled: AssembledBuild,
-  build: RadioBuild,
-  library: Pick<LibrarySlice, 'talkGroups' | 'digitalContacts'>,
-  egress: RadioWireEgressIds,
-  warnings: ExportWarning[],
-  maxSlots: number | undefined,
-): Map<string, number[]> {
-  const map = new Map<string, number[]>();
-
-  if (!hasMxNChannelExpansion(build.radioTargetId)) {
-    if (isOpenGd77RadioIoEgress(egress.profileId)) {
-      return openGd77NumbersBySourceChannelId(
-        assembled.channels,
-        build,
-        egress,
-        warnings,
-        maxSlots,
-      );
-    }
-    // Same numbering as the channel DTOs: pinned slots keep theirs, unpinned channels fill after.
-    const slotByChannelId = channelSlotIndexMap(assembled.channels, assembled.channelMemorySlots);
-    assembled.channels.forEach((row, index) => {
-      const rxHz = row.entity.rxFrequency;
-      if (rxHz == null || rxHz <= 0) return;
-      const slot = slotByChannelId.get(row.entity.id) ?? index + 1;
-      if (maxSlots != null && slot > maxSlots) return;
-      const list = map.get(row.entity.id) ?? [];
-      list.push(slot);
-      map.set(row.entity.id, list);
-    });
-    return map;
-  }
-
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
-  const expanded = filterExpandedRowsByOverrides(
-    expandAllMxNChannels({
-      assembled,
-      library,
-      radioTargetId: build.radioTargetId,
-      options: merged,
-      warnings,
-      resolveSiteWireName: mxnSiteWireNameResolverForRadioTarget(build.radioTargetId),
-    }),
-    build.channelOverrides,
-  );
-
-  const channelById = new Map(assembled.channels.map((row) => [row.entity.id, row.entity]));
-  let slotIndex = 1;
-  for (const projection of expanded) {
-    const channel = channelById.get(projection.sourceChannelId);
-    if (!channel) continue;
-    const rxHz = channel.rxFrequency;
-    if (rxHz == null || rxHz <= 0) continue;
-    if (maxSlots != null && slotIndex > maxSlots) break;
-    const list = map.get(projection.sourceChannelId) ?? [];
-    list.push(slotIndex);
-    map.set(projection.sourceChannelId, list);
-    slotIndex += 1;
-  }
-  return map;
 }
 
 function nextFreeSlot(numbersBySource: Map<string, number[]>): number {
@@ -2078,7 +2014,7 @@ export function buildRadioWriteProjection(
         ? uv5rMiniMm9pdyZoneOrderedAssembled(assembled)
         : assembled;
 
-  const { dtos, warnings: channelWarnings } = expandAssembledChannelsToRadioDtos(
+  const channelResult = expandAssembledChannelsToRadioDtos(
     projectionAssembled,
     build,
     library,
@@ -2086,7 +2022,8 @@ export function buildRadioWriteProjection(
     fkMaps,
     nxdnOn ? { nxdn: true } : undefined,
   );
-  warnings.push(...channelWarnings);
+  const dtos = channelResult.dtos;
+  warnings.push(...channelResult.warnings);
 
   if (nxdnLists) pushAtD890NxdnUnlistedChannelWarning(projectionAssembled, nxdnLists, warnings);
   if (isAtD890RadioIoProfileId(egress.profileId)) {
@@ -2102,15 +2039,8 @@ export function buildRadioWriteProjection(
     );
   }
 
-  const limits = getProfileExportLimits(egress.formatId as FormatId, egress.profileId);
-  let numbersBySourceChannelId = buildNumbersBySourceChannelId(
-    projectionAssembled,
-    build,
-    library,
-    egress,
-    warnings,
-    typeof limits?.maxChannels === 'number' ? limits.maxChannels : undefined,
-  );
+  // The slot numbers zones and scan lists use are the DTOs' own, so they cannot drift apart.
+  let numbersBySourceChannelId = numbersBySourceChannelIdFromDtos(channelResult);
 
   let channels = dtos;
   let organisation: RadioWriteProjection['organisation'] = {};

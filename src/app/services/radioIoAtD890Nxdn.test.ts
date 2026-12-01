@@ -136,12 +136,18 @@ describe('AT-D890 MM9PDY NXDN channel projection', () => {
       expect(ch!.txContactId).toBeUndefined();
     });
 
-    it('gives a channel with DMR and NXDN profiles both field sets', () => {
-      const ch = channels.get('dmr-nxdn');
-      expect(ch!.mode).toBe('digital');
-      expect(ch!.colorCode).toBe(3);
-      expect(ch!.timeslot).toBe(2);
-      expect(ch!.nxdn).toEqual({ rxRan: 7, txRan: 5, rate: 'nxdn96' });
+    it('splits a channel with DMR and NXDN profiles into a DMR record and an NXDN record', () => {
+      // The radio's protocol switch picks one; a record never holds both (D126).
+      const dmr = channels.get('dmr-nxdn-D');
+      expect(dmr!.mode).toBe('digital');
+      expect(dmr!.colorCode).toBe(3);
+      expect(dmr!.timeslot).toBe(2);
+      expect(dmr!.nxdn).toBeUndefined();
+      const nx = channels.get('dmr-nxdn-NX');
+      expect(nx!.mode).toBe('digital');
+      expect(nx!.colorCode).toBeUndefined();
+      expect(nx!.nxdn).toEqual({ rxRan: 7, txRan: 5, rate: 'nxdn96' });
+      expect(channels.has('dmr-nxdn')).toBe(false);
     });
 
     it('writes an FM + NXDN channel by its primary mode, like FM + DMR, with NXDN fields', () => {
@@ -164,12 +170,12 @@ describe('AT-D890 MM9PDY NXDN channel projection', () => {
     it('omits a RAN outside 0-63 with a warning instead of failing', () => {
       const bad = channel('bad-ran', 430_500_000, [DMR, nxdn({ rxRan: 99, txRan: 4 })]);
       const out = project('radio-io-at-d890uv-mm9pdy', libraryOf([bad]), true);
-      expect(out.channels[0]!.nxdn).toEqual({ txRan: 4, rate: 'nxdn96' });
+      expect(out.channels.find((ch) => ch.nxdn)!.nxdn).toEqual({ txRan: 4, rate: 'nxdn96' });
       expect(warningText(out)).toContain('1 NXDN RAN value(s) are outside 0-63');
     });
 
     it('encodes the RAN and rate into the channel record', () => {
-      const dto = channels.get('dmr-nxdn')!;
+      const dto = channels.get('dmr-nxdn-NX')!;
       const record = encodeAtD890ChannelRecord(dto);
       expect(record[0x66]! & 1).toBe(1);
       expect(record[0x68]).toBe(5);

@@ -21,6 +21,8 @@ Primary DMR (and mixed-mode) channel table for AT-D890UV CPS. **77 columns** in 
 | `D+A TX D`  | FM+DMR dual-mode; primary transmit digital (`Channel.primaryMode` = `dmr`)       |
 | `A+D TX A`  | FM+DMR dual-mode; primary transmit analog (`Channel.primaryMode` = `fm` or `am`) |
 
+The talk-group copies of an FM+DMR channel (RX-list fan-out) are always `D+A TX D`, so each copy transmits on its talk group; the scratch copy and a plain FM+DMR channel follow the main mode.
+
 DCDM (double-capacity digital mode) is **not** a channel type — it appears on `DMR MODE` as wire `2` / `3`.
 
 ## DMR MODE (observed)

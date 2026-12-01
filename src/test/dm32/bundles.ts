@@ -11,7 +11,7 @@ import {
 export const minimalDm32Bundle = {
   'Channels.csv': `${CHANNEL_HEADERS.join(',')}
 1,GB7FE Stirling,Digital,439.47500,430.47500,High,12.5KHz,None,Allow TX,None,1,Off,0,1,0,0,0,0,0,0,0,BM Scotland,Scotland,1,Slot 1,0,None,1,0,0,0,Radio ID 1,None,None,None,Carrier,None,OFF,0,0
-2,GB3FE Stirling,Fixed Digital,145.66250,145.06250,High,12.5KHz,None,Allow TX,None,1,Off,0,1,0,0,0,0,0,0,0,BM Scotland,Scotland,1,Slot 1,0,None,1,0,0,0,Radio ID 1,103.5,103.5,None,Carrier,None,OFF,0,0
+2,GB3FE Stirling,Fixed Analog,145.66250,145.06250,High,12.5KHz,None,Allow TX,None,1,Off,0,1,0,0,0,0,0,0,0,BM Scotland,Scotland,1,Slot 1,0,None,1,0,0,0,Radio ID 1,103.5,103.5,None,Carrier,None,OFF,0,0
 3,GB7GL T1,Digital,430.85000,438.45000,High,12.5KHz,None,Allow TX,None,1,Digital,0,1,0,0,0,0,0,0,0,None,ALL,7,Slot 1,0,None,1,0,0,0,Radio ID 1,None,None,None,Carrier,None,OFF,0,0`,
 
   'Zones.csv': `${ZONE_HEADERS.join(',')}

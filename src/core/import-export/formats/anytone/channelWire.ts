@@ -8,7 +8,7 @@ import {
   resolveEffectiveAnalogSquelchMode,
   resolveEffectiveSendTalkerAlias,
 } from '@core/import-export/channelBehaviourDefaults/index.ts';
-import type { EntityRef } from '@core/models/libraryTypes.ts';
+import type { ChannelMode, EntityRef } from '@core/models/libraryTypes.ts';
 import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import type { CpsExportOptions } from '@core/import-export/types.ts';
 import { CHANNEL_COL, CHANNEL_HEADERS } from './columns.ts';
@@ -114,6 +114,8 @@ export interface AnytoneExpandedChannelProjection {
   txContactRef: EntityRef | null;
   rxGroupListId: string | null;
   dmrProfile: ChannelModeProfileDMR | null;
+  /** The mode this record transmits in, when the shared expansion decided it (digital-first copies). */
+  txMode?: ChannelMode;
 }
 
 export function serialiseAnytoneChannelRow(
@@ -126,6 +128,10 @@ export function serialiseAnytoneChannelRow(
   projection?: AnytoneExpandedChannelProjection,
 ): Record<string, string> {
   const channel = row.entity;
+  // The record's transmit mode decides `Channel Type` and the busy-lock column together.
+  const typed: Channel = projection?.txMode
+    ? { ...channel, primaryMode: projection.txMode }
+    : channel;
   const dmr = projection?.dmrProfile ?? dmrProfile(channel);
   const analog = analogProfile(channel);
   const profile = getAnytoneProfile(options?.profileId ?? profileId ?? DEFAULT_ANYTONE_PROFILE_ID);
@@ -155,8 +161,8 @@ export function serialiseAnytoneChannelRow(
       row.wireName,
     [CHANNEL_COL.rx]: formatAnytoneFrequencyMHz(channel.rxFrequency),
     [CHANNEL_COL.tx]: formatAnytoneFrequencyMHz(channel.txFrequency),
-    [CHANNEL_COL.channelType]: formatAnytoneChannelTypeFromChannel(channel),
-    [CHANNEL_COL.busyLockTxPermit]: formatAnytoneBusyLockTxPermit(channel, behaviourContext),
+    [CHANNEL_COL.channelType]: formatAnytoneChannelTypeFromChannel(typed),
+    [CHANNEL_COL.busyLockTxPermit]: formatAnytoneBusyLockTxPermit(typed, behaviourContext),
     [CHANNEL_COL.squelchMode]:
       analog != null
         ? formatAnytoneSquelchModeFromResolved(

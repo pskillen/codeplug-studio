@@ -22,7 +22,7 @@ There is no export setting. Studio never writes `+0x152` (digital protocol) or `
 
 ## Channel bytes `0x66`–`0x6E`
 
-One channel record holds both DMR and NXDN fields; the radio's global protocol picks which set is used.
+A record holds the DMR fields and the NXDN fields, and the radio's global protocol picks which set is used. **Studio never writes both on one record:** a library channel with DMR and NXDN becomes two records, `-D` (DMR) and `-NX` (NXDN), and when the channel also has FM each copy carries the FM half too (FM+DMR and FM+NXDN) and transmits the channel's main mode. While the radio is on DMR, an `-NX` copy acts as a DMR channel with no contact. The split follows the radio: with NXDN off, the NXDN half is not written.
 
 | Byte / bits   | Field                                          | Encoding                                         | Studio                                                                     |
 | ------------- | ---------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -101,7 +101,7 @@ The mode byte follows the DMR rule, with an NXDN profile counting as the digital
 | Library profiles  | Mode byte                                      | Note                                                                                                             |
 | ----------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | NXDN only         | digital                                        | Warns: while the radio is on DMR it acts as a DMR channel with no contact                                        |
-| DMR and NXDN      | digital                                        | Both field sets written                                                                                          |
+| DMR and NXDN      | digital                                        | Two records: `-D` with the DMR fields, `-NX` with the NXDN fields; a record never holds both                     |
 | FM or AM and NXDN | fixed-analog or fixed-digital, by primary mode | Warns: the channel is analogue + digital. How the radio uses the analogue half while it is on NXDN is unverified |
 | FM or AM only     | analogue                                       | Unchanged                                                                                                        |
 

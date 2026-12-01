@@ -16,10 +16,12 @@ import {
   type ExpandedMxNChannelRow,
 } from '@core/import-export/channelExpansion/mxnExpandAll.ts';
 import { mxnSiteWireNameResolverForRadioTarget } from '@core/services/anytoneChannelExpansion.ts';
+import { modeExportNameSuffix } from '@core/import-export/channelExpansion/multiMode.ts';
+import { expandChannelsForTarget } from '@core/import-export/channelExpansion/targetChannelRows.ts';
 import {
-  expandChannelWireRows,
-  modeExportNameSuffix,
-} from '@core/import-export/channelExpansion/multiMode.ts';
+  applyWireNameLimits,
+  composeExportWireName,
+} from '@core/import-export/channelExpansion/exportWireNames.ts';
 import { hasMxNChannelExpansion } from '@core/radio-targets/index.ts';
 import {
   buildTalkGroupTimeslotCloneIndex,
@@ -33,6 +35,7 @@ import {
 } from './assemble.ts';
 import {
   channelEligibleForRadio,
+  projectChannelForRadioTarget,
   resolveChannelEligibilityOptions,
 } from '@core/domain/channelEligibility.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
@@ -608,17 +611,48 @@ export function previewWireRows(
       const zoneLinkedForPreview =
         build.exportUnlinkedChannels === false ? zoneLinkedChannelIds(build, library) : null;
 
-      for (const channel of library.channels) {
-        if (!channelPassesRfEligibility(channel)) continue;
-        const generatedExpansions = expandChannelWireRows(
-          channel,
-          undefined,
-          expandModes,
-          exportOptions,
-          profileId,
-          reserved,
-          warnings,
-        );
+      // The same records every export and Write gets for this target (one shared rule), with
+      // pure library names: overrides are layered on below, never fed into generation.
+      const eligibleChannels = library.channels.filter(channelPassesRfEligibility);
+      const projectedById = new Map(
+        eligibleChannels.map((channel) => [
+          channel.id,
+          projectChannelForRadioTarget(channel, build.radioTargetId).entity,
+        ]),
+      );
+      const targetRows = expandChannelsForTarget({
+        assembled: {
+          ...projection,
+          channels: eligibleChannels.map((channel) => {
+            const entity = projectedById.get(channel.id)!;
+            return { entity, wireName: composeExportWireName(entity, exportOptions) };
+          }),
+        },
+        library,
+        radioTargetId: build.radioTargetId,
+        options: { ...exportOptions, expandModes, profileId },
+        warnings,
+        resolveWireName: (assembledChannel) =>
+          applyWireNameLimits(
+            composeExportWireName(assembledChannel.entity, exportOptions),
+            assembledChannel.entity,
+            reserved,
+            exportOptions,
+            profileId,
+            warnings,
+            true,
+            false,
+          ),
+        nxdn: true,
+      });
+      const rowsBySource = new Map<string, typeof targetRows>();
+      for (const generated of targetRows) {
+        const list = rowsBySource.get(generated.sourceChannelId) ?? [];
+        list.push(generated);
+        rowsBySource.set(generated.sourceChannelId, list);
+      }
+      for (const channel of eligibleChannels) {
+        const generatedExpansions = rowsBySource.get(channel.id) ?? [];
         const channelOverride = overrideByEntityId(build.channelOverrides)
           .get(channel.id)
           ?.wireName?.trim();

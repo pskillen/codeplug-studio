@@ -209,7 +209,8 @@ describe('AT-D890 MM9PDY NXDN gate on Write', () => {
     const { prepared } = await run(storeRecord(1));
     expect(prepared.nxdn).toBeDefined();
     expect(prepared.channels.map((c) => c.nxdn)).toEqual([undefined]);
-    expect(prepared.nxdn!.channels.map((c) => c.nxdn?.rxRan)).toEqual([7, 7]);
+    // DMR and NXDN never share a record: the DMR+NXDN channel is a DMR copy and an NXDN copy.
+    expect(prepared.nxdn!.channels.map((c) => c.nxdn?.rxRan)).toEqual([undefined, 7, 7]);
 
     const plain = await prepareRadioWriteImage(build, egress, {
       ...library,
@@ -220,11 +221,12 @@ describe('AT-D890 MM9PDY NXDN gate on Write', () => {
 
   it('radio with the NXDN-enabled byte = 1 sends the NXDN projection', async () => {
     const { result, seen, session } = await run(storeRecord(1));
-    expect(result.channels).toHaveLength(2);
-    expect(seen.channels).toHaveLength(2);
+    expect(result.channels).toHaveLength(3);
+    expect(seen.channels).toHaveLength(3);
     // The image the frames come from carries the NXDN bytes: rate bit 1 (nxdn96), TX RAN 5, RX RAN 7,
-    // no RX group list (0xff), in the slot that held a channel before and in the new one.
-    for (const slot of [0, 1]) {
+    // no RX group list (0xff), on both NXDN copies (slot 0 is the DMR copy, which carries none).
+    expect(slotNxdnBytes(session, 0)).toEqual(new Array(9).fill(0));
+    for (const slot of [1, 2]) {
       const bytes = slotNxdnBytes(session, slot);
       expect(bytes[0x66 - 0x66]! & 1, `slot ${slot} rate bit`).toBe(1);
       expect(bytes[0x68 - 0x66], `slot ${slot} TX RAN`).toBe(5);

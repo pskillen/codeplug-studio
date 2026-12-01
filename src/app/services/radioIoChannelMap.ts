@@ -9,8 +9,8 @@
 import type { AssembledBuild, AssembledChannel, LibrarySlice } from '@core/services/assemble.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { Channel, ChannelModeProfile, OwnDigitalId } from '@core/models/library.ts';
+import type { ChannelMode } from '@core/models/libraryTypes.ts';
 import { channelOwnIdOverride } from '@core/domain/ownDigitalIds.ts';
-import { expandAllMxNChannels } from '@core/import-export/channelExpansion/mxnExpandAll.ts';
 import type { ExpandedMxNChannelRow } from '@core/import-export/channelExpansion/mxnExpandAll.ts';
 import { mxnSiteWireNameResolverForRadioTarget } from '@core/services/anytoneChannelExpansion.ts';
 import { filterExpandedRowsByOverrides } from '@core/domain/formatBuildOverrides.ts';
@@ -22,15 +22,18 @@ import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
 import { effectiveForbidTransmit } from '@core/import-export/channelBehaviourDefaults/index.ts';
 import { getProfileExportLimits } from '@core/import-export/profileExportLimits.ts';
 import type { FormatId } from '@core/import-export/types.ts';
-import { hasMxNChannelExpansion } from '@core/radio-targets/index.ts';
 import type {
   RadioChannelDto,
   RadioChannelMode,
   RadioChannelNxdnDto,
 } from '@integrations/radio-io/radioChannelDto.ts';
 import { channelToneToRadioTone } from '@app/lib/channelFields/channelToneToRadioTone.ts';
-import { expandOpenGd77ChannelWireRows } from '@core/import-export/opengd77ExportModes.ts';
 import type { ExpandedChannelWireRow } from '@core/import-export/channelExpansion/multiMode.ts';
+import {
+  channelRecordRuleForTarget,
+  expandChannelsForTarget,
+  type ChannelRecordRule,
+} from '@core/import-export/channelExpansion/targetChannelRows.ts';
 import { pushGeneralWarning, type ExportWarning } from '@core/import-export/exportWarning.ts';
 import { resolveWireNames } from '@core/services/resolveWireNames.ts';
 import { pushWireNameResolutionWarning } from '@core/import-export/channelExpansion/wireNameWarning.ts';
@@ -54,6 +57,8 @@ export interface RadioChannelProjectionOptions {
 export interface AssembledChannelsToRadioDtosResult {
   dtos: RadioChannelDto[];
   warnings: ExportWarning[];
+  /** Library channel each DTO came from, in the same order as `dtos`. */
+  sourceChannelIds: string[];
 }
 
 /** Optional radio-native FK maps for TX-contact / RX-group indices. */
@@ -218,9 +223,9 @@ function nxdnFieldsFromProfile(
  * `Channel Type` (`formatAnytoneChannelTypeFromChannel`): primary FM or AM transmits analogue
  * (A+D TX A), any other primary transmits digital (D+A TX D).
  */
-function mixedChannelMode(channel: Channel): RadioChannelMode {
-  const primary = resolveChannelPrimaryMode(channel);
-  return primary === 'fm' || primary === 'am' ? 'fixed-analog' : 'fixed-digital';
+function mixedChannelMode(channel: Channel, txMode?: ChannelMode): RadioChannelMode {
+  const tx = txMode ?? resolveChannelPrimaryMode(channel);
+  return tx === 'fm' || tx === 'am' ? 'fixed-analog' : 'fixed-digital';
 }
 
 function digitalFieldsFromChannel(
@@ -281,7 +286,11 @@ function digitalFieldsFromExpandedWireRow(
   const dmr = isDmrProfile(expansion.modeProfile) ? expansion.modeProfile : null;
 
   if (!dmr) {
-    return { mode: 'analog', ...aprsFieldsFromChannel(channel) };
+    // FM/AM is analogue; an NXDN or M17 record is the digital kind (the bytes come from the file).
+    return {
+      mode: expansion.mode === 'fm' || expansion.mode === 'am' ? 'analog' : 'digital',
+      ...aprsFieldsFromChannel(channel),
+    };
   }
 
   const timeslot = dmr.timeslot === 2 ? 2 : dmr.timeslot === 1 ? 1 : undefined;
@@ -302,109 +311,6 @@ function digitalFieldsFromExpandedWireRow(
   };
 }
 
-function expandOpenGd77AssembledWireRows(
-  channels: readonly AssembledChannel[],
-  build: RadioBuild,
-  egress: RadioWireEgressIds,
-  warnings: ExportWarning[],
-): ExpandedChannelWireRow[] {
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
-  const reserved = new Set<string>();
-  const expandModes = merged.expandModes ?? true;
-  return filterExpandedRowsByOverrides(
-    channels.flatMap((row) =>
-      expandOpenGd77ChannelWireRows(
-        row.entity,
-        row.wireNameOverride?.trim() || row.wireName,
-        expandModes,
-        merged,
-        merged.profileId ?? egress.profileId,
-        reserved,
-        warnings,
-      ),
-    ),
-    build.channelOverrides,
-  );
-}
-
-function openGd77AssembledChannelsToRadioDtos(
-  channels: readonly AssembledChannel[],
-  build: RadioBuild,
-  egress: RadioWireEgressIds,
-  fkMaps?: RadioChannelFkMaps,
-): AssembledChannelsToRadioDtosResult {
-  const warnings: ExportWarning[] = [];
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
-  const expandedRows = expandOpenGd77AssembledWireRows(channels, build, egress, warnings);
-  const rowBySourceId = new Map(channels.map((row) => [row.entity.id, row]));
-  const dtos: RadioChannelDto[] = [];
-  let slotIndex = 1;
-
-  for (const expansion of expandedRows) {
-    const row = rowBySourceId.get(expansion.sourceChannelId);
-    if (!row) continue;
-    const entity = row.entity;
-    const rxHz = entity.rxFrequency;
-    if (rxHz == null || rxHz <= 0) continue;
-    const profileAnalog =
-      expansion.modeProfile.mode === 'fm' || expansion.modeProfile.mode === 'am'
-        ? expansion.modeProfile
-        : null;
-    const txHz = entity.txFrequency ?? rxHz;
-    const rxOnly = effectiveForbidTransmit(entity, merged.channelBehaviourContext);
-    dtos.push({
-      slotIndex,
-      empty: false,
-      wireName: expansion.wireName,
-      rxHz,
-      txHz,
-      rxTone: channelToneToRadioTone(
-        profileAnalog && 'rxTone' in profileAnalog ? profileAnalog.rxTone : 'none',
-      ),
-      txTone: channelToneToRadioTone(
-        profileAnalog && 'txTone' in profileAnalog ? profileAnalog.txTone : 'none',
-      ),
-      powerPercent: entity.power,
-      bandwidth: bandwidthFromAnalogProfile(profileAnalog ?? { mode: 'fm', bandwidthKHz: null }),
-      ...(profileAnalog && 'squelch' in profileAnalog
-        ? { squelchPercent: profileAnalog.squelch }
-        : {}),
-      ...(rxOnly ? { rxOnly: true } : {}),
-      location: entity.location,
-      useLocation: entity.useLocation,
-      ...digitalFieldsFromExpandedWireRow(expansion, entity, fkMaps),
-    });
-    slotIndex += 1;
-  }
-
-  return { dtos: truncateToRadioCapacity(dtos, egress, warnings), warnings };
-}
-
-/** Map expanded OpenGD77 wire rows to 1-based slot numbers per source channel id. */
-export function openGd77NumbersBySourceChannelId(
-  channels: readonly AssembledChannel[],
-  build: RadioBuild,
-  egress: RadioWireEgressIds,
-  warnings: ExportWarning[],
-  maxSlots?: number,
-): Map<string, number[]> {
-  const map = new Map<string, number[]>();
-  const expandedRows = expandOpenGd77AssembledWireRows(channels, build, egress, warnings);
-  let slotIndex = 1;
-  for (const expansion of expandedRows) {
-    const row = channels.find((r) => r.entity.id === expansion.sourceChannelId);
-    if (!row) continue;
-    const rxHz = row.entity.rxFrequency;
-    if (rxHz == null || rxHz <= 0) continue;
-    if (maxSlots != null && slotIndex > maxSlots) break;
-    const list = map.get(expansion.sourceChannelId) ?? [];
-    list.push(slotIndex);
-    map.set(expansion.sourceChannelId, list);
-    slotIndex += 1;
-  }
-  return map;
-}
-
 function digitalFieldsFromProjection(
   projection: ExpandedMxNChannelRow,
   channel: Channel,
@@ -413,7 +319,7 @@ function digitalFieldsFromProjection(
   const analog = channel.modeProfiles.find((p) => p.mode === 'fm' || p.mode === 'am');
   const dmr = isDmrProfile(projection.modeProfile) ? projection.modeProfile : null;
   let mode: RadioChannelMode | undefined;
-  if (dmr && analog) mode = mixedChannelMode(channel);
+  if (dmr && analog) mode = mixedChannelMode(channel, projection.txMode);
   else if (dmr) mode = 'digital';
   else if (analog) mode = 'analog';
 
@@ -475,11 +381,204 @@ export function assembledChannelsToRadioDtos(
   ).dtos;
 }
 
+/** Where the channel DTOs for one Write come from: the target's shared channel expansion. */
+interface ProjectChannelsArgs {
+  assembled: Pick<AssembledBuild, 'channels' | 'channelMemorySlots' | 'profileId'> &
+    Partial<AssembledBuild>;
+  build: RadioBuild;
+  library?: LibrarySlice;
+  egress: RadioWireEgressIds;
+  fkMaps?: RadioChannelFkMaps;
+  options?: RadioChannelProjectionOptions;
+  /** Treat an RX-list/talk-group target as one record per channel (the lean 1:1 map). */
+  leanOnly?: boolean;
+}
+
+function radioTargetRule(build: RadioBuild, leanOnly?: boolean): ChannelRecordRule {
+  const rule = channelRecordRuleForTarget(build.radioTargetId);
+  return leanOnly && rule === 'mixedWithTalkGroupFanOut' ? 'mixedOnePerChannel' : rule;
+}
+
+function emptyLibraryFor(channels: readonly AssembledChannel[]): LibrarySlice {
+  return {
+    channels: channels.map((row) => row.entity),
+    zones: [],
+    talkGroups: [],
+    digitalContacts: [],
+    analogContacts: [],
+    rxGroupLists: [],
+    scanLists: [],
+  };
+}
+
+function channelDtoBase(
+  entity: Channel,
+  analog: ChannelModeProfile | undefined,
+  rxOnly: boolean,
+): RadioChannelDto {
+  const rxHz = entity.rxFrequency ?? 0;
+  return {
+    slotIndex: 0,
+    empty: false,
+    wireName: '',
+    rxHz,
+    txHz: entity.txFrequency ?? rxHz,
+    rxTone: channelToneToRadioTone(analog && 'rxTone' in analog ? analog.rxTone : 'none'),
+    txTone: channelToneToRadioTone(analog && 'txTone' in analog ? analog.txTone : 'none'),
+    powerPercent: entity.power,
+    bandwidth: bandwidthFromAnalogProfile(analog ?? { mode: 'fm', bandwidthKHz: null }),
+    ...(analog && 'squelch' in analog ? { squelchPercent: analog.squelch } : {}),
+    ...(rxOnly ? { rxOnly: true } : {}),
+  };
+}
+
 /**
- * `channels` may be a build-scoped subset of the library — when the caller has the full
- * library (real writes), pass it so name resolution/dedup matches preview and CSV export
- * exactly. Falls back to a library synthesised from just `channels` (dedup scoped to this
- * call only) when omitted, e.g. by unit tests constructing rows without a backing library.
+ * Map the target's channel records to DTOs. Every record the shared expansion produced is
+ * one DTO (frequency permitting), so the Write count, the zones and the file export agree.
+ */
+function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannelsToRadioDtosResult {
+  const { assembled, build, egress, fkMaps, options } = args;
+  const warnings: ExportWarning[] = [];
+  const rule = radioTargetRule(build, args.leanOnly);
+  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
+  const library = args.library ?? emptyLibraryFor(assembled.channels);
+  const perChannelNames = rule === 'mixedOnePerChannel' || rule === 'dmrNxdnSplit';
+  const resolutions = perChannelNames
+    ? new Map(
+        resolveWireNames({
+          build,
+          library,
+          entityKind: 'channel',
+          formatId: egress.formatId,
+          profileId: egress.profileId,
+        }).map((resolution) => [resolution.libraryEntityId, resolution]),
+      )
+    : null;
+
+  const rows = filterExpandedRowsByOverrides(
+    expandChannelsForTarget({
+      assembled: assembled as AssembledBuild,
+      library,
+      radioTargetId: build.radioTargetId,
+      options: { ...merged, profileId: merged.profileId ?? egress.profileId },
+      warnings,
+      resolveSiteWireName: mxnSiteWireNameResolverForRadioTarget(build.radioTargetId),
+      resolveWireName: (row) => {
+        const resolution = resolutions?.get(row.entity.id);
+        if (!resolution) return row.wireNameOverride?.trim() || row.wireName;
+        pushWireNameResolutionWarning(warnings, {
+          entityKind: 'Channel',
+          remediation: resolution.remediation,
+          original: resolution.override ?? resolution.libraryName,
+          exported: resolution.effective,
+          limit: resolution.limit,
+          profileId: egress.profileId,
+        });
+        return resolution.effective;
+      },
+      nxdn: options?.nxdn === true,
+    }),
+    build.channelOverrides,
+  );
+
+  const assembledById = new Map(assembled.channels.map((row) => [row.entity.id, row]));
+  const sourcesSeen = new Set<string>();
+  const split = rows.some((row) => {
+    const seen = sourcesSeen.has(row.sourceChannelId);
+    sourcesSeen.add(row.sourceChannelId);
+    return seen;
+  });
+  const slotByChannelId = channelSlotIndexMap(assembled.channels, assembled.channelMemorySlots);
+  const sequentialSlots = rule === 'onePerMode' || rule === 'mixedWithTalkGroupFanOut' || split;
+  const nxdnOptions = options?.nxdn === true ? { invalidRan: { count: 0 } } : undefined;
+  let nxdnOnly = 0;
+  let nxdnWithAnalog = 0;
+  const dtos: RadioChannelDto[] = [];
+  const sourceChannelIds: string[] = [];
+  let slotIndex = 1;
+
+  rows.forEach((row, index) => {
+    const source = assembledById.get(row.sourceChannelId);
+    if (!source) return;
+    const entity = source.entity;
+    const rxHz = entity.rxFrequency;
+    if (rxHz == null || rxHz <= 0) return;
+    const rxOnly = effectiveForbidTransmit(entity, merged.channelBehaviourContext);
+    const slot = sequentialSlots ? slotIndex : (slotByChannelId.get(entity.id) ?? index + 1);
+    let dto: RadioChannelDto;
+
+    if (rule === 'onePerMode') {
+      const profileAnalog =
+        row.modeProfile.mode === 'fm' || row.modeProfile.mode === 'am' ? row.modeProfile : null;
+      dto = {
+        ...channelDtoBase(entity, profileAnalog ?? undefined, rxOnly),
+        location: entity.location,
+        useLocation: entity.useLocation,
+        ...digitalFieldsFromExpandedWireRow(row, entity, fkMaps),
+      };
+    } else if (rule === 'mixedWithTalkGroupFanOut') {
+      const analog = entity.modeProfiles.find((p) => p.mode === 'fm' || p.mode === 'am');
+      dto = {
+        ...channelDtoBase(entity, analog, rxOnly),
+        ...digitalFieldsFromProjection(row, entity, fkMaps),
+      };
+    } else {
+      // One record holding the modes it lists; the record's transmit mode is its "main" mode.
+      const record: Channel = {
+        ...entity,
+        modeProfiles: row.recordProfiles,
+        primaryMode: row.txMode,
+      };
+      const analog = record.modeProfiles.find((p) => p.mode === 'fm' || p.mode === 'am');
+      dto = {
+        ...channelDtoBase(entity, analog, rxOnly),
+        ...digitalFieldsFromChannel(record, fkMaps, nxdnOptions),
+      };
+      if (nxdnOptions && record.modeProfiles.some(isNxdnProfile)) {
+        if (!entity.modeProfiles.some(isDmrProfile) && !analog) nxdnOnly++;
+        if (analog) nxdnWithAnalog++;
+      }
+    }
+    dtos.push({ ...dto, slotIndex: slot, wireName: row.wireName });
+    sourceChannelIds.push(entity.id);
+    slotIndex += 1;
+  });
+
+  if (nxdnOptions) {
+    pushNxdnProjectionWarnings(warnings, {
+      nxdnOnly,
+      nxdnWithAnalog,
+      invalidRan: nxdnOptions.invalidRan.count,
+    });
+  }
+  const kept = truncateToRadioCapacity(dtos, egress, warnings);
+  return {
+    dtos: kept,
+    warnings,
+    sourceChannelIds: sourceChannelIds.slice(0, kept.length),
+  };
+}
+
+/** 1-based DTO slot numbers per library channel, in the order the radio holds them. */
+export function numbersBySourceChannelIdFromDtos(
+  result: Pick<AssembledChannelsToRadioDtosResult, 'dtos' | 'sourceChannelIds'>,
+): Map<string, number[]> {
+  const map = new Map<string, number[]>();
+  result.dtos.forEach((dto, index) => {
+    const sourceId = result.sourceChannelIds[index];
+    if (sourceId == null) return;
+    const list = map.get(sourceId) ?? [];
+    list.push(dto.slotIndex);
+    map.set(sourceId, list);
+  });
+  return map;
+}
+
+/**
+ * Map assembled channels with the lean 1:1 rule (one record per channel). Kept for callers
+ * that hold only the channels; real Writes go through `expandAssembledChannelsToRadioDtos`.
+ * `channels` may be a build-scoped subset of the library: pass `library` so name resolution
+ * matches preview and file export exactly.
  */
 export function assembledChannelsToRadioDtosWithWarnings(
   channels: readonly AssembledChannel[],
@@ -490,85 +589,19 @@ export function assembledChannelsToRadioDtosWithWarnings(
   library?: LibrarySlice,
   options?: RadioChannelProjectionOptions,
 ): AssembledChannelsToRadioDtosResult {
-  if (isOpenGd77RadioIoEgress(egress.profileId)) {
-    return openGd77AssembledChannelsToRadioDtos(channels, build, egress, fkMaps);
-  }
-
-  const warnings: ExportWarning[] = [];
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
-  const effectiveLibrary: LibrarySlice = library ?? {
-    channels: channels.map((row) => row.entity),
-    zones: [],
-    talkGroups: [],
-    digitalContacts: [],
-    analogContacts: [],
-    rxGroupLists: [],
-    scanLists: [],
-  };
-  const resolutions = new Map(
-    resolveWireNames({
-      build,
-      library: effectiveLibrary,
-      entityKind: 'channel',
-      formatId: egress.formatId,
+  return projectChannelsToRadioDtos({
+    assembled: {
+      channels: [...channels],
+      channelMemorySlots: [...(channelMemorySlots ?? [])],
       profileId: egress.profileId,
-    }).map((resolution) => [resolution.libraryEntityId, resolution]),
-  );
-  const slotByChannelId = channelSlotIndexMap(channels, channelMemorySlots);
-  const dtos: RadioChannelDto[] = [];
-  const nxdnOptions = options?.nxdn === true ? { invalidRan: { count: 0 } } : undefined;
-  let nxdnOnly = 0;
-  let nxdnWithAnalog = 0;
-  channels.forEach((row, index) => {
-    const rxHz = row.entity.rxFrequency;
-    if (rxHz == null || rxHz <= 0) return;
-    const entity = row.entity;
-    const analog = entity.modeProfiles.find((p) => p.mode === 'fm' || p.mode === 'am');
-    const txHz = entity.txFrequency ?? rxHz;
-    const slotIndex = slotByChannelId.get(entity.id) ?? index + 1;
-    const rxOnly = effectiveForbidTransmit(entity, merged.channelBehaviourContext);
-    const resolution = resolutions.get(entity.id);
-    const wireName = resolution
-      ? resolution.effective
-      : row.wireNameOverride?.trim() || row.wireName;
-    if (resolution) {
-      pushWireNameResolutionWarning(warnings, {
-        entityKind: 'Channel',
-        remediation: resolution.remediation,
-        original: resolution.override ?? resolution.libraryName,
-        exported: resolution.effective,
-        limit: resolution.limit,
-        profileId: egress.profileId,
-      });
-    }
-    dtos.push({
-      slotIndex,
-      empty: false,
-      wireName,
-      rxHz,
-      txHz,
-      rxTone: channelToneToRadioTone(analog && 'rxTone' in analog ? analog.rxTone : 'none'),
-      txTone: channelToneToRadioTone(analog && 'txTone' in analog ? analog.txTone : 'none'),
-      powerPercent: entity.power,
-      bandwidth: bandwidthFromAnalogProfile(analog ?? { mode: 'fm', bandwidthKHz: null }),
-      ...(analog && 'squelch' in analog ? { squelchPercent: analog.squelch } : {}),
-      ...(rxOnly ? { rxOnly: true } : {}),
-      ...digitalFieldsFromChannel(entity, fkMaps, nxdnOptions),
-    });
-    if (nxdnOptions && entity.modeProfiles.some(isNxdnProfile)) {
-      const hasDmr = entity.modeProfiles.some(isDmrProfile);
-      if (!hasDmr && !analog) nxdnOnly++;
-      if (analog) nxdnWithAnalog++;
-    }
+    },
+    build,
+    library,
+    egress,
+    fkMaps,
+    options,
+    leanOnly: true,
   });
-  if (nxdnOptions) {
-    pushNxdnProjectionWarnings(warnings, {
-      nxdnOnly,
-      nxdnWithAnalog,
-      invalidRan: nxdnOptions.invalidRan.count,
-    });
-  }
-  return { dtos: truncateToRadioCapacity(dtos, egress, warnings), warnings };
 }
 
 function pushNxdnProjectionWarnings(
@@ -596,7 +629,8 @@ function pushNxdnProjectionWarnings(
 }
 
 /**
- * Expand (when MxN) then map to RadioChannelDto — same projection as CPS export / preview.
+ * The channel DTOs a Write sends: the target's shared channel expansion (the same records the
+ * Channels preview lists and the file export writes), one DTO per record.
  */
 export function expandAssembledChannelsToRadioDtos(
   assembled: AssembledBuild,
@@ -606,60 +640,5 @@ export function expandAssembledChannelsToRadioDtos(
   fkMaps?: RadioChannelFkMaps,
   options?: RadioChannelProjectionOptions,
 ): AssembledChannelsToRadioDtosResult {
-  if (!hasMxNChannelExpansion(build.radioTargetId)) {
-    return assembledChannelsToRadioDtosWithWarnings(
-      assembled.channels,
-      build,
-      egress,
-      fkMaps,
-      assembled.channelMemorySlots,
-      library,
-      options,
-    );
-  }
-
-  const warnings: ExportWarning[] = [];
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
-  const expanded = filterExpandedRowsByOverrides(
-    expandAllMxNChannels({
-      assembled,
-      library,
-      radioTargetId: build.radioTargetId,
-      options: merged,
-      warnings,
-      resolveSiteWireName: mxnSiteWireNameResolverForRadioTarget(build.radioTargetId),
-    }),
-    build.channelOverrides,
-  );
-
-  const channelById = new Map(assembled.channels.map((row) => [row.entity.id, row.entity]));
-  const dtos: RadioChannelDto[] = [];
-  let slotIndex = 1;
-
-  for (const projection of expanded) {
-    const channel = channelById.get(projection.sourceChannelId);
-    if (!channel) continue;
-    const rxHz = channel.rxFrequency;
-    if (rxHz == null || rxHz <= 0) continue;
-    const analog = channel.modeProfiles.find((p) => p.mode === 'fm' || p.mode === 'am');
-    const txHz = channel.txFrequency ?? rxHz;
-    const rxOnly = effectiveForbidTransmit(channel, merged.channelBehaviourContext);
-    dtos.push({
-      slotIndex,
-      empty: false,
-      wireName: projection.wireName,
-      rxHz,
-      txHz,
-      rxTone: channelToneToRadioTone(analog && 'rxTone' in analog ? analog.rxTone : 'none'),
-      txTone: channelToneToRadioTone(analog && 'txTone' in analog ? analog.txTone : 'none'),
-      powerPercent: channel.power,
-      bandwidth: bandwidthFromAnalogProfile(analog ?? { mode: 'fm', bandwidthKHz: null }),
-      ...(analog && 'squelch' in analog ? { squelchPercent: analog.squelch } : {}),
-      ...(rxOnly ? { rxOnly: true } : {}),
-      ...digitalFieldsFromProjection(projection, channel, fkMaps),
-    });
-    slotIndex += 1;
-  }
-
-  return { dtos: truncateToRadioCapacity(dtos, egress, warnings), warnings };
+  return projectChannelsToRadioDtos({ assembled, build, library, egress, fkMaps, options });
 }

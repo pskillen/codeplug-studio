@@ -36,6 +36,8 @@ import {
   type MultiTalkGroupLibrarySlice,
 } from './mxnExpandAll.ts';
 import { expandChannelWireRows } from './multiMode.ts';
+import { expandOpenGd77ChannelWireRows } from '@core/import-export/opengd77ExportModes.ts';
+import { expandRadioFoundryChannelWireRows } from '@core/import-export/formats/radiofoundry/radiofoundryExportModes.ts';
 import { applyWireNameLimits } from './exportWireNames.ts';
 import { expansionWireKey, modeExportNameSuffix } from './modeExportSuffix.ts';
 
@@ -60,7 +62,8 @@ export type TargetChannelRow = ExpandedMxNChannelRow &
 
 export interface ExpandChannelsForTargetArgs {
   assembled: AssembledBuild;
-  library: MultiTalkGroupLibrarySlice;
+  /** Talk groups and contacts for the RX-list fan-out; unused by rules that do not fan out. */
+  library?: MultiTalkGroupLibrarySlice;
   radioTargetId: string;
   options?: CpsExportOptions;
   warnings?: ExportWarning[];
@@ -89,6 +92,15 @@ function primaryOf(channel: Channel, profiles: readonly ChannelModeProfile[]): C
   return modes[0] ?? 'fm';
 }
 
+/** What a channel with no mode profile at all is written as. */
+const FALLBACK_PROFILE: ChannelModeProfile = {
+  mode: 'fm',
+  squelch: null,
+  rxTone: 'none',
+  txTone: 'none',
+  bandwidthKHz: null,
+};
+
 function contactFields(profile: ChannelModeProfile): {
   txContactRef: ExpandedMxNChannelRow['txContactRef'];
   rxGroupListId: string | null;
@@ -103,7 +115,8 @@ function contactFields(profile: ChannelModeProfile): {
 function mixedRow(channel: Channel, wireName: string): TargetChannelRow {
   const profiles = channel.modeProfiles;
   const txMode = primaryOf(channel, profiles);
-  const shown = profiles.find((profile) => profile.mode === txMode) ?? profiles[0]!;
+  const shown =
+    profiles.find((profile) => profile.mode === txMode) ?? profiles[0] ?? FALLBACK_PROFILE;
   return {
     sourceChannelId: channel.id,
     key: channel.id,
@@ -126,11 +139,18 @@ function onePerModeRows(
   radioTargetId: string,
 ): TargetChannelRow[] {
   const expandModes = options?.expandModes ?? true;
-  const radioFoundry = radioTargetFor(radioTargetId)?.firmwareId === 'radiofoundry';
+  const firmware = radioTargetFor(radioTargetId)?.firmwareId;
+  const radioFoundry = firmware === 'radiofoundry';
   const wireOptions: CpsExportOptions | undefined = radioFoundry
     ? { ...options, maxNameLength: options?.maxNameLength ?? RADIOFOUNDRY_LIMITS.NAME_MAX }
     : options;
-  return expandChannelWireRows(
+  // Each firmware's own filter says (as a note) which modes it leaves out of the channel.
+  const expand = radioFoundry
+    ? expandRadioFoundryChannelWireRows
+    : firmware === 'opengd77'
+      ? expandOpenGd77ChannelWireRows
+      : expandChannelWireRows;
+  return expand(
     row.entity,
     defaultWireName(row),
     expandModes,
@@ -204,7 +224,8 @@ function dmrNxdnSplitRows(
  * Rows come back in write order; the caller applies the build's per-row exclusions.
  */
 export function expandChannelsForTarget(args: ExpandChannelsForTargetArgs): TargetChannelRow[] {
-  const { assembled, library, radioTargetId, options } = args;
+  const { assembled, radioTargetId, options } = args;
+  const library = args.library ?? { talkGroups: [], digitalContacts: [] };
   const warnings = args.warnings ?? [];
   const rule = channelRecordRuleForTarget(radioTargetId);
 

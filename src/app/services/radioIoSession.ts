@@ -16,7 +16,11 @@ import {
 import { summariseRadioFoundryBuild } from '@core/radios/radiofoundry/firmware.ts';
 import { resolveAtD890ScanListTiming } from '@core/radios/anytone/at-d890uv/scanListWireDefaults.ts';
 import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
-import { assemble, type LibrarySlice } from '@core/services/assemble.ts';
+import {
+  assemble,
+  exportChannelEligibilityWarnings,
+  type LibrarySlice,
+} from '@core/services/assemble.ts';
 import {
   isRadioCloneHydrationBag,
   type RadioCloneHydrationBag,
@@ -607,10 +611,13 @@ export async function prepareRadioWriteImage(
     egress,
     projectionContext,
   );
+  // The same "left out / skipped" notes a file export shows, as info: what the radio did not get.
+  const droppedNotes = exportChannelEligibilityWarnings(build, library);
   const warnings = [
     ...projectionWarnings,
     ...projection.warnings,
     ...(radioFoundry?.warnings ?? []),
+    ...droppedNotes,
   ];
   const organisation: RadioWriteOrganisation = { ...projection.organisation };
   if (radioFoundry && radioFoundryOptions) {
@@ -640,7 +647,7 @@ export async function prepareRadioWriteImage(
     nxdn = {
       channels: withNxdn.channels,
       organisation: { ...withNxdn.organisation },
-      warnings: [...projectionWarnings, ...withNxdn.warnings],
+      warnings: [...projectionWarnings, ...withNxdn.warnings, ...droppedNotes],
     };
   }
   return {
