@@ -27,7 +27,7 @@ describe('chirp-kt-wp12 bad fixtures', () => {
     expect(result.diagnostics.some((d) => d.rule === 'name-length')).toBe(true);
   });
 
-  it('fails when row count exceeds max memory slots (200)', async () => {
+  it('fails when row count exceeds max memory slots (199)', async () => {
     const result = await verifyCodeplug({
       format: 'chirp',
       path: bad('over-slots'),

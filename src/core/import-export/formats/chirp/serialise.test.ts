@@ -234,10 +234,10 @@ describe('chirp/serialise', () => {
         profileId: 'chirp-kt-wp12',
       });
       expect(locations(three.csv)).toEqual(['1', '2', '3']);
-      const pinned = serialiseChirpCsv(flatBuild('chirp-kt-wp12', [200]), {
+      const pinned = serialiseChirpCsv(flatBuild('chirp-kt-wp12', [199]), {
         profileId: 'chirp-kt-wp12',
       });
-      expect(locations(pinned.csv)).toEqual(['200']);
+      expect(locations(pinned.csv)).toEqual(['199']);
     });
 
     it('chirp-rt95 still numbers from 1', () => {
