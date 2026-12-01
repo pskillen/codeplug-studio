@@ -8,10 +8,10 @@
 
 ### Frequency ranges (Studio eligibility)
 
-| Band (MHz) | Modes        | TX  |
-| ---------- | ------------ | --- |
-| 136–174    | FM, DMR, M17 | Yes |
-| 400–480    | FM, DMR, M17 | Yes |
+| Band (MHz) | Modes              | TX  |
+| ---------- | ------------------ | --- |
+| 136–174    | FM, DMR, M17, NXDN | Yes |
+| 400–480    | FM, DMR, M17, NXDN | Yes |
 
 Satellite keps: over the debug link when the build has satellite tracking on; see [RadioFoundry satellite keps](../../radiofoundry/satellite-keps.md).
 

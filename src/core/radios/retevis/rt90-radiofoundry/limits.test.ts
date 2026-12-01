@@ -23,10 +23,10 @@ describe('RT90_RADIOFOUNDRY_BOARD', () => {
 
   it('gives the RF row the board bands', () => {
     const caps = getRadioRfCapabilities('retevis-rt90-radiofoundry');
-    expect(caps?.supportedModes).toEqual(['fm', 'dmr', 'm17']);
+    expect(caps?.supportedModes).toEqual(['fm', 'dmr', 'm17', 'nxdn']);
     expect(caps?.frequencyRanges).toEqual([
-      { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17'] },
-      { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17'] },
+      { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn'] },
+      { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn'] },
     ]);
   });
 });

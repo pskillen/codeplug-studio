@@ -9,9 +9,15 @@ import {
   type ExportWarning,
 } from '@core/import-export/exportWarning.ts';
 
-/** FM, DMR and M17. The M17 base record is a DMR stand-in; the tag carries the mode. */
+/** What every "dropped" note says this codeplug stores. */
+export const RADIOFOUNDRY_STORED_MODES = 'FM, DMR, M17 and NXDN';
+
+/**
+ * FM, DMR, M17 and NXDN. An M17 or NXDN base record is a receive-only DMR stand-in; a tag in
+ * the settings area carries the mode.
+ */
 export function isRadioFoundryExportableMode(mode: ChannelMode): boolean {
-  return mode === 'fm' || mode === 'dmr' || mode === 'm17';
+  return mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn';
 }
 
 export function filterRadioFoundryExportChannel(
@@ -23,7 +29,7 @@ export function filterRadioFoundryExportChannel(
   if (supported.length === 0) {
     pushGeneralWarning(
       warnings,
-      `Channel "${label}" was dropped. This codeplug stores FM, DMR and M17 only.`,
+      `Channel "${label}" was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
     );
     return null;
   }
@@ -31,7 +37,7 @@ export function filterRadioFoundryExportChannel(
     if (isRadioFoundryExportableMode(profile.mode)) continue;
     pushGeneralInfoWarning(
       warnings,
-      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores FM, DMR and M17 only.`,
+      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
     );
   }
   if (supported.length === channel.modeProfiles.length) {

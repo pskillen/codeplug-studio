@@ -17,6 +17,7 @@ import type {
   ChannelModeProfileAnalog,
   ChannelModeProfileDMR,
   ChannelModeProfileM17,
+  ChannelModeProfileNxdn,
   NumericOwnDigitalId,
   OwnDigitalId,
 } from '@core/models/library.ts';
@@ -44,7 +45,18 @@ import {
 } from '@core/radios/radiofoundry/firmware.ts';
 import { sanitiseAsciiWireString } from '@core/import-export/sanitiseAsciiWireString.ts';
 import { filterExpandedRowsByOverrides } from '@core/domain/formatBuildOverrides.ts';
-import { expandRadioFoundryChannelWireRows } from './radiofoundryExportModes.ts';
+import {
+  RADIOFOUNDRY_STORED_MODES,
+  expandRadioFoundryChannelWireRows,
+} from './radiofoundryExportModes.ts';
+import {
+  NXDN_RADIO_WIDE_KEY,
+  RADIOFOUNDRY_KIND_NXDN,
+  encodeNxdnChannelBlock,
+  encodeNxdnUnitIdRecord,
+  isNxdnRan,
+  isNxdnUnitId,
+} from './nxdn.ts';
 import { resolveRadioFoundryProfile, type RadioFoundryRadioProfile } from './profiles.ts';
 import { radioFoundryLevelToByte } from './power.ts';
 import { RADIOFOUNDRY_KIND_M17, writeRadioFoundryChannelTag } from './channelTags.ts';
@@ -100,12 +112,17 @@ export class RadioFoundryExportError extends Error {
   }
 }
 
-/** Tags and the radio-wide callsign for M17 rows that survived overrides and the cap. */
-export interface RadioFoundryM17SettingsIntent {
-  /** Channel number → full tag value. */
+/** Tags and radio-wide records for the M17 and NXDN rows that survived overrides and the cap. */
+export interface RadioFoundryModeSettingsIntent {
+  /** Channel number → full tag value (kind 6 M17, kind 4 NXDN). */
   channelTags: ReadonlyMap<number, Uint8Array>;
   /** 10-byte 0x0A06. Absent leaves the radio's record. */
   callsignRecord?: Uint8Array;
+  /** 2-byte 0x0A04, the NXDN unit ID. Absent leaves the radio's record. */
+  nxdnUnitIdRecord?: Uint8Array;
+  /** Which kinds have a tag: file-export notes differ. */
+  hasM17: boolean;
+  hasNxdn: boolean;
 }
 
 export interface RadioFoundryImage {
@@ -119,15 +136,15 @@ export interface RadioFoundryImage {
   owned: Uint8Array;
   warnings: ExportWarning[];
   /** Set when this image wrote at least one M17 channel. Absent from the cable bytes. */
-  m17Settings?: RadioFoundryM17SettingsIntent;
+  modeSettings?: RadioFoundryModeSettingsIntent;
   /** M17 contact records in the contact table (type 0x86). */
   m17ContactCount: number;
 }
 
-type KeptMode = 'fm' | 'dmr' | 'm17';
+type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn';
 
 function asKeptMode(mode: string): KeptMode | null {
-  if (mode === 'fm' || mode === 'dmr' || mode === 'm17') return mode;
+  if (mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn') return mode;
   return null;
 }
 
@@ -212,10 +229,10 @@ export function serialiseRadioFoundryCodeplugWithProfile(
   warnScanLists(assembled, warnings);
   // 0xE000-0xEFFF stays 0xFF and unowned. A file export fills it when M17 rows exist.
   pushGeneralInfoWarning(warnings, SETTINGS_AREA_KEPT_NOTE);
-  const m17Settings = m17SettingsIntent(
+  const modeSettings = modeSettingsIntent(
     image,
     assembled.ownDigitalIds ?? [],
-    channels.m17Tags,
+    channels.modeTags,
     warnings,
   );
 
@@ -223,7 +240,7 @@ export function serialiseRadioFoundryCodeplugWithProfile(
     bytes: image,
     owned,
     warnings,
-    ...(m17Settings ? { m17Settings } : {}),
+    ...(modeSettings ? { modeSettings } : {}),
     m17ContactCount,
   };
 }
@@ -273,7 +290,7 @@ function writeChannels(
   warnings: ExportWarning[],
   options: CpsExportOptions | undefined,
   codec: RadioFoundryRadioProfile,
-): { numbers: Map<string, number[]>; m17Tags: Map<number, Uint8Array> } {
+): { numbers: Map<string, number[]>; modeTags: Map<number, Uint8Array> } {
   zeroChannelBitmaps(image, owned);
   const expandModes = options?.expandModes ?? true;
   const profileId = options?.profileId ?? assembled.profileId ?? codec.id;
@@ -324,7 +341,7 @@ function writeChannels(
   }
 
   const numbers = new Map<string, number[]>();
-  const m17Tags = new Map<number, Uint8Array>();
+  const modeTags = new Map<number, Uint8Array>();
   let channelNumber = 0;
   for (const item of pending) {
     channelNumber += 1;
@@ -349,42 +366,40 @@ function writeChannels(
       warnings,
       options,
       codec,
-      m17Tags,
+      modeTags,
     );
     markInUse(image, channel.number);
   }
-  return { numbers, m17Tags };
+  return { numbers, modeTags };
 }
 
 function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode | null {
   const channel = row.entity;
   const label = row.wireName || channel.name;
-  const supported = channel.modeProfiles.filter(
-    (profile) => profile.mode === 'fm' || profile.mode === 'dmr' || profile.mode === 'm17',
-  );
+  const supported = channel.modeProfiles.flatMap((profile) => asKeptMode(profile.mode) ?? []);
   if (supported.length === 0) {
     pushGeneralWarning(
       warnings,
-      `Channel "${label}" was dropped. This codeplug stores FM, DMR and M17 only.`,
+      `Channel "${label}" was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
     );
     return null;
   }
   for (const profile of channel.modeProfiles) {
-    if (profile.mode === 'fm' || profile.mode === 'dmr' || profile.mode === 'm17') continue;
+    if (asKeptMode(profile.mode)) continue;
     pushGeneralInfoWarning(
       warnings,
-      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores FM, DMR and M17 only.`,
+      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
     );
   }
-  if (supported.length === 1) return asKeptMode(supported[0]!.mode);
-  const primary = supported.find((profile) => profile.mode === channel.primaryMode);
-  let kept: KeptMode = 'dmr';
-  if (primary?.mode === 'fm' || primary?.mode === 'dmr' || primary?.mode === 'm17') {
-    kept = primary.mode;
-  } else if (!supported.some((profile) => profile.mode === 'dmr')) {
-    kept = supported.some((profile) => profile.mode === 'fm') ? 'fm' : 'm17';
-  }
-  const keptLabel = kept === 'dmr' ? 'DMR' : kept === 'fm' ? 'FM' : 'M17';
+  if (supported.length === 1) return supported[0]!;
+  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN.
+  const primary = channel.primaryMode ? asKeptMode(channel.primaryMode) : null;
+  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn'];
+  const kept =
+    primary && supported.includes(primary)
+      ? primary
+      : order.find((mode) => supported.includes(mode))!;
+  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN' }[kept];
   pushGeneralInfoWarning(warnings, `Channel "${label}" has more than one mode; kept ${keptLabel}.`);
   return kept;
 }
@@ -400,7 +415,7 @@ function writeChannelRecord(
   warnings: ExportWarning[],
   options: CpsExportOptions | undefined,
   codec: RadioFoundryRadioProfile,
-  m17Tags: Map<number, Uint8Array>,
+  modeTags: Map<number, Uint8Array>,
 ): void {
   const { row, mode } = channel;
   const entity = row.entity;
@@ -437,7 +452,7 @@ function writeChannelRecord(
   record[0x23] = 0xff;
   record[0x26] = 0;
   record[0x27] = 0x00;
-  record[0x28] = mode === 'm17' ? 0x00 : 0x16;
+  record[0x28] = mode === 'm17' || mode === 'nxdn' ? 0x00 : 0x16;
   record[0x29] = 0x00;
   record[0x33] = 0;
   record[0x37] = 0;
@@ -462,7 +477,7 @@ function writeChannelRecord(
   writeSharedChannelFields(record, channel, options);
   if (mode === 'm17' && profile?.mode === 'm17') {
     writeM17StandIn(record);
-    m17Tags.set(
+    modeTags.set(
       channel.number,
       writeRadioFoundryChannelTag({
         kind: RADIOFOUNDRY_KIND_M17,
@@ -474,6 +489,101 @@ function writeChannelRecord(
       }),
     );
   }
+  if (mode === 'nxdn' && profile?.mode === 'nxdn') {
+    writeM17StandIn(record);
+    writeNxdnTalkTarget(record, profile, label, assembled, contacts, warnings);
+    writeNxdnUnitId(record, profile, assembled.ownDigitalIds ?? [], label, warnings);
+    modeTags.set(
+      channel.number,
+      writeRadioFoundryChannelTag({
+        kind: RADIOFOUNDRY_KIND_NXDN,
+        system: null,
+        storedName: record.subarray(0, 16),
+        txAllowed:
+          resolveEffectiveForbidTransmit(entity, options?.channelBehaviourContext) !== 'forbid',
+        block: nxdnParameterBlock(profile, label, warnings),
+      }),
+    );
+  }
+}
+
+/**
+ * The talk target of an NXDN channel is its base record's contact: a group record is the group,
+ * a private record a unit call, none is group 1 (nxdn-codeplug.md 2).
+ */
+function writeNxdnTalkTarget(
+  record: Uint8Array,
+  profile: ChannelModeProfileNxdn,
+  label: string,
+  assembled: AssembledBuild,
+  contacts: ContactSlots,
+  warnings: ExportWarning[],
+): void {
+  if (profile.contactRef == null) return;
+  const key = contactKey(profile.contactRef);
+  const slot = contacts.nxdnIndexByKey.get(key) ?? 0;
+  if (slot === 0) {
+    const called = calledContactLabel(assembled, profile.contactRef);
+    const why = contacts.droppedKeys.has(key)
+      ? `did not fit in the ${LIMITS.CONTACTS_MAX}-slot contact table`
+      : 'is not an NXDN talk group or contact in the contact table';
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" calls ${called}, which ${why}. The channel was written with no contact, so the radio calls NXDN group 1 on it.`,
+    );
+    return;
+  }
+  record[0x2e] = slot & 0xff;
+  record[0x2f] = (slot >> 8) & 0xff;
+}
+
+/** A channel that names an NXDN ID other than the default carries it in the per-channel ID field. */
+function writeNxdnUnitId(
+  record: Uint8Array,
+  profile: ChannelModeProfileNxdn,
+  ids: readonly OwnDigitalId[],
+  label: string,
+  warnings: ExportWarning[],
+): void {
+  if (!profile.ownDigitalIdId) return;
+  const chosen = ids.find((row) => row.id === profile.ownDigitalIdId);
+  if (chosen && chosen.id === defaultOwnDigitalId(ids, 'nxdn')?.id) return;
+  if (!chosen || chosen.protocol !== 'nxdn' || !isNxdnUnitId(chosen.number)) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" points at an own ID that cannot be stored as its NXDN unit ID, so it uses the radio-wide one.`,
+    );
+    return;
+  }
+  record[0x26] |= 0x80;
+  record[0x27] = (chosen.number >> 16) & 0xff;
+  record[0x28] = (chosen.number >> 8) & 0xff;
+  record[0x29] = chosen.number & 0xff;
+}
+
+function nxdnParameterBlock(
+  profile: ChannelModeProfileNxdn,
+  label: string,
+  warnings: ExportWarning[],
+): Uint8Array {
+  const ran = (value: number | null, which: 'RX' | 'TX'): number | null => {
+    if (value == null) return null;
+    if (isNxdnRan(value)) return value;
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" ${which} RAN ${value} is outside 0-63 and was written as not set.`,
+    );
+    return null;
+  };
+  const rxRan = ran(profile.rxRan, 'RX') ?? 0;
+  const txRan = ran(profile.txRan, 'TX');
+  return encodeNxdnChannelBlock({
+    rxRan,
+    // The radio sends the RX RAN when no TX RAN is stored, so store one only when it differs.
+    txRan: txRan != null && txRan !== rxRan ? txRan : null,
+    // Not set in the library: 6.25 kHz, as a new NXDN channel is on other radios.
+    rate: profile.nxdnRate === 'nxdn96' ? 'nxdn96' : 'nxdn48',
+  });
 }
 
 /** DMR, receive-only, 12.5 kHz, and no DMR contact, list, colour code, timeslot or per-channel ID. */
@@ -541,15 +651,55 @@ function storedRadioName(image: Uint8Array): string {
 
 const M17_CALLSIGN_OVERRIDE = "The radio's own settings can override it.";
 
-function m17SettingsIntent(
+function modeSettingsIntent(
   image: Uint8Array,
   ids: readonly OwnDigitalId[],
   tags: ReadonlyMap<number, Uint8Array>,
   warnings: ExportWarning[],
-): RadioFoundryM17SettingsIntent | undefined {
+): RadioFoundryModeSettingsIntent | undefined {
   if (tags.size === 0) return undefined;
+  const kinds = new Set([...tags.values()].map((tag) => tag[0]));
+  const intent: RadioFoundryModeSettingsIntent = {
+    channelTags: tags,
+    hasM17: kinds.has(RADIOFOUNDRY_KIND_M17),
+    hasNxdn: kinds.has(RADIOFOUNDRY_KIND_NXDN),
+  };
+  if (intent.hasM17) m17RadioWide(image, ids, intent, warnings);
+  if (intent.hasNxdn) nxdnRadioWide(ids, intent, warnings);
+  return intent;
+}
+
+/** The default NXDN ID is the radio-wide unit ID. Without one the radio uses its DMR ID where that is 1-65519, else 1. */
+function nxdnRadioWide(
+  ids: readonly OwnDigitalId[],
+  intent: RadioFoundryModeSettingsIntent,
+  warnings: ExportWarning[],
+): void {
+  const unit = defaultOwnDigitalId(ids, 'nxdn');
+  if (!unit) {
+    pushGeneralInfoWarning(
+      warnings,
+      'No default NXDN ID is set, so the radio keeps the NXDN unit ID it has (its DMR ID when that is 1-65519, else 1).',
+    );
+    return;
+  }
+  const record = encodeNxdnUnitIdRecord(unit.number);
+  if (record) intent.nxdnUnitIdRecord = record;
+  else {
+    pushGeneralWarning(
+      warnings,
+      `The default NXDN ID ${unit.number} is outside 1-65519 and cannot be stored, so the radio keeps its own.`,
+    );
+  }
+}
+
+function m17RadioWide(
+  image: Uint8Array,
+  ids: readonly OwnDigitalId[],
+  intent: RadioFoundryModeSettingsIntent,
+  warnings: ExportWarning[],
+): void {
   if (!RADIOFOUNDRY_M17_CAN_ON_AIR) pushGeneralInfoWarning(warnings, RADIOFOUNDRY_M17_CAN_NOTE);
-  const intent: RadioFoundryM17SettingsIntent = { channelTags: tags };
   const callsign = defaultOwnDigitalId(ids, 'm17');
   if (callsign) {
     const record = encodeM17CallsignRecord(callsign.callsign);
@@ -560,7 +710,7 @@ function m17SettingsIntent(
         `The default M17 callsign "${callsign.callsign}" cannot be stored, so the radio keeps its own. ${M17_CALLSIGN_OVERRIDE}`,
       );
     }
-    return intent;
+    return;
   }
   const fallback = m17CallsignFromRadioName(storedRadioName(image));
   if (fallback) {
@@ -574,7 +724,6 @@ function m17SettingsIntent(
       `No default M17 callsign is set, and this radio's name is not a valid M17 callsign, so the radio refuses M17 voice and packet. ${M17_CALLSIGN_OVERRIDE}`,
     );
   }
-  return intent;
 }
 
 export const RADIOFOUNDRY_FILE_SETTINGS_REPLACED =
@@ -582,6 +731,14 @@ export const RADIOFOUNDRY_FILE_SETTINGS_REPLACED =
 
 export const RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE =
   'This file holds M17 contacts. They need a RadioFoundry firmware that stores M17 contacts; an older one shows those slots as empty and may reuse them.';
+
+export const RADIOFOUNDRY_NXDN_FIRMWARE_NOTE =
+  'NXDN runs only on a firmware build that includes NXDN. On any other, an NXDN channel tunes and stays silent.';
+
+function modeRecordsLabel(intent: RadioFoundryModeSettingsIntent): string {
+  if (intent.hasM17 && intent.hasNxdn) return 'M17 and NXDN';
+  return intent.hasNxdn ? 'NXDN' : 'M17';
+}
 
 export const RADIOFOUNDRY_M17_FIRMWARE_NOTE =
   'M17 runs only on a firmware build that includes M17. Voice is not part of this firmware yet.';
@@ -597,30 +754,37 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
   if (source.m17ContactCount > 0) {
     pushGeneralInfoWarning(image.warnings, RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE);
   }
-  if (!image.m17Settings) return image;
-  const entries: SettingsAreaValue[] = [...image.m17Settings.channelTags.entries()]
+  if (!image.modeSettings) return image;
+  const entries: SettingsAreaValue[] = [...image.modeSettings.channelTags.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([channelNumber, value]) => ({
       key: 0x0400 + channelNumber - 1,
       value,
     }));
-  if (image.m17Settings.callsignRecord) {
-    entries.push({ key: M17_RADIO_WIDE_KEY, value: image.m17Settings.callsignRecord });
+  if (image.modeSettings.nxdnUnitIdRecord) {
+    entries.push({ key: NXDN_RADIO_WIDE_KEY, value: image.modeSettings.nxdnUnitIdRecord });
   }
+  if (image.modeSettings.callsignRecord) {
+    entries.push({ key: M17_RADIO_WIDE_KEY, value: image.modeSettings.callsignRecord });
+  }
+  const firmwareNotes = [
+    ...(image.modeSettings.hasM17 ? [RADIOFOUNDRY_M17_FIRMWARE_NOTE] : []),
+    ...(image.modeSettings.hasNxdn ? [RADIOFOUNDRY_NXDN_FIRMWARE_NOTE] : []),
+  ];
   const encoded = encodeRadioFoundrySettingsSector(entries);
   if (!encoded.ok) {
     const warnings = [...image.warnings];
-    pushGeneralInfoWarning(warnings, RADIOFOUNDRY_M17_FIRMWARE_NOTE);
+    for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note);
     pushGeneralWarning(
       warnings,
-      `The RadioFoundry settings area cannot hold these M17 records (short by ${encoded.overflowBytes} bytes). The file leaves that area blank.`,
+      `The RadioFoundry settings area cannot hold these ${modeRecordsLabel(image.modeSettings)} records (short by ${encoded.overflowBytes} bytes). The file leaves that area blank.`,
     );
     return { ...image, warnings };
   }
   const warnings = image.warnings.filter(
     (warning) => !(warning.kind === 'general' && warning.message === SETTINGS_AREA_KEPT_NOTE),
   );
-  pushGeneralInfoWarning(warnings, RADIOFOUNDRY_M17_FIRMWARE_NOTE);
+  for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note);
   const bytes = image.bytes.slice();
   bytes.set(encoded.sector, SETTINGS_AREA_ADDRESS);
   pushGeneralWarning(warnings, RADIOFOUNDRY_FILE_SETTINGS_REPLACED);
@@ -875,6 +1039,8 @@ function squelchByte(percent: number | null): number {
 /** Slots of the DMR contacts (group, private, all call): what a DMR channel or an RX list may point at. */
 interface ContactSlots {
   indexByKey: Map<string, number>;
+  /** Slots of the NXDN talk groups and contacts: what an NXDN channel may call. */
+  nxdnIndexByKey: Map<string, number>;
   /** Rows cut past the contact limit. */
   droppedKeys: ReadonlySet<string>;
 }
@@ -943,13 +1109,15 @@ function writeContacts(
   }
   // A channel or RX list must never point at an M17 slot: the radio reads that as "none".
   const indexByKey = new Map<string, number>();
+  const nxdnIndexByKey = new Map<string, number>();
   for (const row of rows) {
     const slot = pool.slotByKey.get(row.key);
     // DMR rows only: a DMR channel or RX list must not take a P25 or NXDN record for a DMR contact.
     if (slot != null && row.mode === 'dmr') indexByKey.set(row.key, slot);
+    if (slot != null && row.mode === 'nxdn') nxdnIndexByKey.set(row.key, slot);
   }
   return {
-    slots: { indexByKey, droppedKeys: pool.droppedKeys },
+    slots: { indexByKey, nxdnIndexByKey, droppedKeys: pool.droppedKeys },
     cloneIndex,
     m17ContactCount: pool.slotsByMode.m17,
   };
@@ -1166,6 +1334,14 @@ function collectP25AndNxdnContacts(
   warnings: ExportWarning[],
 ): ContactPoolRow[] {
   const rows: ContactPoolRow[] = [];
+  // What a written NXDN channel calls goes first, with the rows DMR channels use.
+  const called = new Set<string>();
+  for (const row of assembled.channels) {
+    for (const profile of row.entity.modeProfiles) {
+      if (profile.mode === 'nxdn' && profile.contactRef) called.add(contactKey(profile.contactRef));
+    }
+  }
+  const isCalled = (mode: 'nxdn' | 'p25', key: string) => mode === 'nxdn' && called.has(key);
   for (const row of assembled.talkGroups) {
     const mode = numericPoolMode(row.entity.mode);
     if (mode == null) continue;
@@ -1177,10 +1353,11 @@ function collectP25AndNxdnContacts(
       );
       continue;
     }
+    const key = contactKey({ kind: 'talkGroup', id: row.entity.id });
     rows.push({
-      key: contactKey({ kind: 'talkGroup', id: row.entity.id }),
+      key,
       mode,
-      referenced: false,
+      referenced: isCalled(mode, key),
       record: numericContactRecord(row.wireName, row.entity.digitalId, 0, 0x01, warnings),
     });
   }
@@ -1195,10 +1372,11 @@ function collectP25AndNxdnContacts(
       );
       continue;
     }
+    const key = contactKey({ kind: 'digitalContact', id: row.entity.id });
     rows.push({
-      key: contactKey({ kind: 'digitalContact', id: row.entity.id }),
+      key,
       mode,
-      referenced: false,
+      referenced: isCalled(mode, key),
       record: numericContactRecord(row.wireName, row.entity.digitalId, 1, 0x01, warnings),
     });
   }

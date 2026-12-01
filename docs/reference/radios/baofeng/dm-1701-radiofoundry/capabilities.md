@@ -12,10 +12,10 @@ Studio writes FM, conventional DMR and M17 to this radio.
 
 ### Frequency ranges (Studio eligibility)
 
-| Band (MHz) | Modes        | TX  |
-| ---------- | ------------ | --- |
-| 136–174    | FM, DMR, M17 | Yes |
-| 400–480    | FM, DMR, M17 | Yes |
+| Band (MHz) | Modes              | TX  |
+| ---------- | ------------------ | --- |
+| 136–174    | FM, DMR, M17, NXDN | Yes |
+| 400–480    | FM, DMR, M17, NXDN | Yes |
 
 Source: [limits.md](limits.md) and `src/core/radio-targets/rfCapabilities.ts`.
 

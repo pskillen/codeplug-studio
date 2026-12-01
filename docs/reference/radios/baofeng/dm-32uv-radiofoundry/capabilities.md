@@ -14,10 +14,10 @@ Studio writes FM, conventional DMR and M17 to this radio. Other modes are not of
 
 Inclusive MHz bands used when filtering build lists and export. See [channel-eligibility.md](../../../../features/builds/channel-eligibility.md).
 
-| Band (MHz) | Modes        | TX  |
-| ---------- | ------------ | --- |
-| 136–174    | FM, DMR, M17 | Yes |
-| 400–480    | FM, DMR, M17 | Yes |
+| Band (MHz) | Modes              | TX  |
+| ---------- | ------------------ | --- |
+| 136–174    | FM, DMR, M17, NXDN | Yes |
+| 400–480    | FM, DMR, M17, NXDN | Yes |
 
 Source: the board bands in [limits.md](limits.md) (`DM32UV_RADIOFOUNDRY_BOARD.BANDS_HZ`); the row is in `src/core/radio-targets/rfCapabilities.ts` and a test pins it to them.
 

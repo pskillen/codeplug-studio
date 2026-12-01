@@ -117,7 +117,7 @@ describe('RadioFoundry M17 export', () => {
     expect(image.bytes[record + 0x31]).toBe(0);
     expect(image.bytes[record + 0x33]! & 0x04).toBe(0x04);
     expect(image.bytes[record + 0x33]! & 0x02).toBe(0);
-    const tag = image.m17Settings?.channelTags.get(1);
+    const tag = image.modeSettings?.channelTags.get(1);
     expect(tag).toBeDefined();
     if (!tag) return;
     expect(tag[0]).toBe(RADIOFOUNDRY_KIND_M17);
@@ -200,14 +200,14 @@ describe('RadioFoundry M17 export', () => {
     expect(invalid.warnings.map(formatExportWarning).join('\n')).toContain(
       'not a valid M17 callsign',
     );
-    expect(invalid.m17Settings?.callsignRecord).toBeUndefined();
+    expect(invalid.modeSettings?.callsignRecord).toBeUndefined();
     const valid = serialiseRadioFoundryCodeplug(
       assembled({ channels: [row], ownDigitalIds: [ownId('M0ABC-1')] }),
     );
     expect(valid.warnings.map(formatExportWarning).join('\n')).toContain(
       "This radio's name gives M0ABC",
     );
-    expect(valid.m17Settings?.callsignRecord).toBeUndefined();
+    expect(valid.modeSettings?.callsignRecord).toBeUndefined();
   });
 
   it('gives every shortened M17 copy its own live tag', () => {
@@ -219,12 +219,12 @@ describe('RadioFoundry M17 export', () => {
       ]),
     );
     const image = serialiseRadioFoundryCodeplug(assembled({ channels: rows }));
-    const names = [...image.m17Settings!.channelTags.keys()].map((number) =>
+    const names = [...image.modeSettings!.channelTags.keys()].map((number) =>
       fieldText(image.bytes, channelSlotAddress(number).record, RADIOFOUNDRY_LIMITS.NAME_MAX),
     );
     expect(names.every((name) => name.length <= RADIOFOUNDRY_LIMITS.NAME_MAX)).toBe(true);
     expect(new Set(names).size).toBe(names.length);
-    for (const [number, tag] of image.m17Settings!.channelTags) {
+    for (const [number, tag] of image.modeSettings!.channelTags) {
       const at = channelSlotAddress(number).record;
       expect(tag.length).toBe(12);
       expect(
@@ -247,7 +247,7 @@ describe('RadioFoundry M17 export', () => {
         { libraryEntityId: expansionWireKey(dropped.entity.id, 'm17'), excluded: true },
       ],
     });
-    expect([...image.m17Settings!.channelTags.keys()]).toEqual([1]);
+    expect([...image.modeSettings!.channelTags.keys()]).toEqual([1]);
     expect(image.bytes[channelSlotAddress(2).record + 0x18]).toBe(0);
   });
 
@@ -264,7 +264,7 @@ describe('RadioFoundry M17 export', () => {
       expandModes: false,
     });
     expect(fieldText(image.bytes, channelSlotAddress(1).record, 16)).toBe('Hub');
-    expect(image.m17Settings?.channelTags.size).toBe(1);
+    expect(image.modeSettings?.channelTags.size).toBe(1);
     expect(image.bytes[channelSlotAddress(2).record]).toBe(0xff);
   });
 });
@@ -277,7 +277,7 @@ describe('RadioFoundry M17 destination picked from a contact', () => {
   });
 
   function tagBlock(image: ReturnType<typeof serialiseRadioFoundryCodeplug>): Uint8Array {
-    return image.m17Settings!.channelTags.get(1)!.subarray(5, 12);
+    return image.modeSettings!.channelTags.get(1)!.subarray(5, 12);
   }
 
   it("writes the contact's callsign as it is now, and no contact slot on the channel", () => {

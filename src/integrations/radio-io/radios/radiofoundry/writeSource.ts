@@ -67,10 +67,12 @@ export interface RadioFoundryCableSettingsIntent {
   channelTags: ReadonlyMap<number, Uint8Array>;
   /** 10-byte 0x0A06. Absent leaves the radio's record, including bytes past 10. */
   callsignRecord?: Uint8Array;
+  /** 2-byte 0x0A04, the NXDN unit ID. Absent leaves the radio's record. */
+  nxdnUnitIdRecord?: Uint8Array;
 }
 
 export const RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE =
-  'Writing to the radio merges its settings area: channel tags are rewritten from this codeplug, and tones, systems, keys and the M17 callsign already on the radio stay unless this codeplug sets a default M17 callsign.';
+  'Writing to the radio merges its settings area: channel tags are rewritten from this codeplug, and tones, systems, keys, the M17 callsign and the NXDN unit ID already on the radio stay unless this codeplug sets a default M17 callsign or NXDN ID.';
 
 export interface RadioFoundryWriteSource {
   bytes: Uint8Array;
@@ -127,7 +129,7 @@ export function radioFoundryWriteSourceFromAssembled(
           options?.board ?? DM32UV_RADIOFOUNDRY_CABLE_BOARD,
         )
       : undefined;
-  const m17 = image.m17Settings;
+  const m17 = image.modeSettings;
   return {
     bytes: image.bytes,
     owned: image.owned,
@@ -136,6 +138,7 @@ export function radioFoundryWriteSourceFromAssembled(
       ownsChannelTable: radioFoundryWriteOwnsChannelTable(image.owned),
       channelTags: m17?.channelTags ?? new Map(),
       ...(m17?.callsignRecord ? { callsignRecord: m17.callsignRecord } : {}),
+      ...(m17?.nxdnUnitIdRecord ? { nxdnUnitIdRecord: m17.nxdnUnitIdRecord } : {}),
     },
     m17ContactCount,
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),

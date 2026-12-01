@@ -516,6 +516,8 @@ export async function prepareRadioWriteImage(
   channels: readonly RadioChannelDto[];
   /** An assembled channel has an M17 mode profile. Vendor-neutral; not a radio wire field. */
   includesM17?: boolean;
+  /** An assembled channel has an NXDN mode profile. Vendor-neutral; not a radio wire field. */
+  includesNxdn?: boolean;
   /** M17 contacts the write would store, when the radio keeps them. */
   m17ContactCount?: number;
   /** AT-D890UV MM9PDY with NXDN content or a default NXDN ID: the projection to use if the radio has NXDN enabled. */
@@ -647,6 +649,9 @@ export async function prepareRadioWriteImage(
     organisation,
     channels: projection.channels,
     includesM17: assembledHasM17Channels(assembled),
+    includesNxdn: assembled.channels.some((row) =>
+      row.entity.modeProfiles.some((profile) => profile.mode === 'nxdn'),
+    ),
     ...(radioFoundry?.m17ContactCount ? { m17ContactCount: radioFoundry.m17ContactCount } : {}),
     ...(nxdn ? { nxdn } : {}),
     ...(radioFoundry
