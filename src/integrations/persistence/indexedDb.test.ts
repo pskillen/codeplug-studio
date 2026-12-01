@@ -13,7 +13,7 @@ import {
 import { ownDigitalIdValue } from '@core/domain/ownDigitalIds.ts';
 import type { Channel } from '@core/models/library.ts';
 import type { Satellite } from '@core/models/satellite.ts';
-import { IndexedDbProjectPersistence } from './indexedDb.ts';
+import { IndexedDbProjectPersistence, StorageOutdatedError } from './indexedDb.ts';
 import type { PersistenceChange } from './types.ts';
 
 let counter = 0;
@@ -732,5 +732,56 @@ describe('IndexedDbProjectPersistence', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.maidenheadLocator).toBe('IO86');
     expect(await store.getTrackingSettings(meta.projectId, first.id)).toBeNull();
+  });
+});
+
+describe('IndexedDbProjectPersistence: a second tab on another version', () => {
+  function openAt(name: string, version: number, onVersionChange?: () => void) {
+    return new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(name, version);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('projects')) {
+          req.result.createObjectStore('projects', { keyPath: ['projectId', 'id'] });
+        }
+      };
+      req.onsuccess = () => {
+        if (onVersionChange) req.result.onversionchange = onVersionChange;
+        resolve(req.result);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  it('reports a blocked upgrade, then carries on once the old connection closes', async () => {
+    const dbName = `blocked-db-${counter++}`;
+    const old = await openAt(dbName, 31); // an old tab that ignores versionchange
+    const store = new IndexedDbProjectPersistence(dbName);
+    open.add(store);
+    const seen: string[] = [];
+    store.onStorageStatus((s) => seen.push(s));
+
+    const pending = store.listProjects();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(store.getStorageStatus()).toBe('blocked');
+
+    old.close();
+    await expect(pending).resolves.toEqual([]);
+    expect(store.getStorageStatus()).toBe('ok');
+    expect(seen).toEqual(['blocked', 'ok']);
+  });
+
+  it('closes its connection when a newer tab upgrades, and refuses further use', async () => {
+    const dbName = `outdated-db-${counter++}`;
+    const store = new IndexedDbProjectPersistence(dbName);
+    open.add(store);
+    await store.listProjects();
+    expect(store.getStorageStatus()).toBe('ok');
+
+    // A newer tab opens at a higher version: must not be blocked by this tab.
+    const upgraded = await openAt(dbName, 9999);
+    upgraded.close();
+
+    expect(store.getStorageStatus()).toBe('outdated');
+    await expect(store.listProjects()).rejects.toBeInstanceOf(StorageOutdatedError);
   });
 });
