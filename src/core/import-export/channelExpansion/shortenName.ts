@@ -58,10 +58,19 @@ function isDesignatorToken(token: string): boolean {
   return /^[A-Za-z]{1,3}\d+[A-Za-z]{0,2}$/.test(token);
 }
 
+/**
+ * A callsign with a hyphenated suffix, e.g. a repeater's `GB3IM-S` / `GB3IM-C`. The suffix is part of
+ * the identity (distinct repeaters), so the token must never be split or have its suffix dropped.
+ */
+function isHyphenatedCallsign(token: string): boolean {
+  const m = /^(.+)-([A-Za-z0-9]{1,2})$/.exec(token);
+  return m != null && isCallsignToken(m[1]!);
+}
+
 function isProtectedToken(token: string): boolean {
   if (!token) return true;
   if (token === '-F' || token === '-D') return true;
-  if (isCallsignToken(token)) return true;
+  if (isCallsignToken(token) || isHyphenatedCallsign(token)) return true;
   if (isTimeslotToken(token)) return true;
   if (isDesignatorToken(token)) return true;
   return false;
@@ -166,17 +175,21 @@ function applyVowelSqueezeProgressive(stem: string, maxLen: number): string {
 function splitSegments(stem: string): { text: string; sep: '' | ' ' | '-' }[] {
   const trimmed = stem.trim();
   if (!trimmed) return [];
-  const parts = trimmed.split(/([ -])/);
   const segments: { text: string; sep: '' | ' ' | '-' }[] = [];
-  let pendingSep: '' | ' ' | '-' = '';
-  for (const part of parts) {
-    if (part === ' ' || part === '-') {
-      pendingSep = part;
-      continue;
+  for (const word of trimmed.split(/\s+/)) {
+    // A whole callsign with its hyphenated suffix (GB3IM-S, GB7XX-B) is one unit: its `-S` is
+    // part of the callsign, not a droppable segment.
+    const parts = isHyphenatedCallsign(word) ? [word] : word.split(/(-)/);
+    let pendingSep: '' | ' ' | '-' = segments.length === 0 ? '' : ' ';
+    for (const part of parts) {
+      if (part === '-') {
+        pendingSep = '-';
+        continue;
+      }
+      if (!part) continue;
+      segments.push({ text: part, sep: segments.length === 0 ? '' : pendingSep });
+      pendingSep = ' ';
     }
-    if (!part) continue;
-    segments.push({ text: part, sep: segments.length === 0 ? '' : pendingSep || ' ' });
-    pendingSep = '';
   }
   return segments;
 }
