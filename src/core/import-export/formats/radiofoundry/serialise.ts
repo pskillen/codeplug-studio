@@ -27,6 +27,7 @@ import {
 } from '@core/import-export/channelExpansion/talkGroupTimeslotClones.ts';
 import type { DMRTimeSlot, EntityRef } from '@core/models/libraryTypes.ts';
 import { isM17Can } from '@core/domain/m17Address.ts';
+import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import {
   RADIOFOUNDRY_LIMITS,
@@ -897,6 +898,13 @@ function collectContacts(
       maxNameLength: LIMITS.NAME_MAX,
       reserved,
     });
+    for (const row of assembled.talkGroups) {
+      if (isDmrDigitalEntity(row.entity)) continue;
+      pushGeneralWarning(
+        warnings,
+        `Talk group "${row.wireName}" was dropped because it is not DMR.`,
+      );
+    }
     for (const clone of cloneIndex.clones) {
       const callType = clone.digitalId === ALL_CALL_DMR_ID ? 2 : 0;
       if (!fitsContactId(clone.digitalId)) {

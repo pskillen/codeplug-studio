@@ -4,6 +4,7 @@ import { BuildCapabilityTrait, traitProfileFor } from '@core/models/traits.ts';
 import type { AssembledBuild } from '@core/services/assemble.ts';
 import { shortenWireName, uniqueWireName } from './shortenName.ts';
 import { sanitiseAsciiWireString } from '../sanitiseAsciiWireString.ts';
+import { isDmrDigitalEntity } from '../dmrContactBanks.ts';
 
 export interface TalkGroupTimeslotClone {
   talkGroupId: string;
@@ -116,6 +117,8 @@ export interface BuildTalkGroupTimeslotCloneIndexOptions {
 /**
  * Build ordered contact clones for OpenGD77-style export / Write.
  * Emits only slots referenced by TX contacts or RGL members; unlinked-only TGs get TS1.
+ * DMR talk groups only: a timeslot is a DMR idea, and a copy of an NXDN, P25 or M17 talk group
+ * would land on the radio as a DMR group contact.
  */
 export function buildTalkGroupTimeslotCloneIndex(
   assembled: AssembledBuild,
@@ -128,6 +131,7 @@ export function buildTalkGroupTimeslotCloneIndex(
   const wireByKey = new Map<string, string>();
 
   for (const row of assembled.talkGroups) {
+    if (!isDmrDigitalEntity(row.entity)) continue;
     const tgId = row.entity.id;
     const slots = demand.get(tgId) ?? new Set<DMRTimeSlot>([1]);
     const sortedSlots = [...slots].sort((a, b) => a - b) as DMRTimeSlot[];
