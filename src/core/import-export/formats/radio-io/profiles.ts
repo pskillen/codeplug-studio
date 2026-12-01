@@ -16,6 +16,7 @@ import {
   RADIOFOUNDRY_LIMITS,
   type RadioFoundryBoardLimits,
 } from '@core/radios/radiofoundry/limits.ts';
+import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
 import { RT95_LIMITS } from '@core/radios/retevis/rt95/limits.ts';
 import { UV5R_MINI_LIMITS } from '@core/radios/baofeng/uv-5r-mini/limits.ts';
 import type { PowerLadderEntry } from '../../profileLadder.ts';
@@ -164,7 +165,16 @@ export interface RadioIoRadioFoundryProfile {
   powerLadder: readonly PowerLadderEntry[];
 }
 
+export interface RadioIoKtWp12Profile {
+  id: 'radio-io-kt-wp12';
+  label: string;
+  maxMemorySlots: number;
+  nameLimit: number;
+  powerLadder: readonly PowerLadderEntry[];
+}
+
 export type RadioIoRadioProfile =
+  | RadioIoKtWp12Profile
   | RadioIoUv5rMiniProfile
   | RadioIoUv21Profile
   | RadioIoRt95Profile
@@ -178,6 +188,16 @@ export type RadioIoRadioProfile =
 export function radioIoChannelDescriptionLimit(profileId: string): number | null {
   if (!isRt95RadioIoProfileId(profileId)) return null;
   return (getRadioIoProfile(profileId) as RadioIoRt95Profile).descriptionLimit ?? null;
+}
+
+/** Stock flat-memory radio-io profiles that stamp per-channel scan flags (no zones). */
+export function isFlatMemoryStockRadioIoProfileId(profileId: string): boolean {
+  return (
+    profileId === 'radio-io-uv5r-mini' ||
+    profileId === 'radio-io-uv21' ||
+    profileId === 'radio-io-rt95' ||
+    profileId === 'radio-io-kt-wp12'
+  );
 }
 
 /** Stock and MM9PDY RT95 Web Serial profiles share one codec. */
@@ -322,6 +342,19 @@ export const RADIO_IO_UV21_PROFILE: RadioIoUv21Profile = {
   maxMemorySlots: 1000,
   nameLimit: 12,
   powerLadder: UV17PRO_POWER_LADDER,
+};
+
+const KT_WP12_POWER_LADDER: readonly PowerLadderEntry[] = [
+  { percent: 100, wire: 'High', approxWatts: `${KT_WP12_LIMITS.POWER_HIGH_W} W` },
+  { percent: 20, wire: 'Low', approxWatts: `${KT_WP12_LIMITS.POWER_LOW_W} W` },
+];
+
+export const RADIO_IO_KT_WP12_PROFILE: RadioIoKtWp12Profile = {
+  id: 'radio-io-kt-wp12',
+  label: 'QYT KT-WP12',
+  maxMemorySlots: KT_WP12_LIMITS.CHANNEL_MAX,
+  nameLimit: KT_WP12_LIMITS.NAME_LENGTH,
+  powerLadder: KT_WP12_POWER_LADDER,
 };
 
 export const RADIO_IO_RT95_PROFILE: RadioIoRt95Profile = {
@@ -487,6 +520,7 @@ export const RADIO_IO_PROFILES: readonly RadioIoRadioProfile[] = [
   RADIO_IO_UV21_PROFILE,
   RADIO_IO_RT95_PROFILE,
   RADIO_IO_RT95_MM9PDY_PROFILE,
+  RADIO_IO_KT_WP12_PROFILE,
   RADIO_IO_DM32UV_PROFILE,
   RADIO_IO_DM32UV_MM9PDY_PROFILE,
   RADIO_IO_AT_D890UV_PROFILE,

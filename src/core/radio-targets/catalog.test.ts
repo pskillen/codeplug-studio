@@ -16,6 +16,7 @@ import {
   showsPerChannelScanListNav,
   traitsForRadioTarget,
 } from './catalog.ts';
+import { radioTargetDisplayLabel } from './grouping.ts';
 
 describe('radio target catalog', () => {
   it('lists the RT95 MM9PDY target with zones, Web Serial only; stock RT95 stays flat', () => {
@@ -78,6 +79,15 @@ describe('radio target catalog', () => {
     const rt95 = radioTargetFor('retevis-rt95');
     expect(rt95).toBeDefined();
     expect(rt95!.compatibleEgress.map((e) => e.profileId)).toEqual(['radio-io-rt95', 'chirp-rt95']);
+  });
+
+  it('lists the KT-WP12 with Web Serial only and flat analogue traits', () => {
+    const kt = radioTargetFor('qyt-kt-wp12');
+    expect(kt?.compatibleEgress.map((e) => e.profileId)).toEqual(['radio-io-kt-wp12']);
+    expect(traitsForRadioTarget('qyt-kt-wp12')).toContain(BuildCapabilityTrait.FlatMemoryList);
+    expect(traitsForRadioTarget('qyt-kt-wp12')).toContain(BuildCapabilityTrait.PerChannelScanFlag);
+    expect(radioTargetIdForProfile('radio-io-kt-wp12')).toBe('qyt-kt-wp12');
+    expect(radioTargetDisplayLabel('qyt-kt-wp12')).toBe('QYT KT-WP12 / Anysecu WP-9900');
   });
 
   it('maps legacy profile ids to a single Mini radio target', () => {
@@ -160,6 +170,7 @@ describe('radio target catalog', () => {
       'radio-io-opengd77-md9600',
       'radio-io-rt95',
       'radio-io-rt95-mm9pdy',
+      'radio-io-kt-wp12',
       'radiofoundry-dm32uv',
       'radio-io-dm32uv-radiofoundry',
       'radiofoundry-dm1701',

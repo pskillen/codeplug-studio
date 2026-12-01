@@ -485,7 +485,7 @@ describe('buildRadioWriteProjection', () => {
     expect(projection.channels[0]?.scanAdd).toBe(true);
   });
 
-  it.each(['radio-io-uv5r-mini', 'radio-io-uv21', 'radio-io-rt95'] as const)(
+  it.each(['radio-io-uv5r-mini', 'radio-io-uv21', 'radio-io-rt95', 'radio-io-kt-wp12'] as const)(
     'stamps scanAdd on each slot from its own channel when pinned and unpinned channels mix (%s)',
     (profileId) => {
       const mk = (id: string, mhz: number, scanInclusion: 'skip' | 'alwaysScan') =>

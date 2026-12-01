@@ -40,6 +40,7 @@ import {
   isRadioFoundryRadioIoProfileId,
 } from '@core/import-export/formatProfiles.ts';
 import {
+  isFlatMemoryStockRadioIoProfileId,
   isMm9pdyRt95RadioIoProfileId,
   isMm9pdyUv5rMiniProfileId,
   isRt95RadioIoProfileId,
@@ -2221,11 +2222,7 @@ export function buildRadioWriteProjection(
       warnings,
     });
     organisation = { zones: projected.zones, writeUv5rMiniZones: true };
-  } else if (
-    egress.profileId === 'radio-io-uv5r-mini' ||
-    egress.profileId === 'radio-io-uv21' ||
-    egress.profileId === 'radio-io-rt95'
-  ) {
+  } else if (isFlatMemoryStockRadioIoProfileId(egress.profileId)) {
     channels = stampUv17ProFlatMemoryChannelBehaviour(
       dtos,
       assembled,

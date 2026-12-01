@@ -169,6 +169,13 @@ export const TRAIT_PROFILES: Record<string, TraitProfile> = {
     label: 'Retevis RT95 VOX',
     traits: [BuildCapabilityTrait.FlatMemoryList, BuildCapabilityTrait.PerChannelScanFlag],
   },
+  /** Web Serial direct-write — QYT KT-WP12 / Anysecu WP-9900 (BTech clone protocol). */
+  'radio-io-kt-wp12': {
+    profileId: 'radio-io-kt-wp12',
+    formatId: 'radio-io',
+    label: 'QYT KT-WP12',
+    traits: [BuildCapabilityTrait.FlatMemoryList, BuildCapabilityTrait.PerChannelScanFlag],
+  },
   /** Web Serial — RT95 MM9PDY modded firmware: zones (MMD1) over the flat 200-channel list. */
   'radio-io-rt95-mm9pdy': {
     profileId: 'radio-io-rt95-mm9pdy',

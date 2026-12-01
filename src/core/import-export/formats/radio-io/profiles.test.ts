@@ -3,6 +3,7 @@ import { getProfileExportLimits } from '../../profileExportLimits.ts';
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { DM32UV_LIMITS } from '@core/radios/baofeng/dm-32uv/limits.ts';
 import { DM32UV_RADIOFOUNDRY_LIMITS } from '@core/radios/baofeng/dm-32uv-radiofoundry/limits.ts';
+import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
 import { RT95_LIMITS } from '@core/radios/retevis/rt95/limits.ts';
 import { OPENGD77_FAMILY_LIMITS } from '@core/radios/opengd77/limits.ts';
 import { getAnytoneProfile } from '../anytone/profiles.ts';
@@ -10,6 +11,7 @@ import { getDm32Profile } from '../dm32/profiles.ts';
 import { getOpenGd77Profile } from '../opengd77/profiles.ts';
 import {
   getRadioIoProfile,
+  isFlatMemoryStockRadioIoProfileId,
   isMm9pdyRt95RadioIoProfileId,
   isRadioIoAtD890uvProfile,
   isRt95RadioIoProfileId,
@@ -19,6 +21,27 @@ import {
 } from './profiles.ts';
 
 describe('radio-io profiles', () => {
+  it.each([
+    ['radio-io-uv5r-mini', true],
+    ['radio-io-uv21', true],
+    ['radio-io-rt95', true],
+    ['radio-io-kt-wp12', true],
+    ['radio-io-uv5r-mini-mm9pdy', false],
+    ['radio-io-rt95-mm9pdy', false],
+    ['radio-io-dm32uv', false],
+  ])('flat-memory stock predicate for %s is %s', (profileId, expected) => {
+    expect(isFlatMemoryStockRadioIoProfileId(profileId)).toBe(expected);
+  });
+
+  it('derives the KT-WP12 caps from KT_WP12_LIMITS', () => {
+    const p = getRadioIoProfile('radio-io-kt-wp12');
+    expect(p).toMatchObject({
+      maxMemorySlots: KT_WP12_LIMITS.CHANNEL_MAX,
+      nameLimit: KT_WP12_LIMITS.NAME_LENGTH,
+    });
+    expect(p.powerLadder.map((e) => e.wire)).toEqual(['High', 'Low']);
+  });
+
   it.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])(
     'shares the Anytone CSV power table with %s',
     (profileId) => {

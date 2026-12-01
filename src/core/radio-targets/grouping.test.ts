@@ -65,7 +65,13 @@ describe('target labels', () => {
 describe('groupRadioCatalog', () => {
   it('groups manufacturer → model → firmware alphabetically', () => {
     const groups = groupRadioCatalog();
-    expect(groups.map((g) => g.manufacturer)).toEqual(['Anytone', 'Baofeng', 'Retevis', 'TYT']);
+    expect(groups.map((g) => g.manufacturer)).toEqual([
+      'Anytone',
+      'Baofeng',
+      'QYT',
+      'Retevis',
+      'TYT',
+    ]);
     const baofeng = groups.find((g) => g.manufacturer === 'Baofeng')!;
     expect(baofeng.models.map((m) => m.model.label)).toEqual([
       'DM-1701 / RT-84',
@@ -106,6 +112,7 @@ describe('groupRadioCatalog', () => {
     expect(fm.flatMap((g) => g.models.map((m) => m.model.label))).toEqual([
       'UV-21Pro V2',
       'UV-5R Mini',
+      'KT-WP12 / Anysecu WP-9900',
       'RT95 VOX',
     ]);
     expect(groupRadioCatalog({ radioClass: 'dmr' }).map((g) => g.manufacturer)).toEqual([

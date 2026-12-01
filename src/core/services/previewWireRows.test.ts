@@ -1583,6 +1583,29 @@ describe('previewWireRows', () => {
   });
 });
 
+describe('previewWireRows: flat-memory location labels', () => {
+  it('labels KT-WP12 channel rows with their memory location, and leaves the RT95 alone', () => {
+    const ch = withExportEligibleDefaults({
+      ...newChannel('p1', 'Test', ''),
+      rxFrequency: 145_500_000,
+      txFrequency: 145_500_000,
+    });
+    const lib = {
+      channels: [ch],
+      zones: [],
+      talkGroups: [],
+      digitalContacts: [],
+      analogContacts: [],
+      rxGroupLists: [],
+      scanLists: [],
+    };
+    const kt = newRadioBuildForProfile('p1', 'radio-io-kt-wp12').build;
+    expect(previewWireRows(kt, lib, 'channel')[0]?.expansionNote).toBe('Location 1');
+    const rt = newRadioBuildForProfile('p1', 'radio-io-rt95').build;
+    expect(previewWireRows(rt, lib, 'channel')[0]?.expansionNote ?? '').not.toMatch(/Location/);
+  });
+});
+
 describe('previewWireRows: stock RT95 name note (#1464)', () => {
   function library(channels: Channel[]) {
     return {
