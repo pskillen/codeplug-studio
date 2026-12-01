@@ -1,4 +1,4 @@
-import type { DigitalContact } from '../models/library.ts';
+import type { ChannelModeProfileM17, DigitalContact } from '../models/library.ts';
 import type { DigitalChannelMode } from '../models/libraryTypes.ts';
 import { normalizeM17ContactCallsign } from './m17Address.ts';
 
@@ -40,4 +40,47 @@ export function findM17ContactWithCallsign<
       isM17Contact(row) &&
       normalizeM17ContactCallsign(row.callsign) === wanted,
   );
+}
+
+export interface ResolvedM17Destination {
+  /** The callsign to call, canonical. Empty for broadcast (ALL). */
+  destination: string;
+  /** The contact the channel points at, when it resolves. */
+  contact: Pick<DigitalContact, 'id' | 'name' | 'callsign'> | null;
+  /** True when `destinationRef` names a contact that is gone, is not M17, or has no valid callsign. */
+  dangling: boolean;
+}
+
+/**
+ * Who an M17 channel calls. A picked contact gives its current callsign; a missing one falls
+ * back to the text stored on the channel.
+ */
+export function resolveM17Destination<
+  T extends Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'mode'>,
+>(
+  profile: Pick<ChannelModeProfileM17, 'destination' | 'destinationRef'>,
+  contacts: readonly T[],
+): ResolvedM17Destination {
+  const stored = profile.destination ?? '';
+  const ref = profile.destinationRef;
+  if (ref == null) return { destination: stored, contact: null, dangling: false };
+  const contact =
+    ref.kind === 'digitalContact' ? contacts.find((row) => row.id === ref.id) : undefined;
+  const callsign =
+    contact && isM17Contact(contact) ? normalizeM17ContactCallsign(contact.callsign) : null;
+  if (!contact || callsign == null) return { destination: stored, contact: null, dangling: true };
+  return { destination: callsign, contact, dangling: false };
+}
+
+/** How a channel's destination reads: the contact's name with its callsign, a callsign, or ALL. */
+export function m17DestinationLabel<
+  T extends Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'mode'>,
+>(
+  profile: Pick<ChannelModeProfileM17, 'destination' | 'destinationRef'>,
+  contacts: readonly T[],
+): string {
+  const resolved = resolveM17Destination(profile, contacts);
+  const callsign = resolved.destination || 'ALL';
+  const name = resolved.contact?.name.trim();
+  return name && name !== callsign ? `${name} (${callsign})` : callsign;
 }

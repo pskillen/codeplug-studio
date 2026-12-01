@@ -1,3 +1,4 @@
+import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type { ChannelModeProfile, ChannelTone, Library } from '@core/models/library.ts';
 import { entityRefDisplayName } from '../../../lib/entityRefs.ts';
 
@@ -117,7 +118,13 @@ export function modeProfileFacts(profile: ChannelModeProfile, library: Library):
       break;
     case 'm17':
       push(facts, 'can', 'CAN', profile.can ?? 0, true);
-      push(facts, 'destination', 'Destination', profile.destination || 'ALL', true);
+      push(
+        facts,
+        'destination',
+        'Destination',
+        m17DestinationLabel(profile, library.digitalContacts),
+        true,
+      );
       push(facts, 'listen', 'Listen', profile.playEveryCan ? 'Every CAN' : 'This CAN only');
       break;
     case 'p25':

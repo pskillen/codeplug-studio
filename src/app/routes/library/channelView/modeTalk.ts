@@ -1,3 +1,4 @@
+import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type {
   Channel,
   ChannelModeProfile,
@@ -436,7 +437,7 @@ function buildSentence(
       return {
         sentence: [
           { text: 'Calls ' },
-          { text: profile.destination || 'ALL', strong: true },
+          { text: m17DestinationLabel(profile, library.digitalContacts), strong: true },
           { text: ' on ' },
           { text: `CAN ${profile.can ?? 0}`, strong: true },
           { text: '.' },

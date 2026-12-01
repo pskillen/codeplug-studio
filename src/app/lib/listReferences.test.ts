@@ -144,4 +144,22 @@ describe('Digital ID reference counts', () => {
     expect(referenceCountFromIndex(index, { kind: 'ownDigitalId', id: 'a' })).toBe(1);
     expect(referenceCountFromIndex(index, { kind: 'ownDigitalId', id: 'b' })).toBe(0);
   });
+
+  it('counts an M17 channel that picks a contact as its destination', () => {
+    const contact = { ...newDigitalContact(projectId, 'Paddy', 0, 'm17'), callsign: 'MM9PDY' };
+    const channel: Channel = {
+      ...newChannel(projectId, 'M17 ch'),
+      modeProfiles: [
+        {
+          mode: 'm17',
+          can: null,
+          destination: 'MM9PDY',
+          destinationRef: { kind: 'digitalContact', id: contact.id },
+        },
+      ],
+    };
+    const library: Library = { ...emptyLibrary(), channels: [channel], digitalContacts: [contact] };
+    expectIndexMatchesFindReferences(library);
+    expect(referenceCount(library, { kind: 'digitalContact', id: contact.id })).toBe(1);
+  });
 });

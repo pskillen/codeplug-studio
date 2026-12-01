@@ -61,6 +61,53 @@ describe('native YAML M17', () => {
     expect(parseProjectDocument(yaml).digitalContacts).toEqual([contact]);
   });
 
+  it('round-trips a destination picked from a contact, and one without', () => {
+    const contact = {
+      ...newDigitalContact(FIXTURE_PROJECT_ID, 'Reflector', 0, 'm17'),
+      callsign: 'M17-M17 A',
+    };
+    const picked = {
+      ...defaults,
+      destination: 'M17-M17 A',
+      destinationRef: { kind: 'digitalContact' as const, id: contact.id },
+    };
+    const typed = { ...defaults, destination: 'ECHO' };
+    const yaml = serialiseProject({
+      ...minimalProjectAggregate(),
+      digitalContacts: [contact],
+      channels: [
+        { ...channel, modeProfiles: [picked] },
+        { ...newChannel(FIXTURE_PROJECT_ID, 'Typed'), modeProfiles: [typed] },
+      ],
+    });
+    const parsed = parseProjectDocument(yaml);
+    expect(parsed.channels[0]?.modeProfiles).toEqual([picked]);
+    expect(parsed.channels[1]?.modeProfiles).toEqual([typed]);
+    expect('destinationRef' in parsed.channels[1]!.modeProfiles[0]!).toBe(false);
+  });
+
+  it('rejects a destination that names a missing contact or one that is not M17', () => {
+    const dmrContact = newDigitalContact(FIXTURE_PROJECT_ID, 'Alice', 2_340_001, 'dmr');
+    const withRef = (id: string) => {
+      const document = documentFromAggregate(minimalProjectAggregate());
+      return stringify({
+        ...document,
+        library: {
+          ...document.library,
+          digitalContacts: [dmrContact],
+          channels: [
+            {
+              ...channel,
+              modeProfiles: [{ ...defaults, destinationRef: { kind: 'digitalContact', id } }],
+            },
+          ],
+        },
+      });
+    };
+    expect(() => parseProjectDocument(withRef('gone'))).toThrow(/Digital contact ref not found/);
+    expect(() => parseProjectDocument(withRef(dmrContact.id))).toThrow(/not an M17 contact/);
+  });
+
   it('loads an active schema-30 stub with defaults', () => {
     const loaded = parseProjectDocument(m17Yaml({ mode: 'm17' }, [], 30));
     expect(loaded.channels[0]?.modeProfiles).toEqual([defaults]);

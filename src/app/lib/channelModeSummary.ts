@@ -1,3 +1,4 @@
+import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type {
   Channel,
   ChannelModeProfile,
@@ -110,7 +111,7 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
       break;
     }
     case 'm17':
-      return `CAN ${profile.can ?? 0} → ${profile.destination || 'ALL'}`;
+      return `CAN ${profile.can ?? 0} → ${m17DestinationLabel(profile, lookup.digitalContacts)}`;
     case 'p25':
       break;
     default: {

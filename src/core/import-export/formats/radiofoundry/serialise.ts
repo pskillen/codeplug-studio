@@ -28,6 +28,7 @@ import {
 } from '@core/import-export/channelExpansion/talkGroupTimeslotClones.ts';
 import type { DMRTimeSlot, EntityRef } from '@core/models/libraryTypes.ts';
 import { isM17Can } from '@core/domain/m17Address.ts';
+import { resolveM17Destination } from '@core/domain/m17Contacts.ts';
 import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import {
@@ -461,7 +462,7 @@ function writeChannelRecord(
         storedName: record.subarray(0, 16),
         txAllowed:
           resolveEffectiveForbidTransmit(entity, options?.channelBehaviourContext) !== 'forbid',
-        block: m17ParameterBlock(profile, label, warnings),
+        block: m17ParameterBlock(profile, label, assembled, warnings),
       }),
     );
   }
@@ -485,6 +486,7 @@ function writeM17StandIn(record: Uint8Array): void {
 function m17ParameterBlock(
   profile: ChannelModeProfileM17,
   label: string,
+  assembled: AssembledBuild,
   warnings: ExportWarning[],
 ): Uint8Array {
   const can = profile.can == null ? 0 : profile.can;
@@ -495,7 +497,19 @@ function m17ParameterBlock(
       `Channel "${label}" CAN ${can} is outside 0-15 and was written as ${storedCan}.`,
     );
   }
-  const destination = profile.destination ?? '';
+  // The radio stores the callsign itself, never a contact slot (m17-codeplug.md 2), so a picked
+  // contact is resolved to its callsign here.
+  const resolved = resolveM17Destination(
+    profile,
+    assembled.digitalContacts.map((row) => row.entity),
+  );
+  const destination = resolved.destination;
+  if (resolved.dangling) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" calls an M17 contact that is no longer in the library, so it was written with the callsign stored on the channel: ${destination || 'ALL'}.`,
+    );
+  }
   const block = encodeM17ChannelBlock(storedCan, profile.playEveryCan !== true, destination);
   if (block) return block;
   pushGeneralWarning(

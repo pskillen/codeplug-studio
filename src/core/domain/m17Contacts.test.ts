@@ -6,6 +6,8 @@ import {
   findM17ContactWithCallsign,
   isM17Contact,
   m17Contacts,
+  m17DestinationLabel,
+  resolveM17Destination,
 } from './m17Contacts.ts';
 
 function m17(name: string, callsign: string) {
@@ -54,5 +56,47 @@ describe('M17 contacts', () => {
     expect(findM17ContactWithCallsign(all, 'mm9pdy', paddy.id)).toBeUndefined();
     expect(findM17ContactWithCallsign(all, 'M17-M17 A', paddy.id)).toBe(reflector);
     expect(findM17ContactWithCallsign(all, 'ALL')).toBeUndefined();
+  });
+});
+
+describe('resolveM17Destination', () => {
+  const paddy = m17('Paddy', 'MM9PDY');
+  const ref = { kind: 'digitalContact' as const, id: paddy.id };
+
+  it('gives the stored text when no contact is picked', () => {
+    expect(resolveM17Destination({ destination: 'ECHO' }, [paddy])).toEqual({
+      destination: 'ECHO',
+      contact: null,
+      dangling: false,
+    });
+  });
+
+  it('gives the contact callsign as it is now, not the text stored when it was picked', () => {
+    const moved = { ...paddy, callsign: 'mm9pdy/p' };
+    const resolved = resolveM17Destination({ destination: 'MM9PDY', destinationRef: ref }, [moved]);
+    expect(resolved.destination).toBe('MM9PDY/P');
+    expect(resolved.contact).toBe(moved);
+    expect(resolved.dangling).toBe(false);
+  });
+
+  it('falls back to the stored text when the contact is gone, is not M17, or has no callsign', () => {
+    const profile = { destination: 'MM9PDY', destinationRef: ref };
+    const fallback = { destination: 'MM9PDY', contact: null, dangling: true };
+    expect(resolveM17Destination(profile, [])).toEqual(fallback);
+    expect(resolveM17Destination(profile, [{ ...paddy, mode: 'dmr' as const }])).toEqual(fallback);
+    expect(resolveM17Destination(profile, [{ ...paddy, callsign: 'ALL' }])).toEqual(fallback);
+  });
+
+  it('labels a destination with the contact name and its callsign', () => {
+    expect(m17DestinationLabel({ destination: 'MM9PDY', destinationRef: ref }, [paddy])).toBe(
+      'Paddy (MM9PDY)',
+    );
+    expect(m17DestinationLabel({ destination: '' }, [paddy])).toBe('ALL');
+    expect(m17DestinationLabel({ destination: 'AB1CD' }, [paddy])).toBe('AB1CD');
+    expect(
+      m17DestinationLabel({ destination: 'X', destinationRef: ref }, [
+        { ...paddy, name: 'MM9PDY' },
+      ]),
+    ).toBe('MM9PDY');
   });
 });

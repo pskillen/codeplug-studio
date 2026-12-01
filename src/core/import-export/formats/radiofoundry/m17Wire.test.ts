@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expansionWireKey } from '@core/import-export/channelExpansion/modeExportSuffix.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
-import { newChannel, newOwnDigitalId } from '@core/domain/factories.ts';
+import { newChannel, newDigitalContact, newOwnDigitalId } from '@core/domain/factories.ts';
 import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import type { Channel, ChannelModeProfileM17, OwnDigitalId } from '@core/models/library.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
@@ -266,6 +266,44 @@ describe('RadioFoundry M17 export', () => {
     expect(fieldText(image.bytes, channelSlotAddress(1).record, 16)).toBe('Hub');
     expect(image.m17Settings?.channelTags.size).toBe(1);
     expect(image.bytes[channelSlotAddress(2).record]).toBe(0xff);
+  });
+});
+
+describe('RadioFoundry M17 destination picked from a contact', () => {
+  const contact = { ...newDigitalContact('p', 'Reflector', 0, 'm17'), callsign: 'M17-M17 A' };
+  const picked = m17Profile({
+    destination: 'OLDCALL',
+    destinationRef: { kind: 'digitalContact', id: contact.id },
+  });
+
+  function tagBlock(image: ReturnType<typeof serialiseRadioFoundryCodeplug>): Uint8Array {
+    return image.m17Settings!.channelTags.get(1)!.subarray(5, 12);
+  }
+
+  it("writes the contact's callsign as it is now, and no contact slot on the channel", () => {
+    const image = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [channel('Refl', [picked])],
+        digitalContacts: [{ entity: contact, wireName: contact.name }],
+      }),
+    );
+    expect([...tagBlock(image)]).toEqual([...encodeM17ChannelBlock(3, false, 'M17-M17 A')!]);
+    const record = channelSlotAddress(1).record;
+    expect(image.bytes[record + 0x2e]).toBe(0);
+    expect(image.bytes[record + 0x2f]).toBe(0);
+    expect(image.warnings.map(formatExportWarning).join('\n')).not.toMatch(
+      /no longer in the library/,
+    );
+  });
+
+  it('falls back to the callsign stored on the channel when the contact is gone, and warns', () => {
+    const image = serialiseRadioFoundryCodeplug(
+      assembled({ channels: [channel('Refl', [picked])] }),
+    );
+    expect([...tagBlock(image)]).toEqual([...encodeM17ChannelBlock(3, false, 'OLDCALL')!]);
+    expect(image.warnings.map(formatExportWarning)).toContain(
+      'Channel "Refl" calls an M17 contact that is no longer in the library, so it was written with the callsign stored on the channel: OLDCALL.',
+    );
   });
 });
 

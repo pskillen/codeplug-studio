@@ -321,6 +321,38 @@ describe('assemble', () => {
     expect(projection.digitalContacts.map((row) => row.entity.id)).not.toContain(orphanContact.id);
   });
 
+  it('keeps an M17 contact a channel picks as its destination when unlinked contacts are off', () => {
+    const projectId = 'proj-m17-destination';
+    const picked = { ...newDigitalContact(projectId, 'Paddy', 0, 'm17'), callsign: 'MM9PDY' };
+    const spare = { ...newDigitalContact(projectId, 'Spare', 0, 'm17'), callsign: 'AB1CD' };
+    const channel = withExportEligibleDefaults({
+      ...newChannel(projectId, 'M17'),
+      modeProfiles: [
+        {
+          mode: 'm17' as const,
+          can: null,
+          destination: 'MM9PDY',
+          destinationRef: { kind: 'digitalContact' as const, id: picked.id },
+        },
+      ],
+    });
+    const build = {
+      ...newFormatBuild(projectId, 'radiofoundry-dm32uv'),
+      exportUnlinkedDigitalContacts: false,
+    };
+    const library = {
+      channels: [channel],
+      zones: [],
+      talkGroups: [],
+      digitalContacts: [picked, spare],
+      analogContacts: [],
+      rxGroupLists: [],
+      scanLists: [],
+    };
+    const projection = assemble(build, library);
+    expect(projection.digitalContacts.map((row) => row.entity.id)).toEqual([picked.id]);
+  });
+
   it('links the NXDN contact and RX group list an NXDN profile names', () => {
     const projectId = 'proj-nxdn-links';
     const nxdnContact = newDigitalContact(projectId, 'NX Contact', 1234, 'nxdn');

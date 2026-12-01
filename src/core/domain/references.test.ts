@@ -199,4 +199,33 @@ describe('Digital ID references', () => {
       'channel DMR ID',
     ]);
   });
+
+  it('an M17 channel that picks a contact references it, and a missing one is dangling', () => {
+    const contact = { ...newDigitalContact(projectId, 'Paddy', 0, 'm17'), callsign: 'MM9PDY' };
+    const m17 = (id: string) => ({
+      mode: 'm17' as const,
+      can: null,
+      destination: 'MM9PDY',
+      destinationRef: { kind: 'digitalContact' as const, id },
+    });
+    const channel = { ...newChannel(projectId, 'Chan'), modeProfiles: [m17(contact.id)] };
+    const library: Library = { ...emptyLibrary(), channels: [channel], digitalContacts: [contact] };
+    const refs = findReferencesTo(library, { kind: 'digitalContact', id: contact.id });
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({ fromKind: 'channel', relationship: 'channel M17 destination' });
+    expect(findDanglingReferences(library)).toEqual([]);
+
+    const typed = { ...channel, modeProfiles: [{ ...m17(contact.id), destinationRef: undefined }] };
+    expect(
+      findReferencesTo(
+        { ...library, channels: [typed] },
+        { kind: 'digitalContact', id: contact.id },
+      ),
+    ).toEqual([]);
+
+    const gone = { ...channel, modeProfiles: [m17('gone')] };
+    expect(
+      findDanglingReferences({ ...library, channels: [gone] }).map((d) => d.relationship),
+    ).toEqual(['channel M17 destination']);
+  });
 });

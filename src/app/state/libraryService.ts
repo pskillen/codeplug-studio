@@ -196,6 +196,12 @@ export class LibraryService {
             changed = true;
             return { ...profile, contactRef: null };
           }
+          if (profile.mode === 'm17' && profile.destinationRef?.kind === 'digitalContact') {
+            // The callsign text stays, so the channel still calls the same station.
+            clearedChannelRefs += 1;
+            changed = true;
+            return { ...profile, destinationRef: undefined };
+          }
           return profile;
         });
         if (!changed) continue;

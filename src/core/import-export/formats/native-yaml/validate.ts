@@ -335,6 +335,10 @@ function parseModeProfile(
             ? null
             : expectBoolean(record.playEveryCan, `${label}.playEveryCan`),
         destination,
+        // Written only when a contact is picked, so a project without one reads and writes as before.
+        ...(record.destinationRef == null
+          ? {}
+          : { destinationRef: parseEntityRef(record.destinationRef, `${label}.destinationRef`) }),
       };
     }
     case 'p25':
@@ -1685,6 +1689,19 @@ function validateForeignKeys(
           } catch (error) {
             throw new NativeYamlImportError(error instanceof Error ? error.message : String(error));
           }
+        }
+      }
+      if (profile.mode === 'm17' && profile.destinationRef) {
+        try {
+          validateEntityRef(profile.destinationRef, library);
+        } catch (error) {
+          throw new NativeYamlImportError(error instanceof Error ? error.message : String(error));
+        }
+        const target = library.digitalContacts.find((row) => row.id === profile.destinationRef?.id);
+        if (profile.destinationRef.kind !== 'digitalContact' || target?.mode !== 'm17') {
+          throw new NativeYamlImportError(
+            `Channel "${channel.name}" M17 profile names destinationRef ${profile.destinationRef.id}, which is not an M17 contact`,
+          );
         }
       }
       if (profile.mode === 'tetra') {

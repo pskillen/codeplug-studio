@@ -165,6 +165,18 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
         }
         continue;
       }
+      if (profile.mode === 'm17') {
+        if (profile.destinationRef != null && refMatches(profile.destinationRef, target)) {
+          refs.push({
+            fromKind: 'channel',
+            fromId: channel.id,
+            fromName: channel.name,
+            relationship: 'channel M17 destination',
+          });
+          break;
+        }
+        continue;
+      }
       if (profile.mode === 'tetra') {
         if (profile.talkGroupRef !== null && refMatches(profile.talkGroupRef, target)) {
           refs.push({
@@ -377,6 +389,19 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           targetKind: 'rxGroupList',
           targetId: profile.rxGroupListId,
           relationship: 'channel NXDN RX group list',
+        });
+      }
+    }
+    for (const profile of channel.modeProfiles) {
+      if (profile.mode !== 'm17' || !profile.destinationRef) continue;
+      if (!hasTarget(profile.destinationRef)) {
+        dangling.push({
+          fromKind: 'channel',
+          fromId: channel.id,
+          fromName: channel.name,
+          targetKind: profile.destinationRef.kind,
+          targetId: profile.destinationRef.id,
+          relationship: 'channel M17 destination',
         });
       }
     }

@@ -79,6 +79,8 @@ function setMobile(mobile: boolean) {
 }
 
 beforeEach(() => {
+  // jsdom has no scrollIntoView; an open Mantine dropdown (the M17 destination picker) calls it.
+  Element.prototype.scrollIntoView = vi.fn();
   mocks.putChannel.mockReset().mockResolvedValue({ ok: true });
   class MockIntersectionObserver {
     observe() {}
@@ -113,7 +115,7 @@ describe('ChannelEditor (new channel)', () => {
     expect(screen.queryByRole('button', { name: 'Modes' })).not.toBeInTheDocument();
   });
 
-  it('blocks invalid M17 fields and saves a canonical destination', async () => {
+  it('blocks an invalid M17 CAN and saves a picked or typed destination', async () => {
     renderNew();
     fireEvent.click(screen.getByRole('radio', { name: 'More' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'M17' }));
@@ -139,16 +141,17 @@ describe('ChannelEditor (new channel)', () => {
     fireEvent.change(can, { target: { value: '3' } });
     fireEvent.click(access.getByRole('switch', { name: 'Play every CAN' }));
     expect(screen.getByText('Hears every CAN.')).toBeInTheDocument();
+    // The picker offers a typed callsign only when it is a valid address.
     fireEvent.change(destination, { target: { value: '@ECHO' } });
-    expect(call.getByText(/M17 destination must be blank/)).toBeInTheDocument();
-    fireEvent.click(save);
-    expect(mocks.putChannel).not.toHaveBeenCalled();
+    expect(await screen.findByText('Not an M17 callsign')).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '@ECHO' })).not.toBeInTheDocument();
 
     fireEvent.change(destination, { target: { value: ' m17-m17 a ' } });
-    expect(destination).toHaveValue(' m17-m17 a ');
-    fireEvent.blur(destination);
+    fireEvent.click(await screen.findByRole('option', { name: 'M17-M17 A' }));
     expect(destination).toHaveValue('M17-M17 A');
-    fireEvent.change(destination, { target: { value: ' echo ' } });
+    fireEvent.change(destination, { target: { value: 'echo' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'ECHO' }));
+    expect(destination).toHaveValue('ECHO');
     fireEvent.click(save);
     await waitFor(() => expect(mocks.putChannel).toHaveBeenCalledTimes(1));
     const [row] = mocks.putChannel.mock.calls[0] as [Channel, unknown];

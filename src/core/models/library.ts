@@ -113,8 +113,17 @@ export interface ChannelModeProfileM17 {
   can: number | null;
   /** Null and false play only the channel's CAN. */
   playEveryCan?: boolean | null;
-  /** Empty for broadcast. */
+  /**
+   * Empty for broadcast. With `destinationRef` set this is the contact's callsign when it was
+   * picked: what is written if the contact is later deleted.
+   */
   destination: string;
+  /**
+   * An M17 contact (a `digitalContact` with mode M17) picked as the destination. Its callsign is
+   * what a radio is given, so renaming or re-addressing the contact follows through. Absent (or
+   * null): `destination` is a fixed entry or typed text.
+   */
+  destinationRef?: EntityRef | null;
 }
 
 export interface ChannelModeProfileStub {
