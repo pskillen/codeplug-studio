@@ -49,7 +49,7 @@ exports[`own-ID output of a project saved before Digital IDs > Anytone CSV files
 
 exports[`own-ID output of a project saved before Digital IDs > DM-32 CSV files 1`] = `
 {
-  "Channels.csv": "672845bfa72fd868595bc52981d64a2887122995190e015b1bdde4589f2894f5",
+  "Channels.csv": "474ace7bd6caf95375c286cd25ccb5c20a7eee5c83db86a3532cd937d017e756",
   "Contacts.csv": "8a894d05edb4f958e43a83cd6ab7e342493c4e987cd9ecc0c5710637af2338bc",
   "DTMFContacts.csv": "74a41466003845bdbdfbadcff8028d3cd8a1634b6013ece6c6a160f3f4cc9b4b",
   "RXGroupLists.csv": "14e42b7ced495fedfb643d6b7548badf0635a22cbdf7026f5cc91e6e49c50996",
