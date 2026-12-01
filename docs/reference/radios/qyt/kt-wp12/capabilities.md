@@ -23,6 +23,10 @@ Studio writes an RX-only channel with TX frequency `FF FF FF FF` (the same as CH
 still transmits on such a channel: the stock firmware appears not to honour TX inhibit. This is a radio limitation,
 accepted (G29); do not rely on it to keep a channel receive-only.
 
+## CHIRP CSV
+
+Egress `chirp-kt-wp12` writes a CHIRP Generic CSV; Studio slot N is written as `Location` N: CHIRP's Location N is the radio's channel N, matching the display. Export loses everything CHIRP CSV already loses (`txPermit`, squelch mode, `DTCS-R` / `TSQL-R`, comments; see [channels.md](../../../export-formats/chirp/channels.md)) plus the per-channel extras CHIRP keeps outside the Generic CSV: BCL, PTT-ID, signal code, optional signalling, speaker mute and scramble.
+
 ## Related
 
 - [backup-restore.md](backup-restore.md)

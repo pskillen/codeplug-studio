@@ -9,7 +9,7 @@ Web Serial with the clone protocol that CHIRP calls the "BTech family" protocol 
   `COLOR9900_MEM_FORMAT` (l. 5576), `BTechMobileCommon` (l. 598). CHIRP is GPL: Studio cites file and line and never
   copies its code. Its test images are real users' codeplugs and are never copied; every fixture is synthetic
   ([fixtures.md](fixtures.md)).
-- The CHIRP CSV for this radio is a different thing from the clone image. The CSV is an export format; the image is
+- Studio also exports a CHIRP CSV (`chirp-kt-wp12`). The CHIRP CSV for this radio is a different thing from the clone image. The CSV is an export format; the image is
   what the radio holds.
 
 ## Anysecu WP-9900
