@@ -29,6 +29,7 @@ Channel `contactId` indexes this book (`0` = none, `1+` = `contacts[].id`). Neon
 | 1…    | `TalkGroup`      | `name`, `dmrId` = `digitalId`                              |
 | then  | `DigitalContact` | `name`, `dmrId`, optional `callSign` / city / province / … |
 
+- DMR only. The build is cut to DMR first: a talk group or contact with no DMR mode is left out, with one warning, and a contact with several modes is written once with its DMR ID.
 - Cap at profile `maxContacts` (250) with export warning.
 - Analog / DTMF contacts omitted.
 - Channel `contactRef` → `contactId` via entity UUID map.
