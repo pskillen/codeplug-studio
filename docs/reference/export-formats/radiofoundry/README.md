@@ -22,7 +22,8 @@ References on the wire are 1-based indexes assigned at export. Names are labels,
 
 - Channels: FM (mode byte 0), DMR (mode byte 1) and M17. A library channel with more than one of those modes exports as **one channel record per mode**, in the channel's mode order, with the shared wire-name suffix (`-F` for FM, `-D` for DMR, `-M17` for M17). A single storable mode keeps an unsuffixed name. With `expandModes: false`, a multi-mode channel keeps `primaryMode` when that mode is one of the three, otherwise DMR when present, then FM, then M17, and warns. Any other mode is dropped with a warning. The channel cap counts mode copies; excess copies are dropped with a warning. Zone members list every written copy's number, in order, where the library channel sat in the zone. An M17 copy is a receive-only DMR record (mode byte 1, bandwidth 12.5 kHz, contact, RX list, colour code, timeslot and per-channel ID zero, including the byte DMR leaves at `0x16`) plus a kind-6 tag in the settings area. The tag's TX bit follows the channel's transmit setting. The radio sends the CAN on air and filters on it (firmware M6 and later).
 - The default DMR radio ID, 8 BCD digits, big-endian, in general settings. Export fails with an error the operator can read when that ID is missing or outside 1–16776415. Other own IDs are not written into the radio-wide slot. A channel that points at a different own ID gets the per-channel override.
-- Talk groups and private contacts in one table. Call type is group, private, or all-call. With the `talkGroupTimeslotClones` trait, each demanded timeslot gets its own group contact (see [Timeslots](#timeslots)); private contacts and all-call keep byte `0x17` at `0x01` (no override).
+- Talk groups, private contacts and M17 contacts in one table: see [Contact table](#contact-table). Call type is group, private, or all-call. With the `talkGroupTimeslotClones` trait, each demanded timeslot gets its own group contact (see [Timeslots](#timeslots)); private contacts and all-call keep byte `0x17` at `0x01` (no override).
+- An M17 channel's destination is the callsign in its kind-6 tag, never a contact slot. A destination picked from an M17 contact is written as that contact's current callsign. If the contact is gone, the callsign stored on the channel is written and Review warns.
 - RX lists. The length-table byte is the member count plus 1, or 0 when the list is unused. Extra members are truncated with a warning.
 - Zones. Member lists are 1-based channel numbers. The first 0 ends the list. Nested zone members are already flattened before this writer runs. Extra zones are dropped and extra members truncated, each with a warning.
 - Power: null writes 0 (the radio's own default). A percent from 1 to 100 is split into equal steps, one per power level the board drives, and each level is written as a byte on RadioFoundry's 10-step scale (1 is the lowest, 10 the highest). A board with nine or more levels, such as the DM-32UV as Studio models it, writes the byte as level + 1 (1 through 9). A board with fewer levels gets the scale spread over them: five levels write bytes 1, 3, 6, 8 and 10. The rule is RadioFoundry's `power_to_byte` in `core/codeplug/codeplug.c` (lines 664-687 at `454a5b76`). The DM-32UV watt value of each step is unmeasured.
@@ -33,10 +34,39 @@ References on the wire are 1-based indexes assigned at export. Names are labels,
 - A written channel slot replaces all 56 bytes. Fields the library does not model are zero, which means the radio uses its own TX timeout, SFR is off, beep is on, power saving is on, the channel is not roaming or out of band, VOX and talkaround are off, the vendor power and squelch bits are clear, channel byte 0x2D (the OpenGD77 APRS index) is 0, talker-alias APRS bits are clear, flag 2 holds only the timeslot, STE is off, and the VFO offset and step are zero. This firmware does not read byte 0x2D, so the channel report slot is not stored there. A cable write sends those zeros. It does not keep the radio's previous bytes in that slot.
 - APRS configurations. All 8 records (EEPROM image 0x1588, 64 bytes each) are owned. A record Studio does not fill is 0xFF throughout, so an older configuration cannot remain. With no library APRS configuration, every record is that empty record. With a library configuration, record 1 carries the configuration name (8 bytes, 0xFF padded; an empty name is written as `APRS`, because a first byte of 0x00 or 0xFF means the record is empty) and the comment (23 bytes at offset 0x1F, 0xFF padded). A name or comment that does not fit is truncated and warned. The magic is 0x4153. The firmware reads only record 1, and from that record it uses the comment. It also takes the digipeater path, but only when the path is empty, `WIDE1-1`, `WIDE1-1,WIDE2-1`, `WIDE2-1`, or `WIDE2-2`. The library has no digipeater path. A blank path would be read as None and would replace the path the radio is using, so record 1's first path callsign is `X`, which this firmware ignores, and the radio keeps its current path. Fixed latitude, longitude, and TX frequency stay 0 because the firmware does not use them. Sender SSID and symbol stay 0 because the firmware parses them and does not apply them. Destination ID, beacon interval, and position source live in the settings ring, which the cable protocol refuses, so they are not written. Records 2–8 stay empty.
 - Unused channel records are not written. A channel is empty when its in-use bit is clear, and those bitmaps are cleared and owned.
-- The contact table is fully replaced, up to the contact cap. An unused slot is `0xFF` throughout, which the firmware treats as empty. A later slot does not keep a contact that used to sit there.
+- In a file, the contact table is fully replaced, up to the contact cap. An unused slot is `0xFF` throughout, which the firmware treats as empty. A later slot does not keep a contact that used to sit there. A cable write keeps some contacts made on the radio: see [cable write](../../radios/radiofoundry/cable-write.md#contacts-made-on-the-radio).
 - An RX list is unused when its length-table byte is 0. That byte is owned. The list record is not written: the firmware does not read it when the length is 0. A list that has members is replaced in full.
 - Zones: the bitmap and every zone record are owned. Unused zone slots are the zeroed empty record.
 - Frequencies are BCD of 10 Hz units, stored as a little-endian 32-bit word. A frequency outside the board's bands ([DM-32UV limits](../../radios/baofeng/dm-32uv-radiofoundry/limits.md)) is a warning, not a failed export.
+
+## Contact table
+
+The radio has one table for every mode: 1,024 slots of 24 bytes at file offset `0xA7620`. A record has no mode. DMR, P25 and NXDN channels read a numeric record (group, private or all-call) by slot number; an M17 contact is a record of its own type.
+
+**Order.** One helper (`contactPool.ts`) orders the rows:
+
+1. Rows something written to the radio uses: a DMR channel's contact, an RX list member, an M17 contact a channel picked as its destination.
+2. The rest, which are in the build only under its **export unlinked talk groups / contacts** switches.
+
+Within each group: DMR rows, then M17 contacts. DMR goes first because the radio names a DMR caller from the first slot holding that ID. Rows whose 24 bytes are the same share one slot.
+
+**Past 1,024.** The cut is from the end, so unused rows go first. A row a channel or RX list uses is lost only when those rows alone do not fit. Review says how many rows were dropped and how many of them were in use. A DMR channel whose contact could not be written gets its own warning naming the channel: it is written with contact 0, and the radio then calls talk group 9. Review also shows the table's use per mode, for example `Contact table: 712 of 1024 slots (DMR 700, M17 12).`
+
+**Other modes.** A talk group or contact that is not DMR or M17 (NXDN, P25 and the rest) is dropped with a warning. Talk-group timeslot copies are made for DMR talk groups only.
+
+**M17 contact record** (RadioFoundry `docs/spec/m17-codeplug.md` 5):
+
+| Offset | Size | Field                                                                            |
+| ------ | ---- | -------------------------------------------------------------------------------- |
+| `0x00` | 16   | Name, `0xFF` padded                                                              |
+| `0x10` | 4    | Address octets 0–3: the top four bytes of the 48-bit base-40 address, big endian |
+| `0x14` | 1    | Type `0x86`: bit 7 marks a mode's contact, bits 0–6 are the kind (6 is M17)      |
+| `0x15` | 2    | Address octets 4–5                                                               |
+| `0x17` | 1    | `0x01`                                                                           |
+
+`Paddy`, callsign `MM9PDY`, is bytes `00 00 99 43 86 43 15 01` at `0x10`. The address is the callsign in base 40, first character least significant, as a channel's destination. One record is written per callsign: a second library contact with the same callsign is dropped with a warning, as is one whose callsign is not a valid address. No channel and no RX list ever points at an M17 slot; the radio would read that as "none".
+
+**Which firmware.** A firmware stores M17 contacts when its VERSION `features=` lists `M17_CONTACTS`. An older RadioFoundry reads a `0x86` slot as empty and may reuse it. A codeplug **file** always carries the build's M17 contacts, with an info note saying so. A **cable write** asks the radio first: see [cable write](../../radios/radiofoundry/cable-write.md#contacts-made-on-the-radio).
 
 ## What is read
 
@@ -48,6 +78,7 @@ The reader walks channel-bank bitmaps and the zone bitmap. References are the sa
 - An in-use channel becomes a library channel. Mode 0 is FM and mode 1 is DMR. Any other mode byte is read as FM, the way the radio runs it, and the import lists a warning naming the channel and the byte. Name, RX and TX frequency, power, squelch, CTCSS/DCS, bandwidth, color code, timeslot, TX contact, RX list, per-channel DMR ID, RX-only, and fixed location are copied when the record has them. VFO A and VFO B are not channels.
 - The 8-byte callsign and the 8 BCD radio ID become the default own digital ID (name and number). A per-channel DMR ID that differs from that ID becomes another own digital ID.
 - A group contact becomes a talk group. A private contact becomes a digital contact. Call type 2 becomes talk group 16777215. A slot whose first byte is `0xFF`, or whose call type is `0xFF`, is skipped.
+- A contact of type `0x86` with a valid address becomes an M17 contact (mode M17, the callsign, ID 0). An M17 channel whose destination is that callsign is pointed at the contact, as the radio shows the contact's name for it; `ECHO`, `INFO` and `UNLINK` stay fixed rows. A contact of any other kind (type bit 7 set), or a `0x86` record with an address the radio would not list, is not imported, and the import says how many there were. Studio keeps no raw bytes in the library, so a file export does not carry those records; a cable write keeps them on the radio.
 - An RX list whose length-table byte is not 0 becomes an RX list. Member indexes point at contacts.
 - An in-use zone becomes a zone. Byte 0x806F selects the record: `0x00`–`0x04` is 80 channels per zone, and `0xFF` is the 16-channel layout (68 records of 48 bytes, name then 16 channel numbers). Any other value is rejected. The exporter writes the 80-channel layout. A zone member that points at an empty channel number is left out, and the import lists a warning naming the zone and the number.
 - The settings area (`0xE000`) is read. A live M17 tag becomes an M17 channel, and a valid `0x0A06` callsign becomes the default M17 own ID. A live DMR Tier III, P25, NXDN or AES tag is reported, not imported. Stale tags and other settings are counts only. See [settings-area.md](settings-area.md).
@@ -73,6 +104,6 @@ Contact byte **`0x17`** (timeslot override): bit 0 set means no override (`0x01`
 
 Import **folds** clones that carry an override back into one library talk group: contacts are grouped by group call type and DMR ID; a trailing ` TS1` / ` TS2` on the wire name is stripped when present. A channel's TX contact and an RX-list member resolve to that talk group; RX-list members pick up `timeSlotOverride` from the clone slot. Contacts without an override behave as before (two override-less rows with the same ID stay two talk groups).
 
-Clones count toward the **1024** contact cap together with private contacts; the limit warning says so.
+Clones count toward the **1024** contact cap together with every other contact; see [Contact table](#contact-table) for what is dropped first.
 
 Layout detail is RadioFoundry's own spec (`docs/spec/open-firmware-cps.md` and `docs/spec/tftp.md` section 3). This page does not restate that byte table.
