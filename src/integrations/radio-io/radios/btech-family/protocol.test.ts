@@ -91,15 +91,6 @@ describe('BtechCloneProtocol ident and Read', () => {
     expect(fake.magics).toBe(2);
   });
 
-  it('upload refuses before any byte', async () => {
-    const { fake, radio } = setup();
-    await radio.connect(fake);
-    const before = fake.writes.length;
-    const err = await radio.upload().catch((e) => e);
-    expect(err.sent).toBe('nothing-sent');
-    expect(fake.writes.length).toBe(before);
-  });
-
   it('stops on abort', async () => {
     const { fake, radio } = setup();
     await radio.connect(fake);

@@ -3,7 +3,15 @@
  * Cite: CHIRP chirp/drivers/btech.py `_do_ident` l. 420-462, `_download` l. 497-514.
  */
 import type { BytePipe, CloneImageRadio, IdentResult, MemoryMap, ProgressFn } from '../../types.ts';
-import { makeBtechReadFrame, parseBtechReadReply } from '../../kit/codecs/btechClone.ts';
+import {
+  makeBtechReadFrame,
+  makeBtechWriteFrame,
+  parseBtechReadReply,
+  readBtechWriteAck,
+} from '../../kit/codecs/btechClone.ts';
+import { captureWriteVerifyStaging } from '../../writeVerifyCompare.ts';
+import type { WriteVerifyStagingSnapshot } from '../../writeVerify.ts';
+import { assertBtechUploadPlan, assertBtechWriteAllowed } from './writeFence.ts';
 import { FrameTrace, TracingPipe, hexBytes } from '../../kit/frameTrace.ts';
 import { createMemoryMap, memoryMapFromBytes } from '../../kit/memoryMap.ts';
 import {
@@ -15,7 +23,11 @@ import {
   adviseRadioError,
 } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
+import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import { pushGeneralInfoWarning, pushGeneralWarning } from '@core/import-export/exportWarning.ts';
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
+import type { RadioWriteOrganisation } from '../../radioWriteProjection.ts';
+import { readBtechBandLimits, splitChannelsByBand } from './bands.ts';
 import { decodeBtechChannels, encodeBtechChannelsIntoImage } from './channelCodec.ts';
 import type { BtechLayout } from './layout.ts';
 
@@ -54,6 +66,18 @@ async function sendBtechReadRequest(pipe: BytePipe, addr: number, len: number): 
 async function sendBtechReadEnd(pipe: BytePipe): Promise<void> {
   await pipe.write(Uint8Array.of(ACK));
 }
+/** The one guarded sender: the fence runs before the frame is built, the ACK is read before returning. */
+async function sendBtechWriteFrame(
+  pipe: BytePipe,
+  layout: BtechLayout,
+  addr: number,
+  payload: Uint8Array,
+  onStray: (b: number) => void,
+): Promise<void> {
+  assertBtechWriteAllowed(layout, addr, payload.length);
+  await pipe.write(makeBtechWriteFrame(addr, layout.writeBlockSize, payload));
+  await readBtechWriteAck(pipe, layout.writeAckTimeoutMs, addr, onStray);
+}
 
 export class BtechCloneProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
@@ -61,6 +85,8 @@ export class BtechCloneProtocol implements CloneImageRadio {
   private identFresh = false;
   private lastIdent: Uint8Array | null = null;
   private priorImage: MemoryMap | null = null;
+  private uploadStaging: WriteVerifyStagingSnapshot | undefined;
+  private neverWritten: { start: number; bytes: Uint8Array } | undefined;
 
   constructor(readonly layout: BtechLayout) {}
 
@@ -160,12 +186,143 @@ export class BtechCloneProtocol implements CloneImageRadio {
     return image;
   }
 
-  async upload(): Promise<void> {
-    // Step 05 replaces this. Refuse before touching the pipe.
-    throw adviseRadioError(new RadioProtocolError('KT-WP12 Write is not built yet.'), {
-      retry: 'none',
-      sent: 'nothing-sent',
-    });
+  async upload(
+    image: MemoryMap,
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal } = {},
+  ): Promise<void> {
+    const { layout } = this;
+    const { signal } = opts;
+    if (image.size < layout.uploadEnd) {
+      throw new RangeError(
+        `KT-WP12 Write needs at least ${layout.uploadEnd} bytes, got ${image.size}.`,
+      );
+    }
+    const addrs: number[] = [];
+    for (let a = 0; a < layout.uploadEnd; a += layout.writeBlockSize) addrs.push(a);
+    assertBtechUploadPlan(layout, addrs);
+    const pipe = this.requirePipe();
+    const max = addrs.length;
+    reportProgress(
+      opts.onProgress,
+      { cur: 0, max, msg: 'Upload handshake', stage: 'Upload' },
+      signal,
+    );
+    if (!this.identFresh) {
+      try {
+        await this.ident(signal);
+      } catch (err) {
+        if (err instanceof RadioAbortedError || err instanceof RadioWrongIdentError) throw err;
+        throw adviseRadioError(
+          new RadioIoError(
+            'timeout',
+            "The radio didn't answer the Write handshake. Turn the radio off and on, then Write again. Nothing was written.",
+          ),
+          { retry: 'reconnect', sent: 'nothing-sent' },
+        );
+      }
+    }
+    this.identFresh = false;
+    const chunks: { address: number; data: Uint8Array }[] = [];
+    let started = false;
+    try {
+      for (let i = 0; i < max; i++) {
+        throwIfAborted(signal);
+        const address = addrs[i]!;
+        const data = image.get(address, layout.writeBlockSize);
+        started = true;
+        await sendBtechWriteFrame(pipe, layout, address, data, (b) =>
+          this.trace.push(
+            'NOTE',
+            `stray byte 0x${b.toString(16).padStart(2, '0')} before ACK at 0x${address.toString(16)}`,
+          ),
+        );
+        chunks.push({ address, data });
+        reportProgress(
+          opts.onProgress,
+          {
+            cur: i + 1,
+            max,
+            msg: `Writing 0x${address.toString(16).padStart(4, '0')}`,
+            stage: 'Upload',
+          },
+          signal,
+        );
+      }
+    } catch (err) {
+      if (started && err instanceof Error) {
+        adviseRadioError(err as RadioIoError, { retry: 'rewrite', sent: 'may-hold-part' });
+      }
+      if (err instanceof RadioIoError && err.debugText === undefined) {
+        err.debugText = this.trace.format();
+      }
+      throw err;
+    }
+    this.uploadStaging = captureWriteVerifyStaging(chunks);
+    this.neverWritten = this.priorImage
+      ? {
+          start: layout.uploadEnd,
+          bytes: this.priorImage.get(layout.uploadEnd, layout.imageSize - layout.uploadEnd),
+        }
+      : undefined;
+  }
+
+  /**
+   * Pre-write read, fingerprint and band checks, then the build overlaid on what the radio holds. Channels outside
+   * the radio's own band limits are left empty (their slots are not listed) and reported as a finding.
+   */
+  async prepareWriteImage(
+    prepared: { channels: readonly RadioChannelDto[]; organisation: RadioWriteOrganisation },
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+  ): Promise<{ image: MemoryMap; findings: ExportWarning[] }> {
+    const { layout } = this;
+    const image = await this.download({ ...opts, progressStage: 'Pre-write read' });
+    const fp = image.get(layout.fingerprintOffset, layout.fingerprints[0]!.length);
+    if (
+      !layout.fingerprints.some((f) => f.length === fp.length && f.every((b, i) => b === fp[i]))
+    ) {
+      throw adviseRadioError(
+        new RadioWrongIdentError(
+          "This radio's memory doesn't carry the KT-WP12 fingerprint (WP3094). Nothing was written.",
+        ),
+        { retry: 'none', sent: 'nothing-sent' },
+      );
+    }
+    const findings: ExportWarning[] = [];
+    const limits = readBtechBandLimits(layout, image);
+    const { vhf, uhf } = layout.defaultBandsMhz;
+    if (!limits.fromRadio) {
+      pushGeneralInfoWarning(
+        findings,
+        `Studio couldn't read this radio's band limits, so it used ${vhf.min}–${vhf.max} and ${uhf.min}–${uhf.max} MHz.`,
+      );
+    }
+    const { inBand, outOfBand } = splitChannelsByBand(limits, prepared.channels);
+    if (outOfBand.length > 0) {
+      const list = outOfBand
+        .map((c) => `slot ${c.slotIndex} ${c.wireName} ${(c.rxHz / 1e6).toFixed(4)} MHz`)
+        .join(', ');
+      pushGeneralWarning(
+        findings,
+        `${outOfBand.length} ${outOfBand.length === 1 ? 'channel is' : 'channels are'} outside the band limits this radio reports (VHF ${limits.vhf.low}–${limits.vhf.high} MHz, UHF ${limits.uhf.low}–${limits.uhf.high} MHz) and were left empty: ${list}.`,
+      );
+    }
+    const encoded = memoryMapFromBytes(image.bytes);
+    encodeBtechChannelsIntoImage(layout, encoded, inBand);
+    return { image: encoded, findings };
+  }
+
+  /** The bytes the last upload sent, once. */
+  takeUploadStagingSnapshot(): WriteVerifyStagingSnapshot | undefined {
+    const out = this.uploadStaging;
+    this.uploadStaging = undefined;
+    return out;
+  }
+
+  /** The pre-write bytes of the span Write never touches, once. */
+  takeNeverWrittenSnapshot(): { start: number; bytes: Uint8Array } | undefined {
+    const out = this.neverWritten;
+    this.neverWritten = undefined;
+    return out;
   }
 
   decodeChannels(image: MemoryMap): RadioChannelDto[] {

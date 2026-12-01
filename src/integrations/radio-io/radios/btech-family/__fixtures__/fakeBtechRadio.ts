@@ -4,11 +4,13 @@ import { RadioTimeoutError } from '../../../kit/errors.ts';
 export interface FakeBtechOptions {
   identAck?: number;
   fingerprint?: string;
+  /** Fingerprint for the Nth ident (1-based); overrides `fingerprint`. */
+  fingerprintFor?: (identNumber: number) => string | undefined;
   /** ACK byte for a read reply at this address (default 0x06). */
   readAck?: (addr: number) => number;
   /** Corrupt the reply header for the block at this address. */
   badHeaderAt?: number;
-  /** No reply for the read of the block at this address (timeout). */
+  /** No reply (read or write ACK) for the block at this address (timeout). */
   silentAt?: number;
   /** Byte sent before the 0x06 write ACK for this address (step 05). */
   strayBeforeAck?: (addr: number) => number | undefined;
@@ -34,7 +36,7 @@ export class FakeBtechRadio implements BytePipe {
       this.magics++;
       const ident = new Uint8Array(50);
       ident[0] = this.opts.identAck ?? 0x06;
-      const fp = this.opts.fingerprint ?? 'WP3094';
+      const fp = this.opts.fingerprintFor?.(this.magics) ?? this.opts.fingerprint ?? 'WP3094';
       for (let i = 0; i < fp.length; i++) ident[16 + i] = fp.charCodeAt(i);
       this.queue.push(...ident);
     } else if (data.length === 5 && data[0] === 0x06 && data[1] === 0x53) {
@@ -52,6 +54,7 @@ export class FakeBtechRadio implements BytePipe {
     } else if (data.length > 5 && data[0] === 0x06 && data[1] === 0x58) {
       const addr = (data[2] << 8) | data[3];
       const len = data[4];
+      if (this.opts.silentAt === addr) return;
       this.image.set(data.subarray(5, 5 + len), addr);
       const stray = this.opts.strayBeforeAck?.(addr);
       if (stray !== undefined) this.queue.push(stray);
