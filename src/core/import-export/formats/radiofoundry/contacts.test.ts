@@ -1,16 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { newOwnDigitalId, newRxGroupList, newTalkGroup } from '@core/domain/factories.ts';
-import type { OwnDigitalId } from '@core/models/library.ts';
-import type { AssembledBuild } from '@core/services/assemble.ts';
+import {
+  newChannel,
+  newDigitalContact,
+  newOwnDigitalId,
+  newRxGroupList,
+  newTalkGroup,
+} from '@core/domain/factories.ts';
+import type { Channel, ChannelModeProfileDMR, OwnDigitalId } from '@core/models/library.ts';
+import type { EntityRef } from '@core/models/libraryTypes.ts';
+import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
-import { CONTACT_BASE, CONTACT_RECORD_SIZE, RX_LIST_BASE, RX_LIST_LENGTH } from './layout.ts';
+import {
+  CONTACT_BASE,
+  CONTACT_RECORD_SIZE,
+  RX_LIST_BASE,
+  RX_LIST_LENGTH,
+  channelSlotAddress,
+} from './layout.ts';
 import { serialiseRadioFoundryCodeplug } from './serialise.ts';
 
 const LIMITS = RADIOFOUNDRY_LIMITS;
 
 function ownId(): OwnDigitalId {
   return { ...newOwnDigitalId('p', 'dmr', 'MM9PDY', 2_351_234), isDefault: true };
+}
+
+function dmrChannel(name: string, contactRef: EntityRef | null, timeslot: 1 | 2 = 1) {
+  const dmr: ChannelModeProfileDMR = {
+    mode: 'dmr',
+    colourCode: 1,
+    timeslot,
+    ownDigitalIdId: null,
+    contactRef,
+    rxGroupListId: null,
+  };
+  const entity: Channel = {
+    ...newChannel('p', name),
+    primaryMode: 'dmr',
+    rxFrequency: 430_125_000,
+    txFrequency: 430_125_000,
+    modeProfiles: [dmr],
+  };
+  return { entity, wireName: name } satisfies AssembledChannel;
 }
 
 function assembled(overrides: Partial<AssembledBuild> = {}): AssembledBuild {
@@ -85,5 +117,101 @@ describe('RadioFoundry contacts: talk groups of other modes (#2056)', () => {
     expect(bytes[RX_LIST_LENGTH]).toBe(2);
     expect(bytes[RX_LIST_BASE + LIMITS.NAME_MAX]).toBe(1);
     expect(bytes[RX_LIST_BASE + LIMITS.NAME_MAX + 2]).toBe(0);
+  });
+});
+
+function channelContact(bytes: Uint8Array, number: number): number {
+  const record = channelSlotAddress(number).record;
+  return bytes[record + 0x2e]! | (bytes[record + 0x2f]! << 8);
+}
+
+describe('RadioFoundry contacts: one pool (#2058)', () => {
+  it('writes the rows a channel or RX list uses before the rest', () => {
+    const unused = newTalkGroup('p', 'Unused', 91);
+    const called = newTalkGroup('p', 'Called', 2355);
+    const listed = newDigitalContact('p', 'Listed', 2_340_001, 'dmr');
+    const spare = newDigitalContact('p', 'Spare', 2_340_002, 'dmr');
+    const friend = newDigitalContact('p', 'Friend', 2_340_003, 'dmr');
+    const list = {
+      ...newRxGroupList('p', 'List'),
+      members: [{ ref: { kind: 'digitalContact' as const, id: listed.id } }],
+    };
+    const { bytes } = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [
+          dmrChannel('TG', { kind: 'talkGroup', id: called.id }, 2),
+          dmrChannel('Private', { kind: 'digitalContact', id: friend.id }),
+        ],
+        talkGroups: [row(unused), row(called)],
+        digitalContacts: [row(listed), row(spare), row(friend)],
+        rxGroupLists: [row(list)],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual(['Called TS2', 'Listed', 'Friend', 'Unused TS1', 'Spare']);
+    expect(channelContact(bytes, 1)).toBe(1);
+    expect(channelContact(bytes, 2)).toBe(3);
+    expect(bytes[RX_LIST_BASE + LIMITS.NAME_MAX]).toBe(2);
+  });
+
+  it('keeps a called private contact when the table overflows, and drops unused rows', () => {
+    const talkGroups = Array.from({ length: LIMITS.CONTACTS_MAX }, (_, i) =>
+      row(newTalkGroup('p', `G${i}`, 100 + i)),
+    );
+    // Last in the library, so the old end-of-table cut dropped it and wrote the channel with contact 0.
+    const friend = newDigitalContact('p', 'Friend', 2_340_003, 'dmr');
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [dmrChannel('Private', { kind: 'digitalContact', id: friend.id })],
+        talkGroups,
+        digitalContacts: [row(friend)],
+      }),
+    );
+    expect(slotName(bytes, 1)).toBe('Friend');
+    expect(channelContact(bytes, 1)).toBe(1);
+    expect(tableNames(bytes)).toHaveLength(LIMITS.CONTACTS_MAX);
+    expect(slotName(bytes, LIMITS.CONTACTS_MAX)).toBe(`G${LIMITS.CONTACTS_MAX - 2} TS1`);
+    const text = messages(warnings);
+    expect(text.some((line) => line.startsWith('Dropped 1 contact(s) past the 1024'))).toBe(true);
+    expect(text.some((line) => line.includes('was written with no contact'))).toBe(false);
+  });
+
+  it('names the channel when its contact cannot be written', () => {
+    // 1025 rows something uses: 1022 channels, two RX list members, and one last channel.
+    const contacts = Array.from({ length: LIMITS.CONTACTS_MAX + 1 }, (_, i) =>
+      newDigitalContact('p', `C${i}`, 2_340_000 + i, 'dmr'),
+    );
+    const viaChannels = contacts.slice(0, LIMITS.CONTACTS_MAX - 2);
+    const list = {
+      ...newRxGroupList('p', 'List'),
+      members: contacts
+        .slice(LIMITS.CONTACTS_MAX - 2, LIMITS.CONTACTS_MAX)
+        .map((contact) => ({ ref: { kind: 'digitalContact' as const, id: contact.id } })),
+    };
+    const lastContact = contacts[LIMITS.CONTACTS_MAX]!;
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [
+          ...viaChannels.map((contact, i) =>
+            dmrChannel(`Ch${i}`, { kind: 'digitalContact', id: contact.id }),
+          ),
+          dmrChannel('Last', { kind: 'digitalContact', id: lastContact.id }),
+        ],
+        digitalContacts: contacts.map(row),
+        rxGroupLists: [row(list)],
+      }),
+    );
+    const lastChannel = viaChannels.length + 1;
+    expect(channelContact(bytes, lastChannel - 1)).toBe(viaChannels.length);
+    expect(channelContact(bytes, lastChannel)).toBe(0);
+    expect(messages(warnings)).toContain(
+      `Channel "Last" calls contact "${lastContact.name}", which did not fit in the 1024-slot contact table. ` +
+        'The channel was written with no contact, so the radio calls talk group 9 on it.',
+    );
+  });
+
+  it('says how the table is used per mode', () => {
+    const tg = newTalkGroup('p', 'Town', 9);
+    const { warnings } = serialiseRadioFoundryCodeplug(assembled({ talkGroups: [row(tg)] }));
+    expect(messages(warnings)).toContain('Contact table: 1 of 1024 slots (DMR 1).');
   });
 });

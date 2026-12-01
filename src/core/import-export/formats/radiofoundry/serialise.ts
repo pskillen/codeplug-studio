@@ -22,6 +22,7 @@ import type {
 } from '@core/models/library.ts';
 import {
   buildTalkGroupTimeslotCloneIndex,
+  collectTalkGroupSlotDemand,
   profileHasTalkGroupTimeslotClones,
   type TalkGroupTimeslotCloneIndex,
 } from '@core/import-export/channelExpansion/talkGroupTimeslotClones.ts';
@@ -45,6 +46,7 @@ import { expandRadioFoundryChannelWireRows } from './radiofoundryExportModes.ts'
 import { resolveRadioFoundryProfile, type RadioFoundryRadioProfile } from './profiles.ts';
 import { radioFoundryLevelToByte } from './power.ts';
 import { RADIOFOUNDRY_KIND_M17, writeRadioFoundryChannelTag } from './channelTags.ts';
+import { buildContactPool, describeContactPool, type ContactPoolRow } from './contactPool.ts';
 import {
   encodeM17CallsignRecord,
   encodeM17ChannelBlock,
@@ -183,14 +185,14 @@ export function serialiseRadioFoundryCodeplugWithProfile(
 
   writeRadioIdentity(image, owned, radio, warnings);
   const profileId = options?.profileId ?? assembled.profileId ?? codec.id;
-  const { indexByKey: contacts, cloneIndex } = writeContacts(
+  const { slots: contacts, cloneIndex } = writeContacts(
     image,
     owned,
     assembled,
     warnings,
     profileId,
   );
-  writeRxLists(image, owned, assembled, contacts, cloneIndex, warnings);
+  writeRxLists(image, owned, assembled, contacts.indexByKey, cloneIndex, warnings);
   const channels = writeChannels(
     image,
     owned,
@@ -257,7 +259,7 @@ function writeChannels(
   owned: Uint8Array,
   assembled: AssembledBuild,
   radio: NumericOwnDigitalId,
-  contacts: Map<string, number>,
+  contacts: ContactSlots,
   cloneIndex: TalkGroupTimeslotCloneIndex | null,
   warnings: ExportWarning[],
   options: CpsExportOptions | undefined,
@@ -384,7 +386,7 @@ function writeChannelRecord(
   channel: KeptChannel,
   assembled: AssembledBuild,
   radio: NumericOwnDigitalId,
-  contacts: Map<string, number>,
+  contacts: ContactSlots,
   cloneIndex: TalkGroupTimeslotCloneIndex | null,
   warnings: ExportWarning[],
   options: CpsExportOptions | undefined,
@@ -650,7 +652,7 @@ function writeDmrChannel(
   entity: KeptChannel['row']['entity'],
   assembled: AssembledBuild,
   radio: NumericOwnDigitalId,
-  contacts: Map<string, number>,
+  contacts: ContactSlots,
   cloneIndex: TalkGroupTimeslotCloneIndex | null,
   warnings: ExportWarning[],
   options: CpsExportOptions | undefined,
@@ -673,15 +675,36 @@ function writeDmrChannel(
     profile.contactRef?.kind === 'talkGroup' && cloneIndex
       ? cloneIndex.resolveTxSlot(profile.timeslot)
       : undefined;
-  const contact =
+  const contactKeyUsed =
     profile.contactRef == null
-      ? 0
-      : (contacts.get(resolveContactIndexKey(profile.contactRef, cloneIndex, txSlot)) ?? 0);
+      ? null
+      : resolveContactIndexKey(profile.contactRef, cloneIndex, txSlot);
+  const contact = contactKeyUsed == null ? 0 : (contacts.indexByKey.get(contactKeyUsed) ?? 0);
+  if (profile.contactRef != null && contactKeyUsed != null && contact === 0) {
+    // Contact 0 is "none": the radio then calls talk group 9. Never write it without saying so.
+    const called = calledContactLabel(assembled, profile.contactRef);
+    const why = contacts.droppedKeys.has(contactKeyUsed)
+      ? `did not fit in the ${LIMITS.CONTACTS_MAX}-slot contact table`
+      : 'is not in the contact table';
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" calls ${called}, which ${why}. The channel was written with no contact, so the radio calls talk group 9 on it.`,
+    );
+  }
   record[0x2e] = contact & 0xff;
   record[0x2f] = (contact >> 8) & 0xff;
   const rxList = rxListIndex(assembled, profile.rxGroupListId);
   record[0x2b] = rxList;
   writeOwnIdOverride(record, profile, assembled.ownDigitalIds ?? [], radio, label, warnings);
+}
+
+function calledContactLabel(assembled: AssembledBuild, ref: EntityRef): string {
+  if (ref.kind === 'talkGroup') {
+    const row = assembled.talkGroups.find((item) => item.entity.id === ref.id);
+    return row ? `talk group "${row.wireName}"` : 'a talk group that is not in this build';
+  }
+  const row = assembled.digitalContacts.find((item) => item.entity.id === ref.id);
+  return row ? `contact "${row.wireName}"` : 'a contact that is not in this build';
 }
 
 function writeOwnIdOverride(
@@ -819,22 +842,39 @@ function squelchByte(percent: number | null): number {
   return Math.round((clamped * SQUELCH_LEVEL_MAX) / 100);
 }
 
-interface WireContact {
-  key: string;
-  name: string;
-  digitalId: number;
-  callType: number;
-  tsByte: number;
+/** Slots of the numeric contacts (group, private, all call). A channel or RX list never points at any other kind. */
+interface ContactSlots {
+  indexByKey: Map<string, number>;
+  /** Rows cut past the contact limit. */
+  droppedKeys: ReadonlySet<string>;
 }
 
 interface CollectedContacts {
-  indexByKey: Map<string, number>;
+  slots: ContactSlots;
   cloneIndex: TalkGroupTimeslotCloneIndex | null;
 }
 
 function formatRadioFoundryContactTsByte(slot?: DMRTimeSlot): number {
   if (slot == null) return 0x01;
   return (slot - 1) << 1;
+}
+
+/** Group, private or all-call record (open-firmware-cps.md 7.3.5). */
+function numericContactRecord(
+  name: string,
+  digitalId: number,
+  callType: number,
+  tsByte: number,
+  warnings: ExportWarning[],
+): Uint8Array {
+  const record = new Uint8Array(CONTACT_RECORD_SIZE).fill(0xff);
+  writeAsciiField(record, 0, name, LIMITS.NAME_MAX, 'Contact', warnings);
+  writeBcdBigEndian(record, 0x10, digitalId, 4);
+  record[0x14] = callType;
+  record[0x15] = 0;
+  record[0x16] = 0;
+  record[0x17] = tsByte;
+  return record;
 }
 
 function writeContacts(
@@ -850,44 +890,68 @@ function writeContacts(
   const tableBytes = LIMITS.CONTACTS_MAX * CONTACT_RECORD_SIZE;
   image.fill(0xff, CONTACT_BASE, CONTACT_BASE + tableBytes);
   markOwned(owned, CONTACT_BASE, tableBytes);
-  const { contacts, cloneIndex } = collectContacts(assembled, warnings, profileId);
-  if (contacts.length > LIMITS.CONTACTS_MAX) {
-    const dropped = contacts.length - LIMITS.CONTACTS_MAX;
-    const limitNote = cloneIndex
-      ? 'talk-group timeslot copies and private contacts share this table.'
-      : 'Talk groups and private contacts share this table.';
+  const { rows, cloneIndex } = collectContacts(assembled, warnings, profileId);
+  const pool = buildContactPool(rows, LIMITS.CONTACTS_MAX);
+  const droppedSlots = pool.dropped.referenced + pool.dropped.unreferenced;
+  if (droppedSlots > 0) {
+    const inUse =
+      pool.dropped.referenced > 0
+        ? ` ${pool.dropped.referenced} of them are used by a channel or an RX list.`
+        : ' None of them is used by a channel or an RX list.';
     pushGeneralWarning(
       warnings,
-      `Dropped ${dropped} contact(s) past the ${LIMITS.CONTACTS_MAX} contact limit. ${limitNote}`,
+      `Dropped ${droppedSlots} contact(s) past the ${LIMITS.CONTACTS_MAX} contact limit.${inUse} ` +
+        'Talk groups, their timeslot copies and contacts of every mode share this table.',
     );
-    contacts.length = LIMITS.CONTACTS_MAX;
   }
-  const indexByKey = new Map<string, number>();
-  contacts.forEach((contact, index) => {
-    const number = index + 1;
-    indexByKey.set(contact.key, number);
-    const offset = CONTACT_BASE + index * CONTACT_RECORD_SIZE;
-    markOwned(owned, offset, CONTACT_RECORD_SIZE);
-    const record = image.subarray(offset, offset + CONTACT_RECORD_SIZE);
-    record.fill(0xff);
-    writeAsciiField(record, 0, contact.name, LIMITS.NAME_MAX, 'Contact', warnings);
-    writeBcdBigEndian(record, 0x10, contact.digitalId, 4);
-    record[0x14] = contact.callType;
-    record[0x15] = 0;
-    record[0x16] = 0;
-    record[0x17] = contact.tsByte;
+  pool.records.forEach((record, index) => {
+    image.set(record, CONTACT_BASE + index * CONTACT_RECORD_SIZE);
   });
-  return { indexByKey, cloneIndex };
+  if (pool.records.length > 0) {
+    pushGeneralInfoWarning(warnings, describeContactPool(pool, LIMITS.CONTACTS_MAX));
+  }
+  return {
+    slots: { indexByKey: pool.slotByKey, droppedKeys: pool.droppedKeys },
+    cloneIndex,
+  };
 }
 
+/** Keys of the DMR private contacts a channel calls or an RX list holds. */
+function referencedDmrContactIds(assembled: AssembledBuild): Set<string> {
+  const ids = new Set<string>();
+  for (const row of assembled.channels) {
+    for (const profile of row.entity.modeProfiles) {
+      if (profile.mode === 'dmr' && profile.contactRef?.kind === 'digitalContact') {
+        ids.add(profile.contactRef.id);
+      }
+    }
+  }
+  for (const list of assembled.rxGroupLists) {
+    for (const member of list.entity.members) {
+      if (member.ref.kind === 'digitalContact') ids.add(member.ref.id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Every row for the radio's one contact table. The pool orders them: rows a channel or RX list
+ * uses first, DMR before the other modes.
+ */
 function collectContacts(
   assembled: AssembledBuild,
   warnings: ExportWarning[],
   profileId: string,
-): { contacts: WireContact[]; cloneIndex: TalkGroupTimeslotCloneIndex | null } {
+): { rows: ContactPoolRow[]; cloneIndex: TalkGroupTimeslotCloneIndex | null } {
   const useClones = profileHasTalkGroupTimeslotClones(profileId);
   let cloneIndex: TalkGroupTimeslotCloneIndex | null = null;
-  const contacts: WireContact[] = [];
+  const rows: ContactPoolRow[] = [];
+  const talkGroupDemand = collectTalkGroupSlotDemand(assembled);
+
+  for (const row of assembled.talkGroups) {
+    if (isDmrDigitalEntity(row.entity)) continue;
+    pushGeneralWarning(warnings, `Talk group "${row.wireName}" was dropped because it is not DMR.`);
+  }
 
   if (useClones) {
     const baseNames = new Map(assembled.talkGroups.map((row) => [row.entity.id, row.wireName]));
@@ -898,13 +962,6 @@ function collectContacts(
       maxNameLength: LIMITS.NAME_MAX,
       reserved,
     });
-    for (const row of assembled.talkGroups) {
-      if (isDmrDigitalEntity(row.entity)) continue;
-      pushGeneralWarning(
-        warnings,
-        `Talk group "${row.wireName}" was dropped because it is not DMR.`,
-      );
-    }
     for (const clone of cloneIndex.clones) {
       const callType = clone.digitalId === ALL_CALL_DMR_ID ? 2 : 0;
       if (!fitsContactId(clone.digitalId)) {
@@ -914,23 +971,22 @@ function collectContacts(
         );
         continue;
       }
-      contacts.push({
+      rows.push({
         key: talkGroupCloneContactKey(clone.talkGroupId, clone.slot),
-        name: clone.wireName,
-        digitalId: clone.digitalId,
-        callType,
-        tsByte: formatRadioFoundryContactTsByte(clone.slot),
+        mode: 'dmr',
+        referenced: talkGroupDemand.get(clone.talkGroupId)?.has(clone.slot) === true,
+        record: numericContactRecord(
+          clone.wireName,
+          clone.digitalId,
+          callType,
+          formatRadioFoundryContactTsByte(clone.slot),
+          warnings,
+        ),
       });
     }
   } else {
     for (const row of assembled.talkGroups) {
-      if (row.entity.mode !== 'dmr') {
-        pushGeneralWarning(
-          warnings,
-          `Talk group "${row.wireName}" was dropped because it is not DMR.`,
-        );
-        continue;
-      }
+      if (!isDmrDigitalEntity(row.entity)) continue;
       const callType = row.entity.digitalId === ALL_CALL_DMR_ID ? 2 : 0;
       if (!fitsContactId(row.entity.digitalId)) {
         pushGeneralWarning(
@@ -939,18 +995,18 @@ function collectContacts(
         );
         continue;
       }
-      contacts.push({
+      rows.push({
         key: contactKey({ kind: 'talkGroup', id: row.entity.id }),
-        name: row.wireName,
-        digitalId: row.entity.digitalId,
-        callType,
-        tsByte: 0x01,
+        mode: 'dmr',
+        referenced: talkGroupDemand.has(row.entity.id),
+        record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
       });
     }
   }
 
+  const referencedContacts = referencedDmrContactIds(assembled);
   for (const row of assembled.digitalContacts) {
-    if (row.entity.mode !== 'dmr') {
+    if (!isDmrDigitalEntity(row.entity)) {
       pushGeneralWarning(warnings, `Contact "${row.wireName}" was dropped because it is not DMR.`);
       continue;
     }
@@ -962,15 +1018,14 @@ function collectContacts(
       );
       continue;
     }
-    contacts.push({
+    rows.push({
       key: contactKey({ kind: 'digitalContact', id: row.entity.id }),
-      name: row.wireName,
-      digitalId: row.entity.digitalId,
-      callType,
-      tsByte: 0x01,
+      mode: 'dmr',
+      referenced: referencedContacts.has(row.entity.id),
+      record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
     });
   }
-  return { contacts, cloneIndex };
+  return { rows, cloneIndex };
 }
 
 function fitsContactId(id: number): boolean {

@@ -804,7 +804,7 @@ describe('RadioFoundry codec follows the radio profile', () => {
       assembled({ channels, talkGroups, digitalContacts }),
     );
     expect(warnings.map(formatExportWarning).join('\n')).toMatch(
-      /talk-group timeslot copies and private contacts share this table/,
+      /Dropped 1 contact\(s\) past the 1024 contact limit\. None of them is used by a channel/,
     );
   });
 
