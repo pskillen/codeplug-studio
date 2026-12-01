@@ -41,6 +41,13 @@ standard codes plus 645, sorted; CHIRP `DTCS` l. 48). Checks: D023N `0x0001`, D0
 D645I `0x00C7`, D754N `0x0069`, D754I `0x00D2`. Encoding refuses a DCS code outside the table and a CTCSS outside
 60.1-6553.5 Hz.
 
+## Write: the band check
+
+On Write, a channel whose RX (or TX, unless RX-only) is outside the band limits the radio reports (see
+[memory-layout.md](memory-layout.md)) is **left empty** and listed on Review as a problem with its slot, radio name and
+RX frequency. When the radio's band block cannot be read, the defaults in [limits.md](limits.md) apply and Review says
+so.
+
 ## Write: what is kept
 
 Every slot is rewritten on Write. An unlisted slot becomes empty unless it already was (its bytes are kept). A listed

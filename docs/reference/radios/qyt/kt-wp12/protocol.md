@@ -23,4 +23,24 @@ Wire time for a Read: 256 blocks x about 74 bytes at 9600 baud, roughly 20 s.
 
 ## Write
 
-Later.
+Write is hidden on production deploys until the owner has bench-written a real radio; pre-prod deploys show it.
+
+| Step           | Detail                                                                                       | CHIRP               |
+| -------------- | -------------------------------------------------------------------------------------------- | ------------------- |
+| Pre-write read | A full Read (256 blocks) of the radio, then the build is overlaid on it                      | Studio's own choice |
+| Ident again    | Magic, 50-byte ident, `WP3094` check, before the first frame                                 | `_upload` l. 519    |
+| Frames         | 784 frames, address `0x0000` to `0x30F0` step `0x10`: `06 58 hi lo 10` + 16 bytes (21 bytes) | l. 519-575          |
+| ACK            | `0x06`, or one stray byte then `0x06` (the stray byte is noted in the trace)                 | l. 560-575          |
+| End            | Nothing is sent after the last ACK                                                           |                     |
+
+**The fence.** No frame at or above `0x3100` is ever sent, and none that is misaligned or not 16 bytes. CHIRP
+restricts upload below `0x3100` (l. 522); the band block (`0x3D80`), fingerprint (`0x3F70`) and probable factory
+calibration live above it. The check runs for the whole plan before the first byte and again for each frame
+(`btech-family/writeFence.ts`); a source test pins that `sendBtechWriteFrame` is the only code that builds a write
+frame and that every pipe write sits in one of the four senders.
+
+**Errors.** A refused frame, a refused ident or a failed re-ident says `sent: nothing-sent`. A failure after the
+first frame says `sent: may-hold-part` and `retry: rewrite`: Write again.
+
+**Timing.** The upload is 784 frames of 21 bytes plus ACKs, about 18 s at 9600 baud; the pre-write read is about
+20 s.

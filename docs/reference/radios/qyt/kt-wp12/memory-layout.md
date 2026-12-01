@@ -25,4 +25,13 @@ MHz, UHF outside 300-600 MHz or `low >= high` is ignored and the defaults in [li
 
 ## Write roles
 
-Later.
+| Region                                 | Span              | Role          | Notes                                          |
+| -------------------------------------- | ----------------- | ------------- | ---------------------------------------------- |
+| Channel records                        | `0x0000`-`0x0C7F` | replaced      | 200 records of 16 bytes, from the build        |
+| Settings, VFO, messages                | `0x0C80`-`0x0FFF` | kept          | As the pre-write read                          |
+| Channel names                          | `0x1000`-`0x1C7F` | replaced      | 200 names of 16 bytes, from the build          |
+| Signalling and unmapped                | `0x1C80`-`0x30FF` | kept          | As the pre-write read                          |
+| Band limits, fingerprint, factory data | `0x3100`-`0x3FFF` | never written | Checked after Write against the pre-write read |
+
+Check write compares what Write sent against a full read-back, and the never-written span against its pre-write
+read, so a hardware run can prove the fence.

@@ -66,8 +66,11 @@ Radios without `writeVerify` skip the prompt entirely.
 | UV-5R Mini / UV-21     | `uv17pro-family/writeVerifyHooks.ts` | 64 B plaintext @ radio addr   | full `download()` (decrypt)                             | soft      |
 | OpenGD77 1701 / MD9600 | `opengd77/writeVerifyHooks.ts`       | `collectDirtySectors`         | full `download()` + kept compare + User Database digest | hard      |
 | DM-32UV                | `dm32uv/writeVerifyHooks.ts`         | post-remap 4 KB upload blocks | bulk read staged addresses only                         | soft      |
+| QYT KT-WP12            | `btech-family/writeVerifyHooks.ts`   | 16 B blocks `0x0000`–`0x30F0` | full `download()`, plus a **Never written** group       | soft      |
 
 The Mini's Zone table span also covers its scan-set frames.
+
+The KT-WP12 adds a third group, **Never written**: the span above the write fence is read before Write and compared after, so a bench run can prove the fence on hardware.
 
 Tier-3 protocol notes: each radio's `protocol.md` under `docs/reference/radios/`.
 
