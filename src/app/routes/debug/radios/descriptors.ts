@@ -23,6 +23,7 @@ import {
   ktWp12IdentityRows,
 } from '@integrations/radio-io/radios/btech-family/debugIdentity.ts';
 import { captureKtWp12, KT_WP12_CAPTURE_STAGES } from './ktWp12Capture.ts';
+import { KtWp12Memory } from './KtWp12Memory.tsx';
 import { ktWp12Coverage } from './coverageViews/KtWp12Coverage.tsx';
 import {
   uv5rMiniIdentityRows,
@@ -400,6 +401,8 @@ export const radioDebugDescriptors: readonly RadioDebugDescriptor[] = [
     slug: 'kt-wp12',
     radio: 'kt-wp12',
     firmware: 'stock',
+    Memory: KtWp12Memory,
+    memoryNotDecoded: ['scan lists', 'contacts', 'talk groups', 'zones'],
     model: 'KT-WP12',
     archiveModelId: 'QYT KT-WP12',
     family: 'QYT · stock',
