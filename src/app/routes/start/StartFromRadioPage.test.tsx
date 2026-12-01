@@ -96,6 +96,7 @@ function renderPage() {
 }
 
 function goToRead() {
+  fireEvent.click(screen.getByRole('radio', { name: /UV-5R Mini/ }));
   expect(screen.getByRole('radio', { name: /UV-5R Mini/ })).toHaveAttribute('aria-checked', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(screen.getByLabelText('Project name')).toHaveValue('My UV-5R Mini');
@@ -115,6 +116,7 @@ describe('StartFromRadioPage', () => {
     const radios = within(screen.getByRole('radiogroup', { name: 'Radio' })).getAllByRole('radio');
     expect(radios.map((r) => r.textContent)).toEqual([
       'Baofeng UV-5R MiniStock or MM9PDY firmware',
+      'QYT KT-WP12 / Anysecu WP-9900Stock firmware',
     ]);
   });
 
