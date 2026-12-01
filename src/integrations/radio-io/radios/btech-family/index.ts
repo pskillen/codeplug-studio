@@ -20,3 +20,17 @@ export {
   encodeBtechTone,
   isBtechToneEncodable,
 } from './dcsTable.ts';
+export {
+  decodeBtechBandBlock,
+  isInBtechBand,
+  readBtechBandLimits,
+  splitChannelsByBand,
+  type BtechBandBlock,
+  type BtechBandLimits,
+  type BtechBandPairMhz,
+} from './bands.ts';
+export {
+  extractBtechHydration,
+  memoryMapFromBtechHydration,
+  mergeChannelsIntoBtechHydration,
+} from './hydration.ts';
