@@ -43,12 +43,15 @@ export interface CpsDirectoryProjectionPayload {
  * and are never stored, so there is no per-row id or clock: minting them (a UUID and a timestamp)
  * for every row of a 300k-row directory cost seconds for nothing.
  */
-const DIRECTORY_PROJECTION_CONTACT_BASE = {
+const DIRECTORY_PROJECTION_CONTACT_BASE: Pick<
+  DigitalContact,
+  'revision' | 'updatedAt' | 'modes' | 'comment'
+> = {
   revision: initialRevision(),
   updatedAt: '1970-01-01T00:00:00.000Z',
-  mode: 'dmr',
+  modes: ['dmr'],
   comment: '',
-} as const;
+};
 
 export function projectedRowToAssembledDigitalContact(
   row: ProjectedDigitalContactRow,

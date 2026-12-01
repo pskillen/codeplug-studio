@@ -4,7 +4,8 @@ import type {
   EntityRef,
   Library,
 } from '../models/library.ts';
-import type { EntityRefKind } from '../models/libraryTypes.ts';
+import type { DigitalChannelMode, EntityRefKind } from '../models/libraryTypes.ts';
+import { channelDisplayLabel } from './channelNaming.ts';
 import { directZoneMemberZoneIds, normalizeZoneMemberEntry } from './zoneMembers.ts';
 import { resolveEffectiveZoneChannelIds } from './zoneHierarchy.ts';
 
@@ -446,4 +447,35 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
   }
 
   return dangling;
+}
+
+/**
+ * The channels that use a contact in each mode: a DMR profile's contact, an NXDN profile's call,
+ * an M17 profile's destination. Unlike `findReferencesTo`, a channel that uses the contact in
+ * two modes is listed under both. For the contact editor, which must not let a mode be turned
+ * off while a channel of that mode calls the contact.
+ */
+export function channelsUsingContactByMode(
+  library: Pick<Library, 'channels'>,
+  contactId: string,
+): Map<DigitalChannelMode, string[]> {
+  const byMode = new Map<DigitalChannelMode, string[]>();
+  const isContact = (ref: EntityRef | null | undefined) =>
+    ref?.kind === 'digitalContact' && ref.id === contactId;
+  for (const channel of library.channels) {
+    for (const profile of channel.modeProfiles) {
+      const uses =
+        profile.mode === 'dmr' || profile.mode === 'nxdn'
+          ? isContact(profile.contactRef)
+          : profile.mode === 'm17'
+            ? isContact(profile.destinationRef)
+            : false;
+      if (!uses) continue;
+      const names = byMode.get(profile.mode as DigitalChannelMode) ?? [];
+      const label = channelDisplayLabel(channel);
+      if (!names.includes(label)) names.push(label);
+      byMode.set(profile.mode as DigitalChannelMode, names);
+    }
+  }
+  return byMode;
 }

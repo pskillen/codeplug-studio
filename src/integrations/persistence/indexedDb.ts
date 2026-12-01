@@ -1,4 +1,5 @@
 import { STUDIO_SCHEMA_VERSION } from '@core/models/schemaVersion.ts';
+import { migrateLegacyDigitalContact } from '@core/domain/digitalContactModes.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { AprsConfiguration } from '@core/models/aprs.ts';
@@ -254,6 +255,23 @@ function migrateChannelOwnIds(tx: IDBTransaction): void {
   };
 }
 
+/**
+ * Schema v32: a contact's one `mode` becomes `modes`, and a P25 or NXDN contact's ID moves from
+ * `digitalId` to `p25Id` / `nxdnId`. One row in, one row out, inside the version-change
+ * transaction (no awaits). Revision and updatedAt are kept: a format change, not an edit.
+ */
+function migrateDigitalContactModes(tx: IDBTransaction): void {
+  const req = tx.objectStore(STORES.digitalContact).openCursor();
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (!cursor) return;
+    const row = cursor.value as object;
+    const migrated = migrateLegacyDigitalContact(row);
+    if (migrated !== row) cursor.update(migrated);
+    cursor.continue();
+  };
+}
+
 function backfillDirectoryIndexFields(os: IDBObjectStore): void {
   const req = os.openCursor();
   req.onsuccess = () => {
@@ -492,6 +510,9 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
         }
         if (oldVersion > 0 && oldVersion < 30) {
           migrateChannelOwnIds(request.transaction!);
+        }
+        if (oldVersion > 0 && oldVersion < 32) {
+          migrateDigitalContactModes(request.transaction!);
         }
         const directoryStore = DIRECTORY_STORES.digitalIdDirectory;
         if (!db.objectStoreNames.contains(directoryStore)) {

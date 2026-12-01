@@ -7,7 +7,12 @@ import {
   newTalkGroup,
   newZone,
 } from './factories.ts';
-import { findDanglingReferences, findReferencesTo, isReferenced } from './references.ts';
+import {
+  channelsUsingContactByMode,
+  findDanglingReferences,
+  findReferencesTo,
+  isReferenced,
+} from './references.ts';
 import type { ChannelModeProfileDMR, ChannelModeProfileNxdn, Library } from '../models/library.ts';
 
 const projectId = 'p1';
@@ -227,5 +232,47 @@ describe('Digital ID references', () => {
     expect(
       findDanglingReferences({ ...library, channels: [gone] }).map((d) => d.relationship),
     ).toEqual(['channel M17 destination']);
+  });
+});
+
+describe('channelsUsingContactByMode', () => {
+  it('lists the channels that use a contact under each mode they use it in', () => {
+    const contact = newDigitalContact(projectId, 'Paddy', 2_340_001, 'dmr');
+    const ref = { kind: 'digitalContact' as const, id: contact.id };
+    const dmr: ChannelModeProfileDMR = {
+      mode: 'dmr',
+      colourCode: 1,
+      timeslot: 1,
+      ownDigitalIdId: null,
+      contactRef: ref,
+      rxGroupListId: null,
+    };
+    const nxdn: ChannelModeProfileNxdn = {
+      mode: 'nxdn',
+      rxRan: null,
+      txRan: null,
+      ownDigitalIdId: null,
+      contactRef: ref,
+    };
+    const library: Library = {
+      ...emptyLibrary(),
+      digitalContacts: [contact],
+      channels: [
+        // One channel using the contact in two modes is listed under both.
+        { ...newChannel(projectId, 'Dual'), callsign: 'GB7AA', modeProfiles: [dmr, nxdn] },
+        {
+          ...newChannel(projectId, 'Reflector'),
+          modeProfiles: [{ mode: 'm17', can: 0, destination: 'MM9PDY', destinationRef: ref }],
+        },
+        { ...newChannel(projectId, 'Other'), modeProfiles: [{ ...dmr, contactRef: null }] },
+      ],
+    };
+    const byMode = channelsUsingContactByMode(library, contact.id);
+    expect(Object.fromEntries(byMode)).toEqual({
+      dmr: ['GB7AA — Dual'],
+      nxdn: ['GB7AA — Dual'],
+      m17: ['Reflector'],
+    });
+    expect(channelsUsingContactByMode(library, 'someone-else').size).toBe(0);
   });
 });

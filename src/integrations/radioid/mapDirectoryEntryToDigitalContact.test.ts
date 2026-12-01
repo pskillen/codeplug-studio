@@ -18,7 +18,7 @@ describe('mapDirectoryEntryToDigitalContact', () => {
     expect(contact.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(contact.projectId).toBe('proj');
     expect(contact.digitalId).toBe(42);
-    expect(contact.mode).toBe('dmr');
+    expect(contact.modes).toEqual(['dmr']);
     expect(contact.name).toBe('Ada Lovelace');
     expect(contact.callsign).toBe('M0ABC');
     expect(contact.city).toBe('London');

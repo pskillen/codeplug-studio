@@ -83,7 +83,7 @@ describe('resolveM17Destination', () => {
     const profile = { destination: 'MM9PDY', destinationRef: ref };
     const fallback = { destination: 'MM9PDY', contact: null, dangling: true };
     expect(resolveM17Destination(profile, [])).toEqual(fallback);
-    expect(resolveM17Destination(profile, [{ ...paddy, mode: 'dmr' as const }])).toEqual(fallback);
+    expect(resolveM17Destination(profile, [{ ...paddy, modes: ['dmr'] }])).toEqual(fallback);
     expect(resolveM17Destination(profile, [{ ...paddy, callsign: 'ALL' }])).toEqual(fallback);
   });
 

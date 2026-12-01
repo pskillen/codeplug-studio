@@ -1,28 +1,29 @@
 import type { ChannelModeProfileM17, DigitalContact } from '../models/library.ts';
-import type { DigitalChannelMode } from '../models/libraryTypes.ts';
+import {
+  contactAddressLabel,
+  entityHasMode,
+  type DigitalModeCarrier,
+} from './digitalContactModes.ts';
 import { normalizeM17ContactCallsign } from './m17Address.ts';
 
 /**
- * An M17 contact is a digital contact with mode M17. Its callsign is its address; it has no
- * numeric ID (`digitalId` is stored as 0).
+ * An M17 contact is a digital contact that has the M17 mode (it may have others). Its callsign
+ * is its M17 address; M17 has no numeric ID.
  */
-export function isM17Contact(entity: { mode?: DigitalChannelMode | null }): boolean {
-  return entity.mode === 'm17';
+export function isM17Contact(entity: DigitalModeCarrier): boolean {
+  return entityHasMode(entity, 'm17');
 }
 
 /** The M17 contacts of a library or build, in the order given. */
-export function m17Contacts<T extends { mode?: DigitalChannelMode | null }>(
-  contacts: readonly T[],
-): T[] {
+export function m17Contacts<T extends DigitalModeCarrier>(contacts: readonly T[]): T[] {
   return contacts.filter(isM17Contact);
 }
 
-/** What identifies the contact on air: the callsign for M17, the numeric ID for every other mode. */
+/** What identifies the contact on air: each numeric ID, and the callsign for a callsign mode. */
 export function digitalContactAddressLabel(
-  contact: Pick<DigitalContact, 'mode' | 'digitalId' | 'callsign'>,
+  contact: Pick<DigitalContact, 'modes' | 'digitalId' | 'p25Id' | 'nxdnId' | 'callsign'>,
 ): string {
-  if (isM17Contact(contact)) return contact.callsign.trim() || '—';
-  return String(contact.digitalId);
+  return contactAddressLabel(contact);
 }
 
 /**
@@ -30,7 +31,7 @@ export function digitalContactAddressLabel(
  * (the editor only warns), since a radio shows the first.
  */
 export function findM17ContactWithCallsign<
-  T extends Pick<DigitalContact, 'id' | 'mode' | 'callsign'>,
+  T extends Pick<DigitalContact, 'id' | 'modes' | 'callsign'>,
 >(contacts: readonly T[], callsign: string, exceptId?: string): T | undefined {
   const wanted = normalizeM17ContactCallsign(callsign);
   if (wanted == null) return undefined;
@@ -47,7 +48,7 @@ export interface ResolvedM17Destination {
   destination: string;
   /** The contact the channel points at, when it resolves. */
   contact: Pick<DigitalContact, 'id' | 'name' | 'callsign'> | null;
-  /** True when `destinationRef` names a contact that is gone, is not M17, or has no valid callsign. */
+  /** True when `destinationRef` names a contact that is gone, has no M17 mode, or has no valid callsign. */
   dangling: boolean;
 }
 
@@ -56,7 +57,7 @@ export interface ResolvedM17Destination {
  * back to the text stored on the channel.
  */
 export function resolveM17Destination<
-  T extends Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'mode'>,
+  T extends Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'modes'>,
 >(
   profile: Pick<ChannelModeProfileM17, 'destination' | 'destinationRef'>,
   contacts: readonly T[],
@@ -74,7 +75,7 @@ export function resolveM17Destination<
 
 /** How a channel's destination reads: the contact's name with its callsign, a callsign, or ALL. */
 export function m17DestinationLabel<
-  T extends Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'mode'>,
+  T extends Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'modes'>,
 >(
   profile: Pick<ChannelModeProfileM17, 'destination' | 'destinationRef'>,
   contacts: readonly T[],

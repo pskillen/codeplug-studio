@@ -498,6 +498,80 @@ describe('IndexedDbProjectPersistence', () => {
     );
   });
 
+  it("upgrading a v31 DB turns each contact into one contact with its one mode and its ID in that mode's field", async () => {
+    const dbName = `v31-db-${counter++}`;
+    const meta = newProjectMeta('A');
+    const stamp = '2026-01-02T03:04:05.000Z';
+    const legacy = (id: string, mode: string | null, digitalId: number, callsign = '') => ({
+      projectId: meta.projectId,
+      id,
+      revision: 7,
+      updatedAt: stamp,
+      ...(mode ? { mode } : {}),
+      name: `Old ${id}`,
+      digitalId,
+      callsign,
+      city: '',
+      state: '',
+      country: '',
+      remarks: '',
+      comment: '',
+    });
+    const rows = [
+      legacy('dmr', 'dmr', 2_340_001),
+      legacy('p25', 'p25', 77),
+      legacy('nxdn', 'nxdn', 1234),
+      legacy('m17', 'm17', 0, 'MM9PDY'),
+      // A row from before contacts had a mode counts as DMR.
+      legacy('none', null, 9),
+    ];
+
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(dbName, 31);
+      req.onupgradeneeded = () => {
+        for (const name of ['projects', 'digitalContacts']) {
+          const os = req.result.createObjectStore(name, { keyPath: ['projectId', 'id'] });
+          os.createIndex('byProject', 'projectId', { unique: false });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(['projects', 'digitalContacts'], 'readwrite');
+        tx.objectStore('projects').put(meta);
+        for (const row of rows) tx.objectStore('digitalContacts').put(row);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const store = new IndexedDbProjectPersistence(dbName);
+    open.add(store);
+    const contacts = await store.listDigitalContacts(meta.projectId);
+    // One row in, one row out.
+    expect(contacts).toHaveLength(rows.length);
+    const byId = new Map(contacts.map((c) => [c.id, c]));
+    const fields = (id: string) => {
+      const c = byId.get(id)!;
+      return [c.modes, c.digitalId, c.p25Id ?? null, c.nxdnId ?? null, c.callsign];
+    };
+    expect(fields('dmr')).toEqual([['dmr'], 2_340_001, null, null, '']);
+    expect(fields('p25')).toEqual([['p25'], 0, 77, null, '']);
+    expect(fields('nxdn')).toEqual([['nxdn'], 0, null, 1234, '']);
+    expect(fields('m17')).toEqual([['m17'], 0, null, null, 'MM9PDY']);
+    expect(fields('none')).toEqual([['dmr'], 9, null, null, '']);
+    for (const c of contacts) {
+      expect(c).not.toHaveProperty('mode');
+      // A format change, not an edit: revision and timestamp stay.
+      expect(c.revision).toBe(7);
+      expect(c.updatedAt).toBe(stamp);
+      expect(c.name).toBe(`Old ${c.id}`);
+    }
+  });
+
   it('persists Digital IDs and loads them in the project seed', async () => {
     const store = makeStore();
     const meta = newProjectMeta('Test');

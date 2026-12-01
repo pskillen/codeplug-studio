@@ -4,6 +4,7 @@ import { newChannel, newDigitalContact, newOwnDigitalId } from '@core/domain/fac
 import { documentFromAggregate } from '../../projectDocument.ts';
 import { parseProjectDocument } from './parse.ts';
 import { serialiseProject } from './serialise.ts';
+import type { DigitalContact } from '@core/models/library.ts';
 import { FIXTURE_PROJECT_ID, minimalProjectAggregate } from './testFixtures.ts';
 
 const channel = {
@@ -42,7 +43,7 @@ describe('native YAML M17', () => {
       channels: [{ ...channel, modeProfiles: [profile] }],
       ownDigitalIds: [operator],
     });
-    expect(yaml).toContain('studioSchemaVersion: 31');
+    expect(yaml).toContain('studioSchemaVersion: 32');
     const parsed = parseProjectDocument(yaml);
     expect(parsed.channels[0]).toMatchObject({
       callsign: 'GB7ABC',
@@ -160,6 +161,68 @@ describe('native YAML M17', () => {
     };
     expect(() => parseProjectDocument(m17Yaml(defaults, [operator, duplicate]))).toThrow(
       /more than one default M17/,
+    );
+  });
+});
+
+describe('native YAML contacts with several modes (schema 32)', () => {
+  it('round-trips a contact with DMR, P25, NXDN and M17, each ID in its own field', () => {
+    const contact = {
+      ...newDigitalContact(FIXTURE_PROJECT_ID, 'Paddy', 2_340_001, 'dmr'),
+      modes: ['dmr', 'p25', 'nxdn', 'm17'] as DigitalContact['modes'],
+      p25Id: 77,
+      nxdnId: 1234,
+      callsign: 'MM9PDY',
+    };
+    const yaml = serialiseProject({ ...minimalProjectAggregate(), digitalContacts: [contact] });
+    expect(yaml).toContain('modes:\n        - dmr\n        - p25\n        - nxdn\n        - m17');
+    expect(yaml).toContain('nxdnId: 1234');
+    expect(yaml).toContain('p25Id: 77');
+    expect(parseProjectDocument(yaml).digitalContacts).toEqual([contact]);
+  });
+
+  /** A schema-31 file: one `mode` per contact, its ID in `digitalId`. */
+  function schema31Yaml(mode: string, digitalId: number, callsign: string): string {
+    const contact = {
+      ...newDigitalContact(FIXTURE_PROJECT_ID, 'Old', 0, 'dmr'),
+      digitalId,
+      callsign,
+    };
+    const current = serialiseProject({ ...minimalProjectAggregate(), digitalContacts: [contact] });
+    const legacy = current
+      .replace('studioSchemaVersion: 32', 'studioSchemaVersion: 31')
+      .replace('      modes:\n        - dmr\n', `      mode: ${mode}\n`);
+    expect(legacy).toContain(`mode: ${mode}`);
+    expect(legacy).not.toContain('modes:');
+    return legacy;
+  }
+
+  it.each([
+    ['dmr', 2_340_001, '', { modes: ['dmr'], digitalId: 2_340_001 }],
+    ['p25', 77, '', { modes: ['p25'], digitalId: 0, p25Id: 77 }],
+    ['nxdn', 1234, '', { modes: ['nxdn'], digitalId: 0, nxdnId: 1234 }],
+    ['m17', 0, 'MM9PDY', { modes: ['m17'], digitalId: 0, callsign: 'MM9PDY' }],
+  ])(
+    'loads a schema-31 %s contact as one contact with that mode and its ID in the right field',
+    (mode, digitalId, callsign, want) => {
+      const parsed = parseProjectDocument(schema31Yaml(mode, digitalId, callsign));
+      expect(parsed.digitalContacts).toHaveLength(1);
+      const contact = parsed.digitalContacts[0]!;
+      expect(contact).toMatchObject({ name: 'Old', ...want });
+      expect(contact).not.toHaveProperty('mode');
+      if (mode !== 'p25') expect(contact.p25Id ?? null).toBeNull();
+      if (mode !== 'nxdn') expect(contact.nxdnId ?? null).toBeNull();
+    },
+  );
+
+  it('refuses a contact with an empty modes list or an unknown mode', () => {
+    const contact = newDigitalContact(FIXTURE_PROJECT_ID, 'Bad', 5, 'dmr');
+    const yaml = serialiseProject({ ...minimalProjectAggregate(), digitalContacts: [contact] });
+    expect(() =>
+      parseProjectDocument(yaml.replace('      modes:\n        - dmr\n', '      modes: []\n')),
+    ).toThrow(/modes must list at least one mode/);
+    expect(() => parseProjectDocument(yaml.replace('        - dmr\n', '        - c4fm\n'))).toThrow(
+      /modes\[0\] is invalid/,
     );
   });
 });

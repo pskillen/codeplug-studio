@@ -209,9 +209,18 @@ export interface M17OwnDigitalId extends OwnDigitalIdBase {
 export type OwnDigitalId = NumericOwnDigitalId | M17OwnDigitalId;
 
 export interface DigitalContact extends PersistableRow {
-  mode: DigitalChannelMode;
+  /**
+   * The modes this station can be called in: at least one, no repeats, in `DIGITAL_CONTACT_MODES`
+   * order. Read through `@core/domain/digitalContactModes.ts`, never directly.
+   */
+  modes: DigitalChannelMode[];
   name: string;
+  /** DMR ID (also the number of a TETRA contact). 0 when the contact has neither mode. */
   digitalId: number;
+  /** P25 unit ID, 1-16777214. Set when `modes` has `p25`. */
+  p25Id?: number | null;
+  /** NXDN unit ID, 1-65519. Set when `modes` has `nxdn`. */
+  nxdnId?: number | null;
   /** Amateur callsign label — distinct from display `name`. */
   callsign: string;
   city: string;

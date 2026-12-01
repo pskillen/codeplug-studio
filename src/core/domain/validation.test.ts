@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertNonEmptyName,
   isValidChannelPower,
+  rxGroupListCommonModes,
   rxGroupListModes,
   validateDigitalIdForMode,
   validateEntityRef,
@@ -120,5 +121,36 @@ describe('rxGroupListModes', () => {
       'nxdn',
     ]);
     expect(rxGroupListModes(newRxGroupList('p', 'Empty'), library).size).toBe(0);
+  });
+});
+
+describe('rxGroupListCommonModes', () => {
+  const dmrTg = newTalkGroup('p', 'World', 91, 'dmr');
+  const nxdnTg = newTalkGroup('p', 'NX', 10, 'nxdn');
+  const both = {
+    ...newDigitalContact('p', 'Bo', 2_340_002, 'dmr'),
+    modes: ['dmr' as const, 'nxdn' as const],
+    nxdnId: 12,
+  };
+  const library = { ...emptyLibrary(), talkGroups: [dmrTg, nxdnTg], digitalContacts: [both] };
+  const list = (...ids: Array<{ kind: 'talkGroup' | 'digitalContact'; id: string }>) => ({
+    ...newRxGroupList('p', 'List'),
+    members: ids.map((ref) => ({ ref })),
+  });
+  const tg = (id: string) => ({ kind: 'talkGroup' as const, id });
+  const contact = { kind: 'digitalContact' as const, id: both.id };
+
+  it('lets a contact with several modes sit in a list of either mode', () => {
+    expect([...rxGroupListCommonModes(list(tg(dmrTg.id), contact), library)!]).toEqual(['dmr']);
+    expect([...rxGroupListCommonModes(list(tg(nxdnTg.id), contact), library)!]).toEqual(['nxdn']);
+    expect([...rxGroupListCommonModes(list(contact), library)!].sort()).toEqual(['dmr', 'nxdn']);
+  });
+
+  it('is empty when no one mode has every member, and null when the list has no members', () => {
+    expect(rxGroupListCommonModes(list(tg(dmrTg.id), tg(nxdnTg.id), contact), library)!.size).toBe(
+      0,
+    );
+    expect(rxGroupListCommonModes(list(), library)).toBeNull();
+    expect(rxGroupListCommonModes(list(tg('gone')), library)).toBeNull();
   });
 });
