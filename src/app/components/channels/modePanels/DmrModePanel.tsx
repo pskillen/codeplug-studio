@@ -1,3 +1,4 @@
+import { dmrContactOptions } from '../../../lib/dmrProfileFields.ts';
 import { NumberInput, Select } from '@mantine/core';
 import type { DMRTimeSlot } from '@core/models/library.ts';
 import type { ProfileFor } from './types.ts';
@@ -23,13 +24,7 @@ export default function DmrModePanel({
 }: ModePanelProps<ProfileFor<'dmr'>>) {
   const { library, savedChannel, rxFrequency, txFrequency, compact } = context;
 
-  const contactOptions = [
-    { value: '', label: 'None' },
-    ...library.digitalContacts.map((c) => ({ value: c.id, label: c.name })),
-    ...library.talkGroups
-      .filter((t) => t.mode === 'dmr')
-      .map((t) => ({ value: `tg:${t.id}`, label: `${t.name} (group)` })),
-  ];
+  const contactOptions = dmrContactOptions(library, profile.contactRef);
 
   const contactValue =
     profile.contactRef?.kind === 'digitalContact'

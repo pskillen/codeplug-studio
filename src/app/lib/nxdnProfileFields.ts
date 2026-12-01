@@ -1,5 +1,6 @@
 import type { EntityRef, Library, NxdnRate } from '@core/models/library.ts';
-import { rxGroupListModes } from '@core/domain/validation.ts';
+import { rxGroupListCommonModes } from '@core/domain/validation.ts';
+import { contactHasMode } from '@core/domain/digitalContactModes.ts';
 
 /** UI wording for the NXDN channel fields, kept in one place so a relabel is a one-file change. */
 export const NXDN_FIELD_LABELS = {
@@ -38,7 +39,7 @@ export function nxdnCallOptions(library: Library): Array<{ value: string; label:
       .filter((t) => t.mode === 'nxdn')
       .map((t) => ({ value: `tg:${t.id}`, label: `${t.name} (group)` })),
     ...library.digitalContacts
-      .filter((c) => c.mode === 'nxdn')
+      .filter((c) => contactHasMode(c, 'nxdn'))
       .map((c) => ({ value: c.id, label: c.name })),
   ];
 }
@@ -57,7 +58,7 @@ export function nxdnCallFromSelectValue(value: string | null): EntityRef | null 
 }
 
 /**
- * RX group list options for an NXDN channel: lists with no non-NXDN members,
+ * RX group list options for an NXDN channel: lists whose every member has NXDN,
  * plus the currently chosen list when it mixes modes (labelled as such).
  */
 export function nxdnRxGroupListOptions(
@@ -66,9 +67,8 @@ export function nxdnRxGroupListOptions(
 ): Array<{ value: string; label: string }> {
   const options = [{ value: '', label: 'None' }];
   for (const list of library.rxGroupLists) {
-    const modes = rxGroupListModes(list, library);
-    const nxdnOnly = [...modes].every((m) => m === 'nxdn');
-    if (nxdnOnly) {
+    const common = rxGroupListCommonModes(list, library);
+    if (common == null || common.has('nxdn')) {
       options.push({ value: list.id, label: list.name });
     } else if (list.id === currentListId) {
       options.push({ value: list.id, label: `${list.name} (mixes modes)` });

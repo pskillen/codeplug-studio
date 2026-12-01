@@ -67,7 +67,7 @@ describe('DigitalContactEditor with mode M17', () => {
     renderEditor({ ...m17(' mm9pdy '), digitalId: 1234 });
     save();
     expect(mocks.putDigitalContact).toHaveBeenCalledTimes(1);
-    expect(saved()).toMatchObject({ mode: 'm17', callsign: 'MM9PDY', digitalId: 0 });
+    expect(saved()).toMatchObject({ modes: ['m17'], callsign: 'MM9PDY', digitalId: 0 });
   });
 
   it('takes a reflector module with a space inside', () => {

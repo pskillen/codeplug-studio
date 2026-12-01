@@ -1,3 +1,5 @@
+import { contactIdForMode } from '@core/domain/digitalContactModes.ts';
+import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type {
   Channel,
@@ -36,7 +38,11 @@ function analogToneSummaryParts(rxTone: ChannelTone, txTone: ChannelTone): strin
   return parts;
 }
 
-function contactRefSummary(ref: EntityRef | null, lookup: ModeSummaryLookup): string | null {
+function contactRefSummary(
+  ref: EntityRef | null,
+  lookup: ModeSummaryLookup,
+  mode: DigitalChannelMode,
+): string | null {
   if (!ref) return null;
   if (ref.kind === 'talkGroup') {
     const tg = lookup.talkGroups.find((row) => row.id === ref.id);
@@ -44,7 +50,7 @@ function contactRefSummary(ref: EntityRef | null, lookup: ModeSummaryLookup): st
   }
   if (ref.kind === 'digitalContact') {
     const contact = lookup.digitalContacts.find((row) => row.id === ref.id);
-    return contact != null ? `PC${contact.digitalId}` : null;
+    return contact != null ? `PC${contactIdForMode(contact, mode)}` : null;
   }
   return null;
 }
@@ -75,7 +81,7 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
     case 'dmr': {
       if (profile.colourCode != null) parts.push(`CC${profile.colourCode}`);
       if (profile.timeslot != null) parts.push(`TS${profile.timeslot}`);
-      const contact = contactRefSummary(profile.contactRef, lookup);
+      const contact = contactRefSummary(profile.contactRef, lookup, profile.mode);
       if (contact) parts.push(contact);
       break;
     }
@@ -83,7 +89,7 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
       const ran = nxdnRanSummary(profile.rxRan, profile.txRan);
       if (ran) parts.push(ran);
       if (profile.nxdnRate === 'nxdn96') parts.push('NXDN96');
-      const contact = contactRefSummary(profile.contactRef, lookup);
+      const contact = contactRefSummary(profile.contactRef, lookup, profile.mode);
       if (contact) parts.push(contact);
       break;
     }
@@ -102,7 +108,7 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
       if (profile.mcc != null && profile.mnc != null) {
         parts.push(`${profile.mcc}-${profile.mnc}`);
       }
-      const tgFromRef = contactRefSummary(profile.talkGroupRef, lookup);
+      const tgFromRef = contactRefSummary(profile.talkGroupRef, lookup, profile.mode);
       if (tgFromRef) {
         parts.push(tgFromRef);
       } else if (profile.gssi != null) {

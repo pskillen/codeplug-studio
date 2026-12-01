@@ -27,7 +27,7 @@ export interface M17DestinationGroup {
 }
 
 type DestinationFields = Pick<ChannelModeProfileM17, 'destination' | 'destinationRef'>;
-type ContactFields = Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'mode'>;
+type ContactFields = Pick<DigitalContact, 'id' | 'name' | 'callsign' | 'modes'>;
 
 function isFixed(callsign: string): boolean {
   return (M17_FIXED_DESTINATIONS as readonly string[]).includes(callsign);

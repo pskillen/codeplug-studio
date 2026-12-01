@@ -1,8 +1,9 @@
+import { contactModes, contactPrimaryId } from '@core/domain/digitalContactModes.ts';
 import { useMemo, useState } from 'react';
 import { IconId, IconPlus } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import type { AnalogContact, DigitalContact } from '@core/models/library.ts';
-import { digitalContactAddressLabel, isM17Contact } from '@core/domain/m17Contacts.ts';
+import { digitalContactAddressLabel } from '@core/domain/m17Contacts.ts';
 import { entityListColumnsKey } from '@integrations/listPrefs/keys.ts';
 import DeleteAllDigitalContactsDialog from '../../../components/contacts/DeleteAllDigitalContactsDialog.tsx';
 import AddFromDataSourceModal from '../../../components/library/AddFromDataSourceModal.tsx';
@@ -87,8 +88,15 @@ function DigitalContactsTable({
         key: 'mode',
         header: 'Mode',
         hideOnMobile: true,
-        render: (c) => <ModePill mode={c.mode} size="xs" />,
-        sortValue: (c) => c.mode,
+        // One pill per mode the contact has; sorted on the first.
+        render: (c) => (
+          <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+            {contactModes(c).map((mode) => (
+              <ModePill key={mode} mode={mode} size="xs" />
+            ))}
+          </span>
+        ),
+        sortValue: (c) => contactModes(c).join(' '),
       },
       {
         key: 'callsign',
@@ -101,9 +109,9 @@ function DigitalContactsTable({
       {
         key: 'digitalId',
         header: 'ID',
-        // An M17 contact has no numeric ID: its callsign is its address.
+        // Each identity the contact has: numeric IDs, and the callsign for a callsign mode.
         render: (c) => digitalContactAddressLabel(c),
-        sortValue: (c) => (isM17Contact(c) ? c.callsign : c.digitalId),
+        sortValue: (c) => contactPrimaryId(c) || c.callsign,
       },
       {
         key: 'country',

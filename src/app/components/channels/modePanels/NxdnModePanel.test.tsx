@@ -17,6 +17,7 @@ import {
   nxdnCallValue,
   nxdnRxGroupListOptions,
 } from '../../../lib/nxdnProfileFields.ts';
+import { dmrContactOptions } from '../../../lib/dmrProfileFields.ts';
 import type { ChannelModeProfileNxdn } from '@core/models/library.ts';
 
 const dmrTg = newTalkGroup('p', 'World', 91, 'dmr');
@@ -64,6 +65,58 @@ describe('NXDN call and RX group list options', () => {
       'None',
       'NX only',
       'Mixed (mixes modes)',
+    ]);
+  });
+});
+
+describe('call options and a contact with several modes', () => {
+  const both = {
+    ...newDigitalContact('p', 'Bo Both', 2_340_002, 'dmr'),
+    modes: ['dmr' as const, 'nxdn' as const],
+    nxdnId: 45,
+  };
+  const m17Only = { ...newDigitalContact('p', 'Paddy M17', 0, 'm17'), callsign: 'MM9PDY' };
+  const bothList = {
+    ...newRxGroupList('p', 'NX with Bo'),
+    members: [
+      { ref: { kind: 'talkGroup' as const, id: nxdnTg.id } },
+      { ref: { kind: 'digitalContact' as const, id: both.id } },
+    ],
+  };
+  const multi = {
+    ...library,
+    digitalContacts: [nxdnContact, dmrContact, both, m17Only],
+    rxGroupLists: [nxdnList, mixedList, bothList],
+  };
+
+  it('offers a DMR channel the contacts that have DMR, and no others', () => {
+    expect(dmrContactOptions(multi, null).map((o) => o.label)).toEqual([
+      'None',
+      'DMR Bob',
+      'Bo Both',
+      'World (group)',
+    ]);
+  });
+
+  it('keeps a saved pick that has no DMR mode visible, marked as not DMR', () => {
+    const labels = dmrContactOptions(multi, { kind: 'digitalContact', id: nxdnContact.id }).map(
+      (o) => o.label,
+    );
+    expect(labels).toContain('NX Bob (not DMR)');
+    expect(labels).not.toContain('Paddy M17');
+  });
+
+  it('offers an NXDN channel the same contact, and an RX list that holds it', () => {
+    expect(nxdnCallOptions(multi).map((o) => o.label)).toEqual([
+      'None',
+      'NX Group (group)',
+      'NX Bob',
+      'Bo Both',
+    ]);
+    expect(nxdnRxGroupListOptions(multi, null).map((o) => o.label)).toEqual([
+      'None',
+      'NX only',
+      'NX with Bo',
     ]);
   });
 });

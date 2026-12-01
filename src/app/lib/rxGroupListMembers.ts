@@ -1,3 +1,4 @@
+import { contactHasMode, contactPrimaryId } from '@core/domain/digitalContactModes.ts';
 import type { DMRTimeSlot, EntityRef, Library, RxGroupListMember } from '@core/models/library.ts';
 import { entityRefKey } from './entityRefs.ts';
 
@@ -37,7 +38,7 @@ export function memberSupportsTimeSlotOverride(
   if (member.ref.kind === 'talkGroup') return true;
   if (member.ref.kind === 'digitalContact') {
     const contact = library.digitalContacts.find((c) => c.id === member.ref.id);
-    return contact?.mode === 'dmr';
+    return contact != null && contactHasMode(contact, 'dmr');
   }
   return false;
 }
@@ -84,7 +85,7 @@ export function resolveRxGroupListMemberDisplay(
       ref: member.ref,
       name: contact.name,
       kindLabel: 'Digital contact',
-      digitalId: contact.digitalId,
+      digitalId: contactPrimaryId(contact),
       timeSlotOverride: member.timeSlotOverride,
       brokenRef: false,
     };

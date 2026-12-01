@@ -11,13 +11,19 @@ import {
   EditorHeader,
   FormField,
   Panel,
-  SegmentedControl,
   StickyFooter,
   TextInput,
 } from '../../components/v2/index.ts';
-import { digitalModeSegmentOptions } from '../../lib/channelModes.ts';
 import { parseOptionalInt } from '../../lib/units.ts';
-import { validateDigitalIdForMode } from '@core/domain/validation.ts';
+import {
+  clearUnusedContactIds,
+  contactIdForMode,
+  contactModes,
+  validateContactIdForMode,
+} from '@core/domain/digitalContactModes.ts';
+import { channelsUsingContactByMode } from '@core/domain/references.ts';
+import ContactModeChips from '../../components/contacts/ContactModeChips.tsx';
+import { modeLabel } from '../../lib/channelModes.ts';
 import {
   M17_CONTACT_CALLSIGN_ERROR,
   normalizeM17ContactCallsign,
@@ -32,7 +38,17 @@ import RadioidContactVerifyPanel from '../../components/contacts/RadioidContactV
 import { useEntitySave } from './useEntitySave.ts';
 import classes from './CompactFormEditor.module.css';
 
-const MODE_OPTIONS = digitalModeSegmentOptions();
+/** The numeric modes with an ID field of their own, in the order the fields are shown. */
+const ID_FIELDS = [
+  { mode: 'dmr', label: 'DMR ID', hint: undefined },
+  { mode: 'p25', label: 'P25 ID', hint: 'P25 unit ID, 1–16777214.' },
+  { mode: 'nxdn', label: 'NXDN ID', hint: 'NXDN ID, 1–65519.' },
+] as const;
+type IdFieldMode = (typeof ID_FIELDS)[number]['mode'];
+
+function idText(id: number): string {
+  return id > 0 ? String(id) : '';
+}
 
 function digitalContactUsageSubtitle(entity: DigitalContact | null, channelCount: number): string {
   if (!entity) return 'New digital contact';
@@ -57,8 +73,14 @@ export function DigitalContactEditor({
 }) {
   const base = entity ?? newDigitalContact(projectId, '', 0);
   const [name, setName] = useState(base.name);
-  const [mode, setMode] = useState<DigitalChannelMode>(base.mode);
-  const [digitalId, setDigitalId] = useState(String(base.digitalId));
+  const [modes, setModes] = useState<DigitalChannelMode[]>([...contactModes(base)]);
+  // One text field per numeric mode; a field keeps its text while its chip is off.
+  const [ids, setIds] = useState<Record<IdFieldMode, string>>({
+    dmr: idText(contactIdForMode(base, 'dmr')),
+    p25: idText(contactIdForMode(base, 'p25')),
+    nxdn: idText(contactIdForMode(base, 'nxdn')),
+  });
+  const [modeNotice, setModeNotice] = useState<string | null>(null);
   const [saveAttempted, setSaveAttempted] = useState(false);
   const [callsign, setCallsign] = useState(base.callsign);
   const [city, setCity] = useState(base.city);
@@ -71,32 +93,58 @@ export function DigitalContactEditor({
   const navigate = useNavigate();
   const isMobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY);
 
-  const isM17 = mode === 'm17';
-  // An M17 contact's callsign is its address: stored in canonical form, with no numeric ID.
+  const isM17 = modes.includes('m17');
+  const hasDmr = modes.includes('dmr');
+  // With M17 on, the callsign is the M17 address: stored in canonical form.
   const m17Callsign = isM17 ? normalizeM17ContactCallsign(callsign) : null;
+  const idFields = ID_FIELDS.filter((field) => modes.includes(field.mode));
+
+  function idValue(mode: IdFieldMode): number {
+    return parseOptionalInt(ids[mode]) ?? 0;
+  }
 
   function buildRow(): DigitalContact {
-    return {
+    return clearUnusedContactIds({
       ...base,
       name: name.trim() || (isM17 && m17Callsign ? m17Callsign : 'Untitled contact'),
-      mode,
-      digitalId: isM17 ? 0 : (parseOptionalInt(digitalId) ?? 0),
+      modes,
+      // TETRA has no field of its own: its number stays as stored.
+      digitalId: hasDmr ? idValue('dmr') : base.digitalId,
+      p25Id: idValue('p25'),
+      nxdnId: idValue('nxdn'),
       callsign: isM17 ? (m17Callsign ?? callsign.trim()) : callsign.trim(),
       city: city.trim(),
       state: state.trim(),
       country: country.trim(),
       remarks: remarks.trim(),
       comment,
-    };
+    });
   }
 
   const { permitNavigationOnce, modalOpen, stay, leave, isDirty } =
     useEntityEditorUnsavedGuard(buildRow);
 
-  const idError = isM17 ? null : validateDigitalIdForMode(mode, parseOptionalInt(digitalId) ?? 0);
+  const idErrors: Partial<Record<IdFieldMode, string>> = {};
+  for (const field of idFields) {
+    const problem = validateContactIdForMode(field.mode, idValue(field.mode));
+    if (problem) idErrors[field.mode] = problem;
+  }
+  const idError = Object.values(idErrors)[0] ?? null;
+  // A blank ID is invalid, but the error only shows once the user typed one or tried to save.
+  const idErrorShown = (mode: IdFieldMode) =>
+    ids[mode].trim() === '' && !saveAttempted ? undefined : idErrors[mode];
 
-  // A blank ID is invalid for NXDN, but the error only shows once the user typed one or tried to save.
-  const idErrorShown = digitalId.trim() === '' && !saveAttempted ? null : idError;
+  // A mode a channel uses this contact in cannot be turned off: the channel would lose its call.
+  const lockedModes = useMemo(() => {
+    const locked: Partial<Record<DigitalChannelMode, string>> = {};
+    if (!entity) return locked;
+    for (const [mode, channels] of channelsUsingContactByMode(library, entity.id)) {
+      const more = channels.length > 1 ? ` and ${channels.length - 1} more` : '';
+      locked[mode] =
+        `${modeLabel(mode)} stays on: channel ${channels[0]}${more} calls this contact in ${modeLabel(mode)}.`;
+    }
+    return locked;
+  }, [entity, library]);
 
   const callsignError = isM17 && m17Callsign == null ? M17_CONTACT_CALLSIGN_ERROR : null;
   // As with a blank ID: a blank callsign is an error only once a save was tried.
@@ -124,7 +172,7 @@ export function DigitalContactEditor({
 
   const headerTitle = callsign.trim() || name.trim() || 'Untitled contact';
   const headerSubtitle = digitalContactUsageSubtitle(entity, channelUsageCount);
-  const showRadioidNotice = entity != null && !isM17 && isLikelyRadioidSourced(entity);
+  const showRadioidNotice = entity != null && hasDmr && isLikelyRadioidSourced(entity);
 
   return (
     <DesignSystemV2Provider>
@@ -202,32 +250,49 @@ export function DigitalContactEditor({
                   aria-label="Country"
                 />
               </FormField>
-              {isM17 ? null : (
-                <FormField
-                  label={mode === 'nxdn' ? 'NXDN ID' : 'DMR ID'}
-                  mono
-                  error={idErrorShown ?? undefined}
-                  hint={mode === 'nxdn' ? 'NXDN ID, 1–65519.' : undefined}
-                >
-                  <TextInput
-                    variant="plain"
-                    value={digitalId}
-                    onChange={(e) => setDigitalId(e.currentTarget.value)}
-                    mono
-                    aria-label={mode === 'nxdn' ? 'NXDN ID' : 'DMR ID'}
-                  />
-                </FormField>
-              )}
+              <div>
+                <p className={classes.segmentLabel}>Modes</p>
+                <ContactModeChips
+                  value={modes}
+                  onChange={setModes}
+                  locked={lockedModes}
+                  onRefused={setModeNotice}
+                />
+                {modeNotice ? (
+                  <p className={classes.hint} role="status" style={{ marginTop: 6 }}>
+                    {modeNotice}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
-            <div style={{ marginTop: 14 }}>
-              <p className={classes.segmentLabel}>Mode</p>
-              <SegmentedControl
-                options={MODE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-                value={mode}
-                onChange={setMode}
-              />
-            </div>
+            {idFields.length > 0 ? (
+              <div
+                className={[classes.fieldGrid, isMobile ? classes.fieldGridCompact : ''].join(' ')}
+                style={{ marginTop: 14 }}
+              >
+                {idFields.map((field) => (
+                  <FormField
+                    key={field.mode}
+                    label={field.label}
+                    mono
+                    error={idErrorShown(field.mode)}
+                    hint={field.hint}
+                  >
+                    <TextInput
+                      variant="plain"
+                      value={ids[field.mode]}
+                      onChange={(e) => {
+                        const text = e.currentTarget.value;
+                        setIds((current) => ({ ...current, [field.mode]: text }));
+                      }}
+                      mono
+                      aria-label={field.label}
+                    />
+                  </FormField>
+                ))}
+              </div>
+            ) : null}
 
             <div
               className={[classes.fieldGrid, isMobile ? classes.fieldGridCompact : ''].join(' ')}
@@ -276,7 +341,7 @@ export function DigitalContactEditor({
             </div>
           </Panel>
 
-          {entity && !isM17 ? (
+          {entity && hasDmr ? (
             <RadioidContactVerifyPanel contact={entity} onApplied={() => void reload()} />
           ) : null}
 

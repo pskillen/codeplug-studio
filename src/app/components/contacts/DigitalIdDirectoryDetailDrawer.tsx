@@ -3,7 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import type { DigitalIdDirectoryEntry } from '@core/models/digitalIdDirectory.ts';
 import type { DigitalContact } from '@core/models/library.ts';
 import { findDigitalContactByDigitalId } from '@integrations/radioid/index.ts';
-import { addDirectoryEntryToContacts } from '../../lib/copyDirectoryEntryToLibrary.ts';
+import {
+  addDirectoryDmrIdToContact,
+  addDirectoryEntryToContacts,
+  findContactToGainDmrId,
+} from '../../lib/copyDirectoryEntryToLibrary.ts';
 import { persistence } from '../../state/persistence.ts';
 import Button from '../v2/Button.tsx';
 import ModalShell from '../v2/ModalShell.tsx';
@@ -42,6 +46,8 @@ export default function DigitalIdDirectoryDetailDrawer({
   if (!entry) return null;
 
   const existingContact = findDigitalContactByDigitalId(libraryContacts, entry.digitalId);
+  // The same station already a contact, without DMR (say an M17 contact).
+  const gainsDmr = findContactToGainDmrId(entry, libraryContacts);
   const justAdded = addedDigitalId === entry.digitalId;
 
   function handleClose() {
@@ -50,12 +56,14 @@ export default function DigitalIdDirectoryDetailDrawer({
     onClose();
   }
 
-  async function handleAdd() {
+  async function handleAdd(addTo?: DigitalContact) {
     setAdding(true);
     setAddError(null);
-    const result = await addDirectoryEntryToContacts(entry!, libraryContacts, (row, revision) =>
-      persistence.putDigitalContact(row, revision),
-    );
+    const put = (row: DigitalContact, revision: number | null) =>
+      persistence.putDigitalContact(row, revision);
+    const result = addTo
+      ? await addDirectoryDmrIdToContact(entry!, addTo, put)
+      : await addDirectoryEntryToContacts(entry!, libraryContacts, put);
     setAdding(false);
     if (result.kind === 'error') {
       setAddError('Could not save the contact — try again.');
@@ -86,6 +94,15 @@ export default function DigitalIdDirectoryDetailDrawer({
         >
           Open contact
         </Button>
+      ) : gainsDmr ? (
+        <>
+          <Button variant="secondary" onClick={() => void handleAdd()} disabled={adding}>
+            Add as new
+          </Button>
+          <Button variant="primary" onClick={() => void handleAdd(gainsDmr)} loading={adding}>
+            Add DMR ID to {gainsDmr.name || gainsDmr.callsign}
+          </Button>
+        </>
       ) : (
         <Button variant="primary" onClick={() => void handleAdd()} loading={adding}>
           Add to contacts

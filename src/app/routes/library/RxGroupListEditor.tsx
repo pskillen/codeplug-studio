@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMediaQuery } from '@mantine/hooks';
 import type { Library, RxGroupList } from '@core/models/library.ts';
 import { newRxGroupList } from '@core/domain/factories.ts';
-import { rxGroupListModes } from '@core/domain/validation.ts';
+import { rxGroupListCommonModes, rxGroupListModes } from '@core/domain/validation.ts';
 import RxGroupListMemberPicker, {
   RxGroupListAddOverlay,
 } from '../../components/library/RxGroupListMemberPicker.tsx';
@@ -47,8 +47,11 @@ export default function RxGroupListEditor({
   const { permitNavigationOnce, modalOpen, stay, leave } = useEntityEditorUnsavedGuard(buildRow);
 
   const mixedModes = useMemo(() => {
-    const modes = [...rxGroupListModes({ ...base, members }, library)];
-    return modes.length > 1 ? modes.map((m) => m.toUpperCase()) : null;
+    // Mixed means no one mode can use every member; a contact with several modes fits each.
+    const list = { ...base, members };
+    const common = rxGroupListCommonModes(list, library);
+    if (common == null || common.size > 0) return null;
+    return [...rxGroupListModes(list, library)].map((m) => m.toUpperCase());
   }, [base, members, library]);
 
   const subtitle = useMemo(
