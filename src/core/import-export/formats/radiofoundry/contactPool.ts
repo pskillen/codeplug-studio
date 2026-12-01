@@ -9,8 +9,22 @@
 export const CONTACT_POOL_MODES = ['dmr', 'nxdn', 'p25', 'm17'] as const;
 export type ContactPoolMode = (typeof CONTACT_POOL_MODES)[number];
 
+/**
+ * A row's key: its mode, then what a channel or RX list refers to (`kind:id`). One contact with
+ * several modes gives one row per mode, so the mode must be in the key: without it the rows
+ * would overwrite each other in `slotByKey`, and a DMR channel could be given the M17 slot.
+ */
+export function contactPoolRowKey(mode: ContactPoolMode, refKey: string): string {
+  return `${mode}|${refKey}`;
+}
+
+/** The `kind:id` part of a row's key. */
+export function contactPoolRowRefKey(row: Pick<ContactPoolRow, 'key' | 'mode'>): string {
+  return row.key.slice(row.mode.length + 1);
+}
+
 export interface ContactPoolRow {
-  /** What a channel or RX list looks the row up by. Unique per row. */
+  /** `contactPoolRowKey(mode, refKey)`. Unique per row. */
   key: string;
   mode: ContactPoolMode;
   /** The encoded record. Rows whose records are byte for byte the same share one slot. */

@@ -6,8 +6,9 @@ import {
   newRxGroupList,
   newTalkGroup,
 } from '@core/domain/factories.ts';
+import { contactPrimaryId } from '@core/domain/digitalContactModes.ts';
 import type { Channel, ChannelModeProfileDMR, OwnDigitalId } from '@core/models/library.ts';
-import type { EntityRef } from '@core/models/libraryTypes.ts';
+import type { DigitalChannelMode, EntityRef } from '@core/models/libraryTypes.ts';
 import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
@@ -329,7 +330,9 @@ describe('RadioFoundry contacts: M17 contacts (#2060)', () => {
     );
     expect(messages(file.warnings)).toContain(RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE);
     const parsed = parseRadioFoundryCodeplug(file.bytes, 'p');
-    expect(parsed.digitalContacts?.map((c) => [c.name, c.mode, c.digitalId, c.callsign])).toEqual([
+    expect(
+      parsed.digitalContacts?.map((c) => [c.name, c.modes.join('+'), c.digitalId, c.callsign]),
+    ).toEqual([
       ['Reflector', 'm17', 0, 'M17-M17 A'],
       ['Friend', 'dmr', 2_340_003, ''],
       ['Parrot', 'm17', 0, 'ECHO'],
@@ -441,7 +444,7 @@ describe('RadioFoundry contacts: P25 and NXDN (#1938)', () => {
     );
     expect(tableNames(bytes)).toEqual([]);
     expect(messages(warnings)).toContain(
-      `${label} "Bad" was dropped: ID ${contact.digitalId} is outside ${range}.`,
+      `${label} "Bad" was dropped: ID ${contactPrimaryId(contact)} is outside ${range}.`,
     );
   });
 
@@ -506,5 +509,135 @@ describe('RadioFoundry contacts: P25 and NXDN (#1938)', () => {
       'Talk group "Reflector" was dropped: this codeplug has no DSTAR talk groups.',
     );
     expect(text).toContain('Contact "Dave" was dropped: this codeplug has no YSF contacts.');
+  });
+});
+
+function nxdnChannel(name: string, contactRef: EntityRef): AssembledChannel {
+  const entity: Channel = {
+    ...newChannel('p', name),
+    primaryMode: 'nxdn',
+    rxFrequency: 434_000_000,
+    txFrequency: 434_000_000,
+    modeProfiles: [
+      {
+        mode: 'nxdn',
+        rxRan: 1,
+        txRan: 1,
+        ownDigitalIdId: null,
+        contactRef,
+        rxGroupListId: null,
+        nxdnRate: 'nxdn48',
+      },
+    ],
+  };
+  return { entity, wireName: name };
+}
+
+describe('RadioFoundry contacts: one contact with several modes', () => {
+  function paddy() {
+    return {
+      ...newDigitalContact('p', 'Paddy', 2_340_001, 'dmr'),
+      modes: ['dmr', 'nxdn', 'm17'] as DigitalChannelMode[],
+      nxdnId: 1234,
+      callsign: 'MM9PDY',
+    };
+  }
+
+  it('writes a row per mode, and each channel gets the row of its own mode', () => {
+    const contact = paddy();
+    const ref: EntityRef = { kind: 'digitalContact', id: contact.id };
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        // The M17 and NXDN channels come first: slot order is still DMR, NXDN, M17.
+        channels: [
+          m17Channel('M17 ch', 'MM9PDY', contact.id),
+          nxdnChannel('NXDN ch', ref),
+          dmrChannel('DMR ch', ref),
+        ],
+        digitalContacts: [row(contact)],
+        ownDigitalIds: [ownId(), { ...newOwnDigitalId('p', 'nxdn', 'NX', 4321), isDefault: true }],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual(['Paddy', 'Paddy', 'Paddy']);
+    // DMR row: the DMR ID. NXDN row: the NXDN ID. Both private records.
+    expect(numericRecord(bytes, 1)).toEqual({ id: '02340001', type: 1, ts: 0x01 });
+    expect(numericRecord(bytes, 2)).toEqual({ id: '00001234', type: 1, ts: 0x01 });
+    // M17 row: a 0x86 kind record holding the callsign, not a number.
+    expect(bytes[slotOffset(3) + 0x14]).toBe(0x86);
+    expect(slotBytes(bytes, 3).slice(0x10)).toEqual(
+      slotBytes(
+        serialiseRadioFoundryCodeplug(
+          assembled({ digitalContacts: [row(m17Contact('Paddy', 'MM9PDY'))] }),
+        ).bytes,
+        1,
+      ).slice(0x10),
+    );
+    // Channel 2 is NXDN, channel 3 is DMR: each points at its own mode's row, never another's.
+    expect(channelContact(bytes, 2)).toBe(2);
+    expect(channelContact(bytes, 3)).toBe(1);
+    const text = messages(warnings);
+    expect(text).toContain('Contact table: 3 of 1024 slots (DMR 1, NXDN 1, M17 1).');
+    expect(text.some((line) => line.includes('written with no contact'))).toBe(false);
+  });
+
+  it('gives a DMR RX list member the DMR row of a contact that also has NXDN', () => {
+    const contact = paddy();
+    const list = {
+      ...newRxGroupList('p', 'Friends'),
+      members: [{ ref: { kind: 'digitalContact' as const, id: contact.id } }],
+    };
+    const { bytes } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(contact)], rxGroupLists: [row(list)] }),
+    );
+    expect(bytes[RX_LIST_BASE + LIMITS.NAME_MAX]).toBe(1);
+  });
+
+  it('leaves out only the mode whose ID is out of range', () => {
+    const contact = { ...paddy(), nxdnId: 70_000 };
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(contact)] }),
+    );
+    expect(tableNames(bytes)).toEqual(['Paddy', 'Paddy']);
+    expect(numericRecord(bytes, 1).id).toBe('02340001');
+    expect(bytes[slotOffset(2) + 0x14]).toBe(0x86);
+    expect(messages(warnings)).toContain(
+      'NXDN contact "Paddy" was dropped: ID 70000 is outside 1-65519.',
+    );
+  });
+
+  it('shares one slot between a DMR row and a P25 row with the same number', () => {
+    const contact = {
+      ...newDigitalContact('p', 'Carol', 2_340_009, 'dmr'),
+      modes: ['dmr', 'p25'] as DigitalChannelMode[],
+      p25Id: 2_340_009,
+    };
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(contact)] }),
+    );
+    expect(tableNames(bytes)).toEqual(['Carol']);
+    expect(messages(warnings)).toContain('Contact table: 1 of 1024 slots (DMR 1).');
+  });
+
+  it('reads a record that a DMR and an NXDN channel share as one contact with both modes', () => {
+    const contact = { ...paddy(), modes: ['dmr', 'nxdn'] as DigitalChannelMode[], nxdnId: 2001 };
+    contact.digitalId = 2001;
+    const ref: EntityRef = { kind: 'digitalContact', id: contact.id };
+    const file = radiofoundryExportAdapter.serialise(
+      assembled({
+        channels: [dmrChannel('DMR ch', ref), nxdnChannel('NXDN ch', ref)],
+        digitalContacts: [row(contact)],
+        ownDigitalIds: [ownId(), { ...newOwnDigitalId('p', 'nxdn', 'NX', 4321), isDefault: true }],
+      }),
+    );
+    const parsed = parseRadioFoundryCodeplug(file.bytes, 'p');
+    expect(
+      parsed.digitalContacts?.map((c) => [c.name, c.modes, c.digitalId, c.nxdnId ?? null]),
+    ).toEqual([['Paddy', ['dmr', 'nxdn'], 2001, 2001]]);
+    const only = parsed.digitalContacts![0]!;
+    const refs = parsed.channels.map((channel) => {
+      const profile = channel.modeProfiles.find((p) => p.mode === 'dmr' || p.mode === 'nxdn');
+      return profile && 'contactRef' in profile ? profile.contactRef?.id : undefined;
+    });
+    expect(refs).toEqual([only.id, only.id]);
   });
 });

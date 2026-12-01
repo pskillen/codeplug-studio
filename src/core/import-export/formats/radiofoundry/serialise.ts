@@ -31,6 +31,11 @@ import type { DMRTimeSlot, EntityRef } from '@core/models/libraryTypes.ts';
 import { isM17Can, normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
 import { isM17Contact, resolveM17Destination } from '@core/domain/m17Contacts.ts';
 import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
+import {
+  contactHasMode,
+  contactIdForMode,
+  contactModes,
+} from '@core/domain/digitalContactModes.ts';
 import { NXDN_ALL_CALL_ID, NXDN_ID_MAX } from '@core/domain/validation.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import {
@@ -60,7 +65,14 @@ import {
 import { resolveRadioFoundryProfile, type RadioFoundryRadioProfile } from './profiles.ts';
 import { radioFoundryLevelToByte } from './power.ts';
 import { RADIOFOUNDRY_KIND_M17, writeRadioFoundryChannelTag } from './channelTags.ts';
-import { buildContactPool, describeContactPool, type ContactPoolRow } from './contactPool.ts';
+import {
+  buildContactPool,
+  CONTACT_POOL_MODES,
+  contactPoolRowKey,
+  contactPoolRowRefKey,
+  describeContactPool,
+  type ContactPoolRow,
+} from './contactPool.ts';
 import { encodeM17ContactAddress } from './contactRecords.ts';
 import {
   encodeM17CallsignRecord,
@@ -524,7 +536,7 @@ function writeNxdnTalkTarget(
   const slot = contacts.nxdnIndexByKey.get(key) ?? 0;
   if (slot === 0) {
     const called = calledContactLabel(assembled, profile.contactRef);
-    const why = contacts.droppedKeys.has(key)
+    const why = contacts.droppedKeys.has(contactPoolRowKey('nxdn', key))
       ? `did not fit in the ${LIMITS.CONTACTS_MAX}-slot contact table`
       : 'is not an NXDN talk group or contact in the contact table';
     pushGeneralWarning(
@@ -877,7 +889,7 @@ function writeDmrChannel(
   if (profile.contactRef != null && contactKeyUsed != null && contact === 0) {
     // Contact 0 is "none": the radio then calls talk group 9. Never write it without saying so.
     const called = calledContactLabel(assembled, profile.contactRef);
-    const why = contacts.droppedKeys.has(contactKeyUsed)
+    const why = contacts.droppedKeys.has(contactPoolRowKey('dmr', contactKeyUsed))
       ? `did not fit in the ${LIMITS.CONTACTS_MAX}-slot contact table`
       : 'is not in the contact table';
     pushGeneralWarning(
@@ -1112,9 +1124,10 @@ function writeContacts(
   const nxdnIndexByKey = new Map<string, number>();
   for (const row of rows) {
     const slot = pool.slotByKey.get(row.key);
-    // DMR rows only: a DMR channel or RX list must not take a P25 or NXDN record for a DMR contact.
-    if (slot != null && row.mode === 'dmr') indexByKey.set(row.key, slot);
-    if (slot != null && row.mode === 'nxdn') nxdnIndexByKey.set(row.key, slot);
+    // Each mode has its own index: a contact with DMR and NXDN has a row in both, and a DMR
+    // channel or RX list must not take the P25, NXDN or M17 record of the contact it names.
+    if (slot != null && row.mode === 'dmr') indexByKey.set(contactPoolRowRefKey(row), slot);
+    if (slot != null && row.mode === 'nxdn') nxdnIndexByKey.set(contactPoolRowRefKey(row), slot);
   }
   return {
     slots: { indexByKey, nxdnIndexByKey, droppedKeys: pool.droppedKeys },
@@ -1177,7 +1190,7 @@ function collectM17Contacts(
     }
     byCallsign.set(callsign, row.wireName);
     rows.push({
-      key: contactKey({ kind: 'digitalContact', id: row.entity.id }),
+      key: contactPoolRowKey('m17', contactKey({ kind: 'digitalContact', id: row.entity.id })),
       mode: 'm17',
       referenced: referenced.has(row.entity.id),
       record: m17ContactRecord(row.wireName, address, warnings),
@@ -1245,7 +1258,7 @@ function collectContacts(
         continue;
       }
       rows.push({
-        key: talkGroupCloneContactKey(clone.talkGroupId, clone.slot),
+        key: contactPoolRowKey('dmr', talkGroupCloneContactKey(clone.talkGroupId, clone.slot)),
         mode: 'dmr',
         referenced: talkGroupDemand.get(clone.talkGroupId)?.has(clone.slot) === true,
         record: numericContactRecord(
@@ -1269,7 +1282,7 @@ function collectContacts(
         continue;
       }
       rows.push({
-        key: contactKey({ kind: 'talkGroup', id: row.entity.id }),
+        key: contactPoolRowKey('dmr', contactKey({ kind: 'talkGroup', id: row.entity.id })),
         mode: 'dmr',
         referenced: talkGroupDemand.has(row.entity.id),
         record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
@@ -1279,27 +1292,28 @@ function collectContacts(
 
   const referencedContacts = referencedDmrContactIds(assembled);
   for (const row of assembled.digitalContacts) {
-    if (isM17Contact(row.entity) || numericPoolMode(row.entity.mode) != null) continue;
-    if (!isDmrDigitalEntity(row.entity)) {
+    // One row per mode the contact has: the DMR row here, the others in the collectors below.
+    const modes = contactModes(row.entity);
+    if (!modes.some((mode) => (CONTACT_POOL_MODES as readonly string[]).includes(mode))) {
+      const names = modes.map((mode) => mode.toUpperCase()).join(', ');
       pushGeneralWarning(
         warnings,
-        `Contact "${row.wireName}" was dropped: this codeplug has no ${row.entity.mode.toUpperCase()} contacts.`,
+        `Contact "${row.wireName}" was dropped: this codeplug has no ${names} contacts.`,
       );
       continue;
     }
-    const callType = row.entity.digitalId === ALL_CALL_DMR_ID ? 2 : 1;
-    if (!fitsContactId(row.entity.digitalId)) {
-      pushGeneralWarning(
-        warnings,
-        `Contact "${row.wireName}" ID ${row.entity.digitalId} was dropped.`,
-      );
+    if (!contactHasMode(row.entity, 'dmr')) continue;
+    const dmrId = contactIdForMode(row.entity, 'dmr');
+    const callType = dmrId === ALL_CALL_DMR_ID ? 2 : 1;
+    if (!fitsContactId(dmrId)) {
+      pushGeneralWarning(warnings, `Contact "${row.wireName}" ID ${dmrId} was dropped.`);
       continue;
     }
     rows.push({
-      key: contactKey({ kind: 'digitalContact', id: row.entity.id }),
+      key: contactPoolRowKey('dmr', contactKey({ kind: 'digitalContact', id: row.entity.id })),
       mode: 'dmr',
       referenced: referencedContacts.has(row.entity.id),
-      record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
+      record: numericContactRecord(row.wireName, dmrId, callType, 0x01, warnings),
     });
   }
   rows.push(...collectP25AndNxdnContacts(assembled, warnings));
@@ -1355,30 +1369,33 @@ function collectP25AndNxdnContacts(
     }
     const key = contactKey({ kind: 'talkGroup', id: row.entity.id });
     rows.push({
-      key,
+      key: contactPoolRowKey(mode, key),
       mode,
       referenced: isCalled(mode, key),
       record: numericContactRecord(row.wireName, row.entity.digitalId, 0, 0x01, warnings),
     });
   }
   for (const row of assembled.digitalContacts) {
-    const mode = numericPoolMode(row.entity.mode);
-    if (mode == null) continue;
-    const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
-    if (!inRange(row.entity.digitalId, range.unit)) {
-      pushGeneralWarning(
-        warnings,
-        `${range.label} contact "${row.wireName}" was dropped: ID ${row.entity.digitalId} is outside 1-${range.unit}.`,
-      );
-      continue;
+    // A contact with both modes gives a row for each, with that mode's own unit ID.
+    for (const mode of ['nxdn', 'p25'] as const) {
+      if (!contactHasMode(row.entity, mode)) continue;
+      const unitId = contactIdForMode(row.entity, mode);
+      const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
+      if (!inRange(unitId, range.unit)) {
+        pushGeneralWarning(
+          warnings,
+          `${range.label} contact "${row.wireName}" was dropped: ID ${unitId} is outside 1-${range.unit}.`,
+        );
+        continue;
+      }
+      const key = contactKey({ kind: 'digitalContact', id: row.entity.id });
+      rows.push({
+        key: contactPoolRowKey(mode, key),
+        mode,
+        referenced: isCalled(mode, key),
+        record: numericContactRecord(row.wireName, unitId, 1, 0x01, warnings),
+      });
     }
-    const key = contactKey({ kind: 'digitalContact', id: row.entity.id });
-    rows.push({
-      key,
-      mode,
-      referenced: isCalled(mode, key),
-      record: numericContactRecord(row.wireName, row.entity.digitalId, 1, 0x01, warnings),
-    });
   }
   return rows;
 }

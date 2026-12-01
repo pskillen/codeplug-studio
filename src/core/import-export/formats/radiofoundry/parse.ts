@@ -4,6 +4,8 @@
  * and docs/spec/tftp.md §3). Cardinality comes from RADIOFOUNDRY_LIMITS; power steps from the radio profile's board.
  */
 
+import { isM17Contact } from '@core/domain/m17Contacts.ts';
+import { contactIdFieldsForMode, contactWithMode } from '@core/domain/digitalContactModes.ts';
 import type { SendTalkerAliasOverride } from '@core/models/channelBehaviourDefaults.ts';
 import {
   newChannel,
@@ -245,7 +247,7 @@ export function parseRadioFoundryCodeplug(
 function linkM17Destinations(channels: Channel[], contacts: readonly DigitalContact[]): void {
   const byCallsign = new Map<string, DigitalContact>();
   for (const contact of contacts) {
-    if (contact.mode === 'm17' && !byCallsign.has(contact.callsign)) {
+    if (isM17Contact(contact) && !byCallsign.has(contact.callsign)) {
       byCallsign.set(contact.callsign, contact);
     }
   }
@@ -672,12 +674,16 @@ function applyLiveNxdn(
     }
     const found = contacts.digitalContacts.find((row) => row.id === ref.id);
     if (!found) return null;
-    let target = found;
-    if (usedByDmr.has(ref.id)) {
-      target = newDigitalContact(projectId, found.name, found.digitalId, 'nxdn');
-      contacts.digitalContacts.push(target);
-    } else found.mode = 'nxdn';
-    const out: EntityRef = { kind: 'digitalContact', id: target.id };
+    // One record, one contact: a DMR channel or RX list that also uses it keeps the DMR mode
+    // and the contact gains NXDN with the same number; otherwise it is an NXDN contact.
+    const unitId = found.digitalId;
+    Object.assign(
+      found,
+      usedByDmr.has(ref.id)
+        ? contactWithMode(found, 'nxdn', unitId)
+        : contactIdFieldsForMode('nxdn', unitId),
+    );
+    const out: EntityRef = { kind: 'digitalContact', id: found.id };
     copies.set(ref.id, out);
     return out;
   };

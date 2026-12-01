@@ -7,9 +7,9 @@
  * owned and empty.
  */
 
+import { contactIdForMode, contactModes } from '@core/domain/digitalContactModes.ts';
 import { pushGeneralInfoWarning, type ExportWarning } from '@core/import-export/exportWarning.ts';
 import { normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
-import { isM17Contact } from '@core/domain/m17Contacts.ts';
 import {
   M17_CONTACT_TYPE,
   RADIOFOUNDRY_M17_CONTACTS_FEATURE,
@@ -181,28 +181,29 @@ export function radioFoundryReviewContacts(
   const rows: RadioDigitalContactDto[] = [];
   if (options.includeLibraryContacts) {
     for (const row of assembled.digitalContacts) {
-      // An M17 contact has no number: its callsign is its address.
-      const m17 = isM17Contact(row.entity);
-      const id = m17 ? 0 : row.entity.digitalId;
-      // P25 and NXDN contacts are private records in the same table, within their unit ID range.
-      const unitMax =
-        row.entity.mode === 'nxdn' || row.entity.mode === 'p25'
-          ? RADIOFOUNDRY_TALK_TARGET_RANGE[row.entity.mode].unit
-          : null;
-      const numeric =
-        unitMax != null
-          ? Number.isInteger(id) && id >= 1 && id <= unitMax
-          : row.entity.mode === 'dmr' && Number.isInteger(id) && id >= 0 && id <= ALL_CALL_DMR_ID;
-      if (m17 ? normalizeM17ContactCallsign(row.entity.callsign) == null : !numeric) continue;
-      rows.push({
-        wireName: row.wireName,
-        digitalId: id,
-        callsign: row.entity.callsign,
-        city: row.entity.city,
-        province: row.entity.state,
-        country: row.entity.country,
-        remark: row.entity.remarks,
-      });
+      // One row per mode the contact has, as the contact table gets one record per mode.
+      for (const mode of contactModes(row.entity)) {
+        // An M17 row has no number: its callsign is its address.
+        const m17 = mode === 'm17';
+        const id = contactIdForMode(row.entity, mode);
+        // P25 and NXDN rows are private records in the same table, within their unit ID range.
+        const unitMax =
+          mode === 'nxdn' || mode === 'p25' ? RADIOFOUNDRY_TALK_TARGET_RANGE[mode].unit : null;
+        const numeric =
+          unitMax != null
+            ? Number.isInteger(id) && id >= 1 && id <= unitMax
+            : mode === 'dmr' && Number.isInteger(id) && id >= 0 && id <= ALL_CALL_DMR_ID;
+        if (m17 ? normalizeM17ContactCallsign(row.entity.callsign) == null : !numeric) continue;
+        rows.push({
+          wireName: row.wireName,
+          digitalId: id,
+          callsign: row.entity.callsign,
+          city: row.entity.city,
+          province: row.entity.state,
+          country: row.entity.country,
+          remark: row.entity.remarks,
+        });
+      }
     }
   }
   // A loop, not push(...rows): spreading a 300k-row ID directory as call

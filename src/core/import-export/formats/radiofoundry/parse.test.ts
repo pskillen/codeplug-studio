@@ -235,7 +235,7 @@ describe('parseRadioFoundryCodeplug', () => {
     });
     expect(override).toMatchObject({ name: '', number: 1_234_567, isDefault: false });
     expect(all?.mode).toBe('dmr');
-    expect(alice?.mode).toBe('dmr');
+    expect(alice?.modes).toEqual(['dmr']);
   });
 
   it('rejects a short file', () => {

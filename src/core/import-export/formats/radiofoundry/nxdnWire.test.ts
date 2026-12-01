@@ -345,7 +345,7 @@ describe('RadioFoundry NXDN file and import', () => {
     const tg = parsed.talkGroups!.find((item) => item.name === 'NX Wide')!;
     const contact = parsed.digitalContacts!.find((item) => item.name === 'Bob')!;
     expect(tg.mode).toBe('nxdn');
-    expect(contact.mode).toBe('nxdn');
+    expect(contact.modes).toEqual(['nxdn']);
     const ids = parsed.ownDigitalIds!.flatMap((item) => (item.protocol === 'nxdn' ? [item] : []));
     expect(ids.map((item) => [item.number, item.isDefault])).toEqual([
       [1234, true],
