@@ -19,6 +19,17 @@ A short read, a bad ACK, or a header whose command, address or length differ is 
 (`0x%04x`). Neither CHIRP nor Studio retries. Every download and every upload is preceded by exactly one ident;
 `connect` with a handshake counts as the ident for the next operation.
 
+**The restart after each session.** Bench (owner's radio, FTDI FT232): after the read's final `0x06` the radio
+reboots. While it starts up it sends ASCII text on the line that begins `Uart functional ` (`55 61 72 74 20 66 75 6e
+63 74 69 6f 6e 61 6c 20`, at least 69 bytes). Entering clone mode while it boots gets no answer; a later attempt got
+the text where a block reply belonged (`Bad ACK 0x55`). Studio therefore, after a session it ended itself, discards
+incoming bytes until the line has been quiet for 500 ms (after some arrived) or 8 s have passed, then idents up to
+three times, one second apart (`restartWaitMs`, `restartQuietMs`, `identAttempts`, `identRetryGapMs` in
+`btech-family/layout.ts`). A reply that starts with printable ASCII (a real one starts `0x06` or `0x05`) is reported
+as "The radio restarted during the read" with the raw bytes in the debug text. A new connection cannot know a
+session just ended, so a second read straight after the first may still meet the banner: wait for the radio to finish
+starting up.
+
 Wire time for a Read: 256 blocks x about 74 bytes at 9600 baud, roughly 20 s.
 
 ## Write
@@ -38,6 +49,9 @@ restricts upload below `0x3100` (l. 522); the band block (`0x3D80`), fingerprint
 calibration live above it. The check runs for the whole plan before the first byte and again for each frame
 (`btech-family/writeFence.ts`); a source test pins that `sendBtechWriteFrame` is the only code that builds a write
 frame and that every pipe write sits in one of the four senders.
+
+**Re-ident after the pre-write read.** The pre-write read ends with `0x06`, so the radio restarts; Write waits it
+out as above before the second ident.
 
 **Errors.** A refused frame, a refused ident or a failed re-ident says `sent: nothing-sent`. A failure after the
 first frame says `sent: may-hold-part` and `retry: rewrite`: Write again.

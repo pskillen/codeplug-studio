@@ -8,7 +8,7 @@ What Studio models for the KT-WP12 today. Numbers come from [limits.md](limits.m
 | Target            | One target, **QYT KT-WP12 / Anysecu WP-9900** (the WP-9900 is a joined label on the same radio, not its own target)                                                  |
 | Modes             | FM only. DMR, AM and digital channels are hidden from the build                                                                                                      |
 | Organisation      | Flat memory list with a per-channel scan flag. No zones, no scan lists                                                                                               |
-| Channels          | 199 (memories 1-199), each with a name of up to 7 characters                                                                                                                          |
+| Channels          | 199 (memories 1-199), each with a name of up to 7 characters                                                                                                         |
 | Power             | Two steps: High (100 %, 25 W) and Low (20 %, 5 W)                                                                                                                    |
 | Bands             | 136-174 MHz and 400-480 MHz until Studio has read the radio's own band block, then the radio's own limits                                                            |
 | Web Serial        | Read, Backup and Read into library. Write is hidden on production until it has been bench-written                                                                    |

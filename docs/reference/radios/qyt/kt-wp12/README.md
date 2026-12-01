@@ -26,3 +26,15 @@ In CHIRP the WP-9900 shares the KT-WP12's magic, fingerprint and memory format, 
 | [limits.md](limits.md)                 | Channel count, name length, power, default bands                 |
 | [protocol.md](protocol.md)             | Clone protocol: ident and Read                                   |
 | [fixtures.md](fixtures.md)             | The synthetic image and fake radio used in tests                 |
+
+## Cable and USB
+
+Plug the USB end in before the radio end (and before powering the radio): a cable powered from the radio may not
+enumerate. On Linux (Chrome, `ftdi_sio`) a read that meets the restart banner can leave the FTDI wedged; unplug both
+ends of the cable to recover. On Windows two reads in a row worked.
+
+## Slots
+
+Studio slot N is channel record N is CHIRP memory N, for N = 1-199. Record 0 is outside Studio's slots: Write keeps
+its bytes and name as the pre-write read found them, and Read into library does not import it
+([limits.md](limits.md)).
