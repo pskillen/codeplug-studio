@@ -158,7 +158,10 @@ export const RADIO_TARGETS: Record<string, RadioTarget> = {
     modelId: 'qyt-kt-wp12',
     firmwareId: 'stock',
     traits: flatAnalog,
-    compatibleEgress: [egress('radio-io', 'radio-io-kt-wp12', 'Web Serial')],
+    compatibleEgress: [
+      egress('radio-io', 'radio-io-kt-wp12', 'Web Serial'),
+      egress('chirp', 'chirp-kt-wp12', 'CHIRP CSV'),
+    ],
   },
   'retevis-rt95-mm9pdy': {
     id: 'retevis-rt95-mm9pdy',

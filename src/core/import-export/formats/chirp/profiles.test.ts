@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
 import {
   CHIRP_PROFILES,
   chirpPercentToWire,
@@ -8,15 +9,28 @@ import {
 } from './profiles.ts';
 
 describe('chirp/profiles', () => {
-  it.each(['chirp-uv5r', 'chirp-uv21', 'chirp-rt95'])(
+  it.each(['chirp-uv5r', 'chirp-uv21', 'chirp-rt95', 'chirp-kt-wp12'])(
     'exports Above High as the ordinary maximum for %s',
     (profileId) => {
       expect(chirpPercentToWire(profileId, 101)).toBe(chirpPercentToWire(profileId, 100));
     },
   );
 
-  it('registers three Studio profile ids', () => {
-    expect(CHIRP_PROFILES.map((p) => p.id)).toEqual(['chirp-uv5r', 'chirp-uv21', 'chirp-rt95']);
+  it('registers the Studio profile ids', () => {
+    expect(CHIRP_PROFILES.map((p) => p.id)).toEqual([
+      'chirp-uv5r',
+      'chirp-uv21',
+      'chirp-rt95',
+      'chirp-kt-wp12',
+    ]);
+  });
+
+  it('chirp-kt-wp12 takes its caps from KT_WP12_LIMITS', () => {
+    const profile = getChirpProfile('chirp-kt-wp12');
+    expect(profile.maxMemorySlots).toBe(KT_WP12_LIMITS.CHANNEL_MAX);
+    expect(profile.nameLimit).toBe(KT_WP12_LIMITS.NAME_LENGTH);
+    expect(chirpPercentToWire('chirp-kt-wp12', null)).toBe('25W');
+    expect(chirpWireToPercent('chirp-kt-wp12', '5.0W')).toBe(20);
   });
 
   it('UV-5R Mini uses 999 memory slots and 12-char names', () => {

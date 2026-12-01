@@ -109,6 +109,12 @@ export const TRAIT_PROFILES: Record<string, TraitProfile> = {
     label: 'Retevis RT95 VOX',
     traits: [BuildCapabilityTrait.FlatMemoryList, BuildCapabilityTrait.PerChannelScanFlag],
   },
+  'chirp-kt-wp12': {
+    profileId: 'chirp-kt-wp12',
+    formatId: 'chirp',
+    label: 'QYT KT-WP12',
+    traits: [BuildCapabilityTrait.FlatMemoryList, BuildCapabilityTrait.PerChannelScanFlag],
+  },
   'chirp-uv21': {
     profileId: 'chirp-uv21',
     formatId: 'chirp',

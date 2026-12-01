@@ -186,4 +186,65 @@ describe('chirp/serialise', () => {
     expect(nameCell.length).toBeLessThanOrEqual(6);
     expect(nameCell.length).toBeGreaterThan(0);
   });
+
+  describe('location base', () => {
+    function flatBuild(profileId: string, slots: number[]): AssembledBuild {
+      const channels = slots.map((slot) => ({
+        ...newChannel(projectId, `Ch${slot}`),
+        id: `ch-${slot}`,
+        callsign: '',
+        rxFrequency: 145_500_000,
+        txFrequency: 145_500_000,
+        modeProfiles: [
+          {
+            mode: 'fm' as const,
+            rxTone: 'none' as const,
+            txTone: 'none' as const,
+            squelch: null,
+            bandwidthKHz: 12.5,
+          },
+        ],
+      }));
+      return {
+        buildId: 'b1',
+        formatId: 'chirp',
+        profileId,
+        buildName: 'Test',
+        channels: channels.map((entity) => ({ entity, wireName: entity.name })),
+        zones: [],
+        talkGroups: [],
+        digitalContacts: [],
+        analogContacts: [],
+        rxGroupLists: [],
+        scanLists: [],
+        channelMemorySlots: slots.map((slot) => ({ slot, channelId: `ch-${slot}` })),
+      };
+    }
+
+    function locations(csv: string): string[] {
+      return csv
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((line) => line.split(',')[0]!);
+    }
+
+    it('chirp-kt-wp12 numbers memories from 1 like the other profiles', () => {
+      const three = serialiseChirpCsv(flatBuild('chirp-kt-wp12', [1, 2, 3]), {
+        profileId: 'chirp-kt-wp12',
+      });
+      expect(locations(three.csv)).toEqual(['1', '2', '3']);
+      const pinned = serialiseChirpCsv(flatBuild('chirp-kt-wp12', [200]), {
+        profileId: 'chirp-kt-wp12',
+      });
+      expect(locations(pinned.csv)).toEqual(['200']);
+    });
+
+    it('chirp-rt95 still numbers from 1', () => {
+      const { csv } = serialiseChirpCsv(flatBuild('chirp-rt95', [1, 2]), {
+        profileId: 'chirp-rt95',
+      });
+      expect(locations(csv)).toEqual(['1', '2']);
+    });
+  });
 });

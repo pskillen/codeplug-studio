@@ -81,9 +81,12 @@ describe('radio target catalog', () => {
     expect(rt95!.compatibleEgress.map((e) => e.profileId)).toEqual(['radio-io-rt95', 'chirp-rt95']);
   });
 
-  it('lists the KT-WP12 with Web Serial only and flat analogue traits', () => {
+  it('KT-WP12 lists Web Serial first, then CHIRP CSV, with flat analogue traits', () => {
     const kt = radioTargetFor('qyt-kt-wp12');
-    expect(kt?.compatibleEgress.map((e) => e.profileId)).toEqual(['radio-io-kt-wp12']);
+    expect(kt?.compatibleEgress.map((e) => e.profileId)).toEqual([
+      'radio-io-kt-wp12',
+      'chirp-kt-wp12',
+    ]);
     expect(traitsForRadioTarget('qyt-kt-wp12')).toContain(BuildCapabilityTrait.FlatMemoryList);
     expect(traitsForRadioTarget('qyt-kt-wp12')).toContain(BuildCapabilityTrait.PerChannelScanFlag);
     expect(radioTargetIdForProfile('radio-io-kt-wp12')).toBe('qyt-kt-wp12');
