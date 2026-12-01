@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '@core/import-export/csvParse.ts';
-import { parseRadioFoundryCodeplug } from '@core/import-export/formats/radiofoundry/parse.ts';
+import { radioFoundryFileChannelNames } from '@core/import-export/channelExpansion/__testUtils__/radioFoundryFileNames.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import { exportBuildAll, exportBuildBinary } from '@core/services/exportBuild.ts';
 import { previewWireRows } from '@core/services/previewWireRows.ts';
@@ -82,7 +82,7 @@ describe('RadioFoundry (one record per mode, every board)', () => {
       const prepared = await cableChannels(build, egress, library);
       const cable = prepared.channels.map((dto) => dto.wireName);
       const bytes = prepared.radioFoundryWrite!.bytes;
-      const written = parseRadioFoundryCodeplug(bytes, 'p').channels.map((ch) => ch.name);
+      const written = radioFoundryFileChannelNames(bytes);
       expect(sorted(cable)).toEqual(sorted(written));
       expect(previewNames(build, library)).toEqual(sorted(written));
       expect(cable).toContain('Hotspot-NX');
@@ -95,7 +95,7 @@ describe('RadioFoundry (one record per mode, every board)', () => {
     const { library } = matrixLibrary();
     const csv = matrixBuild('baofeng-dm1701-radiofoundry', 'radiofoundry-dm1701');
     const file = exportBuildBinary({ build: csv.build, egress: csv.egress, library });
-    const fileNames = parseRadioFoundryCodeplug(file.bytes, 'p').channels.map((ch) => ch.name);
+    const fileNames = radioFoundryFileChannelNames(file.bytes);
     const { build, egress } = matrixBuild(
       'baofeng-dm1701-radiofoundry',
       cableProfile('baofeng-dm1701-radiofoundry'),
