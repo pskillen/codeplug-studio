@@ -26,6 +26,7 @@ import {
   channelSlotAddress,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
 import {
+  RADIOFOUNDRY_TALK_TARGET_RANGE,
   SETTINGS_AREA_KEPT_NOTE,
   serialiseRadioFoundryCodeplug,
 } from '@core/import-export/formats/radiofoundry/serialise.ts';
@@ -180,8 +181,15 @@ export function radioFoundryReviewContacts(
       // An M17 contact has no number: its callsign is its address.
       const m17 = isM17Contact(row.entity);
       const id = m17 ? 0 : row.entity.digitalId;
+      // P25 and NXDN contacts are private records in the same table, within their unit ID range.
+      const unitMax =
+        row.entity.mode === 'nxdn' || row.entity.mode === 'p25'
+          ? RADIOFOUNDRY_TALK_TARGET_RANGE[row.entity.mode].unit
+          : null;
       const numeric =
-        row.entity.mode === 'dmr' && Number.isInteger(id) && id >= 0 && id <= ALL_CALL_DMR_ID;
+        unitMax != null
+          ? Number.isInteger(id) && id >= 1 && id <= unitMax
+          : row.entity.mode === 'dmr' && Number.isInteger(id) && id >= 0 && id <= ALL_CALL_DMR_ID;
       if (m17 ? normalizeM17ContactCallsign(row.entity.callsign) == null : !numeric) continue;
       rows.push({
         wireName: row.wireName,

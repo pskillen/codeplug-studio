@@ -30,6 +30,7 @@ import type { DMRTimeSlot, EntityRef } from '@core/models/libraryTypes.ts';
 import { isM17Can, normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
 import { isM17Contact, resolveM17Destination } from '@core/domain/m17Contacts.ts';
 import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
+import { NXDN_ALL_CALL_ID, NXDN_ID_MAX } from '@core/domain/validation.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import {
   RADIOFOUNDRY_LIMITS,
@@ -871,7 +872,7 @@ function squelchByte(percent: number | null): number {
   return Math.round((clamped * SQUELCH_LEVEL_MAX) / 100);
 }
 
-/** Slots of the numeric contacts (group, private, all call). A channel or RX list never points at any other kind. */
+/** Slots of the DMR contacts (group, private, all call): what a DMR channel or an RX list may point at. */
 interface ContactSlots {
   indexByKey: Map<string, number>;
   /** Rows cut past the contact limit. */
@@ -944,7 +945,8 @@ function writeContacts(
   const indexByKey = new Map<string, number>();
   for (const row of rows) {
     const slot = pool.slotByKey.get(row.key);
-    if (slot != null && row.mode !== 'm17') indexByKey.set(row.key, slot);
+    // DMR rows only: a DMR channel or RX list must not take a P25 or NXDN record for a DMR contact.
+    if (slot != null && row.mode === 'dmr') indexByKey.set(row.key, slot);
   }
   return {
     slots: { indexByKey, droppedKeys: pool.droppedKeys },
@@ -1049,8 +1051,11 @@ function collectContacts(
   const talkGroupDemand = collectTalkGroupSlotDemand(assembled);
 
   for (const row of assembled.talkGroups) {
-    if (isDmrDigitalEntity(row.entity)) continue;
-    pushGeneralWarning(warnings, `Talk group "${row.wireName}" was dropped because it is not DMR.`);
+    if (isDmrDigitalEntity(row.entity) || numericPoolMode(row.entity.mode) != null) continue;
+    pushGeneralWarning(
+      warnings,
+      `Talk group "${row.wireName}" was dropped: this codeplug has no ${row.entity.mode.toUpperCase()} talk groups.`,
+    );
   }
 
   if (useClones) {
@@ -1106,9 +1111,12 @@ function collectContacts(
 
   const referencedContacts = referencedDmrContactIds(assembled);
   for (const row of assembled.digitalContacts) {
-    if (isM17Contact(row.entity)) continue;
+    if (isM17Contact(row.entity) || numericPoolMode(row.entity.mode) != null) continue;
     if (!isDmrDigitalEntity(row.entity)) {
-      pushGeneralWarning(warnings, `Contact "${row.wireName}" was dropped because it is not DMR.`);
+      pushGeneralWarning(
+        warnings,
+        `Contact "${row.wireName}" was dropped: this codeplug has no ${row.entity.mode.toUpperCase()} contacts.`,
+      );
       continue;
     }
     const callType = row.entity.digitalId === ALL_CALL_DMR_ID ? 2 : 1;
@@ -1126,8 +1134,75 @@ function collectContacts(
       record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
     });
   }
+  rows.push(...collectP25AndNxdnContacts(assembled, warnings));
   rows.push(...collectM17Contacts(assembled, warnings));
   return { rows, cloneIndex };
+}
+
+/** The modes whose channels read a numeric contact as their talk target, besides DMR. */
+function numericPoolMode(mode: string | null | undefined): 'nxdn' | 'p25' | null {
+  return mode === 'nxdn' || mode === 'p25' ? mode : null;
+}
+
+/** ID ranges the radio accepts as a talk target (nxdn-codeplug.md 2, p25-codeplug.md 2). */
+export const RADIOFOUNDRY_TALK_TARGET_RANGE = {
+  nxdn: { label: 'NXDN', group: NXDN_ALL_CALL_ID, unit: NXDN_ID_MAX },
+  p25: { label: 'P25', group: 0xffff, unit: 0xfffffe },
+} as const;
+
+function inRange(id: number, max: number): boolean {
+  return Number.isInteger(id) && id >= 1 && id <= max;
+}
+
+/**
+ * P25 and NXDN talk groups and contacts as ordinary group and private records: the radio's pool
+ * has no mode, and a P25 or NXDN channel reads the record's number as its talk group or unit.
+ * A talk group with ID 65535 is the group that calls everyone, still a group record. There are
+ * no timeslot copies. A number outside the mode's range would read as group 1 on the radio, so
+ * such a row is left out.
+ */
+function collectP25AndNxdnContacts(
+  assembled: AssembledBuild,
+  warnings: ExportWarning[],
+): ContactPoolRow[] {
+  const rows: ContactPoolRow[] = [];
+  for (const row of assembled.talkGroups) {
+    const mode = numericPoolMode(row.entity.mode);
+    if (mode == null) continue;
+    const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
+    if (!inRange(row.entity.digitalId, range.group)) {
+      pushGeneralWarning(
+        warnings,
+        `${range.label} talk group "${row.wireName}" was dropped: ID ${row.entity.digitalId} is outside 1-${range.group}.`,
+      );
+      continue;
+    }
+    rows.push({
+      key: contactKey({ kind: 'talkGroup', id: row.entity.id }),
+      mode,
+      referenced: false,
+      record: numericContactRecord(row.wireName, row.entity.digitalId, 0, 0x01, warnings),
+    });
+  }
+  for (const row of assembled.digitalContacts) {
+    const mode = numericPoolMode(row.entity.mode);
+    if (mode == null) continue;
+    const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
+    if (!inRange(row.entity.digitalId, range.unit)) {
+      pushGeneralWarning(
+        warnings,
+        `${range.label} contact "${row.wireName}" was dropped: ID ${row.entity.digitalId} is outside 1-${range.unit}.`,
+      );
+      continue;
+    }
+    rows.push({
+      key: contactKey({ kind: 'digitalContact', id: row.entity.id }),
+      mode,
+      referenced: false,
+      record: numericContactRecord(row.wireName, row.entity.digitalId, 1, 0x01, warnings),
+    });
+  }
+  return rows;
 }
 
 function fitsContactId(id: number): boolean {

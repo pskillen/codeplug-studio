@@ -4,7 +4,7 @@ What a cable write sends and refuses, for every board running RadioFoundry. Each
 
 ## Digital contacts
 
-Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it unticked releases the private-contact and M17-contact slots this write would have filled, so those slots stay as the radio had them. It does not change channels, zones, talk groups, or RX lists. Every other contact slot is still written. An unused slot is the empty record.
+Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it unticked releases the private-contact (DMR, NXDN and P25) and M17-contact slots this write would have filled, so those slots stay as the radio had them. It does not change channels, zones, talk groups, or RX lists. Every other contact slot is still written. An unused slot is the empty record.
 
 | Source       | What is sent                                                                                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

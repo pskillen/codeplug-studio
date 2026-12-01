@@ -94,7 +94,7 @@ function messages(warnings: Parameters<typeof formatExportWarning>[0][]): string
 }
 
 describe('RadioFoundry contacts: talk groups of other modes (#2056)', () => {
-  it('writes one DMR contact for a mixed RX list and warns for the NXDN and M17 talk groups', () => {
+  it('writes no timeslot copy for a talk group that is not DMR, and keeps it out of RX lists', () => {
     const dmr = newTalkGroup('p', 'Scotland', 2355, 'dmr');
     const nxdn = newTalkGroup('p', 'NXDN Wide', 65000, 'nxdn');
     const m17 = newTalkGroup('p', 'M17 Net', 17, 'm17');
@@ -108,10 +108,12 @@ describe('RadioFoundry contacts: talk groups of other modes (#2056)', () => {
         rxGroupLists: [row(list)],
       }),
     );
-    expect(tableNames(bytes)).toEqual(['Scotland TS1']);
+    // The NXDN talk group is a plain group record under its own name; the M17 one has no record.
+    expect(tableNames(bytes)).toEqual(['Scotland TS1', 'NXDN Wide']);
     const text = messages(warnings);
-    expect(text).toContain('Talk group "NXDN Wide" was dropped because it is not DMR.');
-    expect(text).toContain('Talk group "M17 Net" was dropped because it is not DMR.');
+    expect(text).toContain(
+      'Talk group "M17 Net" was dropped: this codeplug has no M17 talk groups.',
+    );
     expect(text).toContain(
       'RX list "Mixed" skipped 2 member(s) that are not in the contact table.',
     );
@@ -367,5 +369,142 @@ describe('RadioFoundry contacts: M17 contacts (#2060)', () => {
     expect(parsed.digitalContacts?.map((c) => c.name)).toEqual(['Paddy']);
     expect(parsed.talkGroups).toEqual([]);
     expect(parsed.warnings.some((line) => line.startsWith('2 contacts are of a kind'))).toBe(true);
+  });
+});
+
+function numericRecord(bytes: Uint8Array, slot: number): { id: string; type: number; ts: number } {
+  const at = slotOffset(slot);
+  const id = [...bytes.subarray(at + 0x10, at + 0x14)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+  return { id, type: bytes[at + 0x14]!, ts: bytes[at + 0x17]! };
+}
+
+describe('RadioFoundry contacts: P25 and NXDN (#1938)', () => {
+  it('writes talk groups as group records and contacts as private records, after DMR', () => {
+    const dmrTg = newTalkGroup('p', 'Scotland', 2355, 'dmr');
+    const dmrContact = newDigitalContact('p', 'Alice', 2_340_001, 'dmr');
+    const nxdnTg = newTalkGroup('p', 'NX Wide', 65000, 'nxdn');
+    const nxdnAll = newTalkGroup('p', 'NX All', 65535, 'nxdn');
+    const nxdnContact = newDigitalContact('p', 'NX Bob', 1234, 'nxdn');
+    const p25Tg = newTalkGroup('p', 'P25 Ops', 100, 'p25');
+    const p25Contact = newDigitalContact('p', 'P25 Carol', 0xfffffe, 'p25');
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        // Library order puts the other modes first; the pool still writes DMR first.
+        talkGroups: [row(nxdnTg), row(p25Tg), row(nxdnAll), row(dmrTg)],
+        digitalContacts: [row(p25Contact), row(nxdnContact), row(dmrContact)],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual([
+      'Scotland TS1',
+      'Alice',
+      'NX Wide',
+      'NX All',
+      'NX Bob',
+      'P25 Ops',
+      'P25 Carol',
+    ]);
+    // Group = type 0, private = type 1; no timeslot override; the ID in BCD.
+    expect(numericRecord(bytes, 3)).toEqual({ id: '00065000', type: 0, ts: 0x01 });
+    expect(numericRecord(bytes, 4)).toEqual({ id: '00065535', type: 0, ts: 0x01 });
+    expect(numericRecord(bytes, 5)).toEqual({ id: '00001234', type: 1, ts: 0x01 });
+    expect(numericRecord(bytes, 6)).toEqual({ id: '00000100', type: 0, ts: 0x01 });
+    expect(numericRecord(bytes, 7)).toEqual({ id: '16777214', type: 1, ts: 0x01 });
+    const text = messages(warnings);
+    expect(text).toContain('Contact table: 7 of 1024 slots (DMR 2, NXDN 3, P25 2).');
+    expect(text.some((line) => line.includes('was dropped'))).toBe(false);
+  });
+
+  it.each([
+    ['NXDN talk group', newTalkGroup('p', 'Bad', 65536, 'nxdn'), '1-65535'],
+    ['NXDN talk group', newTalkGroup('p', 'Bad', 0, 'nxdn'), '1-65535'],
+    ['P25 talk group', newTalkGroup('p', 'Bad', 70000, 'p25'), '1-65535'],
+  ])('leaves out a %s whose ID is out of range', (label, talkGroup, range) => {
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({ talkGroups: [row(talkGroup)] }),
+    );
+    expect(tableNames(bytes)).toEqual([]);
+    expect(messages(warnings)).toContain(
+      `${label} "Bad" was dropped: ID ${talkGroup.digitalId} is outside ${range}.`,
+    );
+  });
+
+  it.each([
+    ['NXDN contact', newDigitalContact('p', 'Bad', 65520, 'nxdn'), '1-65519'],
+    ['NXDN contact', newDigitalContact('p', 'Bad', 65535, 'nxdn'), '1-65519'],
+    ['P25 contact', newDigitalContact('p', 'Bad', 0xffffff, 'p25'), '1-16777214'],
+    ['P25 contact', newDigitalContact('p', 'Bad', 0, 'p25'), '1-16777214'],
+  ])('leaves out a %s whose ID is out of range', (label, contact, range) => {
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(contact)] }),
+    );
+    expect(tableNames(bytes)).toEqual([]);
+    expect(messages(warnings)).toContain(
+      `${label} "Bad" was dropped: ID ${contact.digitalId} is outside ${range}.`,
+    );
+  });
+
+  it('shares a slot between rows with the same record and keeps a different name apart', () => {
+    const { bytes } = serialiseRadioFoundryCodeplug(
+      assembled({
+        talkGroups: [
+          row(newTalkGroup('p', 'Ops', 100, 'nxdn')),
+          row(newTalkGroup('p', 'Ops', 100, 'p25')),
+          row(newTalkGroup('p', 'Ops 2', 100, 'p25')),
+        ],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual(['Ops', 'Ops 2']);
+  });
+
+  it('puts a DMR contact before an NXDN contact with the same number', () => {
+    const { bytes } = serialiseRadioFoundryCodeplug(
+      assembled({
+        digitalContacts: [
+          row(newDigitalContact('p', 'NX 3100', 3100, 'nxdn')),
+          row(newDigitalContact('p', 'DMR 3100', 3100, 'dmr')),
+        ],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual(['DMR 3100', 'NX 3100']);
+  });
+
+  it('never gives a DMR channel or an RX list a P25 or NXDN record', () => {
+    const nxdnTg = newTalkGroup('p', 'NX Wide', 65000, 'nxdn');
+    const nxdnContact = newDigitalContact('p', 'NX Bob', 1234, 'nxdn');
+    const list = {
+      ...newRxGroupList('p', 'List'),
+      members: [{ ref: { kind: 'digitalContact' as const, id: nxdnContact.id } }],
+    };
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [dmrChannel('DMR', { kind: 'talkGroup', id: nxdnTg.id })],
+        talkGroups: [row(nxdnTg)],
+        digitalContacts: [row(nxdnContact)],
+        rxGroupLists: [row(list)],
+      }),
+    );
+    expect(channelContact(bytes, 1)).toBe(0);
+    expect(bytes[RX_LIST_LENGTH]).toBe(0);
+    expect(messages(warnings)).toContain(
+      'Channel "DMR" calls talk group "NX Wide", which is not in the contact table. ' +
+        'The channel was written with no contact, so the radio calls talk group 9 on it.',
+    );
+  });
+
+  it('still drops a mode the radio has no contacts for', () => {
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        talkGroups: [row(newTalkGroup('p', 'Reflector', 1, 'dstar'))],
+        digitalContacts: [row(newDigitalContact('p', 'Dave', 5, 'ysf'))],
+      }),
+    );
+    expect(tableNames(bytes)).toEqual([]);
+    const text = messages(warnings);
+    expect(text).toContain(
+      'Talk group "Reflector" was dropped: this codeplug has no DSTAR talk groups.',
+    );
+    expect(text).toContain('Contact "Dave" was dropped: this codeplug has no YSF contacts.');
   });
 });

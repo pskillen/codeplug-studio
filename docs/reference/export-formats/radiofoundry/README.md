@@ -48,11 +48,20 @@ The radio has one table for every mode: 1,024 slots of 24 bytes at file offset `
 1. Rows something written to the radio uses: a DMR channel's contact, an RX list member, an M17 contact a channel picked as its destination.
 2. The rest, which are in the build only under its **export unlinked talk groups / contacts** switches.
 
-Within each group: DMR rows, then M17 contacts. DMR goes first because the radio names a DMR caller from the first slot holding that ID. Rows whose 24 bytes are the same share one slot.
+Within each group: DMR rows, then NXDN, then P25, then M17 contacts. DMR goes first because the radio names a DMR caller from the first slot holding that ID, so a DMR contact 3100 sits before an NXDN contact 3100. Rows whose 24 bytes are the same (ID, type, timeslot byte and name) share one slot; the same ID under another name is a slot of its own.
 
 **Past 1,024.** The cut is from the end, so unused rows go first. A row a channel or RX list uses is lost only when those rows alone do not fit. Review says how many rows were dropped and how many of them were in use. A DMR channel whose contact could not be written gets its own warning naming the channel: it is written with contact 0, and the radio then calls talk group 9. Review also shows the table's use per mode, for example `Contact table: 712 of 1024 slots (DMR 700, M17 12).`
 
-**Other modes.** A talk group or contact that is not DMR or M17 (NXDN, P25 and the rest) is dropped with a warning. Talk-group timeslot copies are made for DMR talk groups only.
+**P25 and NXDN.** Their talk groups and contacts are ordinary records: a talk group is a group record (type 0), a contact a private record (type 1), byte `0x17` at `0x01`, the ID in BCD. A P25 or NXDN channel on the radio reads the record's number as its talk group or unit, and a group with ID 65535 calls everyone. There are no timeslot copies. A row outside the range the radio accepts is left out with a warning, because the radio would read it as group 1:
+
+| Mode | Talk group | Contact (unit) |
+| ---- | ---------- | -------------- |
+| NXDN | 1–65535    | 1–65519        |
+| P25  | 1–65535    | 1–16777214     |
+
+Studio does not write P25 or NXDN channels to RadioFoundry yet ([#1938](https://github.com/pskillen/codeplug-studio/issues/1938)), so nothing Studio writes points at these records: they are in the build under its export-unlinked switches, after every DMR row. The radio's own channel editor can pick them as a P25 or NXDN channel's talk target. A DMR channel or RX list never gets one: a DMR channel that names one is written with no contact, with a warning.
+
+**Other modes.** A talk group or contact of any other mode (D-STAR, YSF, TETRA, an M17 talk group) is dropped with a warning. Talk-group timeslot copies are made for DMR talk groups only.
 
 **M17 contact record** (RadioFoundry `docs/spec/m17-codeplug.md` 5):
 
@@ -77,7 +86,7 @@ The reader walks channel-bank bitmaps and the zone bitmap. References are the sa
 - Power: byte 0 is the radio default. Any other byte selects a level by the same rule in reverse, so every byte from 1 to 255 maps to one of the board's levels (bytes above 10 read as the top level). The library keeps the lowest percent that writes that level, or 100 for the top.
 - An in-use channel becomes a library channel. Mode 0 is FM and mode 1 is DMR. Any other mode byte is read as FM, the way the radio runs it, and the import lists a warning naming the channel and the byte. Name, RX and TX frequency, power, squelch, CTCSS/DCS, bandwidth, color code, timeslot, TX contact, RX list, per-channel DMR ID, RX-only, and fixed location are copied when the record has them. VFO A and VFO B are not channels.
 - The 8-byte callsign and the 8 BCD radio ID become the default own digital ID (name and number). A per-channel DMR ID that differs from that ID becomes another own digital ID.
-- A group contact becomes a talk group. A private contact becomes a digital contact. Call type 2 becomes talk group 16777215. A slot whose first byte is `0xFF`, or whose call type is `0xFF`, is skipped.
+- A group contact becomes a talk group. A private contact becomes a digital contact. The table has no mode, so every numeric contact is read as DMR, a P25 or NXDN one included. Call type 2 becomes talk group 16777215. A slot whose first byte is `0xFF`, or whose call type is `0xFF`, is skipped.
 - A contact of type `0x86` with a valid address becomes an M17 contact (mode M17, the callsign, ID 0). An M17 channel whose destination is that callsign is pointed at the contact, as the radio shows the contact's name for it; `ECHO`, `INFO` and `UNLINK` stay fixed rows. A contact of any other kind (type bit 7 set), or a `0x86` record with an address the radio would not list, is not imported, and the import says how many there were. Studio keeps no raw bytes in the library, so a file export does not carry those records; a cable write keeps them on the radio.
 - An RX list whose length-table byte is not 0 becomes an RX list. Member indexes point at contacts.
 - An in-use zone becomes a zone. Byte 0x806F selects the record: `0x00`–`0x04` is 80 channels per zone, and `0xFF` is the 16-channel layout (68 records of 48 bytes, name then 16 channel numbers). Any other value is rejected. The exporter writes the 80-channel layout. A zone member that points at an empty channel number is left out, and the import lists a warning naming the zone and the number.
