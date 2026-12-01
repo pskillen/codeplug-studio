@@ -18,7 +18,7 @@ Nothing is sent to the radio. The raw image is held in memory. Use **Backup radi
 
 ## Which radios
 
-The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock and MM9PDY firmware. Zone import is available on MM9PDY when the radio provides a readable zone table.
+The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock and MM9PDY firmware, and for the QYT KT-WP12 / Anysecu WP-9900 on stock firmware. Zone import is available on MM9PDY when the radio provides a readable zone table.
 
 ## Field mapping
 
@@ -76,4 +76,5 @@ The summary reports channels and zones created, updated or unchanged, entities l
 - Preview, match review, deduplication and selective import are planned for the [post-MVP milestone](https://github.com/pskillen/codeplug-studio/issues/495).
 - Channel matching requires both frequencies and an exact match to a name candidate, which can be a library name, build override or export-shortened name. The read does not split callsigns from names or use fuzzy matching.
 - The UV-5R Mini read drops DTMF signal code, PTT ID mode, voice scramble, RX DTMF, busy channel lockout, frequency hopping and unnamed record bits.
+- The KT-WP12 read drops busy channel lockout, PTT ID mode and signal code, optional signalling, speaker mute, scramble and unnamed record bits. A record the radio holds but Studio cannot read is skipped and named in the read notes.
 - The UV-5R Mini read infers AM from the air-band receive frequency.

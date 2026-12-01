@@ -19,8 +19,10 @@ In CHIRP the WP-9900 shares the KT-WP12's magic, fingerprint and memory format, 
 
 ## Pages
 
-| Page                       | Holds                                            |
-| -------------------------- | ------------------------------------------------ |
-| [limits.md](limits.md)     | Channel count, name length, power, default bands |
-| [protocol.md](protocol.md) | Clone protocol: ident and Read                   |
-| [fixtures.md](fixtures.md) | The synthetic image and fake radio used in tests |
+| Page                                   | Holds                                                            |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| [capabilities.md](capabilities.md)     | What Studio models: target, modes, power, bands, what Read drops |
+| [backup-restore.md](backup-restore.md) | The two backup regions and their roles; Restore not yet          |
+| [limits.md](limits.md)                 | Channel count, name length, power, default bands                 |
+| [protocol.md](protocol.md)             | Clone protocol: ident and Read                                   |
+| [fixtures.md](fixtures.md)             | The synthetic image and fake radio used in tests                 |
