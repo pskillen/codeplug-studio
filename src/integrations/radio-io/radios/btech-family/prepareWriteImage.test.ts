@@ -49,8 +49,24 @@ describe('BtechCloneProtocol.prepareWriteImage', () => {
     );
     const problem = findings.find((f) => f.severity === 'problem')!;
     expect((problem as { message: string }).message).toContain('slot 12 GB3XX 485.0125 MHz');
-    expect([...image.get(11 * 16, 16)]).toEqual(new Array(16).fill(0xff));
-    expect(image.get(0, 1)[0]).not.toBe(0xff);
+    expect([...image.get(12 * 16, 16)]).toEqual(new Array(16).fill(0xff));
+    expect(image.get(16, 1)[0]).not.toBe(0xff);
+  });
+
+  it('keeps record 0 and its name exactly as the pre-write read found them', async () => {
+    const img = buildSyntheticBtechImage(layout);
+    img.set([0x00, 0x00, 0x55, 0x14, 0x00, 0x00, 0x55, 0x14, 0, 0, 0, 0, 0, 0, 0, 0x04], 0);
+    img.set([0x5a, 0x45, 0x52, 0x4f, 0xff, 0xff, 0xff], layout.namesOffset);
+    const { radio } = await setup(img);
+    const { image } = await radio.prepareWriteImage(
+      { channels: [dto({ slotIndex: 1 })], organisation: {} },
+      {},
+    );
+    expect([...image.get(0, 16)]).toEqual([...img.subarray(0, 16)]);
+    expect([...image.get(layout.namesOffset, 16)]).toEqual([
+      ...img.subarray(layout.namesOffset, layout.namesOffset + 16),
+    ]);
+    expect(image.get(16, 1)[0]).not.toBe(0xff);
   });
 
   it("uses the radio's narrower band block", async () => {

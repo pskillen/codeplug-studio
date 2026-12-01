@@ -147,6 +147,7 @@ export function encodeBtechChannelFresh(
   return { record, name };
 }
 
+/** Slot N is record N (CHIRP memory N). Record 0 is outside Studio's slots and is never read or written here. */
 function recordAt(layout: BtechLayout, bytes: Uint8Array, i: number): Uint8Array {
   const o = i * layout.channelRecordSize;
   return bytes.subarray(o, o + layout.channelRecordSize);
@@ -162,24 +163,24 @@ export function decodeBtechChannels(
 ): RadioChannelDto[] {
   const bytes = bytesOf(image);
   const out: RadioChannelDto[] = [];
-  for (let i = 0; i < layout.channelCount; i++) {
+  for (let slot = 1; slot <= layout.channelCount; slot++) {
     out.push(
-      decodeBtechChannel(layout, recordAt(layout, bytes, i), nameAt(layout, bytes, i), i + 1),
+      decodeBtechChannel(layout, recordAt(layout, bytes, slot), nameAt(layout, bytes, slot), slot),
     );
   }
   return out;
 }
 
-/** 1-based slots that hold a live record whose frequency digits cannot be read. */
+/** Slots (slot N = record N) that hold a live record whose frequency digits cannot be read. */
 export function listUnreadableBtechSlots(
   layout: BtechLayout,
   image: MemoryMap | Uint8Array,
 ): number[] {
   const bytes = bytesOf(image);
   const out: number[] = [];
-  for (let i = 0; i < layout.channelCount; i++) {
-    const rec = recordAt(layout, bytes, i);
-    if (!isEmptyRecord(rec) && !isBtechFreqReadable(rec)) out.push(i + 1);
+  for (let slot = 1; slot <= layout.channelCount; slot++) {
+    const rec = recordAt(layout, bytes, slot);
+    if (!isEmptyRecord(rec) && !isBtechFreqReadable(rec)) out.push(slot);
   }
   return out;
 }
@@ -215,7 +216,7 @@ function sameModelled(layout: BtechLayout, prior: RadioChannelDto, dto: RadioCha
 }
 
 /**
- * Write the channels into the image (mutates). Every slot is rewritten: an unlisted slot becomes empty unless it
+ * Write the channels into the image (mutates). Record 0 is left exactly as read. Every slot 1..channelCount is rewritten: an unlisted slot becomes empty unless it
  * already was; a listed slot that decodes the same as the prior keeps both records exactly as read; any other listed
  * slot gets a fresh record and name. Only the record and name areas change.
  */
@@ -232,10 +233,10 @@ export function encodeBtechChannelsIntoImage(
     }
     if (!ch.empty) bySlot.set(ch.slotIndex, ch);
   }
-  for (let i = 0; i < layout.channelCount; i++) {
-    const rec = recordAt(layout, bytes, i);
-    const nm = nameAt(layout, bytes, i);
-    const dto = bySlot.get(i + 1);
+  for (let slot = 1; slot <= layout.channelCount; slot++) {
+    const rec = recordAt(layout, bytes, slot);
+    const nm = nameAt(layout, bytes, slot);
+    const dto = bySlot.get(slot);
     if (!dto) {
       if (!isEmptyRecord(rec)) {
         rec.fill(EMPTY_BYTE);
@@ -243,7 +244,7 @@ export function encodeBtechChannelsIntoImage(
       }
       continue;
     }
-    const prior = decodeBtechChannel(layout, rec, nm, i + 1);
+    const prior = decodeBtechChannel(layout, rec, nm, slot);
     if (sameModelled(layout, prior, dto)) continue;
     const fresh = encodeBtechChannelFresh(layout, dto);
     rec.set(fresh.record);

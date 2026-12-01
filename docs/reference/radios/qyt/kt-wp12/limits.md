@@ -4,12 +4,14 @@ Code mirror: `src/core/radios/qyt/kt-wp12/limits.ts` (`KT_WP12_LIMITS`, `KT_WP12
 
 | Limit               | Value       | Source                                          |
 | ------------------- | ----------- | ----------------------------------------------- |
-| Channels            | 200         | CHIRP `KTWP12` memory bounds (btech.py l. 6237) |
+| Channels            | 199         | CHIRP `KTWP12` memory bounds (btech.py l. 6237), memories 1-199 |
 | Channel name length | 7           | CHIRP `BTechColorWP` (l. 6207)                  |
 | High power          | 25 W        | CHIRP power levels                              |
 | Low power           | 5 W         | CHIRP power levels                              |
 | VHF band (default)  | 136-174 MHz | see below                                       |
 | UHF band (default)  | 400-480 MHz | see below                                       |
+
+Record 0 (CHIRP memory 0) is outside Studio's slots: Write keeps its bytes and its name exactly as the pre-write read found them, and Read into library does not import it. Studio slot N is record N is CHIRP memory N.
 
 ## Default bands
 

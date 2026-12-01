@@ -34,7 +34,7 @@ describe('checkBtechWriteProjection', () => {
   it('accepts D645N', () => {
     expect(check(ch({ rxTone: { kind: 'dcs', code: 645, polarity: 'N' } }))).toEqual([]);
   });
-  it('refuses a slot outside 1 to 200', () => {
+  it('refuses a slot outside 1 to 199', () => {
     expect(check(ch({ slotIndex: 201 }))).toHaveLength(1);
   });
 });

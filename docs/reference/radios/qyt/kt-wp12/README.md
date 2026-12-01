@@ -1,6 +1,6 @@
 # QYT KT-WP12
 
-Mobile (vehicle) radio, FM only, 200 channels, 7-character channel names, 25 W High / 5 W Low. Studio talks to it over
+Mobile (vehicle) radio, FM only, 199 channels, 7-character channel names, 25 W High / 5 W Low. Studio talks to it over
 Web Serial with the clone protocol that CHIRP calls the "BTech family" protocol (about 20 radios share it).
 
 ## Sources

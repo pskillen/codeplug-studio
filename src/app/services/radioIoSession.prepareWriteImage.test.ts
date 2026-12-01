@@ -57,8 +57,8 @@ describe('uploadPreparedRadioWrite with prepareWriteImage', () => {
     expect(
       ctx?.radioWarnings?.some((w) => w.kind === 'general' && w.message.includes('485.0125')),
     ).toBe(true);
-    expect(fake.image[0]).not.toBe(0xff);
-    expect([...fake.image.subarray(16, 32)]).toEqual(new Array(16).fill(0xff));
+    expect(fake.image[16]).not.toBe(0xff);
+    expect([...fake.image.subarray(32, 48)]).toEqual(new Array(16).fill(0xff));
     expect([...fake.image.subarray(0x3100)]).toEqual([...original.subarray(0x3100)]);
   });
 

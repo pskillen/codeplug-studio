@@ -13,8 +13,8 @@ afterEach(cleanup);
 
 function archive() {
   const img = buildSyntheticBtechImage(L);
-  img.set([0x00, 0x00, 0x55, 0x14, 0x00, 0x00, 0x55, 0x14, 0, 0, 0, 0, 0, 0, 0, 0x04], 0);
-  img.set([0x47, 0x42, 0x33, 0x58, 0x58, 0xff, 0xff], L.namesOffset);
+  img.set([0x00, 0x00, 0x55, 0x14, 0x00, 0x00, 0x55, 0x14, 0, 0, 0, 0, 0, 0, 0, 0x04], 16);
+  img.set([0x47, 0x42, 0x33, 0x58, 0x58, 0xff, 0xff], L.namesOffset + 16);
   const parts = btechBackupParts(L, memoryMapFromBytes(img));
   const zip = packRadioBackupZip(
     {
@@ -48,7 +48,7 @@ describe('KtWp12Memory', () => {
         <KtWp12Memory archive={archive()} />
       </MantineProvider>,
     );
-    expect(screen.getByText(/1 occupied channels of 200/)).toBeTruthy();
+    expect(screen.getByText(/1 occupied channels of 199/)).toBeTruthy();
     expect(screen.getByText('GB3XX')).toBeTruthy();
     expect(screen.getAllByText('145.50000')).toHaveLength(2);
   });

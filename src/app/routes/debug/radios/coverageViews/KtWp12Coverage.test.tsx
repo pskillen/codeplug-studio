@@ -14,7 +14,7 @@ const hex = (s: string) => Uint8Array.from(s.split(' ').map((h) => parseInt(h, 1
 
 function ktArchive() {
   const img = buildSyntheticBtechImage(L);
-  for (const slot of [0, 1, 2]) {
+  for (const slot of [1, 2, 3]) {
     img.set(hex('00 00 55 14 00 00 55 14 00 00 00 00 00 00 00 04'), slot * 16);
     img.set(hex('41 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF'), L.namesOffset + slot * 16);
   }

@@ -116,8 +116,8 @@ describe('KT-WP12 channel codec', () => {
 
   function imageWithPrior(): Uint8Array {
     const img = buildSyntheticBtechImage(L);
-    img.set(priorRecord, 0);
-    img.set(priorName, L.namesOffset);
+    img.set(priorRecord, 16);
+    img.set(priorName, L.namesOffset + 16);
     return img;
   }
 
@@ -126,26 +126,28 @@ describe('KT-WP12 channel codec', () => {
     const c = decodeBtechChannels(L, img)[0];
     expect(c.empty).toBe(false);
     encodeBtechChannelsIntoImage(L, img, [c]);
-    expect([...img.subarray(0, 16)]).toEqual([...priorRecord]);
-    expect([...img.subarray(L.namesOffset, L.namesOffset + 16)]).toEqual([...priorName]);
+    expect([...img.subarray(16, 32)]).toEqual([...priorRecord]);
+    expect([...img.subarray(L.namesOffset + 16, L.namesOffset + 32)]).toEqual([...priorName]);
   });
 
   it('writes a fresh record when one field changes', () => {
     const img = imageWithPrior();
     const c = decodeBtechChannels(L, img)[0];
     encodeBtechChannelsIntoImage(L, img, [{ ...c, powerPercent: 20 }]);
-    expect(img[12]).toBe(0);
-    expect(img[14]).toBe(1);
-    expect(img[15] & 0x0b).toBe(0);
-    expect(img[L.namesOffset + 8]).toBe(0xff);
+    expect(img[16 + 12]).toBe(0);
+    expect(img[16 + 14]).toBe(1);
+    expect(img[16 + 15] & 0x0b).toBe(0);
+    expect(img[L.namesOffset + 16 + 8]).toBe(0xff);
   });
 
   it('empties an unlisted slot and keeps an already-empty slot bytes', () => {
     const img = imageWithPrior();
     img[L.namesOffset + 16 * 4 + 9] = 0x00;
     encodeBtechChannelsIntoImage(L, img, []);
-    expect([...img.subarray(0, 16)]).toEqual(new Array(16).fill(0xff));
-    expect([...img.subarray(L.namesOffset, L.namesOffset + 16)]).toEqual(new Array(16).fill(0xff));
+    expect([...img.subarray(16, 32)]).toEqual(new Array(16).fill(0xff));
+    expect([...img.subarray(L.namesOffset + 16, L.namesOffset + 32)]).toEqual(
+      new Array(16).fill(0xff),
+    );
     expect(img[L.namesOffset + 16 * 4 + 9]).toBe(0x00);
   });
 
@@ -161,8 +163,8 @@ describe('KT-WP12 channel codec', () => {
           wireName: `CH${i}`,
         }),
       );
-      img.set(record, i * 16);
-      img.set(name, L.namesOffset + i * 16);
+      img.set(record, (i + 1) * 16);
+      img.set(name, L.namesOffset + (i + 1) * 16);
     }
     const before = img.slice();
     const decoded = decodeBtechChannels(L, img).filter((c) => !c.empty);
@@ -171,18 +173,42 @@ describe('KT-WP12 channel codec', () => {
     expect([...img]).toEqual([...before]);
   });
 
+  it('slot N is record N: Read skips record 0 and Write leaves it byte for byte', () => {
+    const img = buildSyntheticBtechImage(L);
+    const rec0 = hex('00 00 55 14 00 00 55 14 75 03 75 03 00 00 00 04');
+    const name0 = hex(`47 42 30 58 58 FF FF ${FF9}`);
+    img.set(rec0, 0);
+    img.set(name0, L.namesOffset);
+    img.set(hex('00 00 45 14 00 00 45 14 00 00 00 00 00 00 00 04'), 16);
+    img.set(hex(`41 42 FF FF FF FF FF ${FF9}`), L.namesOffset + 16);
+    const decoded = decodeBtechChannels(L, img);
+    expect(decoded).toHaveLength(199);
+    expect(decoded[0]).toMatchObject({ slotIndex: 1, empty: false, wireName: 'AB' });
+    expect(decoded.filter((c) => !c.empty)).toHaveLength(1);
+    const before = img.slice();
+    encodeBtechChannelsIntoImage(L, img, [dto({ slotIndex: 1, wireName: 'ZZ' })]);
+    expect([...img.subarray(0, 16)]).toEqual([...before.subarray(0, 16)]);
+    expect([...img.subarray(L.namesOffset, L.namesOffset + 16)]).toEqual([
+      ...before.subarray(L.namesOffset, L.namesOffset + 16),
+    ]);
+    expect(img.subarray(16, 32)).not.toEqual(before.subarray(16, 32));
+    encodeBtechChannelsIntoImage(L, img, []);
+    expect([...img.subarray(0, 16)]).toEqual([...rec0]);
+    expect([...img.subarray(L.namesOffset, L.namesOffset + 16)]).toEqual([...name0]);
+  });
+
   it('never changes bytes outside the record and name areas', () => {
     const img = buildSyntheticBtechImage(L);
     const before = img.slice();
-    encodeBtechChannelsIntoImage(L, memoryMapFromBytes(img), [dto({ slotIndex: 200 })]);
+    encodeBtechChannelsIntoImage(L, memoryMapFromBytes(img), [dto({ slotIndex: 199 })]);
     const map = memoryMapFromBytes(img);
     encodeBtechChannelsIntoImage(L, map, [
-      dto({ slotIndex: 200 }),
+      dto({ slotIndex: 199 }),
       dto({ slotIndex: 1, wireName: 'X' }),
     ]);
     expect([...map.bytes.subarray(0x0c80, 0x1000)]).toEqual([...before.subarray(0x0c80, 0x1000)]);
     expect([...map.bytes.subarray(0x1c80)]).toEqual([...before.subarray(0x1c80)]);
-    expect(() => encodeBtechChannelsIntoImage(L, img, [dto({ slotIndex: 201 })])).toThrow(
+    expect(() => encodeBtechChannelsIntoImage(L, img, [dto({ slotIndex: 200 })])).toThrow(
       RangeError,
     );
   });

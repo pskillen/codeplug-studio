@@ -14,6 +14,7 @@ export interface BtechLayout {
   readonly writeBlockSize: number;
   /** Never write at or above this address. */
   readonly uploadEnd: number;
+  /** Studio slots 1..channelCount; slot N is record N (CHIRP memory N). Record 0 is kept as read. */
   readonly channelCount: number;
   readonly channelRecordSize: number;
   readonly namesOffset: number;

@@ -4,7 +4,7 @@ Code: `src/integrations/radio-io/radios/btech-family/channelCodec.ts`, `dcsTable
 `chirp/drivers/btech.py` at `75918bed`, `COLOR9900_MEM_FORMAT` l. 5576 (cited, not copied). CHIRP numbers bits MSB
 first; this page says bit 7 ... bit 0.
 
-Channel record `i` (Studio slot `i + 1`, `0 <= i < 200`) is 16 bytes at `16 * i`. Its name record is 16 bytes at
+Channel record `i` (Studio slot `i`, CHIRP memory `i`, `1 <= i <= 199`; record 0 is kept as read, see [limits.md](limits.md)) is 16 bytes at `16 * i`. Its name record is 16 bytes at
 `0x1000 + 16 * i`.
 
 | Byte  | Field                                                                     | Studio                 | Fresh encode                                                                | Decode                                   |
@@ -50,7 +50,7 @@ so.
 
 ## Write: what is kept
 
-Every slot is rewritten on Write. An unlisted slot becomes empty unless it already was (its bytes are kept). A listed
+Every slot 1-199 is rewritten on Write; record 0 and its name are not touched. An unlisted slot becomes empty unless it already was (its bytes are kept). A listed
 slot whose modelled fields (RX, TX or RX-only, both tones, power, bandwidth, scan, name) decode the same as what the
 radio holds keeps **both 16-byte records exactly as read**. Any other listed slot gets a fresh record and name.
 

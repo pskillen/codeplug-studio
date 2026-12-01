@@ -10,7 +10,7 @@ describe('KT-WP12 descriptor / registry', () => {
 
   it('keeps Write hidden on production and lists one radio-io profile', () => {
     expect(KT_WP12_DESCRIPTOR.prodWriteDisabled).toBe(true);
-    expect(KT_WP12_DESCRIPTOR.capabilities.maxChannels).toBe(200);
+    expect(KT_WP12_DESCRIPTOR.capabilities.maxChannels).toBe(199);
     expect(KT_WP12_DESCRIPTOR.writeStrategy).toBe('full-image');
     expect(listDescriptorsForProfile('radio-io', 'radio-io-kt-wp12')).toEqual([KT_WP12_DESCRIPTOR]);
   });

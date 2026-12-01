@@ -3,7 +3,8 @@
  * Cite: CHIRP btech.py KTWP12 (l. 6237), BTechColorWP (l. 6207), COLOR9900_MEM_FORMAT (l. 5576).
  */
 export const KT_WP12_LIMITS = {
-  CHANNEL_MAX: 200,
+  /** Slots 1-199 (records 1-199); record 0 is outside Studio's slots and kept as read. */
+  CHANNEL_MAX: 199,
   NAME_LENGTH: 7,
   POWER_HIGH_W: 25,
   POWER_LOW_W: 5,

@@ -13,8 +13,8 @@ const hex = (s: string) => Uint8Array.from(s.split(' ').map((h) => parseInt(h, 1
 function patchedImage() {
   const img = buildSyntheticBtechImage(layout);
   const put = (slot: number, rec: string, name: string) => {
-    img.set(hex(rec), (slot - 1) * 16);
-    img.set(hex(name), layout.namesOffset + (slot - 1) * 16);
+    img.set(hex(rec), slot * 16);
+    img.set(hex(name), layout.namesOffset + slot * 16);
   };
   // Low power, narrow; RX-only (TX inhibit); DCS 023I both ways.
   put(
@@ -38,6 +38,9 @@ function patchedImage() {
     '0a 00 55 14 00 00 55 14 00 00 00 00 00 00 00 00',
     '42 41 44 FF FF FF FF FF FF FF FF FF FF FF FF FF',
   );
+  // Record 0 is outside Studio's slots: it holds a channel Read must not import.
+  img.set(hex('00 00 55 14 00 00 55 14 00 00 00 00 00 00 00 00'), 0);
+  img.set(hex('5a 45 52 4f FF FF FF FF FF FF FF FF FF FF FF FF'), layout.namesOffset);
   return img;
 }
 
