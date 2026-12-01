@@ -15,6 +15,8 @@ import {
   adviseRadioError,
 } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
+import type { RadioChannelDto } from '../../radioChannelDto.ts';
+import { decodeBtechChannels, encodeBtechChannelsIntoImage } from './channelCodec.ts';
 import type { BtechLayout } from './layout.ts';
 
 const ACK = 0x06;
@@ -166,12 +168,15 @@ export class BtechCloneProtocol implements CloneImageRadio {
     });
   }
 
-  decodeChannels(): never {
-    throw new Error('not built yet');
+  decodeChannels(image: MemoryMap): RadioChannelDto[] {
+    return decodeBtechChannels(this.layout, image);
   }
 
-  encodeChannels(): never {
-    throw new Error('not built yet');
+  /** No band filtering here: Write does that when it prepares the image. */
+  encodeChannels(image: MemoryMap, channels: readonly RadioChannelDto[]): MemoryMap {
+    const copy = memoryMapFromBytes(image.bytes);
+    encodeBtechChannelsIntoImage(this.layout, copy, channels);
+    return copy;
   }
 
   readFirmware(): string | undefined {
