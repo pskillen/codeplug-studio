@@ -5,7 +5,7 @@
  */
 
 import { Fragment } from 'react';
-import { Text } from '@mantine/core';
+import { Alert, Text } from '@mantine/core';
 import { Button } from '../../../v2/index.ts';
 import classes from '../RadioWriteStepper.module.css';
 import type { WriteFlowActions, WriteFlowView, WriteStepperConfig } from '../types.ts';
@@ -22,6 +22,12 @@ export function ReviewBody({ config, view }: StepProps) {
   if (!review) return null;
   return (
     <div className={classes.stack}>
+      <Alert color="yellow" title="Stopped before writing" data-testid="review-not-written-alert">
+        Read &amp; write read the radio and stopped here because something needs your attention.
+        Nothing has been written to the radio. Press{' '}
+        {writeButtonLabel(review.effectiveParts ?? view.parts)} to write, or Cancel to leave the
+        radio as it is.
+      </Alert>
       {review.sections.map((section, i) => (
         <Fragment key={i}>{section}</Fragment>
       ))}

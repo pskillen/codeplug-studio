@@ -113,8 +113,17 @@ export interface ChannelModeProfileM17 {
   can: number | null;
   /** Null and false play only the channel's CAN. */
   playEveryCan?: boolean | null;
-  /** Empty for broadcast. */
+  /**
+   * Empty for broadcast. With `destinationRef` set this is the contact's callsign when it was
+   * picked: what is written if the contact is later deleted.
+   */
   destination: string;
+  /**
+   * An M17 contact (a `digitalContact` with mode M17) picked as the destination. Its callsign is
+   * what a radio is given, so renaming or re-addressing the contact follows through. Absent (or
+   * null): `destination` is a fixed entry or typed text.
+   */
+  destinationRef?: EntityRef | null;
 }
 
 export interface ChannelModeProfileStub {
@@ -200,9 +209,18 @@ export interface M17OwnDigitalId extends OwnDigitalIdBase {
 export type OwnDigitalId = NumericOwnDigitalId | M17OwnDigitalId;
 
 export interface DigitalContact extends PersistableRow {
-  mode: DigitalChannelMode;
+  /**
+   * The modes this station can be called in: at least one, no repeats, in `DIGITAL_CONTACT_MODES`
+   * order. Read through `@core/domain/digitalContactModes.ts`, never directly.
+   */
+  modes: DigitalChannelMode[];
   name: string;
+  /** DMR ID (also the number of a TETRA contact). 0 when the contact has neither mode. */
   digitalId: number;
+  /** P25 unit ID, 1-16777214. Set when `modes` has `p25`. */
+  p25Id?: number | null;
+  /** NXDN unit ID, 1-65519. Set when `modes` has `nxdn`. */
+  nxdnId?: number | null;
   /** Amateur callsign label — distinct from display `name`. */
   callsign: string;
   city: string;

@@ -7,7 +7,12 @@ import {
   newTalkGroup,
   newZone,
 } from './factories.ts';
-import { findDanglingReferences, findReferencesTo, isReferenced } from './references.ts';
+import {
+  channelsUsingContactByMode,
+  findDanglingReferences,
+  findReferencesTo,
+  isReferenced,
+} from './references.ts';
 import type { ChannelModeProfileDMR, ChannelModeProfileNxdn, Library } from '../models/library.ts';
 
 const projectId = 'p1';
@@ -198,5 +203,76 @@ describe('Digital ID references', () => {
       'channel DMR ID',
       'channel DMR ID',
     ]);
+  });
+
+  it('an M17 channel that picks a contact references it, and a missing one is dangling', () => {
+    const contact = { ...newDigitalContact(projectId, 'Paddy', 0, 'm17'), callsign: 'MM9PDY' };
+    const m17 = (id: string) => ({
+      mode: 'm17' as const,
+      can: null,
+      destination: 'MM9PDY',
+      destinationRef: { kind: 'digitalContact' as const, id },
+    });
+    const channel = { ...newChannel(projectId, 'Chan'), modeProfiles: [m17(contact.id)] };
+    const library: Library = { ...emptyLibrary(), channels: [channel], digitalContacts: [contact] };
+    const refs = findReferencesTo(library, { kind: 'digitalContact', id: contact.id });
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({ fromKind: 'channel', relationship: 'channel M17 destination' });
+    expect(findDanglingReferences(library)).toEqual([]);
+
+    const typed = { ...channel, modeProfiles: [{ ...m17(contact.id), destinationRef: undefined }] };
+    expect(
+      findReferencesTo(
+        { ...library, channels: [typed] },
+        { kind: 'digitalContact', id: contact.id },
+      ),
+    ).toEqual([]);
+
+    const gone = { ...channel, modeProfiles: [m17('gone')] };
+    expect(
+      findDanglingReferences({ ...library, channels: [gone] }).map((d) => d.relationship),
+    ).toEqual(['channel M17 destination']);
+  });
+});
+
+describe('channelsUsingContactByMode', () => {
+  it('lists the channels that use a contact under each mode they use it in', () => {
+    const contact = newDigitalContact(projectId, 'Paddy', 2_340_001, 'dmr');
+    const ref = { kind: 'digitalContact' as const, id: contact.id };
+    const dmr: ChannelModeProfileDMR = {
+      mode: 'dmr',
+      colourCode: 1,
+      timeslot: 1,
+      ownDigitalIdId: null,
+      contactRef: ref,
+      rxGroupListId: null,
+    };
+    const nxdn: ChannelModeProfileNxdn = {
+      mode: 'nxdn',
+      rxRan: null,
+      txRan: null,
+      ownDigitalIdId: null,
+      contactRef: ref,
+    };
+    const library: Library = {
+      ...emptyLibrary(),
+      digitalContacts: [contact],
+      channels: [
+        // One channel using the contact in two modes is listed under both.
+        { ...newChannel(projectId, 'Dual'), callsign: 'GB7AA', modeProfiles: [dmr, nxdn] },
+        {
+          ...newChannel(projectId, 'Reflector'),
+          modeProfiles: [{ mode: 'm17', can: 0, destination: 'MM9PDY', destinationRef: ref }],
+        },
+        { ...newChannel(projectId, 'Other'), modeProfiles: [{ ...dmr, contactRef: null }] },
+      ],
+    };
+    const byMode = channelsUsingContactByMode(library, contact.id);
+    expect(Object.fromEntries(byMode)).toEqual({
+      dmr: ['GB7AA — Dual'],
+      nxdn: ['GB7AA — Dual'],
+      m17: ['Reflector'],
+    });
+    expect(channelsUsingContactByMode(library, 'someone-else').size).toBe(0);
   });
 });

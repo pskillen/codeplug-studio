@@ -1,4 +1,6 @@
 import { newId } from '../models/ids.ts';
+import type { DigitalChannelMode } from '../models/libraryTypes.ts';
+import { contactIdFieldsForMode } from './digitalContactModes.ts';
 import type { BuildEntityOverride, EgressPath, RadioBuild } from '../models/index.ts';
 import type { ProjectMeta } from '../models/project.ts';
 import type { Satellite } from '../models/satellite.ts';
@@ -293,7 +295,7 @@ export function newDigitalContact(
   projectId: string,
   name: string,
   digitalId: number,
-  mode: DigitalContact['mode'] = 'dmr',
+  mode: DigitalChannelMode = 'dmr',
 ): DigitalContact {
   const now = isoNow();
   return {
@@ -301,9 +303,9 @@ export function newDigitalContact(
     projectId,
     revision: initialRevision(),
     updatedAt: now,
-    mode,
     name,
-    digitalId,
+    // `digitalId` is the ID for `mode`: it lands in that mode's own field.
+    ...contactIdFieldsForMode(mode, digitalId),
     callsign: '',
     city: '',
     state: '',

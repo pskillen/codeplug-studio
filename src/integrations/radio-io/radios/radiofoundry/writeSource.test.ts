@@ -148,6 +148,34 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
     ).toBeUndefined();
   });
 
+  it('counts M17, NXDN and P25 contacts in the review, and leaves out what is not written', () => {
+    const build = assembled();
+    build.digitalContacts.push(
+      {
+        entity: { ...newDigitalContact('p', 'Paddy', 0, 'm17'), callsign: 'MM9PDY' },
+        wireName: 'Paddy',
+      },
+      {
+        entity: { ...newDigitalContact('p', 'Everyone', 0, 'm17'), callsign: 'ALL' },
+        wireName: 'Everyone',
+      },
+      { entity: newDigitalContact('p', 'NX Bob', 1234, 'nxdn'), wireName: 'NX Bob' },
+      { entity: newDigitalContact('p', 'NX Bad', 65520, 'nxdn'), wireName: 'NX Bad' },
+      { entity: newDigitalContact('p', 'P25 Carol', 0xfffffe, 'p25'), wireName: 'P25 Carol' },
+      { entity: newDigitalContact('p', 'Dave', 5, 'ysf'), wireName: 'Dave' },
+    );
+    const reviewed = radioFoundryReviewContacts(build, [], {
+      includeLibraryContacts: true,
+      includeDigitalIdDirectory: false,
+    });
+    expect(reviewed?.map((row) => [row.wireName, row.digitalId, row.callsign])).toEqual([
+      ['Alice', 1001, 'M7ABC'],
+      ['Paddy', 0, 'MM9PDY'],
+      ['NX Bob', 1234, ''],
+      ['P25 Carol', 0xfffffe, ''],
+    ]);
+  });
+
   it('owns the channel table for a cable merge and does not own the settings sector', () => {
     const source = radioFoundryWriteSourceFromAssembled(assembled());
     expect(source.settings?.ownsChannelTable).toBe(true);

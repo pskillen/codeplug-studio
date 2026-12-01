@@ -19,6 +19,8 @@ Export adapters read `AssembledBuild` from [`assemble`](../../../services/assemb
 | `talkGroups` / contacts    | `Contacts.csv` Group / Private rows                  |
 | `rxGroupLists`             | `TG_Lists.csv`                                       |
 
+Talk groups and contacts are written as DMR only. A talk group or contact with no DMR mode (NXDN, P25, M17) is left out, with one warning, and RX lists lose those members. A [contact with several modes](../../library/README.md#contacts-with-several-modes) is written once, with its DMR ID. The cable write does the same.
+
 ## Output files
 
 | File           | Content                                 |

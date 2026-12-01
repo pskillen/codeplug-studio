@@ -24,6 +24,11 @@ export interface MxNExpansionPolicy {
    * row instead of multi-mode fan-out (DM32 / NeonPlug dual-mode CPS behaviour).
    */
   collapseDualModeToDmrLean: boolean;
+  /**
+   * When true, a talk-group copy of an FM+DMR channel transmits on its talk group (D+A TX D)
+   * whatever the channel's main mode is. The scratch copy and plain rows keep the main mode.
+   */
+  digitalFirstTalkGroupCopies: boolean;
 }
 
 const DM32_FAMILY_POLICY: MxNExpansionPolicy = {
@@ -32,6 +37,7 @@ const DM32_FAMILY_POLICY: MxNExpansionPolicy = {
   nonExpandableRxGroupListNames: ['ALL'],
   applyMemberTimeslotOverride: true,
   collapseDualModeToDmrLean: true,
+  digitalFirstTalkGroupCopies: false,
 };
 
 const ANYTONE_FAMILY_POLICY: MxNExpansionPolicy = {
@@ -40,6 +46,7 @@ const ANYTONE_FAMILY_POLICY: MxNExpansionPolicy = {
   nonExpandableRxGroupListNames: [],
   applyMemberTimeslotOverride: true,
   collapseDualModeToDmrLean: false,
+  digitalFirstTalkGroupCopies: true,
 };
 
 /** Radio targets with MxNChannelExpansion → expansion policy. */

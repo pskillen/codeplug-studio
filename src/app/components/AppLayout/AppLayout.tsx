@@ -1,6 +1,6 @@
 import { DebugReadHistoryGuard } from '@app/routes/debug/radios/DebugReadHistoryGuard.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Menu } from '@mantine/core';
+import { Alert, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconSettings } from '@tabler/icons-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -77,7 +77,7 @@ function AppLayoutShell() {
   const isDesktopNav = useMediaQuery(DESKTOP_MIN_WIDTH_MEDIA_QUERY);
   const location = useLocation();
   const navigate = useNavigate();
-  const { activeProjectId, activeProject, projects, switchProject } = useProjects();
+  const { activeProjectId, activeProject, projects, switchProject, storageError } = useProjects();
   const hasActiveProject = activeProjectId != null;
   const { sessionExpired, connected } = useGoogleDrive();
   const { bannerOpen } = useDriveRefresh();
@@ -250,6 +250,7 @@ function AppLayoutShell() {
       buildDetailId={buildDetailId}
       pathname={location.pathname}
       bottomItems={bottomItems}
+      storageError={storageError}
     />
   );
 }
@@ -270,6 +271,7 @@ interface AppLayoutBodyProps {
   buildDetailId: string | null;
   pathname: string;
   bottomItems: BottomTabItem[];
+  storageError?: string | null;
 }
 
 function AppLayoutBody({
@@ -288,6 +290,7 @@ function AppLayoutBody({
   buildDetailId,
   pathname,
   bottomItems,
+  storageError,
 }: AppLayoutBodyProps) {
   const navigate = useNavigate();
   const fullBleed = isFullBleedPath(pathname, isDesktopNav === false);
@@ -295,6 +298,11 @@ function AppLayoutBody({
   const dark = isDarkPagePath(pathname);
   const pageBody = (
     <>
+      {storageError ? (
+        <Alert color="red" title="Storage problem" role="alert" m="md">
+          {storageError}
+        </Alert>
+      ) : null}
       <Outlet />
       {fullBleed ? null : <BuildFooter />}
     </>

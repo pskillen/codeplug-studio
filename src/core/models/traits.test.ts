@@ -12,7 +12,7 @@ import { nextRevision, initialRevision } from './revision.ts';
 
 describe('schemaVersion', () => {
   it('is the current schema', () => {
-    expect(STUDIO_SCHEMA_VERSION).toBe(31);
+    expect(STUDIO_SCHEMA_VERSION).toBe(32);
   });
 });
 

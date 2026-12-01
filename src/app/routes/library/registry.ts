@@ -1,3 +1,4 @@
+import { contactAddressLabel, contactModes } from '@core/domain/digitalContactModes.ts';
 import type { Library } from '@core/models/library.ts';
 import { ownDigitalIdProtocolLabel, ownDigitalIdValue } from '@core/domain/ownDigitalIds.ts';
 import type { PersistableRow } from '@core/models/revision.ts';
@@ -102,7 +103,11 @@ export function describeEntity(library: Library, kind: LibraryEntityKind, id: st
     }
     case 'digitalContact': {
       const d = library.digitalContacts.find((x) => x.id === id);
-      return d ? `${d.mode.toUpperCase()} · ID ${d.digitalId}` : '';
+      return d
+        ? `${contactModes(d)
+            .map((mode) => mode.toUpperCase())
+            .join(' + ')} · ${contactAddressLabel(d)}`
+        : '';
     }
     case 'analogContact': {
       const a = library.analogContacts.find((x) => x.id === id);

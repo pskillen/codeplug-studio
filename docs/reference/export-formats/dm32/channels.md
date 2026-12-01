@@ -22,6 +22,8 @@ Baofeng DM-32UV stock CPS `Channels.csv` (40 columns, v1.60). Cardinality and la
 | `Fixed Analog`  | `multiMode: true`, primary TX analog (`fm` profile)   |
 | `Fixed Digital` | `multiMode: true`, primary TX digital (`dmr` profile) |
 
+The type follows the channel's **main mode** on every path (CSV, NeonPlug and Web Serial): an FM+DMR channel whose main mode is FM is `Fixed Analog`.
+
 Some CPS builds spell analogue `Anlaog` — accept on import; export uses fixture spelling from model.
 
 ## Column reference

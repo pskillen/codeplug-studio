@@ -98,7 +98,7 @@ export function fullLibraryAggregate(): ProjectAggregate {
 
   const digitalContact: DigitalContact = {
     ...rowMeta(projectId, FIXTURE_DIGITAL_CONTACT_ID),
-    mode: 'dmr',
+    modes: ['dmr'],
     name: 'MM0HAM',
     digitalId: 1234567,
     callsign: 'MM0HAM',

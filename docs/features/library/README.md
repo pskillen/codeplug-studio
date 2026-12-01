@@ -244,7 +244,7 @@ All entity editors track dirty form state against the mount baseline (`useEntity
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Channel         | name, optional `abbreviation` (export shortening), callsign, RX/TX (MHz↔Hz), power, location + `maidenheadLocator`, `scanInclusion` (default/skip/alwaysScan), optional `scanListId` (FK to library scan list), comment, optional `primaryMode` (the main mode: kept by a radio that can use only one of the channel's modes, transmitted in by a dual-mode radio), **multi** `modeProfiles[]` (DMR profile includes optional `dmrMode`) |
 | Talk group      | name, optional `abbreviation` (multi-TG export shortening), digital mode, group ID, comment                                                                                                                                                                                                                                                                                                                                              |
-| Digital contact | name, digital mode, contact ID, comment                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Digital contact | name, one or more digital modes, an ID per numeric mode (M17: the callsign), comment                                                                                                                                                                                                                                                                                                                                                     |
 | Analog contact  | name, code, comment                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | RX group list   | name, members (talk groups / digital contacts); optional `timeSlotOverride` per member (`1` \| `2` \| unset)                                                                                                                                                                                                                                                                                                                             |
 | Scan list       | name, ordered `memberChannelIds` (channel UUID FKs)                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -298,8 +298,42 @@ All contextual Library destinations use `DesignSystemV2Provider` with v2 list ch
 ### Digital contact editor
 
 - **Layout:** `EditorHeader` + compact `Panel` + `StickyFooter`.
-- **Fields:** callsign, name, country, DMR ID, mode (`SegmentedControl`), city/state, remarks, comment.
+- **Fields:** callsign, name, country, modes (chips, [`ContactModeChips`](../../../src/app/components/contacts/ContactModeChips.md)), one ID field per numeric mode that is on, city/state, remarks, comment.
+- **Modes:** see [Contacts with several modes](#contacts-with-several-modes).
 - **RadioID:** `DismissibleNotice` when contact looks directory-sourced; `RadioidContactVerifyPanel` below the form on saved contacts.
+- **M17 contacts:** see [M17 contacts](#m17-contacts).
+
+### Contacts with several modes
+
+A contact is one station. It can be called in one mode or in several, so one person with a DMR ID, an NXDN ID and an M17 callsign is one contact, not three. Talk groups stay one mode each.
+
+| Mode             | What identifies the contact | Field       | Range       |
+| ---------------- | --------------------------- | ----------- | ----------- |
+| DMR              | DMR ID                      | `digitalId` | 1–16777215  |
+| P25              | P25 unit ID                 | `p25Id`     | 1–16777214  |
+| NXDN             | NXDN unit ID                | `nxdnId`    | 1–65519     |
+| M17, D-STAR, YSF | Callsign                    | `callsign`  | See M17     |
+| TETRA            | Number                      | `digitalId` | Not checked |
+
+- **Editor.** The **Modes** chips turn each mode on or off. At least one stays on. Only the ID fields of the modes that are on are shown, each with its own range check; a blank or out-of-range ID blocks the save. With M17 on, the callsign must be an M17 address ([M17 contacts](#m17-contacts)). Turning a mode off clears its ID when you save.
+- **A mode in use stays on.** A mode cannot be turned off while a channel of that mode calls the contact (its DMR contact, its NXDN call or its M17 destination). The note under the chips names the channel. Change the channel first.
+- **Contacts list.** The **Mode** column shows one pill per mode. The **ID** column shows every identity, for example `2340001 · NXDN 1234 · MM9PDY`.
+- **Channels.** A channel offers only the contacts that have its mode: the DMR panel lists contacts with DMR, the NXDN panel contacts with NXDN, the M17 destination list contacts with M17. A contact a DMR channel already names that has no DMR mode stays listed, marked **(not DMR)**.
+- **RX group lists.** A contact with several modes fits a list of any of its modes. A list "mixes modes" only when no one mode has every member; an NXDN channel may use a list when every member has NXDN. The timeslot override applies to a member that has DMR.
+- **Export.** Each format writes the contact once per mode it can hold, with that mode's ID: see the format's reference. A radio whose contact list is DMR only gets the DMR side, and a contact with no DMR mode is left out with a warning.
+- **Older projects.** Before schema 32 a contact had one mode. Each such contact becomes one contact with that one mode, and a P25 or NXDN contact's number moves to its own field. Nothing is merged: two contacts for one person stay two contacts.
+
+### M17 contacts
+
+Save the stations and reflector modules you call on M17 as contacts, so a channel can pick one instead of retyping a callsign.
+
+- An M17 contact is a digital contact with the **M17** mode on. Its **callsign** is its M17 address; M17 has no numeric ID. A contact with only M17 has no ID field and `digitalId` is stored as 0. The same contact may also have DMR, P25 or NXDN, each with its own ID.
+- The callsign is required: 1–9 letters, digits, hyphens, slashes, periods or internal spaces, so a reflector module such as `M17-M17 A` is a valid contact. `ALL` is not a contact (it is a fixed row of the destination list). Studio trims and uppercases the callsign when you leave the field and when you save.
+- A second M17 contact with the same callsign shows a note under the field and still saves. A radio shows the first one.
+- The RadioID check is shown only when DMR is on: RadioID.net lists DMR IDs, not M17 callsigns.
+- In the contacts list, the **ID** column shows the callsign for an M17 contact, after any numeric IDs it has.
+- A channel picks an M17 contact in its **Destination** list: see [channel modes](channel-modes.md#access-call-listen-you). **Channels using** and the delete guard count those channels.
+- Only RadioFoundry stores M17 contacts ([contact table](../../reference/export-formats/radiofoundry/README.md#contact-table)). Every other format leaves a contact whose only mode is M17 out, with one info note in Review, and the build's wire preview marks it **M17 contact: not written by this format**. A contact with M17 and DMR is written there as a DMR contact.
 
 ### Analog contact editor
 

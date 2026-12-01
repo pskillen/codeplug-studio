@@ -1,3 +1,4 @@
+import { entityModes } from './digitalContactModes.ts';
 import {
   CHANNEL_POWER_ABOVE_HIGH,
   type Channel,
@@ -168,9 +169,8 @@ export function validateDigitalIdForMode(
   return inRange ? null : `NXDN IDs are ${NXDN_ID_MIN}–${NXDN_ID_MAX}`;
 }
 
-/** The distinct modes of the talk groups and contacts in an RX group list (dangling members skipped). */
-export function rxGroupListModes(list: RxGroupList, library: Library): Set<DigitalChannelMode> {
-  const modes = new Set<DigitalChannelMode>();
+function rxGroupListMemberModes(list: RxGroupList, library: Library): DigitalChannelMode[][] {
+  const perMember: DigitalChannelMode[][] = [];
   for (const member of list.members) {
     const entity =
       member.ref.kind === 'talkGroup'
@@ -178,7 +178,26 @@ export function rxGroupListModes(list: RxGroupList, library: Library): Set<Digit
         : member.ref.kind === 'digitalContact'
           ? library.digitalContacts.find((c) => c.id === member.ref.id)
           : undefined;
-    if (entity) modes.add(entity.mode);
+    if (entity) perMember.push([...entityModes(entity)]);
   }
-  return modes;
+  return perMember;
+}
+
+/** Every mode any talk group or contact in an RX group list has (dangling members skipped). */
+export function rxGroupListModes(list: RxGroupList, library: Library): Set<DigitalChannelMode> {
+  return new Set(rxGroupListMemberModes(list, library).flat());
+}
+
+/**
+ * The modes every member of an RX group list has: the modes whose channels can use the whole
+ * list. A contact with several modes counts for each. `null` for a list with no resolvable
+ * members (any mode may use it); an empty set means the list mixes modes.
+ */
+export function rxGroupListCommonModes(
+  list: RxGroupList,
+  library: Library,
+): Set<DigitalChannelMode> | null {
+  const perMember = rxGroupListMemberModes(list, library);
+  if (perMember.length === 0) return null;
+  return new Set(perMember[0].filter((mode) => perMember.every((modes) => modes.includes(mode))));
 }

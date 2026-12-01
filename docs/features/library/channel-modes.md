@@ -46,7 +46,7 @@ Every **digital** mode’s settings answer the same four questions in the same o
 | M17    | CAN, Play every CAN         | Destination        | CAN filter    | Default M17 callsign |
 | P25    | pending note                | (headings only)    | (headings)    | (headings)           |
 
-Choose **More → M17** in the mode picker. CAN accepts an integer from 0 to 15, with blank using 0. **Play every CAN** opens squelch for any CAN. It starts off, so the panel shows that the channel hears only its own CAN. The destination accepts up to nine letters, digits, hyphens, slashes, periods or spaces. Studio trims and uppercases it. Blank, `ALL` and `@ALL` call everyone. Enter a reflector module such as `M17-M17 A` as one destination. **You** shows the radio-wide default set in [Digital IDs](README.md#digital-ids).
+Choose **More → M17** in the mode picker. CAN accepts an integer from 0 to 15, with blank using 0. **Play every CAN** opens squelch for any CAN. It starts off, so the panel shows that the channel hears only its own CAN. **Destination** is a list you can search: the fixed rows `ALL`, `ECHO`, `INFO` and `UNLINK`, then your [M17 contacts](README.md#m17-contacts), then any callsign you type (up to nine letters, digits, hyphens, slashes, periods or spaces; a reflector module such as `M17-M17 A` is one destination). A typed callsign appears as a **Typed** row once it is a valid address; pick it to use it. A new channel calls `ALL`. `ECHO`, `INFO` and `UNLINK` are ordinary callsigns that a hotspot gateway acts on. Picking a contact stores a link to it (`destinationRef`) beside its callsign, and the contact's current callsign is what a radio is given, so changing a contact's callsign changes every channel that picked it. If the contact is deleted, the channel keeps calling the callsign it had, and the field says so. **You** shows the radio-wide default set in [Digital IDs](README.md#digital-ids).
 
 **Analogue** modes (FM, AM, SSB) have **no** group headings: tones first (TX then RX), then bandwidth and squelch controls. Each tone field remembers its last CTCSS and DCS choices for the open edit session only (switching Off or between kinds restores them; save and refresh do not).
 
@@ -70,19 +70,19 @@ With two or more modes, the **main mode** (`primaryMode` when valid, else the fi
 
 The channel **view** page (`ChannelViewPage`) answers how to use each mode, not only what is set. `modeTalk.ts` builds one sentence per profile from library values; `ChannelTalkCard` renders it with bold dial values, leftover facts from `modeProfileFacts`, and the RX group list brief when present.
 
-| Mode              | Sentence (unset clauses dropped)                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| FM / AM, repeater | TX tone to open; then whether the repeater sends a tone back (same, different, or none). |
-| FM / AM, simplex  | Talk direct; optional TX tone.                                                           |
-| FM / AM, RX only  | Receive only.                                                                            |
-| SSB               | Upper or lower sideband.                                                                 |
-| DMR               | Talk group or private call, timeslot, colour code; optional RX list sentence.            |
-| NXDN              | Talk group or private call and RAN (split TX/RX RAN when they differ); optional RX list. |
-| D-STAR            | UR call, optional RPT1 gateway.                                                          |
-| YSF               | DG-ID when set.                                                                          |
-| Tetra             | Talk group (or GSSI), optional MCC-MNC network.                                          |
-| M17               | Calls **ECHO** on **CAN 3**. Broadcast displays as **ALL**.                              |
-| P25               | Placeholder until settings exist in Studio.                                              |
+| Mode              | Sentence (unset clauses dropped)                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| FM / AM, repeater | TX tone to open; then whether the repeater sends a tone back (same, different, or none).                                                     |
+| FM / AM, simplex  | Talk direct; optional TX tone.                                                                                                               |
+| FM / AM, RX only  | Receive only.                                                                                                                                |
+| SSB               | Upper or lower sideband.                                                                                                                     |
+| DMR               | Talk group or private call, timeslot, colour code; optional RX list sentence.                                                                |
+| NXDN              | Talk group or private call and RAN (split TX/RX RAN when they differ); optional RX list.                                                     |
+| D-STAR            | UR call, optional RPT1 gateway.                                                                                                              |
+| YSF               | DG-ID when set.                                                                                                                              |
+| Tetra             | Talk group (or GSSI), optional MCC-MNC network.                                                                                              |
+| M17               | Calls **ECHO** on **CAN 3**. Broadcast displays as **ALL**. A picked contact shows as its name with its callsign: **Reflector (M17-M17 A)**. |
+| P25               | Placeholder until settings exist in Studio.                                                                                                  |
 
 Layout: one card for a single mode; two cards with **Main mode** on the main profile when there are two; three or more collapse to one summary row per mode that expands to the sentence. UI rules: [Talk cards](../../reference/styleguide/channel-modes-ui.md#talk-cards-channel-view).
 

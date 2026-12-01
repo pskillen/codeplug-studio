@@ -6,6 +6,12 @@ import {
   normalizeM17Callsign,
   normalizeM17Destination,
 } from '@core/domain/m17Address.ts';
+import {
+  contactHasMode,
+  DIGITAL_CONTACT_MODE_ORDER,
+  migrateLegacyDigitalContact,
+  normalizeContactModes,
+} from '@core/domain/digitalContactModes.ts';
 import { OWN_DIGITAL_ID_PROTOCOLS, ownDigitalIdValue } from '@core/domain/ownDigitalIds.ts';
 import { forbidTransmitFromLegacyBoolean } from '@core/import-export/channelBehaviourDefaults/resolve.ts';
 import { scanInclusionFromLegacyBoolean } from '@core/import-export/scanInclusion/index.ts';
@@ -335,6 +341,10 @@ function parseModeProfile(
             ? null
             : expectBoolean(record.playEveryCan, `${label}.playEveryCan`),
         destination,
+        // Written only when a contact is picked, so a project without one reads and writes as before.
+        ...(record.destinationRef == null
+          ? {}
+          : { destinationRef: parseEntityRef(record.destinationRef, `${label}.destinationRef`) }),
       };
     }
     case 'p25':
@@ -770,22 +780,46 @@ function parseOwnDigitalId(raw: unknown, index: number): OwnDigitalId {
   return { ...base, protocol, number: expectNumber(record.number, `${label}.number`) };
 }
 
+/**
+ * Schema 32: a contact has `modes` (one or more) and an ID field per numeric mode. A file from
+ * an older Studio has one `mode` with its ID in `digitalId`; it becomes a contact with that one
+ * mode and the ID in the mode's own field (`migrateLegacyDigitalContact`).
+ */
 function parseDigitalContact(raw: unknown, index: number): DigitalContact {
-  const record = expectRecord(raw, `library.digitalContacts[${index}]`);
+  const label = `library.digitalContacts[${index}]`;
+  const record = expectRecord(raw, label);
+  const row = {
+    ...parsePersistableRow(record, label),
+    name: expectString(record.name, `${label}.name`),
+    digitalId: expectNumber(record.digitalId, `${label}.digitalId`),
+    callsign: expectOptionalString(record.callsign, `${label}.callsign`),
+    city: expectOptionalString(record.city, `${label}.city`),
+    state: expectOptionalString(record.state, `${label}.state`),
+    country: expectOptionalString(record.country, `${label}.country`),
+    remarks: expectOptionalString(record.remarks, `${label}.remarks`),
+    comment: expectString(record.comment, `${label}.comment`),
+  };
+  if (record.modes === undefined || record.modes === null) {
+    return migrateLegacyDigitalContact({
+      ...row,
+      mode: parseEnumField(record.mode, `${label}.mode`, DIGITAL_CONTACT_MODE_ORDER),
+    });
+  }
+  if (!Array.isArray(record.modes) || record.modes.length === 0) {
+    throw new NativeYamlImportError(`${label}.modes must list at least one mode`);
+  }
+  const modes = normalizeContactModes(
+    record.modes.map((mode, modeIndex) =>
+      parseEnumField(mode, `${label}.modes[${modeIndex}]`, DIGITAL_CONTACT_MODE_ORDER),
+    ),
+  );
+  const p25Id = expectNullableNumber(record.p25Id, `${label}.p25Id`);
+  const nxdnId = expectNullableNumber(record.nxdnId, `${label}.nxdnId`);
   return {
-    ...parsePersistableRow(record, `library.digitalContacts[${index}]`),
-    mode: expectString(
-      record.mode,
-      `library.digitalContacts[${index}].mode`,
-    ) as DigitalContact['mode'],
-    name: expectString(record.name, `library.digitalContacts[${index}].name`),
-    digitalId: expectNumber(record.digitalId, `library.digitalContacts[${index}].digitalId`),
-    callsign: expectOptionalString(record.callsign, `library.digitalContacts[${index}].callsign`),
-    city: expectOptionalString(record.city, `library.digitalContacts[${index}].city`),
-    state: expectOptionalString(record.state, `library.digitalContacts[${index}].state`),
-    country: expectOptionalString(record.country, `library.digitalContacts[${index}].country`),
-    remarks: expectOptionalString(record.remarks, `library.digitalContacts[${index}].remarks`),
-    comment: expectString(record.comment, `library.digitalContacts[${index}].comment`),
+    ...row,
+    modes,
+    ...(p25Id != null ? { p25Id } : {}),
+    ...(nxdnId != null ? { nxdnId } : {}),
   };
 }
 
@@ -1687,6 +1721,23 @@ function validateForeignKeys(
           }
         }
       }
+      if (profile.mode === 'm17' && profile.destinationRef) {
+        try {
+          validateEntityRef(profile.destinationRef, library);
+        } catch (error) {
+          throw new NativeYamlImportError(error instanceof Error ? error.message : String(error));
+        }
+        const target = library.digitalContacts.find((row) => row.id === profile.destinationRef?.id);
+        if (
+          profile.destinationRef.kind !== 'digitalContact' ||
+          !target ||
+          !contactHasMode(target, 'm17')
+        ) {
+          throw new NativeYamlImportError(
+            `Channel "${channel.name}" M17 profile names destinationRef ${profile.destinationRef.id}, which is not an M17 contact`,
+          );
+        }
+      }
       if (profile.mode === 'tetra') {
         if (profile.talkGroupRef) {
           try {
@@ -1873,6 +1924,7 @@ export function validateDocument(raw: unknown): ValidateDocumentResult {
   const studioSchemaVersion = document.studioSchemaVersion;
   if (
     studioSchemaVersion !== STUDIO_SCHEMA_VERSION &&
+    studioSchemaVersion !== 31 &&
     studioSchemaVersion !== 30 &&
     studioSchemaVersion !== 29 &&
     studioSchemaVersion !== 28 &&
@@ -1903,7 +1955,7 @@ export function validateDocument(raw: unknown): ValidateDocumentResult {
     studioSchemaVersion !== 2
   ) {
     throw new NativeYamlImportError(
-      `Unsupported studioSchemaVersion: ${String(studioSchemaVersion)} (expected ${STUDIO_SCHEMA_VERSION}, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 10, 9, 8, 7, 6, 5, 4, 3, or 2)`,
+      `Unsupported studioSchemaVersion: ${String(studioSchemaVersion)} (expected ${STUDIO_SCHEMA_VERSION}, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 10, 9, 8, 7, 6, 5, 4, 3, or 2)`,
     );
   }
 

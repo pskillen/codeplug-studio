@@ -32,23 +32,23 @@ When a write puts anything that is not a valid area in that sector, the radio ke
 
 A record number n sits at the family base plus n.
 
-| Keys               | Holds                                                                |
-| ------------------ | -------------------------------------------------------------------- |
-| `0x0001`–`0x0009`  | Scalars                                                              |
-| `0x0100`           | Systems                                                              |
-| `0x0200`           | System entries                                                       |
-| `0x0300`           | System secrets (never decoded by Studio)                             |
-| `0x0400`–`0x07FF`  | Channel tags (key `0x0400` + channel - 1)                            |
-| `0x0800`, `0x0900` | Tier III data                                                        |
-| `0x0A00`           | A kind's radio-wide record. `0x0A06` is the 10-byte M17 own callsign |
-| `0x1000`           | Targets                                                              |
-| `0x1800`           | Target lists                                                         |
-| `0x1900`–`0x1CFF`  | Traffic keys (never decoded by Studio)                               |
-| `0x1D00`           | Zone tags (reserved)                                                 |
+| Keys               | Holds                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `0x0001`–`0x0009`  | Scalars                                                                                                   |
+| `0x0100`           | Systems                                                                                                   |
+| `0x0200`           | System entries                                                                                            |
+| `0x0300`           | System secrets (never decoded by Studio)                                                                  |
+| `0x0400`–`0x07FF`  | Channel tags (key `0x0400` + channel - 1)                                                                 |
+| `0x0800`, `0x0900` | Tier III data                                                                                             |
+| `0x0A00`           | A kind's radio-wide record. `0x0A06` is the 10-byte M17 own callsign; `0x0A04` is the 2-byte NXDN unit ID |
+| `0x1000`           | Targets                                                                                                   |
+| `0x1800`           | Target lists                                                                                              |
+| `0x1900`–`0x1CFF`  | Traffic keys (never decoded by Studio)                                                                    |
+| `0x1D00`           | Zone tags (reserved)                                                                                      |
 
 ## Channel tag header
 
-Channels are numbered 1 to 1024. Studio reads the header of every tag. For kind 6 it also reads the 7-byte M17 block. Other kinds' blocks stay unread.
+Channels are numbered 1 to 1024. Studio reads the header of every tag. For kind 6 it also reads the 7-byte M17 block, and for kind 4 the NXDN block ([NXDN channels](README.md#nxdn-channels)). Other kinds' blocks stay unread.
 
 | Offset | Size | Field                                                                                                                                   |
 | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,7 +58,7 @@ Channels are numbered 1 to 1024. Studio reads the header of every tag. For kind 
 | 4      | 1    | Flags: bit 0 TX allowed; bit 1 the base record stands alone; bit 2 a fallback (4 bytes) follows; bit 3 reserved; bits 4 to 7 the kind's |
 | 5 or 9 | rest | The kind's parameter block. Kind 6 is the M17 block below. Other kinds are not decoded                                                  |
 
-Kinds at the pinned commit: 1 DMR Tier III trunked, 2 P25 conventional, 3 P25 trunked, 4 NXDN conventional, 5 conventional DMR AES-256, 6 M17 conventional. Studio writes kind 6. Any other id is labelled and, when the tag is live, reported as a mode Studio did not import.
+Kinds at the pinned commit: 1 DMR Tier III trunked, 2 P25 conventional, 3 P25 trunked, 4 NXDN conventional, 5 conventional DMR AES-256, 6 M17 conventional. Studio writes kinds 4 and 6, and the radio-wide records `0x0A04` (NXDN unit ID) and `0x0A06` (M17 callsign). Any other id is labelled and, when the tag is live, reported as a mode Studio did not import.
 
 ### M17 block and callsign
 

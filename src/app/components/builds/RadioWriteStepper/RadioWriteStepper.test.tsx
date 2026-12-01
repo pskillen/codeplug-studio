@@ -213,6 +213,27 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
     ).toBeInTheDocument();
   });
 
+  it('step 3 says plainly that Read & write stopped and nothing has been written', () => {
+    renderStepper(
+      {
+        step: 'review',
+        review: {
+          channelCount: 3,
+          contactsNote: null,
+          kepsCount: null,
+          estimateSeconds: null,
+          identityOnly: false,
+          sections: [],
+        },
+      },
+      { options: demoShellOptions({ restartAfterEndSeconds: 0 }) },
+    );
+    const alert = screen.getByTestId('review-not-written-alert');
+    expect(alert).toHaveTextContent('Stopped before writing');
+    expect(alert).toHaveTextContent('Nothing has been written to the radio');
+    expect(alert).toHaveTextContent('Press Write');
+  });
+
   it('step 3 Cancel is the secondary action and writes nothing', () => {
     const actions = renderStepper({
       step: 'review',

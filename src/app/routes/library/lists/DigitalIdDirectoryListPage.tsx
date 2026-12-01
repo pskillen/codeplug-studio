@@ -1,7 +1,9 @@
+import { contactHasMode } from '@core/domain/digitalContactModes.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Group, Pagination } from '@mantine/core';
 import { IconId, IconSearch } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
+import type { DigitalContact } from '@core/models/library.ts';
 import type { DigitalIdDirectoryEntry } from '@core/models/digitalIdDirectory.ts';
 import type { DigitalIdDirectoryOrderBy } from '@integrations/persistence/index.ts';
 import DigitalIdDirectoryDetailDrawer from '../../../components/contacts/DigitalIdDirectoryDetailDrawer.tsx';
@@ -24,7 +26,11 @@ import {
   type DataTableColumn,
 } from '../../../components/v2/index.ts';
 import { useDigitalIdDirectoryPage } from '../../../hooks/useDigitalIdDirectoryPage.ts';
-import { addDirectoryEntryToContacts } from '../../../lib/copyDirectoryEntryToLibrary.ts';
+import {
+  addDirectoryDmrIdToContact,
+  addDirectoryEntryToContacts,
+  findContactToGainDmrId,
+} from '../../../lib/copyDirectoryEntryToLibrary.ts';
 import { ICON_SIZE_NAV, ICON_STROKE } from '../../../lib/iconSizes.ts';
 import { useProjects } from '../../../state/useProjects.ts';
 import { useLibrary } from '../../../state/useLibrary.ts';
@@ -59,6 +65,8 @@ export default function DigitalIdDirectoryListPage() {
   const contactIdByDigitalId = useMemo(() => {
     const map = new Map<number, string>();
     for (const contact of library.digitalContacts) {
+      // `digitalId` is the DMR ID; a contact without DMR has none to match a directory row.
+      if (!contactHasMode(contact, 'dmr')) continue;
       if (!map.has(contact.digitalId)) map.set(contact.digitalId, contact.id);
     }
     return map;
@@ -105,18 +113,23 @@ export default function DigitalIdDirectoryListPage() {
   }, [activeProjectId]);
 
   const handleAddToContacts = useCallback(
-    async (entry: DigitalIdDirectoryEntry) => {
+    async (entry: DigitalIdDirectoryEntry, addTo?: DigitalContact) => {
       setAddingDigitalId(entry.digitalId);
       setAddMessage(null);
       const label = entry.callsign || entry.name || `ID ${entry.digitalId}`;
-      const result = await addDirectoryEntryToContacts(
-        entry,
-        library.digitalContacts,
-        (row, expectedRevision) => persistence.putDigitalContact(row, expectedRevision),
-      );
+      const put = (row: DigitalContact, expectedRevision: number | null) =>
+        persistence.putDigitalContact(row, expectedRevision);
+      const result = addTo
+        ? await addDirectoryDmrIdToContact(entry, addTo, put)
+        : await addDirectoryEntryToContacts(entry, library.digitalContacts, put);
       if (result.kind === 'added') {
         await reload();
-        setAddMessage({ tone: 'success', text: `Added ${label} to contacts.` });
+        setAddMessage({
+          tone: 'success',
+          text: addTo
+            ? `Added DMR ID ${entry.digitalId} to ${addTo.name || label}.`
+            : `Added ${label} to contacts.`,
+        });
       } else if (result.kind === 'error') {
         setAddMessage({ tone: 'warning', text: `Could not add ${label} to contacts — try again.` });
       }
@@ -180,6 +193,39 @@ export default function DigitalIdDirectoryListPage() {
         align: 'right',
         render: (row) => {
           const contactId = contactIdByDigitalId.get(row.digitalId);
+          // The same station already a contact, without DMR (say an M17 contact).
+          const gainsDmr = contactId ? null : findContactToGainDmrId(row, library.digitalContacts);
+          if (gainsDmr) {
+            return (
+              <span
+                onClick={(event) => event.stopPropagation()}
+                style={{
+                  display: 'inline-flex',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  justifyContent: 'flex-end',
+                }}
+              >
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={addingDigitalId === row.digitalId}
+                  disabled={addingDigitalId !== null}
+                  onClick={() => void handleAddToContacts(row, gainsDmr)}
+                >
+                  Add DMR ID to {gainsDmr.name || gainsDmr.callsign}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={addingDigitalId !== null}
+                  onClick={() => void handleAddToContacts(row)}
+                >
+                  Add as new
+                </Button>
+              </span>
+            );
+          }
           return (
             <span onClick={(event) => event.stopPropagation()}>
               {contactId ? (
@@ -206,7 +252,13 @@ export default function DigitalIdDirectoryListPage() {
         },
       },
     ];
-  }, [contactIdByDigitalId, addingDigitalId, handleAddToContacts, navigate]);
+  }, [
+    contactIdByDigitalId,
+    addingDigitalId,
+    handleAddToContacts,
+    navigate,
+    library.digitalContacts,
+  ]);
 
   const listActions = (
     <Button

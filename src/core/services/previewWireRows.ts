@@ -16,10 +16,12 @@ import {
   type ExpandedMxNChannelRow,
 } from '@core/import-export/channelExpansion/mxnExpandAll.ts';
 import { mxnSiteWireNameResolverForRadioTarget } from '@core/services/anytoneChannelExpansion.ts';
+import { modeExportNameSuffix } from '@core/import-export/channelExpansion/multiMode.ts';
+import { expandChannelsForTarget } from '@core/import-export/channelExpansion/targetChannelRows.ts';
 import {
-  expandChannelWireRows,
-  modeExportNameSuffix,
-} from '@core/import-export/channelExpansion/multiMode.ts';
+  applyWireNameLimits,
+  composeExportWireName,
+} from '@core/import-export/channelExpansion/exportWireNames.ts';
 import { hasMxNChannelExpansion } from '@core/radio-targets/index.ts';
 import {
   buildTalkGroupTimeslotCloneIndex,
@@ -33,6 +35,7 @@ import {
 } from './assemble.ts';
 import {
   channelEligibleForRadio,
+  projectChannelForRadioTarget,
   resolveChannelEligibilityOptions,
 } from '@core/domain/channelEligibility.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
@@ -69,8 +72,16 @@ import {
   zoneShowsOnAnytoneDmrBank,
 } from '@core/import-export/formats/anytone/zonePartition.ts';
 import { usesAtD890AirbandBankSplit } from './anytoneChannelBanks.ts';
-import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
+import {
+  formatWritesM17Contacts,
+  isDmrDigitalEntity,
+  isM17OnlyContact,
+  hasDmrOnlyContactBanks,
+} from '@core/import-export/dmrContactBanks.ts';
+import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfiles.ts';
+import { digitalContactAddressLabel } from '@core/domain/m17Contacts.ts';
 import { isAtD890RadioIoProfileId } from '@core/import-export/formats/radio-io/profiles.ts';
+import { contactModes } from '@core/domain/digitalContactModes.ts';
 
 export type WirePreviewEntityKind =
   'channel' | 'zone' | 'scanList' | 'talkGroup' | 'contact' | 'rxGroupList';
@@ -85,6 +96,8 @@ export const PREVIEW_ROW_NOT_ANALOGUE_CHIRP_NOTE = 'Not analogue — skipped on 
 
 /** AT-D890 talk-group and contact banks are DMR-only; NXDN etc. are left out on Write and CSV. */
 export const PREVIEW_ROW_NOT_DMR_NOTE = 'Not DMR: not written to this radio';
+/** An M17 contact on a format with no callsign contacts. */
+export const PREVIEW_ROW_M17_CONTACT_NOTE = 'M17 contact: not written by this format';
 
 export const PREVIEW_ROW_OMIT_FROM_EXPORT_NOTE =
   'Not exported as its own zone — channels still export inside parent zones (library setting)';
@@ -390,13 +403,20 @@ export function previewWireRows(
   const profileId = defaultEgress?.profileId;
   const atD890AirbandBankSplit = usesAtD890AirbandBankSplit(profileId);
   const projection = assemble(build, library, { formatId, profileId });
-  // Same rule as keepDmrTalkGroupsAndContacts at the AT-D890 Write and Anytone CSV boundaries.
-  const dmrOnlyContactBanks =
+  // Same rule as keepDmrTalkGroupsAndContacts at every DMR-only export and Write boundary.
+  const dmrOnlyContactBanks = hasDmrOnlyContactBanks(formatId, profileId);
+  // Names are made unique within the DMR bank only at the AT-D890 Write and in the Anytone CSV
+  // export; the other DMR-only formats make them unique across the library, then cut.
+  const namesPerBank =
     formatId === 'anytone' || (profileId != null && isAtD890RadioIoProfileId(profileId));
-  // Names are made unique within the DMR bank only, as at Write and in the Anytone CSV export.
-  const bankMode: DigitalChannelMode | undefined = dmrOnlyContactBanks ? 'dmr' : undefined;
+  const bankMode: DigitalChannelMode | undefined = namesPerBank ? 'dmr' : undefined;
   const notWrittenAsNonDmr = (entity: Parameters<typeof isDmrDigitalEntity>[0]) =>
     dmrOnlyContactBanks && !isDmrDigitalEntity(entity);
+  // Same rule as leaveOutM17Contacts at every export and Write boundary but RadioFoundry's.
+  const m17ContactNotWritten = (entity: Parameters<typeof isM17OnlyContact>[0]) =>
+    isM17OnlyContact(entity) &&
+    !formatWritesM17Contacts(formatId) &&
+    !(profileId != null && isRadioFoundryRadioIoProfileId(profileId));
   // Same settings resolveWireNames uses internally — kept alongside so expansion helpers
   // that resolveWireNames doesn't cover (m×n, multi-mode, CHIRP flat memory) stay WYSIWYG too.
   const exportOptions = mergeExportOptions(build, formatId, { profileId }, library);
@@ -591,17 +611,48 @@ export function previewWireRows(
       const zoneLinkedForPreview =
         build.exportUnlinkedChannels === false ? zoneLinkedChannelIds(build, library) : null;
 
-      for (const channel of library.channels) {
-        if (!channelPassesRfEligibility(channel)) continue;
-        const generatedExpansions = expandChannelWireRows(
-          channel,
-          undefined,
-          expandModes,
-          exportOptions,
-          profileId,
-          reserved,
-          warnings,
-        );
+      // The same records every export and Write gets for this target (one shared rule), with
+      // pure library names: overrides are layered on below, never fed into generation.
+      const eligibleChannels = library.channels.filter(channelPassesRfEligibility);
+      const projectedById = new Map(
+        eligibleChannels.map((channel) => [
+          channel.id,
+          projectChannelForRadioTarget(channel, build.radioTargetId).entity,
+        ]),
+      );
+      const targetRows = expandChannelsForTarget({
+        assembled: {
+          ...projection,
+          channels: eligibleChannels.map((channel) => {
+            const entity = projectedById.get(channel.id)!;
+            return { entity, wireName: composeExportWireName(entity, exportOptions) };
+          }),
+        },
+        library,
+        radioTargetId: build.radioTargetId,
+        options: { ...exportOptions, expandModes, profileId },
+        warnings,
+        resolveWireName: (assembledChannel) =>
+          applyWireNameLimits(
+            composeExportWireName(assembledChannel.entity, exportOptions),
+            assembledChannel.entity,
+            reserved,
+            exportOptions,
+            profileId,
+            warnings,
+            true,
+            false,
+          ),
+        nxdn: true,
+      });
+      const rowsBySource = new Map<string, typeof targetRows>();
+      for (const generated of targetRows) {
+        const list = rowsBySource.get(generated.sourceChannelId) ?? [];
+        list.push(generated);
+        rowsBySource.set(generated.sourceChannelId, list);
+      }
+      for (const channel of eligibleChannels) {
+        const generatedExpansions = rowsBySource.get(channel.id) ?? [];
         const channelOverride = overrideByEntityId(build.channelOverrides)
           .get(channel.id)
           ?.wireName?.trim();
@@ -800,14 +851,18 @@ export function previewWireRows(
             contact.id,
             contact.id,
             'contact',
-            `${contact.name} (digital ${contact.digitalId})`,
+            `${contact.name} (${contactModes(contact)
+              .map((mode) => mode.toUpperCase())
+              .join(', ')} ${digitalContactAddressLabel(contact)})`,
             resolution,
             build.contactOverrides,
-            notWrittenAsNonDmr(contact)
-              ? PREVIEW_ROW_NOT_DMR_NOTE
-              : assembled
-                ? undefined
-                : PREVIEW_ROW_NOT_REFERENCED_NOTE,
+            m17ContactNotWritten(contact)
+              ? PREVIEW_ROW_M17_CONTACT_NOTE
+              : notWrittenAsNonDmr(contact)
+                ? PREVIEW_ROW_NOT_DMR_NOTE
+                : assembled
+                  ? undefined
+                  : PREVIEW_ROW_NOT_REFERENCED_NOTE,
             undefined,
             contact.callsign,
           ),

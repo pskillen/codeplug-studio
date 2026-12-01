@@ -23,6 +23,8 @@ Product-level overview of how Codeplug Studio projects **library + build** into 
 | `DTMFContacts.csv` | Analog contacts                                                                                                                           |
 | `Scan.csv`         | Zone-derived scan synthesis ([#129](../../issues/129)) when enabled                                                                       |
 
+Talk groups and contacts are written as DMR only. A talk group or contact with no DMR mode (NXDN, P25, M17) is left out, with one warning, and RX lists lose those members. A [contact with several modes](../../library/README.md#contacts-with-several-modes) is written once, with its DMR ID. The cable write does the same.
+
 ## Expansion rules (DM32-specific)
 
 | Option                       | Value   | Effect                                                                                       |

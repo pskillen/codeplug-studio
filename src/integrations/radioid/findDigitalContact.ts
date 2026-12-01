@@ -1,10 +1,12 @@
+import { contactHasMode } from '@core/domain/digitalContactModes.ts';
 import type { DigitalContact } from '@core/models/library.ts';
 
+/** The contact that has this DMR ID: `digitalId` on a contact with the DMR mode. */
 export function findDigitalContactByDigitalId(
   contacts: readonly DigitalContact[],
   digitalId: number,
 ): DigitalContact | null {
-  return contacts.find((c) => c.digitalId === digitalId) ?? null;
+  return contacts.find((c) => contactHasMode(c, 'dmr') && c.digitalId === digitalId) ?? null;
 }
 
 export function findDigitalContactByCallsign(

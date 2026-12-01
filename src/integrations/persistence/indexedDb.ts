@@ -1,4 +1,5 @@
 import { STUDIO_SCHEMA_VERSION } from '@core/models/schemaVersion.ts';
+import { migrateLegacyDigitalContact } from '@core/domain/digitalContactModes.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { AprsConfiguration } from '@core/models/aprs.ts';
@@ -254,6 +255,23 @@ function migrateChannelOwnIds(tx: IDBTransaction): void {
   };
 }
 
+/**
+ * Schema v32: a contact's one `mode` becomes `modes`, and a P25 or NXDN contact's ID moves from
+ * `digitalId` to `p25Id` / `nxdnId`. One row in, one row out, inside the version-change
+ * transaction (no awaits). Revision and updatedAt are kept: a format change, not an edit.
+ */
+function migrateDigitalContactModes(tx: IDBTransaction): void {
+  const req = tx.objectStore(STORES.digitalContact).openCursor();
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (!cursor) return;
+    const row = cursor.value as object;
+    const migrated = migrateLegacyDigitalContact(row);
+    if (migrated !== row) cursor.update(migrated);
+    cursor.continue();
+  };
+}
+
 function backfillDirectoryIndexFields(os: IDBObjectStore): void {
   const req = os.openCursor();
   req.onsuccess = () => {
@@ -428,8 +446,27 @@ async function idbCollectDirectoryPage(
  *
  * See docs/poc-migration/storage.md for the design rationale.
  */
+export type StorageStatus = 'ok' | 'blocked' | 'outdated';
+
+/** User-facing text for a storage status other than `ok`. */
+export const STORAGE_BLOCKED_MESSAGE =
+  'Codeplug Studio was updated, but another Studio tab is still using the old version. Close your other Codeplug Studio tabs and this page will carry on loading.';
+export const STORAGE_OUTDATED_MESSAGE =
+  'Codeplug Studio was updated in another tab, so this tab is out of date. Reload this page to carry on.';
+
+/** Thrown by every storage call after another tab upgraded the database under this one. */
+export class StorageOutdatedError extends Error {
+  constructor() {
+    super(STORAGE_OUTDATED_MESSAGE);
+    this.name = 'StorageOutdatedError';
+  }
+}
+
 export class IndexedDbProjectPersistence implements ProjectPersistence {
   private readonly dbName: string;
+  private status: StorageStatus = 'ok';
+  private readonly statusListeners = new Set<(status: StorageStatus) => void>();
+  private openDb: IDBDatabase | null = null;
   private dbPromise: Promise<IDBDatabase> | null = null;
   private readonly listeners = new Set<PersistenceListener>();
   private readonly directoryListeners = new Set<DirectoryPersistenceListener>();
@@ -457,6 +494,22 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
         this.notifyDirectoryLocal(event.data);
       };
     }
+  }
+
+  getStorageStatus(): StorageStatus {
+    return this.status;
+  }
+
+  /** Subscribe to blocked / out-of-date changes; returns the unsubscribe function. */
+  onStorageStatus(listener: (status: StorageStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
+  }
+
+  private setStatus(status: StorageStatus): void {
+    if (this.status === status) return;
+    this.status = status;
+    for (const listener of this.statusListeners) listener(status);
   }
 
   private db(): Promise<IDBDatabase> {
@@ -493,6 +546,9 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
         if (oldVersion > 0 && oldVersion < 30) {
           migrateChannelOwnIds(request.transaction!);
         }
+        if (oldVersion > 0 && oldVersion < 32) {
+          migrateDigitalContactModes(request.transaction!);
+        }
         const directoryStore = DIRECTORY_STORES.digitalIdDirectory;
         if (!db.objectStoreNames.contains(directoryStore)) {
           const os = db.createObjectStore(directoryStore, { keyPath: ['projectId', 'digitalId'] });
@@ -505,8 +561,23 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
           }
         }
       };
+      // Another tab holds an older version open, so the upgrade waits. Keep waiting (it
+      // proceeds as soon as that tab closes or reloads) and tell the user meanwhile.
+      request.onblocked = () => this.setStatus('blocked');
       request.onsuccess = () => {
         const db = request.result;
+        this.openDb = db;
+        this.setStatus('ok');
+        // A newer tab wants to upgrade: release this connection at once so it is not blocked,
+        // and refuse further use, since this tab's code no longer matches the database.
+        db.onversionchange = () => {
+          db.close();
+          this.openDb = null;
+          const outdated = Promise.reject<IDBDatabase>(new StorageOutdatedError());
+          outdated.catch(() => {});
+          this.dbPromise = outdated;
+          this.setStatus('outdated');
+        };
         // Once per open, before any other request: drop directory rows whose project is gone
         // (project delete used to leave them behind). Failure only leaves the rows for next time.
         void sweepOrphanDirectoryRows(db).catch(() => {});
@@ -1212,6 +1283,8 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
 
   /** Release the BroadcastChannel. Mainly for tests / teardown. */
   close(): void {
+    this.openDb?.close();
+    this.openDb = null;
     this.channel?.close();
     this.directoryChannel?.close();
   }

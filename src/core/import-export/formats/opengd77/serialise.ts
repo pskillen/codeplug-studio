@@ -16,7 +16,8 @@ import type {
   ScanInclusion,
 } from '@core/models/library.ts';
 import type { ChannelMode } from '@core/models/libraryTypes.ts';
-import { expandOpenGd77ChannelWireRows } from '@core/import-export/opengd77ExportModes.ts';
+import { expandChannelsForTarget } from '@core/import-export/channelExpansion/targetChannelRows.ts';
+import { radioTargetIdForProfile } from '@core/radio-targets/index.ts';
 import { filterExpandedRowsByOverrides } from '@core/domain/formatBuildOverrides.ts';
 import { withTalkGroupWireNameLimits } from '@core/import-export/channelExpansion/talkGroupWireNames.ts';
 import { formatCsv } from './csvWrite.ts';
@@ -162,20 +163,13 @@ export function serialiseChannels(
   );
   const expandModes = options?.expandModes ?? true;
   const warnings: ExportWarning[] = [];
-  const reserved = new Set<string>();
   const expandedRows = filterExpandedRowsByOverrides(
-    assembled.channels.flatMap((row) =>
-      expandOpenGd77ChannelWireRows(
-        row.entity,
-        row.wireNameOverride?.trim() || row.wireName,
-        expandModes,
-        options,
-        profile.id,
-        reserved,
-        warnings,
-        Boolean(row.wireNameOverride?.trim()),
-      ),
-    ),
+    expandChannelsForTarget({
+      assembled,
+      radioTargetId: radioTargetIdForProfile(profile.id) ?? 'baofeng-dm1701',
+      options: { ...options, expandModes, profileId: profile.id },
+      warnings,
+    }),
     options?.channelOverrides,
   );
   const rows = expandedRows.map((row, i) => {

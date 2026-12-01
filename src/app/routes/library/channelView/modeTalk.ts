@@ -1,3 +1,6 @@
+import { contactIdForMode } from '@core/domain/digitalContactModes.ts';
+import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
+import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type {
   Channel,
   ChannelModeProfile,
@@ -131,12 +134,17 @@ function talkGroupPhrase(ref: EntityRef, library: Library): TalkPart[] | null {
   return [{ text: bold, strong: true }];
 }
 
-function privateContactPhrase(ref: EntityRef, library: Library): TalkPart[] | null {
+function privateContactPhrase(
+  ref: EntityRef,
+  library: Library,
+  mode: DigitalChannelMode,
+): TalkPart[] | null {
   if (ref.kind !== 'digitalContact') return null;
   const contact = library.digitalContacts.find((row) => row.id === ref.id);
   if (!contact) return null;
-  const name = contact.name.trim() || String(contact.digitalId);
-  return [{ text: `${name} (${contact.digitalId})`, strong: true }];
+  const id = contactIdForMode(contact, mode);
+  const name = contact.name.trim() || String(id);
+  return [{ text: `${name} (${id})`, strong: true }];
 }
 
 function rxListSentence(library: Library, listId: string | null): TalkPart[] {
@@ -218,7 +226,8 @@ function dmrTalk(
   const ref = profile.contactRef;
   let contactParts: TalkPart[] | null = null;
   if (ref?.kind === 'talkGroup') contactParts = talkGroupPhrase(ref, library);
-  else if (ref?.kind === 'digitalContact') contactParts = privateContactPhrase(ref, library);
+  else if (ref?.kind === 'digitalContact')
+    contactParts = privateContactPhrase(ref, library, profile.mode);
 
   if (contactParts) {
     if (ref?.kind === 'digitalContact') {
@@ -301,7 +310,8 @@ function nxdnTalk(
   const ref = profile.contactRef;
   let contactParts: TalkPart[] | null = null;
   if (ref?.kind === 'talkGroup') contactParts = talkGroupPhrase(ref, library);
-  else if (ref?.kind === 'digitalContact') contactParts = privateContactPhrase(ref, library);
+  else if (ref?.kind === 'digitalContact')
+    contactParts = privateContactPhrase(ref, library, profile.mode);
 
   const rxRan = profile.rxRan;
   const txRan = profile.txRan;
@@ -436,7 +446,7 @@ function buildSentence(
       return {
         sentence: [
           { text: 'Calls ' },
-          { text: profile.destination || 'ALL', strong: true },
+          { text: m17DestinationLabel(profile, library.digitalContacts), strong: true },
           { text: ' on ' },
           { text: `CAN ${profile.can ?? 0}`, strong: true },
           { text: '.' },

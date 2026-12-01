@@ -7,7 +7,14 @@
  * owned and empty.
  */
 
-import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import { contactIdForMode, contactModes } from '@core/domain/digitalContactModes.ts';
+import { pushGeneralInfoWarning, type ExportWarning } from '@core/import-export/exportWarning.ts';
+import { normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
+import {
+  M17_CONTACT_TYPE,
+  RADIOFOUNDRY_M17_CONTACTS_FEATURE,
+  mergeRadioKindContacts,
+} from '@core/import-export/formats/radiofoundry/contactRecords.ts';
 import type { CpsExportOptions } from '@core/import-export/types.ts';
 import {
   ALL_CALL_DMR_ID,
@@ -19,6 +26,7 @@ import {
   channelSlotAddress,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
 import {
+  RADIOFOUNDRY_TALK_TARGET_RANGE,
   SETTINGS_AREA_KEPT_NOTE,
   serialiseRadioFoundryCodeplug,
 } from '@core/import-export/formats/radiofoundry/serialise.ts';
@@ -37,6 +45,16 @@ import {
 /** Open-firmware contact record: byte 0x14 is the call type. 1 is private. */
 const CONTACT_CALL_TYPE_OFFSET = 0x14;
 const PRIVATE_CALL_TYPE = 1;
+const CONTACT_TABLE_BYTES = RADIOFOUNDRY_LIMITS.CONTACTS_MAX * CONTACT_RECORD_SIZE;
+
+export const RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE =
+  "This codeplug's M17 contacts replace the M17 contacts on the radio, including any made on the radio. Contacts of a kind Studio does not know are kept where there is room.";
+
+export function radioFoundryM17ContactsLeftOutNote(count: number): string {
+  const subject = count === 1 ? 'the 1 M17 contact' : `the ${count} M17 contacts`;
+  const verb = count === 1 ? 'is' : 'are';
+  return `This radio's firmware does not store M17 contacts, so ${subject} in this codeplug ${verb} left out.`;
+}
 
 /**
  * What a cable write does to the settings area. The sector bytes stay unowned;
@@ -49,10 +67,12 @@ export interface RadioFoundryCableSettingsIntent {
   channelTags: ReadonlyMap<number, Uint8Array>;
   /** 10-byte 0x0A06. Absent leaves the radio's record, including bytes past 10. */
   callsignRecord?: Uint8Array;
+  /** 2-byte 0x0A04, the NXDN unit ID. Absent leaves the radio's record. */
+  nxdnUnitIdRecord?: Uint8Array;
 }
 
 export const RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE =
-  'Writing to the radio merges its settings area: channel tags are rewritten from this codeplug, and tones, systems, keys and the M17 callsign already on the radio stay unless this codeplug sets a default M17 callsign.';
+  'Writing to the radio merges its settings area: channel tags are rewritten from this codeplug, and tones, systems, keys, the M17 callsign and the NXDN unit ID already on the radio stay unless this codeplug sets a default M17 callsign or NXDN ID.';
 
 export interface RadioFoundryWriteSource {
   bytes: Uint8Array;
@@ -60,6 +80,8 @@ export interface RadioFoundryWriteSource {
   warnings: ExportWarning[];
   /** Present on a source built from a codeplug. Absent on a hand-built mask. */
   settings?: RadioFoundryCableSettingsIntent;
+  /** M17 contact records this source owns. Absent on a hand-built mask. */
+  m17ContactCount?: number;
   /**
    * Records past area 1, placed at image `0xD8000`. Absent when the directory
    * fits in area 1 or is not part of this write. The gap before `0xD8000` is
@@ -90,7 +112,11 @@ export function radioFoundryWriteSourceFromAssembled(
 ): RadioFoundryWriteSource {
   const image = serialiseRadioFoundryCodeplug(assembled, options?.exportOptions);
   if (options?.includeLibraryContacts === false) {
-    releasePrivateContacts(image.bytes, image.owned);
+    releaseLibraryContacts(image.bytes, image.owned);
+  }
+  const m17ContactCount = ownedM17ContactSlots(image).length;
+  if (m17ContactCount > 0) {
+    pushGeneralInfoWarning(image.warnings, RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE);
   }
   const directory = options?.directoryRows ?? [];
   const area2 =
@@ -103,7 +129,7 @@ export function radioFoundryWriteSourceFromAssembled(
           options?.board ?? DM32UV_RADIOFOUNDRY_CABLE_BOARD,
         )
       : undefined;
-  const m17 = image.m17Settings;
+  const m17 = image.modeSettings;
   return {
     bytes: image.bytes,
     owned: image.owned,
@@ -112,7 +138,9 @@ export function radioFoundryWriteSourceFromAssembled(
       ownsChannelTable: radioFoundryWriteOwnsChannelTable(image.owned),
       channelTags: m17?.channelTags ?? new Map(),
       ...(m17?.callsignRecord ? { callsignRecord: m17.callsignRecord } : {}),
+      ...(m17?.nxdnUnitIdRecord ? { nxdnUnitIdRecord: m17.nxdnUnitIdRecord } : {}),
     },
+    m17ContactCount,
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),
   };
 }
@@ -153,19 +181,29 @@ export function radioFoundryReviewContacts(
   const rows: RadioDigitalContactDto[] = [];
   if (options.includeLibraryContacts) {
     for (const row of assembled.digitalContacts) {
-      const id = row.entity.digitalId;
-      if (row.entity.mode !== 'dmr' || !Number.isInteger(id) || id < 0 || id > ALL_CALL_DMR_ID) {
-        continue;
+      // One row per mode the contact has, as the contact table gets one record per mode.
+      for (const mode of contactModes(row.entity)) {
+        // An M17 row has no number: its callsign is its address.
+        const m17 = mode === 'm17';
+        const id = contactIdForMode(row.entity, mode);
+        // P25 and NXDN rows are private records in the same table, within their unit ID range.
+        const unitMax =
+          mode === 'nxdn' || mode === 'p25' ? RADIOFOUNDRY_TALK_TARGET_RANGE[mode].unit : null;
+        const numeric =
+          unitMax != null
+            ? Number.isInteger(id) && id >= 1 && id <= unitMax
+            : mode === 'dmr' && Number.isInteger(id) && id >= 0 && id <= ALL_CALL_DMR_ID;
+        if (m17 ? normalizeM17ContactCallsign(row.entity.callsign) == null : !numeric) continue;
+        rows.push({
+          wireName: row.wireName,
+          digitalId: id,
+          callsign: row.entity.callsign,
+          city: row.entity.city,
+          province: row.entity.state,
+          country: row.entity.country,
+          remark: row.entity.remarks,
+        });
       }
-      rows.push({
-        wireName: row.wireName,
-        digitalId: id,
-        callsign: row.entity.callsign,
-        city: row.entity.city,
-        province: row.entity.state,
-        country: row.entity.country,
-        remark: row.entity.remarks,
-      });
     }
   }
   // A loop, not push(...rows): spreading a 300k-row ID directory as call
@@ -199,16 +237,80 @@ export function ownedPrivateContactBlocks(source: {
   return addrs;
 }
 
-function releasePrivateContacts(bytes: Uint8Array, owned: Uint8Array): void {
+/** The library's contacts: private contacts and M17 contacts. Talk groups stay owned. */
+function releaseLibraryContacts(bytes: Uint8Array, owned: Uint8Array): void {
   const end = Math.min(bytes.length, RX_LIST_LENGTH);
   for (
     let offset = CONTACT_BASE;
     offset + CONTACT_RECORD_SIZE <= end;
     offset += CONTACT_RECORD_SIZE
   ) {
-    if (bytes[offset + CONTACT_CALL_TYPE_OFFSET] !== PRIVATE_CALL_TYPE) continue;
+    const type = bytes[offset + CONTACT_CALL_TYPE_OFFSET];
+    if (type !== PRIVATE_CALL_TYPE && type !== M17_CONTACT_TYPE) continue;
     owned.fill(0, offset, offset + CONTACT_RECORD_SIZE);
   }
+}
+
+/** Offsets of the contact slots where this source stores an M17 contact. */
+function ownedM17ContactSlots(source: { bytes: Uint8Array; owned: Uint8Array }): number[] {
+  const offsets: number[] = [];
+  for (
+    let offset = CONTACT_BASE;
+    offset < CONTACT_BASE + CONTACT_TABLE_BYTES;
+    offset += CONTACT_RECORD_SIZE
+  ) {
+    if (
+      source.owned[offset] &&
+      source.bytes[offset] !== 0xff &&
+      source.bytes[offset + CONTACT_CALL_TYPE_OFFSET] === M17_CONTACT_TYPE
+    ) {
+      offsets.push(offset);
+    }
+  }
+  return offsets;
+}
+
+/**
+ * M17 contact records go only to a radio whose VERSION lists M17_CONTACTS (m17-codeplug.md 5.3).
+ * An older firmware reads such a slot as empty and may reuse it, so for one the slots are
+ * written empty instead. The source is not changed; a gated copy comes back.
+ */
+export function gateRadioFoundryM17Contacts(
+  source: RadioFoundryWriteSource,
+  features: readonly string[] | undefined,
+): RadioFoundryWriteSource {
+  if (features?.includes(RADIOFOUNDRY_M17_CONTACTS_FEATURE)) return source;
+  const slots = ownedM17ContactSlots(source);
+  if (slots.length === 0) return source;
+  const bytes = source.bytes.slice();
+  for (const offset of slots) bytes.fill(0xff, offset, offset + CONTACT_RECORD_SIZE);
+  return { ...source, bytes, m17ContactCount: 0 };
+}
+
+/** True for a 4 KB block that holds part of the contact table. */
+export function isRadioFoundryContactTableBlock(addr: number): boolean {
+  return addr < CONTACT_BASE + CONTACT_TABLE_BYTES && addr + BLOCK_SIZE > CONTACT_BASE;
+}
+
+/**
+ * Put the radio's contacts that this write does not hold or understand back into the table
+ * (see `mergeRadioKindContacts`). `radioTable` is the contact table as just read. The source
+ * is not changed; the same object comes back when there is nothing to keep.
+ */
+export function keepRadioKindContacts(
+  source: RadioFoundryWriteSource,
+  radioTable: Uint8Array,
+): RadioFoundryWriteSource {
+  const ours = source.bytes.subarray(CONTACT_BASE, CONTACT_BASE + CONTACT_TABLE_BYTES);
+  const owned: boolean[] = [];
+  for (let slot = 0; slot < RADIOFOUNDRY_LIMITS.CONTACTS_MAX; slot += 1) {
+    owned.push(source.owned[CONTACT_BASE + slot * CONTACT_RECORD_SIZE] === 1);
+  }
+  const merge = mergeRadioKindContacts(ours, owned, radioTable);
+  if (merge.kept + merge.moved === 0) return source;
+  const bytes = source.bytes.slice();
+  bytes.set(merge.table, CONTACT_BASE);
+  return { ...source, bytes };
 }
 
 function writeIdDatabase(

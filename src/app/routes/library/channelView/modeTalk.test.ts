@@ -1,3 +1,4 @@
+import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import { describe, expect, it } from 'vitest';
 import {
   emptyLibrary,
@@ -22,7 +23,12 @@ function strongTexts(parts: { text: string; strong?: boolean }[]): string[] {
 describe('modeTalk', () => {
   const library = emptyLibrary();
   const tgScotland = newTalkGroup(projectId, 'Scotland', 2351);
-  const contactJo = newDigitalContact(projectId, 'Jo Bloggs', 2350123);
+  // One station, two modes: the DMR ID and the NXDN ID are different numbers.
+  const contactJo = {
+    ...newDigitalContact(projectId, 'Jo Bloggs', 2350123),
+    modes: ['dmr', 'nxdn'] as DigitalChannelMode[],
+    nxdnId: 4321,
+  };
   const rxList = newRxGroupList(projectId, 'BrandMeister NI');
   library.talkGroups.push(tgScotland);
   library.digitalContacts.push(contactJo);
@@ -292,7 +298,7 @@ describe('modeTalk', () => {
       library,
     );
     expect(sentenceText(talk.sentence)).toBe(
-      'Call Jo Bloggs (2350123) directly, RAN 1, sending RAN 2.',
+      'Call Jo Bloggs (4321) directly, RAN 1, sending RAN 2.',
     );
     expect(talk.facts.map((f) => f.key)).not.toContain('rxRan');
     expect(talk.facts.map((f) => f.key)).not.toContain('txRan');

@@ -172,6 +172,7 @@ function serialiseChannelsCsv(prepared: AnytonePreparedExport, options?: CpsExpo
         txContactRef: expandedRow.txContactRef,
         rxGroupListId: expandedRow.rxGroupListId,
         dmrProfile,
+        txMode: expandedRow.txMode,
       }),
     );
   });

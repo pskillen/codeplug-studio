@@ -98,7 +98,8 @@ library:
       country: United Kingdom
       digitalId: 1234567
       id: 66666666-6666-4666-8666-666666666666
-      mode: dmr
+      modes:
+        - dmr
       name: MM0HAM
       projectId: 11111111-1111-4111-8111-111111111111
       remarks: ""
@@ -212,7 +213,7 @@ project:
     includeInZoneDerivedScanList: true
 radioBuilds: []
 schemaVersion: 1
-studioSchemaVersion: 31
+studioSchemaVersion: 32
 trackingSettings:
   id: ffffffff-ffff-4fff-8fff-ffffffffffff
   location:

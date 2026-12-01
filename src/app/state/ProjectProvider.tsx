@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { ProjectMeta } from '@core/models/project.ts';
 import { loadActiveProjectId, saveActiveProjectId } from '@integrations/preferences/index.ts';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext.ts';
+import {
+  STORAGE_BLOCKED_MESSAGE,
+  STORAGE_OUTDATED_MESSAGE,
+  type StorageStatus,
+} from '@integrations/persistence/indexedDb.ts';
 import { persistence } from './persistence.ts';
 import { ProjectStore } from './projectStore.ts';
 
@@ -23,6 +36,11 @@ export default function ProjectProvider({ children }: ProjectProviderProps) {
     loadActiveProjectId(),
   );
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const storageStatus = useSyncExternalStore<StorageStatus>(
+    (listener) => persistence.onStorageStatus(listener),
+    () => persistence.getStorageStatus(),
+  );
 
   const refreshProjects = useCallback(async () => {
     setProjects(await storeRef.current!.list());
@@ -34,10 +52,18 @@ export default function ProjectProvider({ children }: ProjectProviderProps) {
       .current!.list()
       .then((list) => {
         if (cancelled) return;
+        setLoadError(null);
         setProjects(list);
         // Drop a restored active id that no longer exists.
         setActiveProjectId((current) =>
           current && list.some((p) => p.projectId === current) ? current : null,
+        );
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        // Never fall back silently to an empty project list: say why it is empty.
+        setLoadError(
+          `Could not open your projects: ${err instanceof Error ? err.message : String(err)}`,
         );
       })
       .finally(() => {
@@ -85,12 +111,19 @@ export default function ProjectProvider({ children }: ProjectProviderProps) {
   );
 
   const value = useMemo<ProjectContextValue>(() => {
+    const storageError =
+      storageStatus === 'blocked'
+        ? STORAGE_BLOCKED_MESSAGE
+        : storageStatus === 'outdated'
+          ? STORAGE_OUTDATED_MESSAGE
+          : loadError;
     const activeProject = projects.find((p) => p.projectId === activeProjectId) ?? null;
     return {
       projects,
       activeProjectId,
       activeProject,
       loading,
+      storageError,
       createProject,
       switchProject,
       renameProject,
@@ -101,6 +134,8 @@ export default function ProjectProvider({ children }: ProjectProviderProps) {
     projects,
     activeProjectId,
     loading,
+    loadError,
+    storageStatus,
     createProject,
     switchProject,
     renameProject,

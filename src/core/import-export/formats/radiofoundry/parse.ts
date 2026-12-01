@@ -4,6 +4,8 @@
  * and docs/spec/tftp.md §3). Cardinality comes from RADIOFOUNDRY_LIMITS; power steps from the radio profile's board.
  */
 
+import { isM17Contact } from '@core/domain/m17Contacts.ts';
+import { contactIdFieldsForMode, contactWithMode } from '@core/domain/digitalContactModes.ts';
 import type { SendTalkerAliasOverride } from '@core/models/channelBehaviourDefaults.ts';
 import {
   newChannel,
@@ -18,6 +20,7 @@ import type {
   ChannelModeProfileAnalog,
   ChannelModeProfileDMR,
   ChannelModeProfileM17,
+  ChannelModeProfileNxdn,
   DigitalContact,
   OwnDigitalId,
   RxGroupList,
@@ -62,6 +65,15 @@ import {
   type ChannelTagHeader,
 } from './channelTags.ts';
 import { decodeM17CallsignRecord, decodeM17ChannelBlock, M17_RADIO_WIDE_KEY } from './m17.ts';
+import { decodeM17ContactAddress, isKindContactRecord } from './contactRecords.ts';
+import {
+  NXDN_RADIO_WIDE_KEY,
+  RADIOFOUNDRY_KIND_NXDN,
+  decodeNxdnChannelBlock,
+  decodeNxdnUnitIdRecord,
+  isNxdnUnitId,
+} from './nxdn.ts';
+import { M17_FIXED_DESTINATIONS } from '@core/domain/m17Address.ts';
 import { radioFoundryByteToLevel } from './power.ts';
 import {
   firstSettingsEntry,
@@ -102,6 +114,12 @@ function zoneEmptyMembersWarning(zone: string, numbers: readonly number[]): stri
   const subject = numbers.length === 1 ? 'which is' : 'which are';
   const left = numbers.length === 1 ? 'It was' : 'They were';
   return `Zone "${zone}" lists ${listNumbers(numbers)}, ${subject} empty in this codeplug. ${left} left out of the zone.`;
+}
+
+function unknownKindContactsWarning(count: number): string {
+  const subject = count === 1 ? '1 contact is' : `${count} contacts are`;
+  const them = count === 1 ? 'It was' : 'They were';
+  return `${subject} of a kind Studio does not know (not DMR, P25, NXDN or M17). ${them} not imported. Writing to the radio over the cable keeps such contacts where there is room; writing a codeplug file does not.`;
 }
 
 function settingsAreaBadWarning(): string {
@@ -158,6 +176,8 @@ interface ParsedContacts {
   digitalContacts: DigitalContact[];
   bySlot: Map<number, EntityRef>;
   rxMemberSlotByContactIndex: Map<number, DMRTimeSlot>;
+  /** Contact records of a kind Studio cannot read (type bit 7, not a valid M17 contact). */
+  unknownKindContacts: number;
 }
 
 export function parseRadioFoundryCodeplug(
@@ -183,6 +203,9 @@ export function parseRadioFoundryCodeplug(
     contacts.rxMemberSlotByContactIndex,
   );
   const warnings: string[] = [];
+  if (contacts.unknownKindContacts > 0) {
+    warnings.push(unknownKindContactsWarning(contacts.unknownKindContacts));
+  }
   const channels = readChannels(
     image,
     projectId,
@@ -201,7 +224,9 @@ export function parseRadioFoundryCodeplug(
     radio.ownDigitalIds,
     projectId,
     warnings,
+    { contacts, rxGroupLists: rxGroupLists.rows },
   );
+  linkM17Destinations(channels.rows, contacts.digitalContacts);
 
   return {
     channels: channels.rows,
@@ -212,6 +237,32 @@ export function parseRadioFoundryCodeplug(
     ownDigitalIds: radio.ownDigitalIds,
     warnings,
   };
+}
+
+/**
+ * The radio stores a channel's destination as a callsign and shows a contact's name for it when
+ * a contact has that callsign. Point the channel at that contact, so the library reads the same.
+ * The fixed rows (ALL, ECHO, INFO, UNLINK) stay as they are.
+ */
+function linkM17Destinations(channels: Channel[], contacts: readonly DigitalContact[]): void {
+  const byCallsign = new Map<string, DigitalContact>();
+  for (const contact of contacts) {
+    if (isM17Contact(contact) && !byCallsign.has(contact.callsign)) {
+      byCallsign.set(contact.callsign, contact);
+    }
+  }
+  if (byCallsign.size === 0) return;
+  for (const channel of channels) {
+    channel.modeProfiles = channel.modeProfiles.map((profile) => {
+      if (profile.mode !== 'm17') return profile;
+      if ((M17_FIXED_DESTINATIONS as readonly string[]).includes(profile.destination))
+        return profile;
+      const contact = byCallsign.get(profile.destination);
+      return contact
+        ? { ...profile, destinationRef: { kind: 'digitalContact', id: contact.id } }
+        : profile;
+    });
+  }
 }
 
 function readZoneLayout(image: Uint8Array): ZoneLayout {
@@ -266,11 +317,24 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
   const bySlot = new Map<number, EntityRef>();
   const rxMemberSlotByContactIndex = new Map<number, DMRTimeSlot>();
   const foldedGroups = new Map<number, TalkGroup>();
+  let unknownKindContacts = 0;
   for (let index = 0; index < LIMITS.CONTACTS_MAX; index++) {
     const offset = CONTACT_BASE + index * CONTACT_RECORD_SIZE;
     const first = image[offset] ?? 0xff;
     const callType = image[offset + 0x14] ?? 0xff;
     if (first === 0xff || callType === 0xff) continue;
+    const record = image.subarray(offset, offset + CONTACT_RECORD_SIZE);
+    if (isKindContactRecord(record)) {
+      // A kind contact is never a channel's contact or an RX list member, so it gets no slot entry.
+      const callsign = decodeM17ContactAddress(record.subarray(0x10, 0x18));
+      if (callsign == null) {
+        unknownKindContacts += 1;
+        continue;
+      }
+      const name = readAscii(image, offset, LIMITS.NAME_MAX);
+      digitalContacts.push({ ...newDigitalContact(projectId, name, 0, 'm17'), callsign });
+      continue;
+    }
     const name = readAscii(image, offset, LIMITS.NAME_MAX);
     const tsByte = image[offset + 0x17] ?? 0x01;
     const slot = index + 1;
@@ -304,7 +368,7 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
       bySlot.set(slot, { kind: 'digitalContact', id: row.id });
     }
   }
-  return { talkGroups, digitalContacts, bySlot, rxMemberSlotByContactIndex };
+  return { talkGroups, digitalContacts, bySlot, rxMemberSlotByContactIndex, unknownKindContacts };
 }
 
 function readRxLists(
@@ -479,6 +543,7 @@ function reportSettingsArea(
   ownDigitalIds: OwnDigitalId[],
   projectId: string,
   warnings: string[],
+  library: { contacts: ParsedContacts; rxGroupLists: readonly RxGroupList[] },
 ): void {
   const area = readRadioFoundrySettingsArea(settingsAreaSector(image));
   if (area.state === 'bad') {
@@ -492,6 +557,7 @@ function reportSettingsArea(
   if (area.state !== 'valid') return;
 
   let stale = 0;
+  const nxdn: Array<{ tag: ChannelTagHeader; record: Uint8Array }> = [];
   for (const tag of readChannelTagHeaders(area)) {
     const imported = channels.get(tag.channelNumber);
     if (!imported || !isChannelTagLive(tag, imported.record)) {
@@ -500,6 +566,11 @@ function reportSettingsArea(
     }
     if (tag.kind === RADIOFOUNDRY_KIND_M17) {
       applyLiveM17(area, tag, rows, byNumber);
+      continue;
+    }
+    // A stand-in only: an NXDN tag over a record that is a channel of its own stays a report.
+    if (tag.kind === RADIOFOUNDRY_KIND_NXDN && !tag.baseStandsAlone) {
+      nxdn.push({ tag, record: imported.record });
       continue;
     }
     const kind = radioFoundryChannelKindLabel(tag.kind);
@@ -512,10 +583,11 @@ function reportSettingsArea(
   }
   if (stale > 0) warnings.push(staleTagsWarning(stale));
   applyM17Callsign(area, ownDigitalIds, projectId);
+  applyLiveNxdn(area, nxdn, rows, byNumber, ownDigitalIds, projectId, library);
 
   const otherKeys = new Set<number>();
   for (const entry of area.entries) {
-    if (entry.key === M17_RADIO_WIDE_KEY) continue;
+    if (entry.key === M17_RADIO_WIDE_KEY || entry.key === NXDN_RADIO_WIDE_KEY) continue;
     if (entry.key < CHANNEL_TAG_KEY_FIRST || entry.key > CHANNEL_TAG_KEY_LAST) {
       otherKeys.add(entry.key);
     }
@@ -548,6 +620,106 @@ function applyLiveM17(
   }
   channel.modeProfiles = [profile];
   channel.primaryMode = 'm17';
+}
+
+/**
+ * NXDN channels (kind 4, nxdn-codeplug.md 2). The base record is the stand-in: its contact is
+ * the talk target and its per-channel ID the unit ID. The contact table has no mode, so the
+ * contact an NXDN channel calls becomes an NXDN talk group or contact here; when a DMR channel
+ * or RX list uses the same record, the DMR one stays and the NXDN channel gets a copy.
+ */
+function applyLiveNxdn(
+  area: SettingsArea,
+  tags: ReadonlyArray<{ tag: ChannelTagHeader; record: Uint8Array }>,
+  rows: Channel[],
+  byNumber: Map<number, string>,
+  ownDigitalIds: OwnDigitalId[],
+  projectId: string,
+  library: { contacts: ParsedContacts; rxGroupLists: readonly RxGroupList[] },
+): void {
+  const radioWide = decodeNxdnUnitIdRecord(firstSettingsEntry(area, NXDN_RADIO_WIDE_KEY)?.value);
+  if (radioWide != null && !ownDigitalIds.some((row) => row.protocol === 'nxdn')) {
+    ownDigitalIds.push({ ...newOwnDigitalId(projectId, 'nxdn', '', radioWide), isDefault: true });
+  }
+  if (tags.length === 0) return;
+
+  const nxdnChannelIds = new Set(tags.map(({ tag }) => byNumber.get(tag.channelNumber)));
+  const usedByDmr = new Set<string>();
+  for (const channel of rows) {
+    if (nxdnChannelIds.has(channel.id)) continue;
+    for (const profile of channel.modeProfiles) {
+      if (profile.mode === 'dmr' && profile.contactRef) usedByDmr.add(profile.contactRef.id);
+    }
+  }
+  for (const list of library.rxGroupLists) {
+    for (const member of list.members) usedByDmr.add(member.ref.id);
+  }
+  const copies = new Map<string, EntityRef>();
+  const { contacts } = library;
+  const nxdnTarget = (ref: EntityRef | undefined): EntityRef | null => {
+    if (!ref) return null;
+    const known = copies.get(ref.id);
+    if (known) return known;
+    if (ref.kind === 'talkGroup') {
+      const found = contacts.talkGroups.find((row) => row.id === ref.id);
+      if (!found) return null;
+      let target = found;
+      if (usedByDmr.has(ref.id)) {
+        target = newTalkGroup(projectId, found.name, found.digitalId, 'nxdn');
+        contacts.talkGroups.push(target);
+      } else found.mode = 'nxdn';
+      const out: EntityRef = { kind: 'talkGroup', id: target.id };
+      copies.set(ref.id, out);
+      return out;
+    }
+    const found = contacts.digitalContacts.find((row) => row.id === ref.id);
+    if (!found) return null;
+    // One record, one contact: a DMR channel or RX list that also uses it keeps the DMR mode
+    // and the contact gains NXDN with the same number; otherwise it is an NXDN contact.
+    const unitId = found.digitalId;
+    Object.assign(
+      found,
+      usedByDmr.has(ref.id)
+        ? contactWithMode(found, 'nxdn', unitId)
+        : contactIdFieldsForMode('nxdn', unitId),
+    );
+    const out: EntityRef = { kind: 'digitalContact', id: found.id };
+    copies.set(ref.id, out);
+    return out;
+  };
+
+  for (const { tag, record } of tags) {
+    const channel = rows.find((row) => row.id === byNumber.get(tag.channelNumber));
+    const value = firstSettingsEntry(area, CHANNEL_TAG_KEY_FIRST + tag.channelNumber - 1)?.value;
+    if (!channel || !value) continue;
+    const blockAt = (value[4]! & 0x04) !== 0 ? 9 : 5;
+    const block = decodeNxdnChannelBlock(value.subarray(blockAt));
+    const slot = readU16(record, 0x2e);
+    let ownDigitalIdId: string | null = null;
+    if ((record[0x26]! & FLAG1_DMR_ID) !== 0) {
+      const unitId = (record[0x27]! << 16) | (record[0x28]! << 8) | record[0x29]!;
+      if (isNxdnUnitId(unitId)) {
+        let own = ownDigitalIds.find((row) => row.protocol === 'nxdn' && row.number === unitId);
+        if (!own) {
+          own = newOwnDigitalId(projectId, 'nxdn', '', unitId);
+          ownDigitalIds.push(own);
+        }
+        ownDigitalIdId = own.isDefault ? null : own.id;
+      }
+    }
+    const profile: ChannelModeProfileNxdn = {
+      mode: 'nxdn',
+      rxRan: block.rxRan,
+      txRan: block.txRan,
+      ownDigitalIdId,
+      contactRef: nxdnTarget(slot === 0 ? undefined : contacts.bySlot.get(slot)),
+      rxGroupListId: null,
+      nxdnRate: block.rate,
+    };
+    channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+    channel.modeProfiles = [profile];
+    channel.primaryMode = 'nxdn';
+  }
 }
 
 function applyM17Callsign(

@@ -26,6 +26,7 @@ import {
   previewWireRows,
   includedPreviewWireRows,
   isPreviewRowIncludedInExport,
+  PREVIEW_ROW_M17_CONTACT_NOTE,
   PREVIEW_ROW_NOT_DMR_NOTE,
 } from './previewWireRows.ts';
 
@@ -882,6 +883,11 @@ describe('previewWireRows', () => {
       'anytone-at-d890uv',
       'radio-io-at-d890uv',
       'radio-io-at-d890uv-mm9pdy',
+      // DM-32, OpenGD77 and NeonPlug write every contact as DMR, so they take the same cut.
+      'dm32-baofeng-dm32uv',
+      'radio-io-dm32uv',
+      'opengd77-1701',
+      'neonplug-dm32uv',
     ] as const) {
       it(`marks NXDN talk groups and contacts as not written (${profileId})`, () => {
         const build = newFormatBuild(projectId, profileId);
@@ -941,8 +947,25 @@ describe('previewWireRows', () => {
       });
     }
 
-    it('leaves NXDN rows alone for other radios', () => {
-      const build = newFormatBuild(projectId, 'opengd77-1701');
+    it('marks an M17 contact as not written, except on RadioFoundry', () => {
+      const m17Contact = {
+        ...newDigitalContact(projectId, 'Paddy', 0, 'm17'),
+        id: 'dc-m17',
+        callsign: 'MM9PDY',
+      };
+      const m17Library = { ...library, digitalContacts: [m17Contact, dmrContact] };
+      const note = (profileId: string) =>
+        previewWireRows(newFormatBuild(projectId, profileId), m17Library, 'contact').find(
+          (row) => row.libraryEntityId === m17Contact.id,
+        );
+      expect(note('opengd77-1701')?.expansionNote).toBe(PREVIEW_ROW_M17_CONTACT_NOTE);
+      expect(note('anytone-at-d890uv')?.expansionNote).toBe(PREVIEW_ROW_M17_CONTACT_NOTE);
+      expect(note('radiofoundry-dm32uv')?.expansionNote).not.toBe(PREVIEW_ROW_M17_CONTACT_NOTE);
+      expect(note('radiofoundry-dm32uv')?.displayLabel).toBe('Paddy (M17 MM9PDY)');
+    });
+
+    it('leaves NXDN rows alone for a radio that writes them', () => {
+      const build = newFormatBuild(projectId, 'radiofoundry-dm32uv');
       const rows = previewWireRows(build, library, 'talkGroup');
       expect(rows.some((row) => row.expansionNote === PREVIEW_ROW_NOT_DMR_NOTE)).toBe(false);
     });

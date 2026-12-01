@@ -30,7 +30,7 @@ Shows a lookup-only directory row (RadioID.net download) and lets the operator p
 
 ## Behaviour
 
-- Footer: **Close**, **Fetch from RadioID.net**, then **Add to contacts**, or **Open contact** when the `digitalId` is already a contact.
+- Footer: **Close**, **Fetch from RadioID.net**, then **Add to contacts**, or **Open contact** when the `digitalId` is already a contact. When a contact with the same callsign has no DMR mode, the footer shows **Add as new** and **Add DMR ID to (contact)** instead (`findContactToGainDmrId`).
 - Add uses `addDirectoryEntryToContacts` (shared with the table row action). On success the modal stays open, shows "Added to contacts." and switches the primary button to **Open contact** once `libraryContacts` reloads.
 - Fields render in a two-column grid; name, remarks and fetched time span both columns.
 

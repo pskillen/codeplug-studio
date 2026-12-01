@@ -86,6 +86,10 @@ export function buildReferenceCountIndex(library: Library): Map<string, number> 
         }
         continue;
       }
+      if (profile.mode === 'm17') {
+        if (profile.destinationRef) bumpProfileTarget(profile.destinationRef);
+        continue;
+      }
       if (profile.mode === 'tetra') {
         if (profile.talkGroupRef) {
           bump(profile.talkGroupRef);

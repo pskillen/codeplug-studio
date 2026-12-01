@@ -223,6 +223,9 @@ function collectReferencedIds(channels: Channel[]): {
           talkGroupIds.add(profile.talkGroupRef.id);
         }
       }
+      if (profile.mode === 'm17' && profile.destinationRef?.kind === 'digitalContact') {
+        digitalContactIds.add(profile.destinationRef.id);
+      }
     }
   }
 

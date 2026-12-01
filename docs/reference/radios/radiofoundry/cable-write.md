@@ -4,7 +4,7 @@ What a cable write sends and refuses, for every board running RadioFoundry. Each
 
 ## Digital contacts
 
-Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it unticked releases the private-contact slots this write would have filled, so those slots stay as the radio had them. It does not change channels, zones, talk groups, or RX lists. Every other contact slot is still written. An unused slot is the empty record.
+Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it unticked releases the private-contact (DMR, NXDN and P25) and M17-contact slots this write would have filled, so those slots stay as the radio had them. It does not change channels, zones, talk groups, or RX lists. Every other contact slot is still written. An unused slot is the empty record.
 
 | Source       | What is sent                                                                                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -14,16 +14,31 @@ Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it
 
 Rows that do not fit before the board's image end are dropped with a warning. The voice-prompt area, and the gap between the codeplug image and `0xD8000`, are not written. A codeplug-only write leaves `0x50000` and `0xD8000` unowned. An empty chosen source does not claim that contacts will be written.
 
+## Contacts made on the radio
+
+The contact table is always read before a write, and the write keeps what it does not hold or understand:
+
+| On the radio                                                               | After a cable write                                                                                                                                 |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A contact of a kind Studio does not know (type byte bit 7 set, not M17)    | Kept byte for byte. In its own slot when the write leaves that slot empty; otherwise moved to the next empty slot. Lost only when the table is full |
+| An M17 contact, and the codeplug writes no M17 contact                     | Kept, the same way                                                                                                                                  |
+| An M17 contact, and the codeplug writes M17 contacts                       | Replaced: the codeplug's M17 contacts are the list. Review says so. To keep one made on the radio, read the radio into the library first            |
+| A DMR, P25 or NXDN contact (group, private, all-call) Studio did not write | Replaced, as before                                                                                                                                 |
+
+Nothing on the radio points at a contact of a kind by slot number, so moving one is safe. Studio cannot tell an M17 contact made on the radio from one it wrote last time and has since deleted from the library, which is why the codeplug's list wins when it has one.
+
+**Firmware gate.** M17 contact records are written only to a radio whose VERSION `features=` lists `M17_CONTACTS`. On any other radio, including one that reports no VERSION, those slots are written empty and the Connect pre-flight shows **M17 contacts: not in this build: left out** with an info note. An older firmware would read such a slot as empty and could reuse it.
+
 ## Written slots
 
-A cable write replaces every byte of a channel, zone, contact, talk group, or RX-list slot it writes. The radio read is not a source for those bytes.
+A cable write replaces every byte of a channel, zone, contact, talk group, or RX-list slot it writes. The radio read is not a source for those bytes, except for the contacts kept as [above](#contacts-made-on-the-radio).
 
-During download, block checksums (**Block checksums** progress) run before any block read. On a write pre-read, a block the armed source owns in full is compared to the radio by CRC instead of being read.
+During download, block checksums (**Block checksums** progress) run before any block read. On a write pre-read, a block the armed source owns in full is compared to the radio by CRC instead of being read. The blocks of the contact table are the exception: they are always read.
 
 - A channel that is in use is all 56 bytes. Unmodelled fields are zero, which means: TX timeout follows the radio-wide timeout, SFR is off, beep is on, power saving is on, the channel is not roaming or out of band, VOX and talkaround are off, the vendor power and squelch bits are clear, channel byte 0x2D is 0, talker-alias APRS bits are clear, flag 2 holds only the timeslot, STE is off, and the VFO offset and step are zero. The text bit of talker alias still follows the library. Byte 0x2D is the OpenGD77 APRS index. This firmware does not read it, so the channel report slot is not stored there.
 - An unused channel record is not written. The in-use bitmap is owned and cleared, and a clear bit means that record is empty.
 - The zone bitmap and every zone record are owned. An unused zone slot is the zeroed empty record.
-- Every contact slot is owned. Talk groups and private contacts share the table. An unused slot is `0xFF` throughout, the empty record. A slot after the last written contact does not keep the contact that used to be there. Unticking Digital contacts releases only the private-contact records, as above.
+- Every contact slot is owned. Talk groups, private contacts and M17 contacts share the table. An unused slot is `0xFF` throughout, the empty record, unless it takes a contact kept from the radio. A slot after the last written contact does not keep a numeric contact that used to be there. Unticking Digital contacts releases only the private-contact and M17-contact records, as above.
 - The RX-list length table is owned and zeroed. 0 means unused. The firmware does not read a list record whose length byte is 0, so that record is not written. A list with members is replaced in full.
 
 ## APRS

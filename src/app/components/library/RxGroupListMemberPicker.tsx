@@ -1,3 +1,4 @@
+import { contactPrimaryId } from '@core/domain/digitalContactModes.ts';
 import { useCallback, useMemo, useState } from 'react';
 import type {
   DigitalContact,
@@ -72,7 +73,7 @@ function buildDigitalContactOptions(digitalContacts: DigitalContact[]): MemberOp
   return sortByName(digitalContacts).map((c) => ({
     ref: { kind: 'digitalContact' as const, id: c.id },
     name: c.name,
-    digitalId: c.digitalId,
+    digitalId: contactPrimaryId(c),
     key: rxGroupListMemberKey({ ref: { kind: 'digitalContact', id: c.id } }),
   }));
 }

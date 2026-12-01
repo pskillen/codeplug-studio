@@ -936,8 +936,13 @@ describe('analogue + digital channel type follows the primary mode (#1456)', () 
       expect(dtos.get('nxdn-fm')?.mode).toBe('fixed-digital');
     });
 
-    it('writes an FM-primary FM + DMR + NXDN channel as fixed-analog', () => {
-      expect(dtos.get('fm-dmr-nxdn')).toMatchObject({ mode: 'fixed-analog', colorCode: 3 });
+    it('splits an FM-primary FM + DMR + NXDN channel into FM+DMR and FM+NXDN records', () => {
+      // DMR and NXDN never share a record (D126); each copy carries the FM half and transmits FM.
+      expect(dtos.get('fm-dmr-nxdn-D')).toMatchObject({ mode: 'fixed-analog', colorCode: 3 });
+      expect(dtos.get('fm-dmr-nxdn-D')?.nxdn).toBeUndefined();
+      expect(dtos.get('fm-dmr-nxdn-NX')).toMatchObject({ mode: 'fixed-analog' });
+      expect(dtos.get('fm-dmr-nxdn-NX')?.nxdn).toBeDefined();
+      expect(dtos.get('fm-dmr-nxdn-NX')?.colorCode).toBeUndefined();
     });
   });
 });

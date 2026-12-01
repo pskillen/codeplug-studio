@@ -392,3 +392,23 @@ describe('AT-D890 DMR banks keep only DMR talk groups and contacts (#1438)', () 
     expect(warningTexts(project(dmrOnly)).some((t) => t.includes('are not DMR'))).toBe(false);
   });
 });
+
+describe('M17 contacts stay out of a radio with no callsign contacts (#2057)', () => {
+  const m17Contact = {
+    ...newDigitalContact(P, 'Paddy M17', 0, 'm17'),
+    id: 'dc-m17',
+    callsign: 'MM9PDY',
+  };
+  const library: LibrarySlice = { ...emptyLibrary(), digitalContacts: [m17Contact, dcA] };
+
+  it('writes only the DMR contact and adds one info note', () => {
+    const projection = project(library);
+    const names = (projection.organisation.talkGroups ?? []).map((row) => row.wireName);
+    expect(names).not.toContain('Paddy M17');
+    expect(warningTexts(projection)).toContain(
+      '1 M17 contact was left out: this format has no M17 contacts.',
+    );
+    // An info note only: nothing about "not DMR", which is a problem warning.
+    expect(warningTexts(projection).some((text) => text.includes('are not DMR'))).toBe(false);
+  });
+});

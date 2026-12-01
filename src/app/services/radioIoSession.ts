@@ -16,7 +16,11 @@ import {
 import { summariseRadioFoundryBuild } from '@core/radios/radiofoundry/firmware.ts';
 import { resolveAtD890ScanListTiming } from '@core/radios/anytone/at-d890uv/scanListWireDefaults.ts';
 import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
-import { assemble, type LibrarySlice } from '@core/services/assemble.ts';
+import {
+  assemble,
+  exportChannelEligibilityWarnings,
+  type LibrarySlice,
+} from '@core/services/assemble.ts';
 import {
   isRadioCloneHydrationBag,
   type RadioCloneHydrationBag,
@@ -516,6 +520,10 @@ export async function prepareRadioWriteImage(
   channels: readonly RadioChannelDto[];
   /** An assembled channel has an M17 mode profile. Vendor-neutral; not a radio wire field. */
   includesM17?: boolean;
+  /** An assembled channel has an NXDN mode profile. Vendor-neutral; not a radio wire field. */
+  includesNxdn?: boolean;
+  /** M17 contacts the write would store, when the radio keeps them. */
+  m17ContactCount?: number;
   /** AT-D890UV MM9PDY with NXDN content or a default NXDN ID: the projection to use if the radio has NXDN enabled. */
   nxdn?: AtD890NxdnWriteVariant;
   /** DM-32 RadioFoundry: serialised codeplug and the addresses that serialiser stored. */
@@ -603,10 +611,13 @@ export async function prepareRadioWriteImage(
     egress,
     projectionContext,
   );
+  // The same "left out / skipped" notes a file export shows, as info: what the radio did not get.
+  const droppedNotes = exportChannelEligibilityWarnings(build, library);
   const warnings = [
     ...projectionWarnings,
     ...projection.warnings,
     ...(radioFoundry?.warnings ?? []),
+    ...droppedNotes,
   ];
   const organisation: RadioWriteOrganisation = { ...projection.organisation };
   if (radioFoundry && radioFoundryOptions) {
@@ -636,7 +647,7 @@ export async function prepareRadioWriteImage(
     nxdn = {
       channels: withNxdn.channels,
       organisation: { ...withNxdn.organisation },
-      warnings: [...projectionWarnings, ...withNxdn.warnings],
+      warnings: [...projectionWarnings, ...withNxdn.warnings, ...droppedNotes],
     };
   }
   return {
@@ -645,6 +656,10 @@ export async function prepareRadioWriteImage(
     organisation,
     channels: projection.channels,
     includesM17: assembledHasM17Channels(assembled),
+    includesNxdn: assembled.channels.some((row) =>
+      row.entity.modeProfiles.some((profile) => profile.mode === 'nxdn'),
+    ),
+    ...(radioFoundry?.m17ContactCount ? { m17ContactCount: radioFoundry.m17ContactCount } : {}),
     ...(nxdn ? { nxdn } : {}),
     ...(radioFoundry
       ? {

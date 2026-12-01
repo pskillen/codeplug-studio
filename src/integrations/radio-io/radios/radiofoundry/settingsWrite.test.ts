@@ -91,6 +91,7 @@ function mergingSource(
       ownsChannelTable: true,
       channelTags: partial.channelTags ?? new Map(),
       ...(partial.callsignRecord ? { callsignRecord: partial.callsignRecord } : {}),
+      ...(partial.nxdnUnitIdRecord ? { nxdnUnitIdRecord: partial.nxdnUnitIdRecord } : {}),
     },
   };
 }
@@ -248,6 +249,33 @@ describe('RadioFoundry settings merge write', () => {
     expect([...entries[1]!.value.subarray(0, 10)]).toEqual([...next]);
     expect([...entries[1]!.value.subarray(10)]).toEqual([0xab, 0xcd]);
     expect([...entries[2]!.value]).toEqual([...TAG]);
+  });
+
+  it('writes an NXDN tag and the NXDN unit ID, and keeps the other records', async () => {
+    const { pipe, proto } = await connectScripted();
+    pipe.block(SETTINGS_AREA_ADDRESS).set(
+      sector([
+        { key: 0x0300, value: Uint8Array.of(0x11, 0x22) },
+        // An older unit ID with a byte past the two Studio writes: that byte stays.
+        { key: 0x0a04, value: Uint8Array.of(0x01, 0x00, 0xee) },
+        { key: 0x0a06, value: encodeM17CallsignRecord('MM9PDY')! },
+      ]),
+    );
+    const nxdnTag = Uint8Array.of(4, 0xff, 0xa9, 0x18, 0x01, 0x04, 0x05, 0x89);
+    proto.armWriteSource(
+      mergingSource({
+        channelTags: new Map([[1, nxdnTag]]),
+        nxdnUnitIdRecord: Uint8Array.of(0xd2, 0x04),
+      }),
+    );
+    await proto.download({ progressStage: 'Pre-write read' });
+    await proto.upload(ignoredImage(), {});
+    const entries = readRadioFoundrySettingsArea(pipe.block(SETTINGS_AREA_ADDRESS)).entries;
+    const byKey = new Map(entries.map((entry) => [entry.key, [...entry.value]]));
+    expect(byKey.get(0x0400)).toEqual([...nxdnTag]);
+    expect(byKey.get(0x0a04)).toEqual([0xd2, 0x04, 0xee]);
+    expect(byKey.get(0x0300)).toEqual([0x11, 0x22]);
+    expect(byKey.get(0x0a06)).toEqual([...encodeM17CallsignRecord('MM9PDY')!]);
   });
 
   it('drops every old channel tag on an FM write and leaves a write that does not own the table', async () => {

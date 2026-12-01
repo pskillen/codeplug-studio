@@ -24,6 +24,7 @@ import {
   mxnPolicyForRadioTarget,
   type MxNExpansionPolicy,
 } from '@core/import-export/channelExpansion/mxnPolicy.ts';
+import { resolveChannelPrimaryMode } from '@core/domain/modeProfiles.ts';
 import { scratchWireKey } from '@core/import-export/channelExpansion/channelOverrideKey.ts';
 
 export type MxNChannelRowKind = 'lean' | 'talkGroup' | 'scratch';
@@ -39,6 +40,13 @@ export interface ExpandedMxNChannelRow {
   rxGroupListId: string | null;
   rowKind: MxNChannelRowKind;
   expansionNote?: string;
+  /**
+   * Every mode profile this one radio record holds (an FM+DMR record lists both). `modeProfile`
+   * stays the profile the row was fanned out from.
+   */
+  recordProfiles?: ChannelModeProfile[];
+  /** The mode the record transmits in. */
+  txMode?: ChannelMode;
 }
 
 export interface ResolveMxNSiteWireNameContext {
@@ -167,7 +175,7 @@ function appendScratchRow(
   channel: Channel,
   baseWireName: string,
   dmrProfile: ChannelModeProfileDMR,
-  rows: ExpandedMxNChannelRow[],
+  rows: RawMxNRow[],
   exportOptions: CpsExportOptions,
   profileId: string | undefined,
   reserved: Set<string>,
@@ -194,7 +202,7 @@ function dualModeDmrLeanRow(
   channel: Channel,
   baseWireName: string,
   dmrProfile: ChannelModeProfileDMR,
-): ExpandedMxNChannelRow {
+): RawMxNRow {
   return {
     sourceChannelId: channel.id,
     key: channel.id,
@@ -211,11 +219,11 @@ function leanDmrRow(
   channel: Channel,
   baseWireName: string,
   dmrProfile: ChannelModeProfileDMR,
-): ExpandedMxNChannelRow {
+): RawMxNRow {
   return dualModeDmrLeanRow(channel, baseWireName, dmrProfile);
 }
 
-function toLeanRows(siteRows: ExpandedChannelWireRow[]): ExpandedMxNChannelRow[] {
+function toLeanRows(siteRows: ExpandedChannelWireRow[]): RawMxNRow[] {
   return siteRows.map((row) => ({
     sourceChannelId: row.sourceChannelId,
     key: row.key,
@@ -232,8 +240,45 @@ function defaultSiteWireName(assembledChannel: AssembledChannel): string {
   return assembledChannel.wireNameOverride ?? assembledChannel.wireName;
 }
 
+type RawMxNRow = Omit<ExpandedMxNChannelRow, 'recordProfiles' | 'txMode'>;
+
+/** An expanded row that says which profiles it holds and what it transmits in. */
+export type ExpandedMxNChannelRowWithRecord = ExpandedMxNChannelRow &
+  Required<Pick<ExpandedMxNChannelRow, 'recordProfiles' | 'txMode'>>;
+
+/** The profiles a record holds: the row's own profile, plus the channel's FM half on a DMR row. */
+function recordProfilesFor(row: RawMxNRow, channel: Channel): ChannelModeProfile[] {
+  if (row.modeProfile.mode !== 'dmr') return [row.modeProfile];
+  const analog = channel.modeProfiles.filter(isAnalogProfile);
+  return analog.length > 0 ? [...analog, row.modeProfile] : [row.modeProfile];
+}
+
+function mainTxMode(channel: Channel, profiles: readonly ChannelModeProfile[]): ChannelMode {
+  const modes = profiles.map((profile) => profile.mode);
+  const primary = resolveChannelPrimaryMode(channel);
+  if (primary != null && modes.includes(primary)) return primary;
+  return modes[0] ?? 'fm';
+}
+
+function withRecordFields(
+  rows: RawMxNRow[],
+  channel: Channel,
+  policy: MxNExpansionPolicy | null,
+): ExpandedMxNChannelRowWithRecord[] {
+  return rows.map((row) => {
+    const recordProfiles = recordProfilesFor(row, channel);
+    const mixed = recordProfiles.length > 1;
+    const txMode: ChannelMode = !mixed
+      ? row.mode
+      : policy?.digitalFirstTalkGroupCopies && row.rowKind === 'talkGroup'
+        ? 'dmr'
+        : mainTxMode(channel, recordProfiles);
+    return { ...row, recordProfiles, txMode };
+  });
+}
+
 /** Expand one assembled channel into projection rows (RX-list fan-out + optional scratch). */
-export function expandMxNChannelWireRows(
+function expandMxNChannelWireRowsRaw(
   assembledChannel: AssembledChannel,
   assembled: AssembledBuild,
   library: MultiTalkGroupLibrarySlice,
@@ -242,7 +287,7 @@ export function expandMxNChannelWireRows(
   reserved = new Set<string>(),
   warnings: ExportWarning[] = [],
   resolveSiteWireName?: ExpandAllMxNChannelsArgs['resolveSiteWireName'],
-): ExpandedMxNChannelRow[] {
+): RawMxNRow[] {
   const exportOptions = mxnExportOptions(assembled, options);
   const profileId = exportOptions.profileId;
   const channel = assembledChannel.entity;
@@ -277,7 +322,7 @@ export function expandMxNChannelWireRows(
         reserved,
         warnings,
       );
-      const rows: ExpandedMxNChannelRow[] = expanded.map((row) => {
+      const rows: RawMxNRow[] = expanded.map((row) => {
         const modeProfile = policy.applyMemberTimeslotOverride
           ? withTimeslot(dmrProfile, memberTimeslotOverride(members, row.memberRef))
           : row.modeProfile;
@@ -346,11 +391,40 @@ export function expandMxNChannelWireRows(
   return toLeanRows(siteRows);
 }
 
+/** Expand one assembled channel into projection rows (RX-list fan-out + optional scratch). */
+export function expandMxNChannelWireRows(
+  assembledChannel: AssembledChannel,
+  assembled: AssembledBuild,
+  library: MultiTalkGroupLibrarySlice,
+  policy: MxNExpansionPolicy,
+  options?: CpsExportOptions,
+  reserved = new Set<string>(),
+  warnings: ExportWarning[] = [],
+  resolveSiteWireName?: ExpandAllMxNChannelsArgs['resolveSiteWireName'],
+): ExpandedMxNChannelRowWithRecord[] {
+  return withRecordFields(
+    expandMxNChannelWireRowsRaw(
+      assembledChannel,
+      assembled,
+      library,
+      policy,
+      options,
+      reserved,
+      warnings,
+      resolveSiteWireName,
+    ),
+    assembledChannel.entity,
+    policy,
+  );
+}
+
 /**
  * Expand all assembled channels for an MxN-capable radio target.
  * When the radio target lacks MxNChannelExpansion (or has no policy), returns lean rows only.
  */
-export function expandAllMxNChannels(args: ExpandAllMxNChannelsArgs): ExpandedMxNChannelRow[] {
+export function expandAllMxNChannels(
+  args: ExpandAllMxNChannelsArgs,
+): ExpandedMxNChannelRowWithRecord[] {
   const { assembled, library, radioTargetId, options, resolveSiteWireName } = args;
   const warnings = args.warnings ?? [];
   const policy = mxnPolicyForRadioTarget(radioTargetId);
@@ -363,7 +437,7 @@ export function expandAllMxNChannels(args: ExpandAllMxNChannelsArgs): ExpandedMx
       expandModes: false,
       expandRxGroupLists: false,
     };
-    const rows: ExpandedMxNChannelRow[] = [];
+    const rows: ExpandedMxNChannelRowWithRecord[] = [];
     for (const assembledChannel of assembled.channels) {
       const siteWireName = resolveSiteWireName
         ? resolveSiteWireName(assembledChannel, {
@@ -383,13 +457,13 @@ export function expandAllMxNChannels(args: ExpandAllMxNChannelsArgs): ExpandedMx
         reserved,
         warnings,
       );
-      rows.push(...toLeanRows(siteRows));
+      rows.push(...withRecordFields(toLeanRows(siteRows), assembledChannel.entity, null));
     }
     return rows;
   }
 
   const reserved = new Set<string>();
-  const rows: ExpandedMxNChannelRow[] = [];
+  const rows: ExpandedMxNChannelRowWithRecord[] = [];
   for (const assembledChannel of assembled.channels) {
     rows.push(
       ...expandMxNChannelWireRows(

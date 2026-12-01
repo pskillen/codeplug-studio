@@ -69,7 +69,7 @@ export function serialiseDm32ChannelRow(
   const nativeDual = profiles.length > 1 && row.key === row.sourceChannelId;
 
   const channelType = nativeDual
-    ? formatDm32ChannelTypeWire(row.mode, true, profiles)
+    ? formatDm32ChannelTypeWire(row.txMode ?? row.mode, true, profiles)
     : isDmrMode(row.mode)
       ? 'Digital'
       : 'Analog';
