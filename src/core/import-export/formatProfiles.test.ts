@@ -11,6 +11,7 @@ describe('formatProfiles', () => {
   it('lists CHIRP profiles for UI', () => {
     const profiles = getFormatProfiles('chirp');
     expect(profiles.map((p) => p.profileId).sort()).toEqual([
+      'chirp-kt-wp12',
       'chirp-rt95',
       'chirp-uv21',
       'chirp-uv5r',
