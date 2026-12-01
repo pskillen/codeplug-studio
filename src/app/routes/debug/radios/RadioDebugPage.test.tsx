@@ -1,3 +1,4 @@
+import { RadioIoError } from '@integrations/radio-io/kit/errors.ts';
 import { packRadioBackupZip } from '@integrations/radio-io/backup/index.ts';
 import { chooseCategory } from '@app/components/debug/memoryCategoriesTestUtils.ts';
 import {
@@ -292,6 +293,25 @@ describe('Mini shared page read', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read radio' }));
     expect(await screen.findByText('Synthetic read error')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Read radio' })).toBeInTheDocument();
+  });
+  it('shows the debug text of a failed read and logs it to the console', async () => {
+    const err = new RadioIoError('protocol', 'The radio restarted during the read.');
+    err.debugText = 'Ident reply: 55 61 72 74 20 66 75 6e\nTX 55 20 18 11';
+    fake.run.mockRejectedValueOnce(err);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Read radio' }));
+    expect(await screen.findByText('The radio restarted during the read.')).toBeInTheDocument();
+    expect(screen.getByTestId('debug-read-error-detail').textContent).toContain(
+      'Ident reply: 55 61 72 74',
+    );
+    expect(screen.getByRole('button', { name: 'Copy debug text' })).toBeInTheDocument();
+    expect(log).toHaveBeenCalledWith(
+      '[radio-debug] read failed:',
+      'The radio restarted during the read.',
+      expect.stringContaining('Ident reply'),
+    );
+    log.mockRestore();
   });
 });
 

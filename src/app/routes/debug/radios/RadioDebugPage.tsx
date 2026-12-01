@@ -21,6 +21,7 @@ import {
   type DebugOpenPort,
 } from '@integrations/radio-io/debugHandoff.ts';
 import { parseRadioBackupZip } from '@integrations/radio-io/backup/index.ts';
+import { RadioIoError } from '@integrations/radio-io/kit/errors.ts';
 import { getRadioDescriptor } from '@integrations/radio-io/registry.ts';
 import { useEffect, useRef, useState } from 'react';
 import { radioBackupFileName } from '@app/services/radioBackupRead.ts';
@@ -299,6 +300,9 @@ function RadioDebugProfile({
   // Keyed `${slug}:${optionId}` so a tick on one radio never carries to another.
   const [captureOptions, setCaptureOptions] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string>();
+  /** The failed read's debug text (ident reply hex, frame trace), when the error carried one. */
+  const [errorDetail, setErrorDetail] = useState<string>();
+  const [errorCopied, setErrorCopied] = useState(false);
   const [archiveSwitch, setArchiveSwitch] = useState<{
     sibling: RadioDebugDescriptor;
     bytes: Uint8Array;
@@ -362,6 +366,8 @@ function RadioDebugProfile({
     onReadingChange(true);
     controller.current = new AbortController();
     setError(undefined);
+    setErrorDetail(undefined);
+    setErrorCopied(false);
     try {
       const result = await descriptor.capture({
         signal: controller.current.signal,
@@ -385,7 +391,11 @@ function RadioDebugProfile({
       if (err instanceof DebugWrongFirmwareError) {
         onWrongFirmware(err);
       } else {
-        setError(err instanceof Error ? err.message : 'Radio read failed.');
+        const message = err instanceof Error ? err.message : 'Radio read failed.';
+        setError(message);
+        const detail = err instanceof RadioIoError ? err.debugText : undefined;
+        setErrorDetail(detail);
+        console.error('[radio-debug] read failed:', message, detail ?? '');
       }
     } finally {
       controller.current = null;
@@ -438,7 +448,27 @@ function RadioDebugProfile({
       ) : null}
       {error && (
         <Alert color="red" title="Operation failed">
-          {error}
+          <Text size="sm">{error}</Text>
+          {errorDetail ? (
+            <details open style={{ marginTop: 8 }} data-testid="debug-read-error-detail">
+              <summary>Debug details</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0' }}>
+                {errorDetail}
+              </pre>
+              <Button
+                variant="default"
+                size="xs"
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(`${error}\n\n${errorDetail}`)
+                    .then(() => setErrorCopied(true))
+                    .catch(() => setErrorCopied(false));
+                }}
+              >
+                {errorCopied ? 'Copied' : 'Copy debug text'}
+              </Button>
+            </details>
+          ) : null}
         </Alert>
       )}
       {archive && (

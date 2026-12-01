@@ -23,4 +23,12 @@ describe('captureKtWp12Pipe', () => {
     expect(fake.magics).toBe(1);
     expect(fake.readEnds).toBe(1);
   });
+
+  it('a read that fails at ident carries the ident reply hex and trace in debugText', async () => {
+    const fake = new FakeBtechRadio(buildSyntheticBtechImage(L), { fingerprint: 'XX0000' });
+    const err = await captureKtWp12Pipe(fake).catch((e) => e);
+    expect(err.message).toContain('Nothing was changed on the radio.');
+    expect(err.debugText).toContain('Ident reply:');
+    expect(err.debugText).toContain('TX');
+  });
 });
