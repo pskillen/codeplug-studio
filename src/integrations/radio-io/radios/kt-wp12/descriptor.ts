@@ -14,6 +14,7 @@ import { checkBtechWriteProjection } from '../btech-family/checkWriteProjection.
 import { createBtechPlanStages } from '../btech-family/plannedStages.ts';
 import { createBtechCloneProtocol } from '../btech-family/protocol.ts';
 import { btechWritePreflight } from '../btech-family/writePreflight.ts';
+import { createBtechWriteVerifyHooks } from '../btech-family/writeVerifyHooks.ts';
 import { readKtWp12IntoLibrary } from './readIntoLibrary.ts';
 
 export const KT_WP12_DESCRIPTOR: RadioDescriptor = {
@@ -42,6 +43,7 @@ export const KT_WP12_DESCRIPTOR: RadioDescriptor = {
   planStages: createBtechPlanStages(KT_WP12_LAYOUT),
   checkWriteProjection: (prepared) => checkBtechWriteProjection(KT_WP12_LAYOUT, prepared),
   writePreflight: btechWritePreflight(KT_WP12_LAYOUT),
+  writeVerify: createBtechWriteVerifyHooks(KT_WP12_LAYOUT),
   hydration: {
     extractHydration: (image, meta) => extractBtechHydration(KT_WP12_LAYOUT, image, meta),
     mergeChannelsIntoHydration: (bag, channels, organisation) =>
