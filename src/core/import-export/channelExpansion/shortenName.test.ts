@@ -118,3 +118,19 @@ describe('channelWireNamePreviewExamples', () => {
     expect(callsignName?.limited.length).toBeLessThanOrEqual(16);
   });
 });
+
+describe('hyphenated repeater callsigns', () => {
+  it('keeps the -S/-C/-R/-P suffix so sibling repeaters stay distinct', () => {
+    const names = ['S', 'C', 'R', 'P'].map((x) => shortenWireName(`GB3IM-${x} — Douglas Iom`, 16));
+    expect(names).toEqual(['GB3IM-S Iom', 'GB3IM-C Iom', 'GB3IM-R Iom', 'GB3IM-P Iom']);
+    expect(new Set(names).size).toBe(4);
+  });
+
+  it('finalizeWireName reports no collision for siblings', () => {
+    const reserved = new Set<string>();
+    for (const x of ['S', 'C', 'R', 'P']) {
+      const r = finalizeWireName(`GB3IM-${x} — Douglas Iom`, reserved, 16);
+      expect(r.collided).toBe(false);
+    }
+  });
+});
