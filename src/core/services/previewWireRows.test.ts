@@ -883,6 +883,11 @@ describe('previewWireRows', () => {
       'anytone-at-d890uv',
       'radio-io-at-d890uv',
       'radio-io-at-d890uv-mm9pdy',
+      // DM-32, OpenGD77 and NeonPlug write every contact as DMR, so they take the same cut.
+      'dm32-baofeng-dm32uv',
+      'radio-io-dm32uv',
+      'opengd77-1701',
+      'neonplug-dm32uv',
     ] as const) {
       it(`marks NXDN talk groups and contacts as not written (${profileId})`, () => {
         const build = newFormatBuild(projectId, profileId);
@@ -959,8 +964,8 @@ describe('previewWireRows', () => {
       expect(note('radiofoundry-dm32uv')?.displayLabel).toBe('Paddy (M17 MM9PDY)');
     });
 
-    it('leaves NXDN rows alone for other radios', () => {
-      const build = newFormatBuild(projectId, 'opengd77-1701');
+    it('leaves NXDN rows alone for a radio that writes them', () => {
+      const build = newFormatBuild(projectId, 'radiofoundry-dm32uv');
       const rows = previewWireRows(build, library, 'talkGroup');
       expect(rows.some((row) => row.expansionNote === PREVIEW_ROW_NOT_DMR_NOTE)).toBe(false);
     });

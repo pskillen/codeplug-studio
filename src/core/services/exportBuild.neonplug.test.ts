@@ -5,11 +5,13 @@ import {
   emptyLibrary,
   newAprsConfiguration,
   newChannel,
+  newDigitalContact,
   newRadioBuildForProfile,
   newRxGroupList,
   newTalkGroup,
 } from '@core/domain/factories.ts';
 import type { Channel } from '@core/models/library.ts';
+import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import type { LibrarySlice } from '@core/services/assemble.ts';
 import { exportBuildZip } from './exportBuild.ts';
 import type { NeonplugCodeplugData } from '@core/import-export/formats/neonplug/wireTypes.ts';
@@ -113,6 +115,37 @@ describe('exportBuildZip neonplug', () => {
       power: 'Medium',
       contactId: 0,
     });
+  });
+
+  it('writes DMR contacts only: an NXDN or P25 contact is never a DMR contact with its number', () => {
+    const { build, egress } = newRadioBuildForProfile(projectId, 'neonplug-dm32uv', 'Neon DM32');
+    const several = {
+      ...newDigitalContact(projectId, 'Bo Both', 2_340_002, 'dmr'),
+      modes: ['dmr', 'nxdn'] as DigitalChannelMode[],
+      nxdnId: 45_678,
+    };
+    const { zip, warnings } = exportBuildZip({
+      build,
+      egress,
+      library: {
+        ...libraryOf(dmrChannel('ch-dmr', 'GB7EM')),
+        talkGroups: [newTalkGroup(projectId, 'NX Wide', 64_999, 'nxdn')],
+        digitalContacts: [
+          newDigitalContact(projectId, 'Alice DMR', 2_340_001, 'dmr'),
+          newDigitalContact(projectId, 'Nora NXDN', 41_234, 'nxdn'),
+          newDigitalContact(projectId, 'Pete P25', 7_654_321, 'p25'),
+          several,
+        ],
+      },
+      options: { shortenNames: false },
+    });
+    expect(parseZip(zip).contacts.map((contact) => [contact.name, contact.dmrId])).toEqual([
+      ['Alice DMR', 2_340_001],
+      ['Bo Both', 2_340_002],
+    ]);
+    expect(warnings.map(formatExportWarning).some((line) => line.includes('are not DMR'))).toBe(
+      true,
+    );
   });
 
   it('exports UV5R-Mini using flat-memory slot numbers', () => {

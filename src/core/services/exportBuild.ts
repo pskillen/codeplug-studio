@@ -41,6 +41,8 @@ import { dedupeWarnings } from '@core/import-export/dedupeWarnings.ts';
 import { applyCpsDigitalDirectoryProjection } from '@core/domain/cpsDigitalDirectoryProjection.ts';
 import {
   formatWritesM17Contacts,
+  hasDmrOnlyContactBanks,
+  keepDmrTalkGroupsAndContacts,
   leaveOutM17Contacts,
 } from '@core/import-export/dmrContactBanks.ts';
 import type { CpsExportOptions, ExportResult, FormatId } from '@core/import-export/types.ts';
@@ -135,7 +137,13 @@ function assembleForExport(
   const withoutM17 = formatWritesM17Contacts(egress.formatId)
     ? baseAssembled
     : leaveOutM17Contacts(baseAssembled, m17Notes);
-  const { assembled, warnings } = applyCpsDigitalDirectoryProjection(withoutM17, exportOptions);
+  // DM-32, OpenGD77 and NeonPlug write every talk group and contact as DMR. The Anytone CSV
+  // makes the same cut in its own prepare step.
+  const dmrOnly =
+    egress.formatId !== 'anytone' && hasDmrOnlyContactBanks(egress.formatId, egress.profileId)
+      ? keepDmrTalkGroupsAndContacts(withoutM17, m17Notes)
+      : withoutM17;
+  const { assembled, warnings } = applyCpsDigitalDirectoryProjection(dmrOnly, exportOptions);
   return { assembled, projectionWarnings: [...m17Notes, ...warnings] };
 }
 

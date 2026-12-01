@@ -25,6 +25,7 @@
  * {@link getProfileExportLimits}; format-specific *composition* stays in
  * `@core/import-export/formats/<format>/` and is not referenced here.
  */
+import { entityHasMode, type DigitalModeCarrier } from '@core/domain/digitalContactModes.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import type { BuildEntityOverride } from '@core/models/radioBuild.ts';
 import { overrideByEntityId } from '@core/domain/formatBuildOverrides.ts';
@@ -241,8 +242,8 @@ function candidatesForKind(
   options: CpsExportOptions,
   digitalMode?: DigitalChannelMode,
 ): CandidateEntityWithSource[] {
-  const inMode = (entity: { mode?: DigitalChannelMode | null }) =>
-    digitalMode === undefined || (entity.mode ?? 'dmr') === digitalMode;
+  const inMode = (entity: DigitalModeCarrier) =>
+    digitalMode === undefined || entityHasMode(entity, digitalMode);
   switch (entityKind) {
     case 'channel':
       return library.channels.map((channel) => ({

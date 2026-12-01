@@ -145,10 +145,12 @@ import {
   type ExportWarning,
 } from '@core/import-export/exportWarning.ts';
 import {
+  isDigitalEntityOfMode,
   isDmrDigitalEntity,
   keepDmrTalkGroupsAndContacts,
   keepDigitalModeTalkGroupsAndContacts,
   leaveOutM17Contacts,
+  hasDmrOnlyContactBanks,
 } from '@core/import-export/dmrContactBanks.ts';
 
 /**
@@ -781,7 +783,7 @@ export function assembledHasNxdnContent(assembled: AssembledBuild): boolean {
   return (
     assembledHasNxdnChannels(assembled) ||
     assembled.talkGroups.some((row) => row.entity.mode === 'nxdn') ||
-    assembled.digitalContacts.some((row) => row.entity.mode === 'nxdn')
+    assembled.digitalContacts.some((row) => isDigitalEntityOfMode(row.entity, 'nxdn'))
   );
 }
 
@@ -1937,12 +1939,13 @@ export function buildRadioWriteProjection(
 ): RadioWriteProjection {
   const warnings: ExportWarning[] = [];
   const nxdnOn = isMm9pdyAtD890RadioIoProfileId(egress.profileId) && context?.atD890Nxdn === true;
-  // AT-D890: the talk-group, Contacts and ID-database banks are DMR-only; NXDN etc. stay out.
+  // AT-D890, DM-32, OpenGD77: the talk-group, Contacts and ID-database banks are DMR-only; NXDN
+  // etc. stay out (the AT-D890's NXDN bank is built from the source, further down).
   // Only RadioFoundry has a contact that holds a callsign; elsewhere M17 contacts stay out, with a note.
   const withoutM17 = isRadioFoundryRadioIoProfileId(egress.profileId)
     ? sourceAssembled
     : leaveOutM17Contacts(sourceAssembled, warnings);
-  const assembled = isAtD890RadioIoProfileId(egress.profileId)
+  const assembled = hasDmrOnlyContactBanks(egress.formatId, egress.profileId)
     ? keepDmrTalkGroupsAndContacts(withoutM17, warnings)
     : withoutM17;
   const dualBank = context?.dualBank;

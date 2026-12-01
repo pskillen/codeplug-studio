@@ -72,10 +72,13 @@ import { usesAtD890AirbandBankSplit } from './anytoneChannelBanks.ts';
 import {
   formatWritesM17Contacts,
   isDmrDigitalEntity,
+  isM17OnlyContact,
+  hasDmrOnlyContactBanks,
 } from '@core/import-export/dmrContactBanks.ts';
-import { isAtD890RadioIoProfileId } from '@core/import-export/formats/radio-io/profiles.ts';
 import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfiles.ts';
-import { digitalContactAddressLabel, isM17Contact } from '@core/domain/m17Contacts.ts';
+import { digitalContactAddressLabel } from '@core/domain/m17Contacts.ts';
+import { isAtD890RadioIoProfileId } from '@core/import-export/formats/radio-io/profiles.ts';
+import { contactModes } from '@core/domain/digitalContactModes.ts';
 
 export type WirePreviewEntityKind =
   'channel' | 'zone' | 'scanList' | 'talkGroup' | 'contact' | 'rxGroupList';
@@ -397,16 +400,18 @@ export function previewWireRows(
   const profileId = defaultEgress?.profileId;
   const atD890AirbandBankSplit = usesAtD890AirbandBankSplit(profileId);
   const projection = assemble(build, library, { formatId, profileId });
-  // Same rule as keepDmrTalkGroupsAndContacts at the AT-D890 Write and Anytone CSV boundaries.
-  const dmrOnlyContactBanks =
+  // Same rule as keepDmrTalkGroupsAndContacts at every DMR-only export and Write boundary.
+  const dmrOnlyContactBanks = hasDmrOnlyContactBanks(formatId, profileId);
+  // Names are made unique within the DMR bank only at the AT-D890 Write and in the Anytone CSV
+  // export; the other DMR-only formats make them unique across the library, then cut.
+  const namesPerBank =
     formatId === 'anytone' || (profileId != null && isAtD890RadioIoProfileId(profileId));
-  // Names are made unique within the DMR bank only, as at Write and in the Anytone CSV export.
-  const bankMode: DigitalChannelMode | undefined = dmrOnlyContactBanks ? 'dmr' : undefined;
+  const bankMode: DigitalChannelMode | undefined = namesPerBank ? 'dmr' : undefined;
   const notWrittenAsNonDmr = (entity: Parameters<typeof isDmrDigitalEntity>[0]) =>
     dmrOnlyContactBanks && !isDmrDigitalEntity(entity);
   // Same rule as leaveOutM17Contacts at every export and Write boundary but RadioFoundry's.
-  const m17ContactNotWritten = (entity: Parameters<typeof isM17Contact>[0]) =>
-    isM17Contact(entity) &&
+  const m17ContactNotWritten = (entity: Parameters<typeof isM17OnlyContact>[0]) =>
+    isM17OnlyContact(entity) &&
     !formatWritesM17Contacts(formatId) &&
     !(profileId != null && isRadioFoundryRadioIoProfileId(profileId));
   // Same settings resolveWireNames uses internally — kept alongside so expansion helpers
@@ -812,9 +817,9 @@ export function previewWireRows(
             contact.id,
             contact.id,
             'contact',
-            isM17Contact(contact)
-              ? `${contact.name} (M17 ${digitalContactAddressLabel(contact)})`
-              : `${contact.name} (digital ${contact.digitalId})`,
+            `${contact.name} (${contactModes(contact)
+              .map((mode) => mode.toUpperCase())
+              .join(', ')} ${digitalContactAddressLabel(contact)})`,
             resolution,
             build.contactOverrides,
             m17ContactNotWritten(contact)
