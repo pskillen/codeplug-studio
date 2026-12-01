@@ -37,6 +37,7 @@ import {
   isDm32RadioIoProfileId,
   isMm9pdyAtD890RadioIoProfileId,
   isMm9pdyDm32RadioIoProfileId,
+  isRadioFoundryRadioIoProfileId,
 } from '@core/import-export/formatProfiles.ts';
 import {
   isMm9pdyRt95RadioIoProfileId,
@@ -147,6 +148,7 @@ import {
   isDmrDigitalEntity,
   keepDmrTalkGroupsAndContacts,
   keepDigitalModeTalkGroupsAndContacts,
+  leaveOutM17Contacts,
 } from '@core/import-export/dmrContactBanks.ts';
 
 /**
@@ -1936,9 +1938,13 @@ export function buildRadioWriteProjection(
   const warnings: ExportWarning[] = [];
   const nxdnOn = isMm9pdyAtD890RadioIoProfileId(egress.profileId) && context?.atD890Nxdn === true;
   // AT-D890: the talk-group, Contacts and ID-database banks are DMR-only; NXDN etc. stay out.
+  // Only RadioFoundry has a contact that holds a callsign; elsewhere M17 contacts stay out, with a note.
+  const withoutM17 = isRadioFoundryRadioIoProfileId(egress.profileId)
+    ? sourceAssembled
+    : leaveOutM17Contacts(sourceAssembled, warnings);
   const assembled = isAtD890RadioIoProfileId(egress.profileId)
-    ? keepDmrTalkGroupsAndContacts(sourceAssembled, warnings)
-    : sourceAssembled;
+    ? keepDmrTalkGroupsAndContacts(withoutM17, warnings)
+    : withoutM17;
   const dualBank = context?.dualBank;
   const includeLibraryContacts = dualBank?.options.includeLibraryContacts ?? true;
   const includeDigitalIdDirectory = dualBank?.options.includeDigitalIdDirectory ?? false;

@@ -1,7 +1,8 @@
 import { libraryDigitalIdSet } from '@core/domain/digitalIdDirectoryProjection.ts';
 import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import type { AssembledBuild } from '@core/services/assemble.ts';
-import { pushGeneralWarning, type ExportWarning } from './exportWarning.ts';
+import { isM17Contact } from '@core/domain/m17Contacts.ts';
+import { pushGeneralInfoWarning, pushGeneralWarning, type ExportWarning } from './exportWarning.ts';
 
 /**
  * Library talk groups and contacts carry a digital `mode`; the factories default it to `'dmr'`.
@@ -105,4 +106,45 @@ export function keepDmrTalkGroupsAndContacts(
   warnings: ExportWarning[],
 ): AssembledBuild {
   return keepDigitalModeTalkGroupsAndContacts(assembled, 'dmr', warnings);
+}
+
+/** Formats whose contact list can hold an M17 contact (a callsign, no numeric ID). */
+const FORMATS_WITH_M17_CONTACTS: ReadonlySet<string> = new Set(['radiofoundry']);
+
+export function formatWritesM17Contacts(formatId: string): boolean {
+  return FORMATS_WITH_M17_CONTACTS.has(formatId);
+}
+
+export function m17ContactsLeftOutNote(count: number): string {
+  return count === 1
+    ? '1 M17 contact was left out: this format has no M17 contacts.'
+    : `${count} M17 contacts were left out: this format has no M17 contacts.`;
+}
+
+/**
+ * Drop M17 contacts for a format that has nowhere to put a callsign contact, with one info
+ * note. They have no numeric ID, so writing one as a DMR contact would give a contact with ID 0.
+ * RX group lists lose those members too.
+ */
+export function leaveOutM17Contacts(
+  assembled: AssembledBuild,
+  warnings: ExportWarning[],
+): AssembledBuild {
+  const skippedIds = new Set<string>();
+  for (const row of assembled.digitalContacts) {
+    if (isM17Contact(row.entity)) skippedIds.add(row.entity.id);
+  }
+  if (skippedIds.size === 0) return assembled;
+  pushGeneralInfoWarning(warnings, m17ContactsLeftOutNote(skippedIds.size));
+  const rxGroupLists = assembled.rxGroupLists.map((row) => {
+    const members = row.entity.members.filter((member) => !skippedIds.has(member.ref.id));
+    return members.length === row.entity.members.length
+      ? row
+      : { ...row, entity: { ...row.entity, members } };
+  });
+  return {
+    ...assembled,
+    digitalContacts: assembled.digitalContacts.filter((row) => !skippedIds.has(row.entity.id)),
+    rxGroupLists,
+  };
 }

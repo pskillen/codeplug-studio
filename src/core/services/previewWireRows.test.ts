@@ -26,6 +26,7 @@ import {
   previewWireRows,
   includedPreviewWireRows,
   isPreviewRowIncludedInExport,
+  PREVIEW_ROW_M17_CONTACT_NOTE,
   PREVIEW_ROW_NOT_DMR_NOTE,
 } from './previewWireRows.ts';
 
@@ -940,6 +941,23 @@ describe('previewWireRows', () => {
         expect(contactRow?.remediation).toBe('none');
       });
     }
+
+    it('marks an M17 contact as not written, except on RadioFoundry', () => {
+      const m17Contact = {
+        ...newDigitalContact(projectId, 'Paddy', 0, 'm17'),
+        id: 'dc-m17',
+        callsign: 'MM9PDY',
+      };
+      const m17Library = { ...library, digitalContacts: [m17Contact, dmrContact] };
+      const note = (profileId: string) =>
+        previewWireRows(newFormatBuild(projectId, profileId), m17Library, 'contact').find(
+          (row) => row.libraryEntityId === m17Contact.id,
+        );
+      expect(note('opengd77-1701')?.expansionNote).toBe(PREVIEW_ROW_M17_CONTACT_NOTE);
+      expect(note('anytone-at-d890uv')?.expansionNote).toBe(PREVIEW_ROW_M17_CONTACT_NOTE);
+      expect(note('radiofoundry-dm32uv')?.expansionNote).not.toBe(PREVIEW_ROW_M17_CONTACT_NOTE);
+      expect(note('radiofoundry-dm32uv')?.displayLabel).toBe('Paddy (M17 MM9PDY)');
+    });
 
     it('leaves NXDN rows alone for other radios', () => {
       const build = newFormatBuild(projectId, 'opengd77-1701');

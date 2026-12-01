@@ -69,8 +69,13 @@ import {
   zoneShowsOnAnytoneDmrBank,
 } from '@core/import-export/formats/anytone/zonePartition.ts';
 import { usesAtD890AirbandBankSplit } from './anytoneChannelBanks.ts';
-import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
+import {
+  formatWritesM17Contacts,
+  isDmrDigitalEntity,
+} from '@core/import-export/dmrContactBanks.ts';
 import { isAtD890RadioIoProfileId } from '@core/import-export/formats/radio-io/profiles.ts';
+import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfiles.ts';
+import { digitalContactAddressLabel, isM17Contact } from '@core/domain/m17Contacts.ts';
 
 export type WirePreviewEntityKind =
   'channel' | 'zone' | 'scanList' | 'talkGroup' | 'contact' | 'rxGroupList';
@@ -85,6 +90,8 @@ export const PREVIEW_ROW_NOT_ANALOGUE_CHIRP_NOTE = 'Not analogue — skipped on 
 
 /** AT-D890 talk-group and contact banks are DMR-only; NXDN etc. are left out on Write and CSV. */
 export const PREVIEW_ROW_NOT_DMR_NOTE = 'Not DMR: not written to this radio';
+/** An M17 contact on a format with no callsign contacts. */
+export const PREVIEW_ROW_M17_CONTACT_NOTE = 'M17 contact: not written by this format';
 
 export const PREVIEW_ROW_OMIT_FROM_EXPORT_NOTE =
   'Not exported as its own zone — channels still export inside parent zones (library setting)';
@@ -397,6 +404,11 @@ export function previewWireRows(
   const bankMode: DigitalChannelMode | undefined = dmrOnlyContactBanks ? 'dmr' : undefined;
   const notWrittenAsNonDmr = (entity: Parameters<typeof isDmrDigitalEntity>[0]) =>
     dmrOnlyContactBanks && !isDmrDigitalEntity(entity);
+  // Same rule as leaveOutM17Contacts at every export and Write boundary but RadioFoundry's.
+  const m17ContactNotWritten = (entity: Parameters<typeof isM17Contact>[0]) =>
+    isM17Contact(entity) &&
+    !formatWritesM17Contacts(formatId) &&
+    !(profileId != null && isRadioFoundryRadioIoProfileId(profileId));
   // Same settings resolveWireNames uses internally — kept alongside so expansion helpers
   // that resolveWireNames doesn't cover (m×n, multi-mode, CHIRP flat memory) stay WYSIWYG too.
   const exportOptions = mergeExportOptions(build, formatId, { profileId }, library);
@@ -800,14 +812,18 @@ export function previewWireRows(
             contact.id,
             contact.id,
             'contact',
-            `${contact.name} (digital ${contact.digitalId})`,
+            isM17Contact(contact)
+              ? `${contact.name} (M17 ${digitalContactAddressLabel(contact)})`
+              : `${contact.name} (digital ${contact.digitalId})`,
             resolution,
             build.contactOverrides,
-            notWrittenAsNonDmr(contact)
-              ? PREVIEW_ROW_NOT_DMR_NOTE
-              : assembled
-                ? undefined
-                : PREVIEW_ROW_NOT_REFERENCED_NOTE,
+            m17ContactNotWritten(contact)
+              ? PREVIEW_ROW_M17_CONTACT_NOTE
+              : notWrittenAsNonDmr(contact)
+                ? PREVIEW_ROW_NOT_DMR_NOTE
+                : assembled
+                  ? undefined
+                  : PREVIEW_ROW_NOT_REFERENCED_NOTE,
             undefined,
             contact.callsign,
           ),

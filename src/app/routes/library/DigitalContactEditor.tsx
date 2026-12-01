@@ -18,6 +18,11 @@ import {
 import { digitalModeSegmentOptions } from '../../lib/channelModes.ts';
 import { parseOptionalInt } from '../../lib/units.ts';
 import { validateDigitalIdForMode } from '@core/domain/validation.ts';
+import {
+  M17_CONTACT_CALLSIGN_ERROR,
+  normalizeM17ContactCallsign,
+} from '@core/domain/m17Address.ts';
+import { findM17ContactWithCallsign } from '@core/domain/m17Contacts.ts';
 import { useEntityEditorUnsavedGuard } from '../../hooks/useEntityFormDirty.ts';
 import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../lib/breakpoints.ts';
 import { referenceCount } from '../../lib/listReferences.ts';
@@ -66,13 +71,17 @@ export function DigitalContactEditor({
   const navigate = useNavigate();
   const isMobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY);
 
+  const isM17 = mode === 'm17';
+  // An M17 contact's callsign is its address: stored in canonical form, with no numeric ID.
+  const m17Callsign = isM17 ? normalizeM17ContactCallsign(callsign) : null;
+
   function buildRow(): DigitalContact {
     return {
       ...base,
-      name: name.trim() || 'Untitled contact',
+      name: name.trim() || (isM17 && m17Callsign ? m17Callsign : 'Untitled contact'),
       mode,
-      digitalId: parseOptionalInt(digitalId) ?? 0,
-      callsign: callsign.trim(),
+      digitalId: isM17 ? 0 : (parseOptionalInt(digitalId) ?? 0),
+      callsign: isM17 ? (m17Callsign ?? callsign.trim()) : callsign.trim(),
       city: city.trim(),
       state: state.trim(),
       country: country.trim(),
@@ -84,13 +93,21 @@ export function DigitalContactEditor({
   const { permitNavigationOnce, modalOpen, stay, leave, isDirty } =
     useEntityEditorUnsavedGuard(buildRow);
 
-  const idError = validateDigitalIdForMode(mode, parseOptionalInt(digitalId) ?? 0);
+  const idError = isM17 ? null : validateDigitalIdForMode(mode, parseOptionalInt(digitalId) ?? 0);
 
   // A blank ID is invalid for NXDN, but the error only shows once the user typed one or tried to save.
   const idErrorShown = digitalId.trim() === '' && !saveAttempted ? null : idError;
 
+  const callsignError = isM17 && m17Callsign == null ? M17_CONTACT_CALLSIGN_ERROR : null;
+  // As with a blank ID: a blank callsign is an error only once a save was tried.
+  const callsignErrorShown = callsign.trim() === '' && !saveAttempted ? null : callsignError;
+  const sameCallsign =
+    isM17 && m17Callsign != null
+      ? findM17ContactWithCallsign(library.digitalContacts, m17Callsign, entity?.id)
+      : undefined;
+
   function handleSave() {
-    if (idError) {
+    if (idError || callsignError) {
       setSaveAttempted(true);
       return;
     }
@@ -107,7 +124,7 @@ export function DigitalContactEditor({
 
   const headerTitle = callsign.trim() || name.trim() || 'Untitled contact';
   const headerSubtitle = digitalContactUsageSubtitle(entity, channelUsageCount);
-  const showRadioidNotice = entity != null && isLikelyRadioidSourced(entity);
+  const showRadioidNotice = entity != null && !isM17 && isLikelyRadioidSourced(entity);
 
   return (
     <DesignSystemV2Provider>
@@ -140,11 +157,25 @@ export function DigitalContactEditor({
                 .join(' ')}
               style={showRadioidNotice ? { marginTop: 14 } : undefined}
             >
-              <FormField label="Callsign" mono>
+              <FormField
+                label="Callsign"
+                mono
+                error={callsignErrorShown ?? undefined}
+                hint={
+                  isM17
+                    ? sameCallsign
+                      ? `"${sameCallsign.name}" already has this callsign. A radio shows the first one.`
+                      : 'The station or reflector module this contact calls, e.g. MM9PDY or M17-M17 A.'
+                    : undefined
+                }
+              >
                 <TextInput
                   variant="plain"
                   value={callsign}
                   onChange={(e) => setCallsign(e.currentTarget.value)}
+                  onBlur={() => {
+                    if (m17Callsign != null && m17Callsign !== callsign) setCallsign(m17Callsign);
+                  }}
                   mono
                   aria-label="Callsign"
                 />
@@ -171,20 +202,22 @@ export function DigitalContactEditor({
                   aria-label="Country"
                 />
               </FormField>
-              <FormField
-                label={mode === 'nxdn' ? 'NXDN ID' : 'DMR ID'}
-                mono
-                error={idErrorShown ?? undefined}
-                hint={mode === 'nxdn' ? 'NXDN ID, 1–65519.' : undefined}
-              >
-                <TextInput
-                  variant="plain"
-                  value={digitalId}
-                  onChange={(e) => setDigitalId(e.currentTarget.value)}
+              {isM17 ? null : (
+                <FormField
+                  label={mode === 'nxdn' ? 'NXDN ID' : 'DMR ID'}
                   mono
-                  aria-label={mode === 'nxdn' ? 'NXDN ID' : 'DMR ID'}
-                />
-              </FormField>
+                  error={idErrorShown ?? undefined}
+                  hint={mode === 'nxdn' ? 'NXDN ID, 1–65519.' : undefined}
+                >
+                  <TextInput
+                    variant="plain"
+                    value={digitalId}
+                    onChange={(e) => setDigitalId(e.currentTarget.value)}
+                    mono
+                    aria-label={mode === 'nxdn' ? 'NXDN ID' : 'DMR ID'}
+                  />
+                </FormField>
+              )}
             </div>
 
             <div style={{ marginTop: 14 }}>
@@ -243,7 +276,7 @@ export function DigitalContactEditor({
             </div>
           </Panel>
 
-          {entity ? (
+          {entity && !isM17 ? (
             <RadioidContactVerifyPanel contact={entity} onApplied={() => void reload()} />
           ) : null}
 

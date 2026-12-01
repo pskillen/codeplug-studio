@@ -1,6 +1,6 @@
 import { stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { newChannel, newOwnDigitalId } from '@core/domain/factories.ts';
+import { newChannel, newDigitalContact, newOwnDigitalId } from '@core/domain/factories.ts';
 import { documentFromAggregate } from '../../projectDocument.ts';
 import { parseProjectDocument } from './parse.ts';
 import { serialiseProject } from './serialise.ts';
@@ -50,6 +50,15 @@ describe('native YAML M17', () => {
       modeProfiles: [profile],
     });
     expect(parsed.ownDigitalIds).toEqual([operator]);
+  });
+
+  it('round-trips an M17 contact: mode, callsign and no numeric ID', () => {
+    const contact = {
+      ...newDigitalContact(FIXTURE_PROJECT_ID, 'Reflector', 0, 'm17'),
+      callsign: 'M17-M17 A',
+    };
+    const yaml = serialiseProject({ ...minimalProjectAggregate(), digitalContacts: [contact] });
+    expect(parseProjectDocument(yaml).digitalContacts).toEqual([contact]);
   });
 
   it('loads an active schema-30 stub with defaults', () => {
