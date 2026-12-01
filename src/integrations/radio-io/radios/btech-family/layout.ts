@@ -33,6 +33,14 @@ export interface BtechLayout {
   readonly ioTimeoutMs: number;
   readonly writeAckTimeoutMs: number;
   readonly settleAfterIdentMs: number;
+  /** After a clone session ends, the longest to wait for the radio to restart and go quiet before re-ident. */
+  readonly restartWaitMs: number;
+  /** The line counts as quiet once no byte has arrived for this long, after the radio's startup text began. */
+  readonly restartQuietMs: number;
+  /** Ident tries after a session has ended (one try on a fresh connection). */
+  readonly identAttempts: number;
+  /** Pause between those tries. */
+  readonly identRetryGapMs: number;
 }
 
 const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -65,6 +73,14 @@ export const KT_WP12_LAYOUT: BtechLayout = {
   ioTimeoutMs: 1500,
   writeAckTimeoutMs: 1500,
   settleAfterIdentMs: 100,
+  // Bench (owner's KT-WP12, FTDI FT232): the radio restarts after the read's final 0x06 and prints ASCII text that
+  // starts "Uart functional " while it boots. A re-ident straight away got no answer; a second attempt soon after
+  // read the banner as a block reply. So wait out the startup text (up to 8 s, quiet for 500 ms), then ident up to
+  // three times, one second apart.
+  restartWaitMs: 8000,
+  restartQuietMs: 500,
+  identAttempts: 3,
+  identRetryGapMs: 1000,
 };
 
 /** Exact model ids for dispatch (backup regions, descriptor). The WP-9900 is the same radio per CHIRP (D13). */

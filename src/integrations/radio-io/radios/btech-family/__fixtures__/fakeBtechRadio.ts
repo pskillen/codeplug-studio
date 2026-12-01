@@ -14,7 +14,18 @@ export interface FakeBtechOptions {
   silentAt?: number;
   /** Byte sent before the 0x06 write ACK for this address (step 05). */
   strayBeforeAck?: (addr: number) => number | undefined;
+  /**
+   * Restart model (bench: the radio reboots after the read's final 0x06). It ignores every write for `silentMs`,
+   * then emits the startup banner and answers a fresh magic. `neverReturns` keeps it silent for good.
+   */
+  restartAfterEnd?: { silentMs: number; neverReturns?: boolean };
+  /** Reply to the read of this block with the startup banner (the radio rebooted mid-read). */
+  bannerAt?: number;
 }
+
+export const FAKE_BTECH_BANNER = Uint8Array.from('Uart functional '.padEnd(80, '.'), (c) =>
+  c.charCodeAt(0),
+);
 
 const MAGIC = [0x55, 0x20, 0x18, 0x11, 0x02, 0xff, 0xdc, 0x02];
 
@@ -24,6 +35,8 @@ export class FakeBtechRadio implements BytePipe {
   readEnds = 0;
   magics = 0;
   private queue: number[] = [];
+  private restartUntil = 0;
+  private timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor(
     readonly image: Uint8Array,
@@ -32,6 +45,7 @@ export class FakeBtechRadio implements BytePipe {
 
   async write(data: Uint8Array): Promise<void> {
     this.writes.push(data.slice());
+    if (Date.now() < this.restartUntil) return;
     if (data.length === MAGIC.length && MAGIC.every((b, i) => data[i] === b)) {
       this.magics++;
       const ident = new Uint8Array(50);
@@ -43,6 +57,10 @@ export class FakeBtechRadio implements BytePipe {
       const addr = (data[2] << 8) | data[3];
       const len = data[4];
       if (this.opts.silentAt === addr) return;
+      if (this.opts.bannerAt === addr) {
+        this.queue.push(...FAKE_BTECH_BANNER.subarray(0, len + 5));
+        return;
+      }
       const reply = new Uint8Array(len + 5);
       reply[0] = this.opts.readAck?.(addr) ?? 0x06;
       reply[1] = 0x58;
@@ -61,6 +79,15 @@ export class FakeBtechRadio implements BytePipe {
       this.queue.push(0x06);
     } else if (data.length === 1 && data[0] === 0x06) {
       this.readEnds++;
+      const restart = this.opts.restartAfterEnd;
+      if (restart) {
+        this.restartUntil = restart.neverReturns ? Infinity : Date.now() + restart.silentMs;
+        if (!restart.neverReturns) {
+          this.timers.push(
+            setTimeout(() => this.queue.push(...FAKE_BTECH_BANNER), restart.silentMs),
+          );
+        }
+      }
     }
   }
 
@@ -78,5 +105,7 @@ export class FakeBtechRadio implements BytePipe {
     return out;
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    for (const t of this.timers) clearTimeout(t);
+  }
 }

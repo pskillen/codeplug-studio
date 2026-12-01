@@ -8,7 +8,7 @@ import { createBtechCloneProtocol } from './protocol.ts';
 import { createBtechWriteVerifyHooks } from './writeVerifyHooks.ts';
 import { KT_WP12_DESCRIPTOR } from '../kt-wp12/descriptor.ts';
 
-const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0 };
+const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0, restartWaitMs: 0, identRetryGapMs: 0 };
 
 async function writeThenCapture() {
   const fake = new FakeBtechRadio(buildSyntheticBtechImage(layout));

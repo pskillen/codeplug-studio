@@ -7,7 +7,7 @@ import { createBtechCloneProtocol } from '../btech-family/protocol.ts';
 import { KT_WP12_DESCRIPTOR } from './descriptor.ts';
 import { KT_WP12_READ_DROPPED_FIELDS, readKtWp12IntoLibrary } from './readIntoLibrary.ts';
 
-const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0 };
+const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0, restartWaitMs: 0, identRetryGapMs: 0 };
 const hex = (s: string) => Uint8Array.from(s.split(' ').map((h) => parseInt(h, 16)));
 
 function patchedImage() {

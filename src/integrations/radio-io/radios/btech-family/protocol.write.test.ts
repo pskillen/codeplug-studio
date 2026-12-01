@@ -6,7 +6,7 @@ import { KT_WP12_LAYOUT } from './layout.ts';
 import { createBtechCloneProtocol } from './protocol.ts';
 import { memoryMapFromBytes } from '../../kit/memoryMap.ts';
 
-const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0 };
+const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0, restartWaitMs: 0, identRetryGapMs: 0 };
 const writeFrames = (f: FakeBtechRadio) => f.writes.filter((w) => w.length === 21 && w[1] === 0x58);
 
 async function setup(opts: FakeBtechOptions = {}) {

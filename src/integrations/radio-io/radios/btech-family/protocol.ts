@@ -32,6 +32,32 @@ import { decodeBtechChannels, encodeBtechChannelsIntoImage } from './channelCode
 import type { BtechLayout } from './layout.ts';
 
 const ACK = 0x06;
+const RESTART_POLL_MS = 25;
+
+export const BTECH_RESTART_MESSAGE =
+  'The radio restarted during the read. Wait for it to finish starting up, then try again. Nothing was changed on the radio.';
+
+/** The radio sent its startup text where a reply belonged. */
+export class BtechRadioRestartedError extends RadioProtocolError {
+  constructor() {
+    super(BTECH_RESTART_MESSAGE);
+    this.name = 'BtechRadioRestartedError';
+  }
+}
+
+/** A real reply starts 0x06 or 0x05; printable ASCII there is the radio's startup text ("Uart functional ..."). */
+function isBannerStart(b: number | undefined): boolean {
+  return b !== undefined && b >= 0x20 && b <= 0x7e;
+}
+
+function restartedError(layout: BtechLayout, reply: Uint8Array, trace: FrameTrace): RadioIoError {
+  const err = adviseRadioError(new BtechRadioRestartedError(), {
+    retry: 'reconnect',
+    sent: 'nothing-sent',
+  });
+  err.debugText = `Reply: ${hexBytes(reply, Math.min(reply.length, layout.identLength))}\n${trace.format()}`;
+  return err;
+}
 
 function hasSequence(haystack: Uint8Array, needle: Uint8Array): boolean {
   outer: for (let i = 0; i + needle.length <= haystack.length; i++) {
@@ -83,6 +109,8 @@ export class BtechCloneProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
   private readonly trace = new FrameTrace();
   private identFresh = false;
+  /** A clone session ended (the read's final 0x06) and the radio may still be restarting. */
+  private sessionEnded = false;
   private lastIdent: Uint8Array | null = null;
   private priorImage: MemoryMap | null = null;
   private uploadStaging: WriteVerifyStagingSnapshot | undefined;
@@ -96,7 +124,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
   ): Promise<IdentResult> {
     this.pipe = new TracingPipe(pipe, this.trace);
     if (opts?.handshake !== 'none') {
-      await this.ident(opts?.signal);
+      await this.ident(opts?.signal, 'read');
       this.identFresh = true;
     }
     return {
@@ -110,7 +138,32 @@ export class BtechCloneProtocol implements CloneImageRadio {
     return this.pipe;
   }
 
-  private async ident(signal?: AbortSignal): Promise<void> {
+  /**
+   * Discard what the radio sends while it restarts. Done once some bytes have arrived and the line has been quiet for
+   * `restartQuietMs`, or when `restartWaitMs` runs out (then the ident tries decide).
+   */
+  private async waitOutRestart(signal?: AbortSignal): Promise<void> {
+    const { layout } = this;
+    const pipe = this.requirePipe();
+    const started = Date.now();
+    let lastByteAt = 0;
+    let discarded = 0;
+    while (Date.now() - started < layout.restartWaitMs) {
+      throwIfAborted(signal);
+      const bytes = pipe.drain ? await pipe.drain() : new Uint8Array(0);
+      if (bytes.length > 0) {
+        discarded += bytes.length;
+        lastByteAt = Date.now();
+      } else if (lastByteAt > 0 && Date.now() - lastByteAt >= layout.restartQuietMs) break;
+      await sleep(RESTART_POLL_MS, signal);
+    }
+    this.trace.push(
+      'NOTE',
+      `waited ${Date.now() - started} ms for the radio to restart; ${discarded} bytes discarded`,
+    );
+  }
+
+  private async identOnce(signal: AbortSignal | undefined, purpose: 'read' | 'write') {
     const { layout } = this;
     const pipe = this.requirePipe();
     throwIfAborted(signal);
@@ -118,11 +171,14 @@ export class BtechCloneProtocol implements CloneImageRadio {
     else await pipe.flush?.();
     await sendBtechMagic(pipe, layout.magic);
     const reply = await pipe.readExact(layout.identLength, layout.identTimeoutMs);
+    if (isBannerStart(reply[0])) throw restartedError(layout, reply, this.trace);
     const ok = reply[0] === ACK && layout.fingerprints.some((fp) => hasSequence(reply, fp));
     if (!ok) {
       const err = adviseRadioError(
         new RadioWrongIdentError(
-          `This radio doesn't answer as a ${layout.protocolLabel}. Nothing was written.`,
+          `This radio doesn't answer as a ${layout.protocolLabel}. ${
+            purpose === 'read' ? 'Nothing was changed on the radio.' : 'Nothing was written.'
+          }`,
         ),
         { retry: 'reconnect', sent: 'nothing-sent' },
       );
@@ -133,6 +189,36 @@ export class BtechCloneProtocol implements CloneImageRadio {
     this.lastIdent = reply.slice();
   }
 
+  /**
+   * Enter clone mode. After an ended session the radio restarts first: wait it out, then try up to `identAttempts`
+   * times (a timeout or startup text is retried; a wrong answer is final).
+   */
+  private async ident(signal: AbortSignal | undefined, purpose: 'read' | 'write'): Promise<void> {
+    const { layout } = this;
+    if (!this.sessionEnded) {
+      await this.identOnce(signal, purpose);
+      return;
+    }
+    await this.waitOutRestart(signal);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.identOnce(signal, purpose);
+        this.sessionEnded = false;
+        return;
+      } catch (err) {
+        const retryable =
+          err instanceof RadioTimeoutError || err instanceof BtechRadioRestartedError;
+        if (!retryable || attempt >= layout.identAttempts) throw err;
+        this.trace.push(
+          'NOTE',
+          `ident try ${attempt} failed (${(err as Error).message}); retrying`,
+        );
+        await sleep(layout.identRetryGapMs, signal);
+        await this.waitOutRestart(signal);
+      }
+    }
+  }
+
   async download(opts: {
     onProgress?: ProgressFn;
     signal?: AbortSignal;
@@ -141,7 +227,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     const { layout } = this;
     const pipe = this.requirePipe();
     const { signal } = opts;
-    if (!this.identFresh) await this.ident(signal);
+    if (!this.identFresh) await this.ident(signal, 'read');
     this.identFresh = false;
     const image = createMemoryMap(layout.imageSize);
     const blocks = layout.imageSize / layout.readBlockSize;
@@ -163,6 +249,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
           }
           throw e;
         }
+        if (isBannerStart(reply[0])) throw restartedError(layout, reply, this.trace);
         image.set(addr, parseBtechReadReply(reply, addr, layout.readBlockSize));
         reportProgress(
           opts.onProgress,
@@ -176,6 +263,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
         );
       }
       await sendBtechReadEnd(pipe);
+      this.sessionEnded = true;
     } catch (err) {
       if (err instanceof RadioIoError && err.debugText === undefined) {
         err.debugText = this.trace.format();
@@ -209,9 +297,14 @@ export class BtechCloneProtocol implements CloneImageRadio {
     );
     if (!this.identFresh) {
       try {
-        await this.ident(signal);
+        await this.ident(signal, 'write');
       } catch (err) {
-        if (err instanceof RadioAbortedError || err instanceof RadioWrongIdentError) throw err;
+        if (
+          err instanceof RadioAbortedError ||
+          err instanceof RadioWrongIdentError ||
+          err instanceof BtechRadioRestartedError
+        )
+          throw err;
         throw adviseRadioError(
           new RadioIoError(
             'timeout',
@@ -351,6 +444,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
   async disconnect(): Promise<void> {
     this.pipe = null;
     this.identFresh = false;
+    this.sessionEnded = false;
     this.lastIdent = null;
     this.priorImage = null;
   }

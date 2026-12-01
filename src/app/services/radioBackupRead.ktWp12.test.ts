@@ -7,7 +7,7 @@ import { createBtechCloneProtocol } from '@integrations/radio-io/radios/btech-fa
 import { KT_WP12_DESCRIPTOR } from '@integrations/radio-io/radios/kt-wp12/descriptor.ts';
 import { backupLiveRadioSession } from './radioBackupRead.ts';
 
-const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0 };
+const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0, restartWaitMs: 0, identRetryGapMs: 0 };
 
 describe('backupLiveRadioSession: KT-WP12', () => {
   it('packs the clone as restorable and the factory span as inspect-only', async () => {

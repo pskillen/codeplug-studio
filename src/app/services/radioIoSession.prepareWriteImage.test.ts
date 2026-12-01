@@ -17,7 +17,7 @@ import {
   type BeforeTransmitContext,
 } from './radioIoSession.ts';
 
-const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0 };
+const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0, restartWaitMs: 0, identRetryGapMs: 0 };
 
 const dto = (over: Partial<RadioChannelDto>): RadioChannelDto => ({
   slotIndex: 1,
