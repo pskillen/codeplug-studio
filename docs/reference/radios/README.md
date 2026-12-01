@@ -24,6 +24,7 @@ Export/import **adapter** wire tables live under [`docs/reference/export-formats
 | TYT MD-9600 (RadioFoundry)     | [tyt/md-9600-radiofoundry/limits.md](tyt/md-9600-radiofoundry/limits.md)         | Board limits; [capabilities](tyt/md-9600-radiofoundry/capabilities.md); [programming cable](tyt/md-9600-radiofoundry/protocol.md); Write hidden until bench-written                                  |
 | Retevis RT90 (RadioFoundry)    | [retevis/rt90-radiofoundry/limits.md](retevis/rt90-radiofoundry/limits.md)       | Board limits; [capabilities](retevis/rt90-radiofoundry/capabilities.md); [programming cable](retevis/rt90-radiofoundry/protocol.md); Write hidden on production until bench-written                  |
 | Anytone AT-D890UV              | [anytone/at-d890uv/](anytone/at-d890uv/README.md)                                | Caps, power; Anytone DMR PROGRAM→QX + u32 sparse binary ([#647](https://github.com/pskillen/codeplug-studio/issues/647)); Anytone CPS                                                                |
+| QYT KT-WP12                    | [qyt/kt-wp12/](qyt/kt-wp12/README.md)                                            | Caps, power, bands; BTech clone protocol (Read); CHIRP `btech.py`                                                                                                                                    |
 
 Studio `profileId` → radio home maps live in per-adapter [`profiles.md`](../export-formats/chirp/profiles.md) under `export-formats/<adapter>/`.
 
