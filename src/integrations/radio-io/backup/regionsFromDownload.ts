@@ -17,6 +17,8 @@ import { selectDm32CalibrationPages, type Dm32ConfigWindow } from '../radios/dm3
 import { DM32_BLOCK_SIZE, DM32_METADATA_OFFSET } from '../radios/dm32uv/constants.ts';
 import { OPENGD77_BACKUP_FLASH_SPANS } from '../radios/opengd77/backupRestoreRoles.ts';
 import { OPENUV380_IMAGE_SIZE, openUv380AbsToOffset } from '../radios/opengd77/constants.ts';
+import { btechBackupParts } from '../radios/btech-family/backupRegions.ts';
+import { KT_WP12_LAYOUT, KT_WP12_MODEL_IDS } from '../radios/btech-family/layout.ts';
 import { RT95_IMAGE_SIZE, RT95_MODEL_ID } from '../radios/rt95/constants.ts';
 import { uv17ProBackupMemSpans } from '../radios/uv17pro-family/backupRestoreRoles.ts';
 import {
@@ -334,6 +336,17 @@ export function regionsFromDownload(input: RegionsFromDownloadInput): BackupRegi
   if (sparseBlocks && sparseBlocks.length > 0) {
     const extract = fromSparseBlocks(modelId, image, sparseBlocks, extra, input.dm32ConfigWindow);
     return appendExtraRegions(extract, input.extraRegions);
+  }
+
+  // Exact match only: the substring dispatch below (uvLayoutFor, RT95) would swallow near-miss ids.
+  if ((KT_WP12_MODEL_IDS as readonly string[]).includes(modelId)) {
+    return collect(
+      btechBackupParts(KT_WP12_LAYOUT, image).map((p) =>
+        makeRegion(p.id, p.label, p.address, p.bytes, p.restoreRole),
+      ),
+      'full-clone',
+      KT_WP12_LAYOUT.imageSize,
+    );
   }
 
   const uv = uvLayoutFor(modelId);

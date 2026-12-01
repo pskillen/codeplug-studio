@@ -11,6 +11,26 @@ import { UV21_PRO_V2_LAYOUT, UV5R_MINI_LAYOUT } from '../radios/uv17pro-family/l
 import { memoryMapFromBackupRegions, regionsFromDownload } from './regionsFromDownload.ts';
 
 describe('regionsFromDownload', () => {
+  it.each(['QYT KT-WP12', 'WP-9900'])(
+    'KT-WP12 backs up the clone restorable and 0x3100–0x3FFF inspect-only (%s)',
+    (modelId) => {
+      const image = createMemoryMap(0x4000);
+      image.fill(0, 0x4000, 0xcc);
+      const extract = regionsFromDownload({ modelId, image });
+      expect(extract.coverage).toBe('full-clone');
+      expect(extract.regions.map((r) => [r.id, r.restoreRole, r.byteLength])).toEqual([
+        ['clone', 'restorable', 0x3100],
+        ['factory', 'inspect-only', 0x0f00],
+      ]);
+    },
+  );
+
+  it('a near-miss model id does not get the KT-WP12 regions', () => {
+    const image = createMemoryMap(0x4000);
+    const extract = regionsFromDownload({ modelId: 'KT-WP12X', image });
+    expect(extract.regions.some((r) => r.id === 'factory')).toBe(false);
+  });
+
   it('packs UV-5R Mini as three named MEM regions (packed offsets)', () => {
     const image = createMemoryMap(UV5R_MINI_LAYOUT.memTotal);
     image.fill(0, UV5R_MINI_LAYOUT.memTotal, 0xaa);
