@@ -14,7 +14,7 @@ import {
 } from '@core/import-export/channelExpansion/__testUtils__/multiModeMatrix.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
-import { listRadioTargets } from '@core/radio-targets/index.ts';
+import { listRadioTargets, radioTargetFor } from '@core/radio-targets/index.ts';
 import { prepareRadioWriteImage } from './radioIoSession.ts';
 
 function target(radioTargetId: string, profileId: string) {
@@ -42,6 +42,10 @@ function cableChannels(
 }
 
 const sorted = (names: string[]) => [...names].sort();
+
+/** The Web Serial egress of a radio target. */
+const cableProfile = (radioTargetId: string) =>
+  radioTargetFor(radioTargetId)!.compatibleEgress.find((e) => e.formatId === 'radio-io')!.profileId;
 
 describe('OpenGD77 (one record per mode)', () => {
   const { library, build, egress } = target('baofeng-dm1701', 'radio-io-opengd77-1701');
@@ -74,7 +78,7 @@ describe('RadioFoundry (one record per mode, every board)', () => {
     .filter((id) => id.endsWith('-radiofoundry'))) {
     it(`${radioTargetId}: preview, file, cable and count agree`, async () => {
       const { library } = matrixLibrary();
-      const { build, egress } = matrixBuild(radioTargetId);
+      const { build, egress } = matrixBuild(radioTargetId, cableProfile(radioTargetId));
       const prepared = await cableChannels(build, egress, library);
       const cable = prepared.channels.map((dto) => dto.wireName);
       const bytes = prepared.radioFoundryWrite!.bytes;
@@ -92,7 +96,10 @@ describe('RadioFoundry (one record per mode, every board)', () => {
     const csv = matrixBuild('baofeng-dm1701-radiofoundry', 'radiofoundry-dm1701');
     const file = exportBuildBinary({ build: csv.build, egress: csv.egress, library });
     const fileNames = parseRadioFoundryCodeplug(file.bytes, 'p').channels.map((ch) => ch.name);
-    const { build, egress } = matrixBuild('baofeng-dm1701-radiofoundry');
+    const { build, egress } = matrixBuild(
+      'baofeng-dm1701-radiofoundry',
+      cableProfile('baofeng-dm1701-radiofoundry'),
+    );
     const prepared = await cableChannels(build, egress, library);
     expect(sorted(prepared.channels.map((dto) => dto.wireName))).toEqual(sorted(fileNames));
   });
@@ -147,10 +154,15 @@ describe('AT-D890UV stock (talk-group copies digital-first)', () => {
 
 describe('AT-D890UV MM9PDY (DMR and NXDN never share a record)', () => {
   it('preview lists -D and -NX copies; the cable writes them with the NXDN variant', async () => {
-    const { library, build, egress } = target('anytone-at-d890uv-mm9pdy', 'radio-io-at-d890uv-mm9pdy');
+    const { library, build, egress } = target(
+      'anytone-at-d890uv-mm9pdy',
+      'radio-io-at-d890uv-mm9pdy',
+    );
     const prepared = await cableChannels(build, egress, library);
     const names = prepared.nxdn!.channels.map((c) => c.wireName);
-    expect(names).toEqual(expect.arrayContaining(['DmrNx-D', 'DmrNx-NX', 'Hotspot-D', 'Hotspot-NX']));
+    expect(names).toEqual(
+      expect.arrayContaining(['DmrNx-D', 'DmrNx-NX', 'Hotspot-D', 'Hotspot-NX']),
+    );
     expect(sorted(previewNames(build, library))).toEqual(sorted(names));
     // NXDN off on the radio: one DMR record per channel.
     expect(prepared.channels.map((c) => c.wireName)).toContain('DmrNx');
@@ -175,6 +187,10 @@ describe('Flat and mixed radios with no fan-out', () => {
     const prepared = await cableChannels(build, egress, library);
     const text = prepared.warnings.map(formatExportWarning).join('\n');
     expect(text).toMatch(/Skipping .* channel/);
-    expect(prepared.warnings.every((w) => w.severity !== 'problem' || !/Skipping/.test(formatExportWarning(w)))).toBe(true);
+    expect(
+      prepared.warnings.every(
+        (w) => w.severity !== 'problem' || !/Skipping/.test(formatExportWarning(w)),
+      ),
+    ).toBe(true);
   });
 });
