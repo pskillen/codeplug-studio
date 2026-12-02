@@ -110,7 +110,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
   private readonly trace = new FrameTrace();
   private identFresh = false;
-  /** A clone session ended (the read's final 0x06) and the radio may still be restarting. */
+  /** A clone session ended (the read's final 0x06, or the upload's last block) and the radio may still be restarting. */
   private sessionEnded = false;
   private sessionEndedAt = 0;
   private lastIdent: Uint8Array | null = null;
@@ -405,6 +405,9 @@ export class BtechCloneProtocol implements CloneImageRadio {
       }
       throw err;
     }
+    // The radio restarts after an upload session too (bench): the next ident in this connection waits it out.
+    this.sessionEnded = true;
+    this.sessionEndedAt = Date.now();
     this.uploadStaging = captureWriteVerifyStaging(chunks);
     this.neverWritten = this.priorImage
       ? {

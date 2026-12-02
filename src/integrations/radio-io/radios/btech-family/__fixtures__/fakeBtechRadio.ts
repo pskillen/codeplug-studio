@@ -93,6 +93,8 @@ export class FakeBtechRadio implements BytePipe {
       const stray = this.opts.strayBeforeAck?.(addr);
       if (stray !== undefined) this.queue.push(stray);
       this.queue.push(0x06);
+      // The radio restarts after an upload session too: the last block (below the upload end) ends it.
+      if (this.opts.bootAfterEnd && addr + len >= 0x3100) this.startBoot(true);
     } else if (data.length === 1 && data[0] === 0x06) {
       this.readEnds++;
       if (this.opts.bootAfterEnd) this.startBoot();
@@ -108,11 +110,11 @@ export class FakeBtechRadio implements BytePipe {
     }
   }
 
-  private startBoot(): void {
+  private startBoot(keepQueue = false): void {
     const boot = this.opts.bootAfterEnd!;
     this.boots++;
     this.bootUntil = Date.now() + boot.bootMs;
-    this.queue = [];
+    if (!keepQueue) this.queue = [];
     if (this.bannerTimer) clearTimeout(this.bannerTimer);
     this.bannerTimer = setTimeout(() => this.queue.push(...FAKE_BTECH_BANNER), boot.bannerAtMs);
     this.timers.push(this.bannerTimer);

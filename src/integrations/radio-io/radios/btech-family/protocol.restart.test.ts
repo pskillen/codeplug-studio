@@ -71,8 +71,25 @@ describe('BtechCloneProtocol restart after a session', () => {
     const image = await radio.download({});
     await radio.upload(memoryMapFromBytes(image.bytes), {});
     expect(fake.writesDuringBoot).toHaveLength(0);
-    expect(fake.boots).toBe(1);
+    // One boot after the read, one after the upload.
+    expect(fake.boots).toBe(2);
     expect(fake.magics).toBe(2);
+  });
+
+  it('upload then read in one connection waits out the restart the upload caused', async () => {
+    const bootLayout = { ...layout, restartMinWaitMs: 200, restartQuietMs: 40, restartWaitMs: 900 };
+    const fake = new FakeBtechRadio(buildSyntheticBtechImage(bootLayout), {
+      bootAfterEnd: { bootMs: 150, bannerAtMs: 40 },
+    });
+    const radio = createBtechCloneProtocol(bootLayout);
+    await radio.connect(fake, { handshake: 'none' });
+    const image = await radio.download({});
+    await radio.upload(memoryMapFromBytes(image.bytes), {});
+    await radio.download({});
+    expect(fake.writesDuringBoot).toHaveLength(0);
+    // Boots after the read, the upload and the second read.
+    expect(fake.boots).toBe(3);
+    expect(fake.magics).toBe(3);
   });
 
   it('control: sending the magic mid-boot restarts the boot (the old bug)', async () => {
