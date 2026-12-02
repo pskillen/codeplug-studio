@@ -1,3 +1,4 @@
+import { defaultModeProfile } from '@core/domain/modeProfiles.ts';
 import { describe, expect, it } from 'vitest';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import {
@@ -299,15 +300,11 @@ describe('RadioFoundry NXDN export', () => {
   it('still drops a mode the codeplug does not store', () => {
     const image = serialiseRadioFoundryCodeplug(
       assembled({
-        channels: [
-          channel('P25 only', [
-            { mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile,
-          ]),
-        ],
+        channels: [channel('D-Star only', [defaultModeProfile('dstar')])],
       }),
     );
     expect(messages(image)).toContain(
-      'Channel "P25 only" was dropped. This codeplug stores FM, DMR, M17 and NXDN only.',
+      'Channel "D-Star only" was dropped. This codeplug stores FM, DMR, M17, NXDN and P25 only.',
     );
   });
 });

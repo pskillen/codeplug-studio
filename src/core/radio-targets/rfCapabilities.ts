@@ -90,12 +90,12 @@ const DM32UV: RadioRfCapabilities = {
   ],
 };
 
-/** RadioFoundry: FM, conventional DMR, M17 and conventional NXDN on the board's bands, transmit allowed. */
+/** RadioFoundry: FM, conventional DMR, M17, conventional NXDN and P25 on the board's bands, transmit allowed. */
 function radioFoundryRf(
   radioTargetId: string,
   board: RadioFoundryBoardLimits,
 ): RadioRfCapabilities {
-  const modes = ['fm', 'dmr', 'm17', 'nxdn'] as const;
+  const modes = ['fm', 'dmr', 'm17', 'nxdn', 'p25'] as const;
   return {
     radioTargetId,
     supportedModes: modes,

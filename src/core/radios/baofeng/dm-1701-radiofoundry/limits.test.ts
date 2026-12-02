@@ -23,10 +23,10 @@ describe('DM1701_RADIOFOUNDRY_BOARD', () => {
 
   it('gives the RF row the board bands', () => {
     const caps = getRadioRfCapabilities('baofeng-dm1701-radiofoundry');
-    expect(caps?.supportedModes).toEqual(['fm', 'dmr', 'm17', 'nxdn']);
+    expect(caps?.supportedModes).toEqual(['fm', 'dmr', 'm17', 'nxdn', 'p25']);
     expect(caps?.frequencyRanges).toEqual([
-      { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn'] },
-      { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn'] },
+      { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'] },
+      { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'] },
     ]);
   });
 });

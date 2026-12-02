@@ -18,6 +18,7 @@ import type {
   ChannelModeProfileDMR,
   ChannelModeProfileM17,
   ChannelModeProfileNxdn,
+  ChannelModeProfileP25,
   NumericOwnDigitalId,
   OwnDigitalId,
 } from '@core/models/library.ts';
@@ -61,6 +62,16 @@ import {
   isNxdnRan,
   isNxdnUnitId,
 } from './nxdn.ts';
+import {
+  P25_RADIO_WIDE_KEY,
+  RADIOFOUNDRY_KIND_P25,
+  encodeP25ChannelBlock,
+  encodeP25UnitIdRecord,
+  isP25RxNac,
+  isP25TxNac,
+  isP25UnitId,
+  p25TxNacDefault,
+} from './p25.ts';
 import { resolveRadioFoundryProfile, type RadioFoundryRadioProfile } from './profiles.ts';
 import { radioFoundryLevelToByte } from './power.ts';
 import { RADIOFOUNDRY_KIND_M17, writeRadioFoundryChannelTag } from './channelTags.ts';
@@ -123,17 +134,20 @@ export class RadioFoundryExportError extends Error {
   }
 }
 
-/** Tags and radio-wide records for the M17 and NXDN rows that survived overrides and the cap. */
+/** Tags and radio-wide records for the M17, NXDN and P25 rows that survived overrides and the cap. */
 export interface RadioFoundryModeSettingsIntent {
-  /** Channel number → full tag value (kind 6 M17, kind 4 NXDN). */
+  /** Channel number → full tag value (kind 6 M17, kind 4 NXDN, kind 2 P25). */
   channelTags: ReadonlyMap<number, Uint8Array>;
   /** 10-byte 0x0A06. Absent leaves the radio's record. */
   callsignRecord?: Uint8Array;
   /** 2-byte 0x0A04, the NXDN unit ID. Absent leaves the radio's record. */
   nxdnUnitIdRecord?: Uint8Array;
+  /** 4-byte 0x0A02, the P25 unit ID. Absent leaves the radio's record. */
+  p25UnitIdRecord?: Uint8Array;
   /** Which kinds have a tag: file-export notes differ. */
   hasM17: boolean;
   hasNxdn: boolean;
+  hasP25: boolean;
 }
 
 export interface RadioFoundryImage {
@@ -152,10 +166,11 @@ export interface RadioFoundryImage {
   m17ContactCount: number;
 }
 
-type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn';
+type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn' | 'p25';
 
 function asKeptMode(mode: string): KeptMode | null {
-  if (mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn') return mode;
+  if (mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn' || mode === 'p25')
+    return mode;
   return null;
 }
 
@@ -397,14 +412,14 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     );
   }
   if (supported.length === 1) return supported[0]!;
-  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN.
+  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN, P25.
   const primary = channel.primaryMode ? asKeptMode(channel.primaryMode) : null;
-  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn'];
+  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn', 'p25'];
   const kept =
     primary && supported.includes(primary)
       ? primary
       : order.find((mode) => supported.includes(mode))!;
-  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN' }[kept];
+  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN', p25: 'P25' }[kept];
   pushGeneralInfoWarning(warnings, `Channel "${label}" has more than one mode; kept ${keptLabel}.`);
   return kept;
 }
@@ -465,7 +480,7 @@ function writeChannelRecord(
   record[0x23] = 0xff;
   record[0x26] = 0;
   record[0x27] = 0x00;
-  record[0x28] = mode === 'm17' || mode === 'nxdn' ? 0x00 : 0x16;
+  record[0x28] = mode === 'm17' || mode === 'nxdn' || mode === 'p25' ? 0x00 : 0x16;
   record[0x29] = 0x00;
   record[0x33] = 0;
   record[0x37] = 0;
@@ -515,6 +530,31 @@ function writeChannelRecord(
         txAllowed:
           resolveEffectiveForbidTransmit(entity, options?.channelBehaviourContext) !== 'forbid',
         block: nxdnParameterBlock(profile, label, warnings),
+      }),
+    );
+  }
+  if (mode === 'p25' && profile?.mode === 'p25') {
+    writeM17StandIn(record);
+    writeP25TalkTarget(record, profile, label, assembled, contacts, warnings);
+    writeP25UnitId(record, profile, assembled.ownDigitalIds ?? [], label, warnings);
+    if (profile.operatingMode === 'direct') record[0x26] |= 0x04;
+    else if (
+      profile.operatingMode === 'repeater' &&
+      (entity.txFrequency ?? entity.rxFrequency) === entity.rxFrequency
+    )
+      pushGeneralWarning(
+        warnings,
+        `Channel "${label}": talkaround Repeater can't be stored on a simplex frequency, so the radio uses Automatic (direct).`,
+      );
+    modeTags.set(
+      channel.number,
+      writeRadioFoundryChannelTag({
+        kind: RADIOFOUNDRY_KIND_P25,
+        system: null,
+        storedName: record.subarray(0, 16),
+        txAllowed:
+          resolveEffectiveForbidTransmit(entity, options?.channelBehaviourContext) !== 'forbid',
+        block: p25ParameterBlock(profile, label, warnings),
       }),
     );
   }
@@ -572,6 +612,84 @@ function writeNxdnUnitId(
   record[0x27] = (chosen.number >> 16) & 0xff;
   record[0x28] = (chosen.number >> 8) & 0xff;
   record[0x29] = chosen.number & 0xff;
+}
+
+function writeP25TalkTarget(
+  record: Uint8Array,
+  profile: ChannelModeProfileP25,
+  label: string,
+  assembled: AssembledBuild,
+  contacts: ContactSlots,
+  warnings: ExportWarning[],
+): void {
+  if (profile.contactRef == null) return;
+  const key = contactKey(profile.contactRef);
+  const slot = contacts.p25IndexByKey.get(key) ?? 0;
+  if (slot === 0) {
+    const called = calledContactLabel(assembled, profile.contactRef);
+    const why = contacts.droppedKeys.has(contactPoolRowKey('p25', key))
+      ? `did not fit in the ${LIMITS.CONTACTS_MAX}-slot contact table`
+      : 'is not a P25 talk group or contact in the contact table';
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" calls ${called}, which ${why}. The channel was written with no contact, so the radio calls P25 talk group 1 on it.`,
+    );
+    return;
+  }
+  record[0x2e] = slot & 0xff;
+  record[0x2f] = (slot >> 8) & 0xff;
+}
+
+/** A channel that names a P25 ID other than the default carries it in the per-channel ID field. */
+function writeP25UnitId(
+  record: Uint8Array,
+  profile: ChannelModeProfileP25,
+  ids: readonly OwnDigitalId[],
+  label: string,
+  warnings: ExportWarning[],
+): void {
+  if (!profile.ownDigitalIdId) return;
+  const chosen = ids.find((row) => row.id === profile.ownDigitalIdId);
+  if (chosen && chosen.id === defaultOwnDigitalId(ids, 'p25')?.id) return;
+  if (!chosen || chosen.protocol !== 'p25' || !isP25UnitId(chosen.number)) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" points at an own ID that cannot be stored as its P25 unit ID, so it uses the radio-wide one.`,
+    );
+    return;
+  }
+  record[0x26] |= 0x80;
+  record[0x27] = (chosen.number >> 16) & 0xff;
+  record[0x28] = (chosen.number >> 8) & 0xff;
+  record[0x29] = chosen.number & 0xff;
+}
+
+function p25ParameterBlock(
+  profile: ChannelModeProfileP25,
+  label: string,
+  warnings: ExportWarning[],
+): Uint8Array {
+  let rx = profile.rxNac ?? 0x293;
+  if (!isP25RxNac(rx)) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" RX NAC ${rx.toString(16).toUpperCase()} can't be stored and was written as 293.`,
+    );
+    rx = 0x293;
+  }
+  let tx = profile.txNac ?? p25TxNacDefault(rx);
+  if (!isP25TxNac(tx)) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" TX NAC ${tx.toString(16).toUpperCase()} can't be stored and was written as ${p25TxNacDefault(rx).toString(16).toUpperCase()}.`,
+    );
+    tx = p25TxNacDefault(rx);
+  }
+  return encodeP25ChannelBlock({
+    rxNac: rx,
+    txNac: tx,
+    squelch: profile.squelchMode === 'selective' ? 'selective' : 'normal',
+  });
 }
 
 function nxdnParameterBlock(
@@ -676,10 +794,34 @@ function modeSettingsIntent(
     channelTags: tags,
     hasM17: kinds.has(RADIOFOUNDRY_KIND_M17),
     hasNxdn: kinds.has(RADIOFOUNDRY_KIND_NXDN),
+    hasP25: kinds.has(RADIOFOUNDRY_KIND_P25),
   };
   if (intent.hasM17) m17RadioWide(image, ids, intent, warnings);
   if (intent.hasNxdn) nxdnRadioWide(ids, intent, warnings);
+  if (intent.hasP25) p25RadioWide(ids, intent, warnings);
   return intent;
+}
+
+function p25RadioWide(
+  ids: readonly OwnDigitalId[],
+  intent: RadioFoundryModeSettingsIntent,
+  warnings: ExportWarning[],
+): void {
+  const unit = defaultOwnDigitalId(ids, 'p25');
+  if (!unit) {
+    pushGeneralInfoWarning(
+      warnings,
+      'No default P25 ID is set, so the radio keeps the P25 unit ID it has (its DMR ID when it has none).',
+    );
+    return;
+  }
+  const record = encodeP25UnitIdRecord(unit.number);
+  if (record) intent.p25UnitIdRecord = record;
+  else
+    pushGeneralWarning(
+      warnings,
+      `The default P25 ID ${unit.number} is outside 1-16777214 and cannot be stored, so the radio keeps its own.`,
+    );
 }
 
 /** The default NXDN ID is the radio-wide unit ID. Without one the radio uses its DMR ID where that is 1-65519, else 1. */
@@ -748,9 +890,13 @@ export const RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE =
 export const RADIOFOUNDRY_NXDN_FIRMWARE_NOTE =
   'NXDN runs only on a firmware build that includes NXDN. On any other, an NXDN channel tunes and stays silent.';
 
+export const RADIOFOUNDRY_P25_FIRMWARE_NOTE =
+  'P25 runs only on a firmware build that includes P25. On any other, a P25 channel tunes and stays silent.';
 function modeRecordsLabel(intent: RadioFoundryModeSettingsIntent): string {
-  if (intent.hasM17 && intent.hasNxdn) return 'M17 and NXDN';
-  return intent.hasNxdn ? 'NXDN' : 'M17';
+  const names = [intent.hasM17 && 'M17', intent.hasNxdn && 'NXDN', intent.hasP25 && 'P25'].filter(
+    Boolean,
+  );
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 export const RADIOFOUNDRY_M17_FIRMWARE_NOTE =
@@ -777,12 +923,15 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
   if (image.modeSettings.nxdnUnitIdRecord) {
     entries.push({ key: NXDN_RADIO_WIDE_KEY, value: image.modeSettings.nxdnUnitIdRecord });
   }
+  if (image.modeSettings.p25UnitIdRecord)
+    entries.push({ key: P25_RADIO_WIDE_KEY, value: image.modeSettings.p25UnitIdRecord });
   if (image.modeSettings.callsignRecord) {
     entries.push({ key: M17_RADIO_WIDE_KEY, value: image.modeSettings.callsignRecord });
   }
   const firmwareNotes = [
     ...(image.modeSettings.hasM17 ? [RADIOFOUNDRY_M17_FIRMWARE_NOTE] : []),
     ...(image.modeSettings.hasNxdn ? [RADIOFOUNDRY_NXDN_FIRMWARE_NOTE] : []),
+    ...(image.modeSettings.hasP25 ? [RADIOFOUNDRY_P25_FIRMWARE_NOTE] : []),
   ];
   const encoded = encodeRadioFoundrySettingsSector(entries);
   if (!encoded.ok) {
@@ -1054,6 +1203,7 @@ interface ContactSlots {
   indexByKey: Map<string, number>;
   /** Slots of the NXDN talk groups and contacts: what an NXDN channel may call. */
   nxdnIndexByKey: Map<string, number>;
+  p25IndexByKey: Map<string, number>;
   /** Rows cut past the contact limit. */
   droppedKeys: ReadonlySet<string>;
 }
@@ -1124,15 +1274,17 @@ function writeContacts(
   // A channel or RX list must never point at an M17 slot: the radio reads that as "none".
   const indexByKey = new Map<string, number>();
   const nxdnIndexByKey = new Map<string, number>();
+  const p25IndexByKey = new Map<string, number>();
   for (const row of rows) {
     const slot = pool.slotByKey.get(row.key);
     // Each mode has its own index: a contact with DMR and NXDN has a row in both, and a DMR
     // channel or RX list must not take the P25, NXDN or M17 record of the contact it names.
     if (slot != null && row.mode === 'dmr') indexByKey.set(contactPoolRowRefKey(row), slot);
     if (slot != null && row.mode === 'nxdn') nxdnIndexByKey.set(contactPoolRowRefKey(row), slot);
+    if (slot != null && row.mode === 'p25') p25IndexByKey.set(contactPoolRowRefKey(row), slot);
   }
   return {
-    slots: { indexByKey, nxdnIndexByKey, droppedKeys: pool.droppedKeys },
+    slots: { indexByKey, nxdnIndexByKey, p25IndexByKey, droppedKeys: pool.droppedKeys },
     cloneIndex,
     m17ContactCount: pool.slotsByMode.m17,
   };
@@ -1358,14 +1510,15 @@ function collectP25AndNxdnContacts(
   warnings: ExportWarning[],
 ): ContactPoolRow[] {
   const rows: ContactPoolRow[] = [];
-  // What a written NXDN channel calls goes first, with the rows DMR channels use.
+  // What a written NXDN or P25 channel calls goes first, with the rows DMR channels use.
   const called = new Set<string>();
   for (const row of assembled.channels) {
     for (const profile of row.entity.modeProfiles) {
-      if (profile.mode === 'nxdn' && profile.contactRef) called.add(contactKey(profile.contactRef));
+      if ((profile.mode === 'nxdn' || profile.mode === 'p25') && profile.contactRef)
+        called.add(`${profile.mode}:${contactKey(profile.contactRef)}`);
     }
   }
-  const isCalled = (mode: 'nxdn' | 'p25', key: string) => mode === 'nxdn' && called.has(key);
+  const isCalled = (mode: 'nxdn' | 'p25', key: string) => called.has(`${mode}:${key}`);
   for (const row of assembled.talkGroups) {
     const mode = numericPoolMode(row.entity.mode);
     if (mode == null) continue;

@@ -10,14 +10,14 @@ import {
 } from '@core/import-export/exportWarning.ts';
 
 /** What every "dropped" note says this codeplug stores. */
-export const RADIOFOUNDRY_STORED_MODES = 'FM, DMR, M17 and NXDN';
+export const RADIOFOUNDRY_STORED_MODES = 'FM, DMR, M17, NXDN and P25';
 
 /**
- * FM, DMR, M17 and NXDN. An M17 or NXDN base record is a receive-only DMR stand-in; a tag in
+ * FM, DMR, M17, NXDN and P25. An M17 or NXDN base record is a receive-only DMR stand-in; a tag in
  * the settings area carries the mode.
  */
 export function isRadioFoundryExportableMode(mode: ChannelMode): boolean {
-  return mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn';
+  return mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn' || mode === 'p25';
 }
 
 export function filterRadioFoundryExportChannel(

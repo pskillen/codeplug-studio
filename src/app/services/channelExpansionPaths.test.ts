@@ -87,7 +87,7 @@ describe('RadioFoundry (one record per mode, every board)', () => {
       expect(previewNames(build, library)).toEqual(sorted(written));
       expect(cable).toContain('Hotspot-NX');
       expect(cable).toContain('Hotspot-M17');
-      expect(cable.some((name) => name.includes('P25'))).toBe(false);
+      expect(cable).toContain('Hotspot-P25');
     });
   }
 

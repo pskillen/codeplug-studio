@@ -107,7 +107,7 @@ describe('P25 export invariance', () => {
   });
   it('RadioFoundry', () => {
     expect(sha(exportBuildBinary(fileExport('radiofoundry-dm32uv')).bytes)).toBe(
-      '089347a67e8c00842f2fac2336c4e194e648981dc6226ded6b95580522cdc321',
+      '44d53b948e8f187d7f439f7c4cb72420ecf9d49f8fc96d0cd9106f07f6d980b7',
     );
   });
 });
