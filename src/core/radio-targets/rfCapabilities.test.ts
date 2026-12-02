@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { getRadioRfCapabilities } from './rfCapabilities.ts';
 
 describe('getRadioRfCapabilities', () => {
+  it('KT-WP12 is FM only, 136–174 and 400–480 MHz', () => {
+    expect(getRadioRfCapabilities('qyt-kt-wp12')).toEqual({
+      radioTargetId: 'qyt-kt-wp12',
+      supportedModes: ['fm'],
+      frequencyRanges: [
+        { minMhz: 136, maxMhz: 174, modes: ['fm'] },
+        { minMhz: 400, maxMhz: 480, modes: ['fm'] },
+      ],
+    });
+  });
+
   it('keeps the DM-32UV RadioFoundry RF row', () => {
     expect(getRadioRfCapabilities('baofeng-dm32uv-radiofoundry')).toEqual({
       radioTargetId: 'baofeng-dm32uv-radiofoundry',

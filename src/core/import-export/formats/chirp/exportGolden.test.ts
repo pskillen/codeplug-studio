@@ -17,6 +17,7 @@ const CHIRP_GOLDEN_FIXTURES = [
   { profileId: 'chirp-uv5r', fileName: 'Baofeng_UV-5R Mini_20251129.csv' },
   { profileId: 'chirp-uv21', fileName: 'Baofeng_UV-21ProV2_20251129.csv' },
   { profileId: 'chirp-rt95', fileName: 'Retevis_RT95 VOX_20251106.csv' },
+  { profileId: 'chirp-kt-wp12', fileName: 'QYT_KT-WP12_synthetic.csv' },
 ] as const;
 
 describe('chirp/export golden', () => {

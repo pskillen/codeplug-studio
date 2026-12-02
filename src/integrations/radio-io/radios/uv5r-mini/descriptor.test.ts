@@ -36,7 +36,7 @@ describe('UV-5R Mini descriptor / registry', () => {
       listRadioDescriptors()
         .filter((d) => d.readIntoLibrary)
         .map((d) => d.label),
-    ).toEqual(['Baofeng UV-5R Mini']);
+    ).toEqual(['Baofeng UV-5R Mini', 'QYT KT-WP12']);
     expect(typeof getRadioDescriptor(UV5R_MINI_MODEL_ID)?.readIntoLibrary?.read).toBe('function');
   });
 

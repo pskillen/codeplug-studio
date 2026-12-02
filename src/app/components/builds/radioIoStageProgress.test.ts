@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProgressUpdate } from '@integrations/radio-io/types.ts';
 import {
   EMPTY_TRACKER,
   advanceTracker,
@@ -107,5 +108,70 @@ describe('formatEta', () => {
     expect(formatEta(125)).toBe('About 2 min 5 s left');
     expect(formatEta(120)).toBe('About 2 min left');
     expect(formatEta(-3)).toBe('Almost done');
+  });
+});
+
+describe('KT-WP12 Write: pre-write read, restart wait, upload', () => {
+  const PLAN = [
+    { label: 'Pre-write read', weight: 1000 },
+    { label: 'Upload', weight: 1000 },
+  ];
+  const stageRow = (i: number, status: StageRow['status'], fraction: number): StageRow => ({
+    id: `s${i}`,
+    label: PLAN[i]!.label,
+    status,
+    weight: PLAN[i]!.weight,
+    fraction,
+  });
+
+  it('a restart wait moves no row, shows no percent and keeps the upload ETA on the upload rate', () => {
+    let t = EMPTY_TRACKER;
+    const pct: number[] = [];
+    const step = (rs: StageRow[], p: ProgressUpdate, now: number) => {
+      t = advanceTracker(t, rs, p, now);
+      pct.push(overallProgress(rs, t, p).fraction);
+    };
+    // Pre-write read: 0 to 50 % of the whole job over 4 s.
+    for (let i = 1; i <= 4; i++) {
+      step(
+        [stageRow(0, 'active', i / 4), stageRow(1, 'pending', 0)],
+        { cur: i, max: 4, msg: '', stage: 'Pre-write read' },
+        i * 1000,
+      );
+    }
+    // Handshake, then the wait (7 s, cur up to its own max): Upload row is active at 0.
+    const up0 = [stageRow(0, 'success', 1), stageRow(1, 'active', 0)];
+    step(up0, { cur: 0, max: 784, msg: 'Upload handshake', stage: 'Upload' }, 4000);
+    for (let i = 1; i <= 7; i++) {
+      const w: ProgressUpdate = {
+        cur: i * 1000,
+        max: 7000,
+        msg: 'Waiting for the radio to restart…',
+        waiting: true,
+      };
+      step(up0, w, 4000 + i * 1000);
+      expect(etaSeconds(up0, t, w, 4000 + i * 1000)).toBeNull();
+    }
+    expect(pct[pct.length - 1]).toBeCloseTo(0.5);
+    // Upload: 314 of 784 blocks at 20 blocks/s from t = 11 s.
+    let last: ProgressUpdate = { cur: 0, max: 784, msg: '', stage: 'Upload' };
+    for (let i = 20; i <= 314; i += 20) {
+      last = { cur: i, max: 784, msg: '', stage: 'Upload' };
+      step(
+        [stageRow(0, 'success', 1), stageRow(1, 'active', i / 784)],
+        last,
+        11000 + (i / 20) * 1000,
+      );
+    }
+    const rs = [stageRow(0, 'success', 1), stageRow(1, 'active', 300 / 784)];
+    const now = 11000 + 15 * 1000;
+    const o = overallProgress(rs, t, last);
+    expect(o.fraction).toBeCloseTo(0.5 + 0.5 * (300 / 784), 1);
+    expect(o.fraction).toBeLessThan(0.75);
+    for (let i = 1; i < pct.length; i++) expect(pct[i]!).toBeGreaterThanOrEqual(pct[i - 1]!);
+    // 484 blocks left at 20 per second is about 24 s of weight, not "under 10 s".
+    const eta = etaSeconds(rs, t, last, now)!;
+    expect(eta).toBeGreaterThan(15);
+    expect(eta).toBeLessThan(40);
   });
 });

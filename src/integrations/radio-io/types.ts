@@ -60,6 +60,12 @@ export interface ProgressUpdate {
    * UI may accumulate these as extra progress list items during transfer.
    */
   stage?: string;
+  /**
+   * A wait with no transfer in it (the radio restarting between two sessions): `cur`/`max` count the
+   * wait, not bytes. It carries no `stage`, so it never moves a stage row; the stepper shows `msg`
+   * and keeps it out of the rate and the time-left estimate.
+   */
+  waiting?: boolean;
 }
 
 export type ProgressFn = (p: ProgressUpdate) => void;
@@ -337,6 +343,20 @@ export interface CloneImageRadio {
     channels: readonly import('./radioChannelDto.ts').RadioChannelDto[],
   ): MemoryMap;
   readFirmware(image: MemoryMap): string | undefined;
+  /**
+   * Pre-write read plus encode, for a radio that overlays the build on this session's read. When present, the
+   * Write session calls it instead of a per-radio branch and joins `findings` to Review's radio warnings.
+   */
+  prepareWriteImage?(
+    prepared: {
+      channels: readonly import('./radioChannelDto.ts').RadioChannelDto[];
+      organisation: import('./radioWriteProjection.ts').RadioWriteOrganisation;
+    },
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+  ): Promise<{
+    image: MemoryMap;
+    findings: readonly import('@core/import-export/exportWarning.ts').ExportWarning[];
+  }>;
   /**
    * Replay restorable backup regions onto the live pipe. Missing → Backup/Restore
    * inspect only. Must not call assemble / prepareRadioWriteImage.

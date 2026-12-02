@@ -108,6 +108,14 @@ export const RADIO_MODELS: Record<string, RadioModel> = {
     radioClass: 'fm',
     firmware: [STOCK, MM9PDY],
   },
+  'qyt-kt-wp12': {
+    id: 'qyt-kt-wp12',
+    manufacturer: 'QYT',
+    label: 'KT-WP12 / Anysecu WP-9900',
+    formFactor: 'mobile',
+    radioClass: 'fm',
+    firmware: [STOCK],
+  },
   'tyt-md9600': {
     id: 'tyt-md9600',
     manufacturer: 'TYT',

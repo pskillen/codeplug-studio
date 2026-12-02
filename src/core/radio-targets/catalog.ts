@@ -152,6 +152,17 @@ export const RADIO_TARGETS: Record<string, RadioTarget> = {
       egress('chirp', 'chirp-rt95', 'CHIRP CSV'),
     ],
   },
+  'qyt-kt-wp12': {
+    id: 'qyt-kt-wp12',
+    label: 'QYT KT-WP12 / Anysecu WP-9900',
+    modelId: 'qyt-kt-wp12',
+    firmwareId: 'stock',
+    traits: flatAnalog,
+    compatibleEgress: [
+      egress('radio-io', 'radio-io-kt-wp12', 'Web Serial'),
+      egress('chirp', 'chirp-kt-wp12', 'CHIRP CSV'),
+    ],
+  },
   'retevis-rt95-mm9pdy': {
     id: 'retevis-rt95-mm9pdy',
     label: 'Retevis RT95 VOX (MM9PDY modded firmware)',

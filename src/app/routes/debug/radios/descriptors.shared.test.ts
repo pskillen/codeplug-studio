@@ -56,6 +56,7 @@ describe('radio and firmware addressing', () => {
       'rt84',
       'rt90',
       'rt95',
+      'kt-wp12',
       'uv-21-pro-v2',
       'uv-5r-mini',
     ]);

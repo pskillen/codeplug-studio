@@ -8,6 +8,10 @@ import {
   type OverrideField,
 } from '@core/domain/formatBuildOverrides.ts';
 import { channelDisplayLabel, defaultChannelWireName } from '@core/domain/channelNaming.ts';
+import {
+  isFlatMemoryStockRadioIoProfileId,
+  isRt95RadioIoProfileId,
+} from '@core/import-export/formatProfiles.ts';
 import { rt95StockCpsNameNote } from '@core/import-export/formats/radio-io/rt95StockText.ts';
 import { sanitiseAsciiWireString } from '@core/import-export/sanitiseAsciiWireString.ts';
 import {
@@ -442,8 +446,11 @@ export function previewWireRows(
 
       if (
         formatId === 'chirp' ||
+        // The RT95 keeps the general channel preview (no `Location N` rows).
         (formatId === 'radio-io' &&
-          (profileId === 'radio-io-uv5r-mini' || profileId === 'radio-io-uv21'))
+          profileId !== undefined &&
+          isFlatMemoryStockRadioIoProfileId(profileId) &&
+          !isRt95RadioIoProfileId(profileId))
       ) {
         const memorySlots =
           projection.channelMemorySlots ??

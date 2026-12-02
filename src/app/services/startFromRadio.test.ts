@@ -9,7 +9,7 @@ import {
 describe('startFromRadio', () => {
   it('lists each readable radio model once, with every firmware the read understands', () => {
     const radios = listReadableRadios();
-    expect(radios.map((r) => r.modelId)).toEqual(['baofeng-uv5r-mini']);
+    expect(radios.map((r) => r.modelId)).toEqual(['baofeng-uv5r-mini', 'qyt-kt-wp12']);
     expect(radios[0]).toMatchObject({
       label: 'Baofeng UV-5R Mini',
       firmwareLabels: ['Stock', 'MM9PDY'],

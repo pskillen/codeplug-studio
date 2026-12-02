@@ -55,7 +55,7 @@ export default function ErrorPanel({
         </div>
       ) : null}
       {wayOut}
-      <details style={{ marginTop: 8 }} data-testid={`${testId}-debug`}>
+      <details open style={{ marginTop: 8 }} data-testid={`${testId}-debug`}>
         <summary>Debug details</summary>
         <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0' }}>
           {outcome.debugText}

@@ -1,5 +1,6 @@
 /** CHIRP radio profiles — import/export boundary (memory limits + power ladder). */
 
+import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
 import { RT95_LIMITS } from '@core/radios/retevis/rt95/limits.ts';
 import { percentToWire, wireToPercent, type PowerLadderEntry } from '../../profileLadder.ts';
 
@@ -27,6 +28,12 @@ const UV17PRO_LADDER: readonly PowerLadderEntry[] = [
 const RT95_LADDER: readonly PowerLadderEntry[] = [
   { percent: 100, wire: '25W', approxWatts: '25 W' },
   { percent: 40, wire: '10W', approxWatts: '10 W' },
+  { percent: 20, wire: '5.0W', approxWatts: '5 W' },
+];
+
+/** CHIRP `KTWP12` power levels High 25 W / Low 5 W; Generic CSV watt strings as `chirp-rt95`. */
+const KT_WP12_LADDER: readonly PowerLadderEntry[] = [
+  { percent: 100, wire: '25W', approxWatts: '25 W' },
   { percent: 20, wire: '5.0W', approxWatts: '5 W' },
 ];
 
@@ -59,6 +66,15 @@ export const CHIRP_PROFILES: readonly ChirpRadioProfile[] = [
     /** CHIRP `AnyTone778UVvoxBase.NAME_LENGTH` */
     nameLimit: RT95_LIMITS.NAME_LENGTH,
     powerLadder: RT95_LADDER,
+  },
+  {
+    id: 'chirp-kt-wp12',
+    label: 'QYT KT-WP12',
+    defaultFileName: 'QYT_KT-WP12_export.csv',
+    /** Owner's bench check: CHIRP memory N is the radio's channel N (1-based), as the other profiles */
+    maxMemorySlots: KT_WP12_LIMITS.CHANNEL_MAX,
+    nameLimit: KT_WP12_LIMITS.NAME_LENGTH,
+    powerLadder: KT_WP12_LADDER,
   },
 ] as const;
 

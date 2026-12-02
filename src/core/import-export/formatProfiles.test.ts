@@ -11,6 +11,7 @@ describe('formatProfiles', () => {
   it('lists CHIRP profiles for UI', () => {
     const profiles = getFormatProfiles('chirp');
     expect(profiles.map((p) => p.profileId).sort()).toEqual([
+      'chirp-kt-wp12',
       'chirp-rt95',
       'chirp-uv21',
       'chirp-uv5r',
@@ -43,6 +44,7 @@ describe('formatProfiles', () => {
       'radio-io-uv21',
       'radio-io-rt95',
       'radio-io-rt95-mm9pdy',
+      'radio-io-kt-wp12',
       'radio-io-dm32uv',
       'radio-io-dm32uv-mm9pdy',
       'radio-io-at-d890uv',
@@ -65,8 +67,8 @@ describe('formatProfiles', () => {
     expect(profiles[1]?.maxChannels).toBe(999);
     expect(profiles[2]?.nameLimit).toBe(12);
     expect(profiles[2]?.maxChannels).toBe(1000);
-    expect(profiles[5]?.nameLimit).toBe(16);
-    expect(profiles[5]?.maxChannels).toBe(4000);
+    expect(profiles[6]?.nameLimit).toBe(16);
+    expect(profiles[6]?.maxChannels).toBe(4000);
   });
 
   it('returns wire hint for OpenGD77 and CHIRP profiles', () => {

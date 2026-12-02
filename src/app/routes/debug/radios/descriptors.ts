@@ -19,6 +19,13 @@ import {
   rt95RegionNote,
 } from '@integrations/radio-io/radios/rt95/debugIdentity.ts';
 import {
+  KT_WP12_IDENTITY_NOTE,
+  ktWp12IdentityRows,
+} from '@integrations/radio-io/radios/btech-family/debugIdentity.ts';
+import { captureKtWp12, KT_WP12_CAPTURE_STAGES } from './ktWp12Capture.ts';
+import { KtWp12Memory } from './KtWp12Memory.tsx';
+import { ktWp12Coverage } from './coverageViews/KtWp12Coverage.tsx';
+import {
   uv5rMiniIdentityRows,
   uv5rMiniRegionNote,
 } from '@integrations/radio-io/radios/uv5r-mini/debugRead/identity.ts';
@@ -389,6 +396,23 @@ export const radioDebugDescriptors: readonly RadioDebugDescriptor[] = [
     archiveModelId: 'retevis-rt95',
     family: 'Stock / MM9PDY',
     capabilities: capabilities('Available', 'Partial', 'Partial'),
+  },
+  {
+    slug: 'kt-wp12',
+    radio: 'kt-wp12',
+    firmware: 'stock',
+    Memory: KtWp12Memory,
+    memoryNotDecoded: ['scan lists', 'contacts', 'talk groups', 'zones'],
+    model: 'KT-WP12',
+    archiveModelId: 'QYT KT-WP12',
+    family: 'QYT · stock',
+    capture: captureKtWp12,
+    captureStages: KT_WP12_CAPTURE_STAGES,
+    coverage: ktWp12Coverage,
+    identityRows: ktWp12IdentityRows,
+    identityNote: KT_WP12_IDENTITY_NOTE,
+    readHistory: true,
+    capabilities: capabilities('Available', 'Not yet available', 'Not yet available'),
   },
   {
     slug: 'uv-21-pro-v2',

@@ -36,6 +36,7 @@ Shows one pattern for every transfer inside export and write dialogs: an overall
 - `RadioIoStageList` renders each group with `hideOverall` (row icons and in-stage bars only).
 - Pending planned rows are dimmed until the first row leaves `pending`.
 - Headings render only when `groups.length > 1` and the group has a `title`.
+- A `waiting` event (`ProgressUpdate.waiting`, no `stage`: the radio restarting between two sessions, KT-WP12) shows its message on the meta line instead of a count, hides the time-left estimate, moves no row, and restarts the rate clock so the wait never counts as transfer or dilutes the upload's rate.
 - Elapsed updates every second while `running`; stays visible when the run ends.
 - While `running`, the meta line shows the overall percent and, for a stage with more than one step, the count
   (`Codeplug blocks: 1,234 of 2,048`).

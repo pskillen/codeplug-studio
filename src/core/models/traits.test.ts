@@ -31,7 +31,7 @@ describe('trait profiles', () => {
   });
 
   it('registers all CHIRP variants with per-channel scan flag', () => {
-    for (const profileId of ['chirp-uv5r', 'chirp-rt95', 'chirp-uv21'] as const) {
+    for (const profileId of ['chirp-uv5r', 'chirp-rt95', 'chirp-uv21', 'chirp-kt-wp12'] as const) {
       const profile = traitProfileFor(profileId);
       expect(profile?.formatId).toBe('chirp');
       expect(profile?.traits).toContain(BuildCapabilityTrait.FlatMemoryList);
@@ -242,6 +242,7 @@ describe('trait profiles', () => {
   it('has stable profile keys', () => {
     expect(Object.keys(TRAIT_PROFILES).sort()).toEqual([
       'anytone-at-d890uv',
+      'chirp-kt-wp12',
       'chirp-rt95',
       'chirp-uv21',
       'chirp-uv5r',
@@ -256,6 +257,7 @@ describe('trait profiles', () => {
       'radio-io-dm32uv',
       'radio-io-dm32uv-mm9pdy',
       'radio-io-dm32uv-radiofoundry',
+      'radio-io-kt-wp12',
       'radio-io-md9600-radiofoundry',
       'radio-io-opengd77-1701',
       'radio-io-opengd77-md9600',

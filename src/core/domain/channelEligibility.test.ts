@@ -60,6 +60,12 @@ describe('channelEligibility', () => {
     expect(getChannelIneligibilityReason(air, 'retevis-rt95')).toBe('unsupported-mode');
   });
 
+  it('hides a 485 MHz channel and an AM airband channel on the KT-WP12, keeps 145.5 MHz', () => {
+    expect(channelEligibleForRadio(channelWith(['fm'], 485_000_000), 'qyt-kt-wp12')).toBe(false);
+    expect(channelEligibleForRadio(channelWith(['am'], 118_800_000), 'qyt-kt-wp12')).toBe(false);
+    expect(channelEligibleForRadio(channelWith(['fm'], 145_500_000), 'qyt-kt-wp12')).toBe(true);
+  });
+
   it('RT95 accepts in-band FM', () => {
     const fm = channelWith(['fm'], 145_500_000);
     expect(channelEligibleForRadio(fm, 'retevis-rt95')).toBe(true);

@@ -57,6 +57,8 @@ export default function StageProgress({
   testId = 'stage-progress',
 }: StageProgressProps) {
   const rows = useMemo(() => allRows(groups), [groups]);
+  // A wait (the radio restarting) is shown by its message; it never counts as transfer progress.
+  const waiting = progress?.waiting === true;
   const elapsed = useElapsedSeconds(startedAt, running || startedAt != null);
   const [tracker, setTracker] = useState(EMPTY_TRACKER);
   const clockRef = useRef(() =>
@@ -68,7 +70,7 @@ export default function StageProgress({
   useEffect(() => {
     setTracker((prev) => {
       const next = advanceTracker(prev, rows, progress, clockRef.current());
-      latestRef.current = { rows, progress, tracker: next };
+      latestRef.current = { rows, progress: progress, tracker: next };
       return next;
     });
   }, [rows, progress]);
@@ -88,13 +90,16 @@ export default function StageProgress({
   const { fraction, total } = overallProgress(rows, tracker, progress);
   const showOverall = total > 0;
   const secondsLeft = (running ? liveEtaSeconds : null) ?? estimateSeconds ?? null;
-  const showEstimate = running && elapsed >= 2 && secondsLeft != null && secondsLeft > 0;
+  const showEstimate =
+    running && !waiting && elapsed >= 2 && secondsLeft != null && secondsLeft > 0;
   const estimateLabel = showEstimate ? `${formatEstimate(secondsLeft)} left` : null;
   const percentLabel = showOverall && running ? `${Math.round(fraction * 100)}%` : null;
   const countLabel =
-    running && progress && progress.max > 1
-      ? `${progress.stage ? `${progress.stage}: ` : ''}${progress.cur.toLocaleString()} of ${progress.max.toLocaleString()}`
-      : null;
+    running && waiting && progress
+      ? progress.msg
+      : running && progress && progress.max > 1
+        ? `${progress.stage ? `${progress.stage}: ` : ''}${progress.cur.toLocaleString()} of ${progress.max.toLocaleString()}`
+        : null;
 
   const showHeadings = groups.length > 1;
   const extras = progress as ProgressWithBytes | null;

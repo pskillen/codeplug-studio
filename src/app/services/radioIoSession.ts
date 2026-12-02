@@ -676,6 +676,21 @@ export async function prepareRadioWriteImage(
   };
 }
 
+/** A radio with the generic hook reads and encodes itself; radio errors keep their advice, encode errors refuse. */
+async function prepareWriteImageFromHook(
+  session: RadioSession,
+  prepared: { channels: readonly RadioChannelDto[]; organisation: RadioWriteOrganisation },
+  opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+) {
+  if (!session.radio.prepareWriteImage) return null;
+  try {
+    return await session.radio.prepareWriteImage(prepared, opts);
+  } catch (err) {
+    if (err instanceof RadioIoError) throw err;
+    throw encodeRefusal(err);
+  }
+}
+
 /**
  * Web Serial Write encode onto the in-session radio image (not persisted stash,
  * not a virgin 0xff map). Empty session prior → operator error after a download attempt.
@@ -918,6 +933,7 @@ export interface BeforeTransmitContext {
 export function writeReadsBeforeTransmit(session: RadioSession): boolean {
   const radio = session.radio;
   return (
+    typeof radio.prepareWriteImage === 'function' ||
     radio instanceof AtD890uvProtocol ||
     radio instanceof OpenGd77Protocol ||
     radio instanceof Uv17ProProtocol ||
@@ -1101,17 +1117,24 @@ export async function uploadPreparedRadioWrite(
       },
       opts?.channels,
     );
-    const resolved = await resolveRadioWriteImageForUpload(
+    const hooked = await prepareWriteImageFromHook(
       session,
-      egress,
-      {
-        image,
-        channels: opts?.channels ?? [],
-        organisation: opts?.organisation ?? {},
-        ...(opts?.radioFoundryWrite ? { radioFoundryWrite: opts.radioFoundryWrite } : {}),
-      },
-      { ...opts, onProgress },
+      { channels: opts?.channels ?? [], organisation: opts?.organisation ?? {} },
+      { onProgress, signal: opts?.signal },
     );
+    const resolved = hooked
+      ? hooked.image
+      : await resolveRadioWriteImageForUpload(
+          session,
+          egress,
+          {
+            image,
+            channels: opts?.channels ?? [],
+            organisation: opts?.organisation ?? {},
+            ...(opts?.radioFoundryWrite ? { radioFoundryWrite: opts.radioFoundryWrite } : {}),
+          },
+          { ...opts, onProgress },
+        );
     setCachedImage(session, resolved);
     if (
       session.radio instanceof Rt95Protocol &&
@@ -1144,6 +1167,7 @@ export async function uploadPreparedRadioWrite(
         )
       : undefined;
     const radioWarnings: ExportWarning[] = [];
+    if (hooked) radioWarnings.push(...hooked.findings);
     if (nxdnOutcome) {
       for (const w of nxdnOutcome.warnings) {
         if (w.kind === 'general' && w.message === ATD890_NXDN_NOT_WRITTEN_NOTICE) {
