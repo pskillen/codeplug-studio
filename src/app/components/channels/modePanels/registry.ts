@@ -8,7 +8,7 @@ import DstarModePanel from './DstarModePanel.tsx';
 import YsfModePanel from './YsfModePanel.tsx';
 import TetraModePanel from './TetraModePanel.tsx';
 import M17ModePanel from './M17ModePanel.tsx';
-import PendingModePanel from './PendingModePanel.tsx';
+import P25ModePanel from './P25ModePanel.tsx';
 
 export const MODE_PANELS: { [M in ChannelMode]: ComponentType<ModePanelProps<ProfileFor<M>>> } = {
   fm: AnalogModePanel,
@@ -19,6 +19,6 @@ export const MODE_PANELS: { [M in ChannelMode]: ComponentType<ModePanelProps<Pro
   tetra: TetraModePanel,
   dstar: DstarModePanel,
   ysf: YsfModePanel,
-  p25: PendingModePanel,
+  p25: P25ModePanel,
   m17: M17ModePanel,
 };
