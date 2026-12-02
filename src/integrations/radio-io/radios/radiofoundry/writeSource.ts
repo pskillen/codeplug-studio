@@ -63,16 +63,18 @@ export function radioFoundryM17ContactsLeftOutNote(count: number): string {
 export interface RadioFoundryCableSettingsIntent {
   /** True when this write owns a channel bitmap or channel record (D24). */
   ownsChannelTable: boolean;
-  /** Channel number → full tag. Empty when the codeplug has no M17 row. */
+  /** Channel number → full tag. Empty when the codeplug has no tagged channels. */
   channelTags: ReadonlyMap<number, Uint8Array>;
   /** 10-byte 0x0A06. Absent leaves the radio's record, including bytes past 10. */
   callsignRecord?: Uint8Array;
   /** 2-byte 0x0A04, the NXDN unit ID. Absent leaves the radio's record. */
   nxdnUnitIdRecord?: Uint8Array;
+  /** 4-byte 0x0A02, the P25 unit ID. Absent leaves the radio's record. */
+  p25UnitIdRecord?: Uint8Array;
 }
 
 export const RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE =
-  'Writing to the radio merges its settings area: channel tags are rewritten from this codeplug, and tones, systems, keys, the M17 callsign and the NXDN unit ID already on the radio stay unless this codeplug sets a default M17 callsign or NXDN ID.';
+  'Writing to the radio merges its settings area. This codeplug replaces the channel tags. The radio keeps its tones, systems and keys. It also keeps its M17 callsign, NXDN unit ID and P25 unit ID unless this codeplug sets a corresponding default M17 callsign, default NXDN ID or default P25 ID.';
 
 export interface RadioFoundryWriteSource {
   bytes: Uint8Array;
@@ -129,16 +131,19 @@ export function radioFoundryWriteSourceFromAssembled(
           options?.board ?? DM32UV_RADIOFOUNDRY_CABLE_BOARD,
         )
       : undefined;
-  const m17 = image.modeSettings;
+  const modeSettings = image.modeSettings;
   return {
     bytes: image.bytes,
     owned: image.owned,
     warnings: cableSettingsWarnings(image.warnings),
     settings: {
       ownsChannelTable: radioFoundryWriteOwnsChannelTable(image.owned),
-      channelTags: m17?.channelTags ?? new Map(),
-      ...(m17?.callsignRecord ? { callsignRecord: m17.callsignRecord } : {}),
-      ...(m17?.nxdnUnitIdRecord ? { nxdnUnitIdRecord: m17.nxdnUnitIdRecord } : {}),
+      channelTags: modeSettings?.channelTags ?? new Map(),
+      ...(modeSettings?.callsignRecord ? { callsignRecord: modeSettings.callsignRecord } : {}),
+      ...(modeSettings?.nxdnUnitIdRecord
+        ? { nxdnUnitIdRecord: modeSettings.nxdnUnitIdRecord }
+        : {}),
+      ...(modeSettings?.p25UnitIdRecord ? { p25UnitIdRecord: modeSettings.p25UnitIdRecord } : {}),
     },
     m17ContactCount,
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),

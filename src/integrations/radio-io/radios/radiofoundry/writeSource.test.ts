@@ -189,4 +189,32 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
       ),
     ).toBe(true);
   });
+
+  it('the P25 unit-ID record rides on the source', () => {
+    const build = assembled();
+    const channel = fmChannel('Local P25');
+    channel.entity.primaryMode = 'p25';
+    channel.entity.modeProfiles = [
+      {
+        mode: 'p25',
+        rxNac: null,
+        txNac: null,
+        squelchMode: null,
+        operatingMode: null,
+        ownDigitalIdId: null,
+        contactRef: null,
+        rxGroupListId: null,
+      },
+    ];
+    const source = radioFoundryWriteSourceFromAssembled({
+      ...build,
+      channels: [channel],
+      zones: [],
+      ownDigitalIds: [
+        ...(build.ownDigitalIds ?? []),
+        { ...newOwnDigitalId('p', 'p25', 'Local', 12_345_678), isDefault: true },
+      ],
+    });
+    expect(source.settings?.p25UnitIdRecord).toEqual(Uint8Array.of(0x4e, 0x61, 0xbc, 0));
+  });
 });

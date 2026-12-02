@@ -16,6 +16,7 @@ import {
 import {
   RADIOFOUNDRY_M17_PARKED_NOTE,
   RADIOFOUNDRY_NXDN_PARKED_NOTE,
+  RADIOFOUNDRY_P25_PARKED_NOTE,
   radioFoundryWritePreflight,
 } from './writePreflight.ts';
 import { radioFoundryM17ContactsLeftOutNote } from './writeSource.ts';
@@ -276,5 +277,33 @@ describe('RadioFoundry write pre-flight', () => {
       finding.kind === 'general' ? [finding.message] : [],
     );
     expect(notes.includes(RADIOFOUNDRY_NXDN_PARKED_NOTE)).toBe(parked);
+  });
+
+  it.each([
+    ['features=P25,NXDN', 'runs', false],
+    ['features=NXDN', 'not in this build', true],
+  ])('P25 token %s is %s', async (features, value, parked) => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.infoFlags = 0x02;
+    pipe.versionText = `proto=1\nboard=DM-32UV\n${features}\n`;
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    const session = createRadioSession({
+      descriptor: DM32_RADIOFOUNDRY_DESCRIPTOR,
+      pipe,
+      radio: proto,
+    });
+    const result = await radioFoundryWritePreflight(session, { includesP25: true });
+    expect(result.refusal).toBeUndefined();
+    expect(result.rows.find((row) => row.label === 'P25')).toEqual({
+      label: 'P25',
+      value,
+      status: parked ? 'warn' : 'ok',
+    });
+    const notes = (result.findings ?? []).flatMap((finding) =>
+      finding.kind === 'general' ? [finding.message] : [],
+    );
+    expect(notes.includes(RADIOFOUNDRY_P25_PARKED_NOTE)).toBe(parked);
+    expect((result.findings ?? []).every((finding) => finding.severity === 'info')).toBe(true);
   });
 });

@@ -92,6 +92,7 @@ function mergingSource(
       channelTags: partial.channelTags ?? new Map(),
       ...(partial.callsignRecord ? { callsignRecord: partial.callsignRecord } : {}),
       ...(partial.nxdnUnitIdRecord ? { nxdnUnitIdRecord: partial.nxdnUnitIdRecord } : {}),
+      ...(partial.p25UnitIdRecord ? { p25UnitIdRecord: partial.p25UnitIdRecord } : {}),
     },
   };
 }
@@ -276,6 +277,32 @@ describe('RadioFoundry settings merge write', () => {
     expect(byKey.get(0x0a04)).toEqual([0xd2, 0x04, 0xee]);
     expect(byKey.get(0x0300)).toEqual([0x11, 0x22]);
     expect(byKey.get(0x0a06)).toEqual([...encodeM17CallsignRecord('MM9PDY')!]);
+  });
+
+  it('writes a P25 tag and the P25 unit ID, and keeps the other records', async () => {
+    const { pipe, proto } = await connectScripted();
+    pipe.block(SETTINGS_AREA_ADDRESS).set(
+      sector([
+        { key: 0x0300, value: Uint8Array.of(0x11, 0x22) },
+        { key: 0x0a02, value: Uint8Array.of(0x01, 0x00, 0x00, 0x00, 0xee) },
+        { key: 0x0a04, value: Uint8Array.of(0xd2, 0x04) },
+      ]),
+    );
+    const p25Tag = Uint8Array.of(2, 0xff, 0xa9, 0x18, 1, 0, 0, 0, 0, 0);
+    proto.armWriteSource(
+      mergingSource({
+        channelTags: new Map([[1, p25Tag]]),
+        p25UnitIdRecord: Uint8Array.of(0x4e, 0x61, 0xbc, 0),
+      }),
+    );
+    await proto.download({ progressStage: 'Pre-write read' });
+    await proto.upload(ignoredImage(), {});
+    const entries = readRadioFoundrySettingsArea(pipe.block(SETTINGS_AREA_ADDRESS)).entries;
+    const byKey = new Map(entries.map((entry) => [entry.key, [...entry.value]]));
+    expect(byKey.get(0x0400)).toEqual([...p25Tag]);
+    expect(byKey.get(0x0a02)).toEqual([0x4e, 0x61, 0xbc, 0, 0xee]);
+    expect(byKey.get(0x0300)).toEqual([0x11, 0x22]);
+    expect(byKey.get(0x0a04)).toEqual([0xd2, 0x04]);
   });
 
   it('drops every old channel tag on an FM write and leaves a write that does not own the table', async () => {
