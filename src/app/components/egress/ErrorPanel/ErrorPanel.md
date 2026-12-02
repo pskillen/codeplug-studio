@@ -28,7 +28,7 @@ Shows a radio or Write dialog error with a consistent layout: what reached the r
 ## Behaviour
 
 - Title comes from `outcome.sent`; chip text from `sentStateLabel`.
-- Copy debug text puts `message` and `debugText` on the clipboard.
+- Copy debug text puts `message` and `debugText` on the clipboard. The Debug details block is open by default, so selecting and copying the panel text includes the trace.
 - Does not decide retry wording itself.
 
 ## Related

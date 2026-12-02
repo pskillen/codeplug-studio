@@ -45,6 +45,12 @@ describe('ErrorPanel', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
+  it('shows the debug text open, so copying the panel includes it', () => {
+    renderPanel(<ErrorPanel outcome={errorOutcome} retryLabel={null} />);
+    expect(screen.getByTestId('error-panel-debug')).toHaveAttribute('open');
+    expect(screen.getByText(/op: upload/)).toBeVisible();
+  });
+
   it('always offers Debug details and copies message and debug text', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
