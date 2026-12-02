@@ -285,3 +285,62 @@ describe('WarningsList', () => {
     expect(screen.getByText('Skipped AO-91: wrong mode')).toBeTruthy();
   });
 });
+
+describe('WarningsList problems mode shows every problem (G55)', () => {
+  const problems: ExportWarning[] = [
+    {
+      kind: 'wire_name',
+      severity: 'problem',
+      remediation: 'shortened',
+      entityKind: 'Channel',
+      original: 'ABCDEFGHIJKLMNOPQ',
+      exported: 'ABCDEFGHIJKLMNOP',
+      limit: 16,
+    },
+    {
+      kind: 'wire_name',
+      severity: 'problem',
+      remediation: 'disambiguated',
+      entityKind: 'Zone',
+      original: 'Home',
+      exported: 'Home2',
+      limit: 16,
+    },
+    {
+      kind: 'member_cap',
+      severity: 'problem',
+      capKind: 'zone-expanded-cap',
+      label: 'Big zone',
+      count: 300,
+      cap: 250,
+    },
+    { kind: 'unlinked', severity: 'problem', message: 'Orphan included.' },
+    { kind: 'general', severity: 'problem', message: 'A general problem.' },
+    { kind: 'zone_order', severity: 'problem', zoneName: 'Zed' },
+    { kind: 'zone_scan_set', severity: 'problem', issue: 'too-few', zoneName: 'Tiny', count: 1 },
+    {
+      kind: 'zone_scan_set',
+      severity: 'problem',
+      issue: 'firmware-too-old',
+      reason: 'Firmware is old.',
+    },
+    {
+      kind: 'zone_scan_set',
+      severity: 'problem',
+      issue: 'room-exceeded',
+      limit: 10,
+      needed: 12,
+      unit: 'sets',
+      consequence: 'Some are dropped.',
+    },
+  ];
+
+  it.each(problems.map((w, i) => [`${w.kind} #${i}`, w] as const))(
+    'renders something for %s',
+    (_name, warning) => {
+      wrap(<WarningsList warnings={[warning]} mode="problems" />);
+      const list = screen.getByTestId('warnings-list');
+      expect(list.textContent?.trim().length ?? 0).toBeGreaterThan(0);
+    },
+  );
+});

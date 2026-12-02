@@ -29,7 +29,7 @@ import { WarningsList } from '@app/components/egress';
 ## Behaviour
 
 - **`full`** — yellow problems block (open) with accordion groups per kind; notes folded (`"<n> names shortened cleanly"` or `"<n> notes"`).
-- **`problems`** — problems only; renders nothing when the list has no problems.
+- **`problems`** — problems only; renders nothing when the list has no problems. Every warning with severity `problem` appears here, including a wire name with remediation `shortened`; a plain cut to fit (severity `info`) is a note.
 - **`chip`** — one-line count via `summariseExportWarnings`.
 - **`recap`** — chip summary plus a folded Details accordion for everything else.
 - Shortening rows use `channelLabel` on the original side when `entityId` is set; exported side stays the wire string.
