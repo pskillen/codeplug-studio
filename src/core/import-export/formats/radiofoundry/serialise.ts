@@ -437,7 +437,15 @@ function writeChannelRecord(
   // read it, so the channel report slot is not stored there. Talker-alias
   // APRS bits stay clear, flag2 holds only the timeslot, STE is off, and the
   // VFO offset and step are zero.
-  writeAsciiField(record, 0, wireName || entity.name, LIMITS.NAME_MAX, 'Channel', warnings);
+  writeAsciiField(
+    record,
+    0,
+    wireName || entity.name,
+    LIMITS.NAME_MAX,
+    'Channel',
+    warnings,
+    entity.id,
+  );
   writeFrequency(record, 0x10, entity.rxFrequency, label, 'RX', warnings, codec.board.BANDS_HZ);
   writeFrequency(
     record,
@@ -1068,9 +1076,10 @@ function numericContactRecord(
   callType: number,
   tsByte: number,
   warnings: ExportWarning[],
+  entityId?: string,
 ): Uint8Array {
   const record = new Uint8Array(CONTACT_RECORD_SIZE).fill(0xff);
-  writeAsciiField(record, 0, name, LIMITS.NAME_MAX, 'Contact', warnings);
+  writeAsciiField(record, 0, name, LIMITS.NAME_MAX, 'Contact', warnings, entityId);
   writeBcdBigEndian(record, 0x10, digitalId, 4);
   record[0x14] = callType;
   record[0x15] = 0;
@@ -1134,9 +1143,10 @@ function m17ContactRecord(
   name: string,
   address: Uint8Array,
   warnings: ExportWarning[],
+  entityId?: string,
 ): Uint8Array {
   const record = new Uint8Array(CONTACT_RECORD_SIZE).fill(0xff);
-  writeAsciiField(record, 0, name, LIMITS.NAME_MAX, 'Contact', warnings);
+  writeAsciiField(record, 0, name, LIMITS.NAME_MAX, 'Contact', warnings, entityId);
   record.set(address, 0x10);
   return record;
 }
@@ -1186,7 +1196,7 @@ function collectM17Contacts(
       key: contactPoolRowKey('m17', contactKey({ kind: 'digitalContact', id: row.entity.id })),
       mode: 'm17',
       referenced: referenced.has(row.entity.id),
-      record: m17ContactRecord(row.wireName, address, warnings),
+      record: m17ContactRecord(row.wireName, address, warnings, row.entity.id),
     });
   }
   return rows;
@@ -1278,7 +1288,14 @@ function collectContacts(
         key: contactPoolRowKey('dmr', contactKey({ kind: 'talkGroup', id: row.entity.id })),
         mode: 'dmr',
         referenced: talkGroupDemand.has(row.entity.id),
-        record: numericContactRecord(row.wireName, row.entity.digitalId, callType, 0x01, warnings),
+        record: numericContactRecord(
+          row.wireName,
+          row.entity.digitalId,
+          callType,
+          0x01,
+          warnings,
+          row.entity.id,
+        ),
       });
     }
   }
@@ -1306,7 +1323,7 @@ function collectContacts(
       key: contactPoolRowKey('dmr', contactKey({ kind: 'digitalContact', id: row.entity.id })),
       mode: 'dmr',
       referenced: referencedContacts.has(row.entity.id),
-      record: numericContactRecord(row.wireName, dmrId, callType, 0x01, warnings),
+      record: numericContactRecord(row.wireName, dmrId, callType, 0x01, warnings, row.entity.id),
     });
   }
   rows.push(...collectP25AndNxdnContacts(assembled, warnings));
@@ -1365,7 +1382,14 @@ function collectP25AndNxdnContacts(
       key: contactPoolRowKey(mode, key),
       mode,
       referenced: isCalled(mode, key),
-      record: numericContactRecord(row.wireName, row.entity.digitalId, 0, 0x01, warnings),
+      record: numericContactRecord(
+        row.wireName,
+        row.entity.digitalId,
+        0,
+        0x01,
+        warnings,
+        row.entity.id,
+      ),
     });
   }
   for (const row of assembled.digitalContacts) {
@@ -1386,7 +1410,7 @@ function collectP25AndNxdnContacts(
         key: contactPoolRowKey(mode, key),
         mode,
         referenced: isCalled(mode, key),
-        record: numericContactRecord(row.wireName, unitId, 1, 0x01, warnings),
+        record: numericContactRecord(row.wireName, unitId, 1, 0x01, warnings, row.entity.id),
       });
     }
   }
@@ -1683,6 +1707,7 @@ function writeAsciiField(
   maxLen: number,
   entityKind: string,
   warnings: ExportWarning[],
+  entityId?: string,
 ): void {
   const field = target.subarray(offset, offset + maxLen);
   field.fill(0xff);
@@ -1698,12 +1723,14 @@ function writeAsciiField(
     const exported = text.slice(0, maxLen);
     warnings.push({
       kind: 'wire_name',
-      severity: 'problem',
+      // A plain cut to fit the radio is a note, not a problem: it must not stop Review.
+      severity: 'info',
       remediation: 'shortened',
       entityKind,
       original: text,
       exported,
       limit: maxLen,
+      ...(entityId != null ? { entityId } : {}),
     });
     text = exported;
   }
