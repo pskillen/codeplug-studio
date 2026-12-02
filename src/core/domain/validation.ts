@@ -1,3 +1,4 @@
+import { P25_UNIT_ID_MAX } from './digitalContactModes.ts';
 import { entityModes } from './digitalContactModes.ts';
 import {
   CHANNEL_POWER_ABOVE_HIGH,
@@ -144,6 +145,11 @@ export function validateZoneMemberRefs(
   }
 }
 
+export const P25_TALK_GROUP_MIN = 1;
+export const P25_TALK_GROUP_MAX = 65535;
+export const P25_ALL_CALL_TALK_GROUP = 65535;
+export const P25_DEFAULT_TALK_GROUP = 1;
+
 /** NXDN common air interface unit and group ID range. */
 export const NXDN_ID_MIN = 1;
 export const NXDN_ID_MAX = 65519;
@@ -152,7 +158,7 @@ export const NXDN_ALL_CALL_ID = 65535;
 
 /**
  * Library-level check for a talk group or contact ID in a given mode.
- * Only NXDN has a range today; other modes return `null`. `kind` defaults to the strict
+ * NXDN and P25 have ranges; other modes return `null`. `kind` defaults to the strict
  * contact/unit range; a `talkGroup` may also be the all-call ID 65535.
  */
 export function validateDigitalIdForMode(
@@ -160,6 +166,11 @@ export function validateDigitalIdForMode(
   id: number,
   kind: 'talkGroup' | 'contact' = 'contact',
 ): string | null {
+  if (mode === 'p25') {
+    const max = kind === 'talkGroup' ? P25_TALK_GROUP_MAX : P25_UNIT_ID_MAX;
+    if (Number.isInteger(id) && id >= 1 && id <= max) return null;
+    return kind === 'talkGroup' ? 'P25 talk group IDs are 1–65535' : 'P25 IDs are 1–16777214';
+  }
   if (mode !== 'nxdn') return null;
   const inRange = Number.isInteger(id) && id >= NXDN_ID_MIN && id <= NXDN_ID_MAX;
   if (kind === 'talkGroup') {

@@ -1,6 +1,7 @@
 import type {
   ChannelModeProfileDMR,
   ChannelModeProfileNxdn,
+  ChannelModeProfileP25,
   EntityRef,
   Library,
 } from '../models/library.ts';
@@ -37,6 +38,10 @@ function refMatches(ref: EntityRef, target: ReferenceTarget): boolean {
 
 function nxdnProfiles(channel: Library['channels'][number]): ChannelModeProfileNxdn[] {
   return channel.modeProfiles.filter((p): p is ChannelModeProfileNxdn => p.mode === 'nxdn');
+}
+
+function p25Profiles(channel: Library['channels'][number]): ChannelModeProfileP25[] {
+  return channel.modeProfiles.filter((p): p is ChannelModeProfileP25 => p.mode === 'p25');
 }
 
 function dmrProfiles(channel: Library['channels'][number]): ChannelModeProfileDMR[] {
@@ -126,7 +131,7 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
     for (const profile of channel.modeProfiles) {
       // Being the default is not a reference; only a channel that names the ID is.
       if (
-        (profile.mode === 'dmr' || profile.mode === 'nxdn') &&
+        (profile.mode === 'dmr' || profile.mode === 'nxdn' || profile.mode === 'p25') &&
         target.kind === 'ownDigitalId' &&
         profile.ownDigitalIdId === target.id
       ) {
@@ -134,7 +139,7 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
           fromKind: 'channel',
           fromId: channel.id,
           fromName: channel.name,
-          relationship: profile.mode === 'dmr' ? 'channel DMR ID' : 'channel NXDN unit ID',
+          relationship: profile.mode === 'dmr' ? 'channel DMR ID' : profile.mode === 'nxdn' ? 'channel NXDN unit ID' : 'channel P25 unit ID',
         });
         break;
       }
@@ -152,7 +157,7 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
         }
         continue;
       }
-      if (profile.mode === 'nxdn') {
+      if (profile.mode === 'nxdn' || profile.mode === 'p25') {
         const refsCall = profile.contactRef != null && refMatches(profile.contactRef, target);
         const refsRxList = target.kind === 'rxGroupList' && profile.rxGroupListId === target.id;
         if (refsCall || refsRxList) {
@@ -160,7 +165,7 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
             fromKind: 'channel',
             fromId: channel.id,
             fromName: channel.name,
-            relationship: refsCall ? 'channel NXDN call' : 'channel NXDN RX group list',
+            relationship: refsCall ? `channel ${profile.mode.toUpperCase()} call` : `channel ${profile.mode.toUpperCase()} RX group list`,
           });
           break;
         }
@@ -356,7 +361,7 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
         });
       }
     }
-    for (const profile of [...dmrProfiles(channel), ...nxdnProfiles(channel)]) {
+    for (const profile of [...dmrProfiles(channel), ...nxdnProfiles(channel), ...p25Profiles(channel)]) {
       if (
         profile.ownDigitalIdId &&
         ownDigitalIdsById.get(profile.ownDigitalIdId)?.protocol !== profile.mode
@@ -367,11 +372,11 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           fromName: channel.name,
           targetKind: 'ownDigitalId',
           targetId: profile.ownDigitalIdId,
-          relationship: profile.mode === 'dmr' ? 'channel DMR ID' : 'channel NXDN unit ID',
+          relationship: profile.mode === 'dmr' ? 'channel DMR ID' : profile.mode === 'nxdn' ? 'channel NXDN unit ID' : 'channel P25 unit ID',
         });
       }
     }
-    for (const profile of nxdnProfiles(channel)) {
+    for (const profile of [...nxdnProfiles(channel), ...p25Profiles(channel)]) {
       if (profile.contactRef && !hasTarget(profile.contactRef)) {
         dangling.push({
           fromKind: 'channel',
@@ -379,7 +384,7 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           fromName: channel.name,
           targetKind: profile.contactRef.kind,
           targetId: profile.contactRef.id,
-          relationship: 'channel NXDN call',
+          relationship: `channel ${profile.mode.toUpperCase()} call`,
         });
       }
       if (profile.rxGroupListId && !rxGroupListIds.has(profile.rxGroupListId)) {
@@ -389,7 +394,7 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           fromName: channel.name,
           targetKind: 'rxGroupList',
           targetId: profile.rxGroupListId,
-          relationship: 'channel NXDN RX group list',
+          relationship: `channel ${profile.mode.toUpperCase()} RX group list`,
         });
       }
     }
@@ -465,7 +470,7 @@ export function channelsUsingContactByMode(
   for (const channel of library.channels) {
     for (const profile of channel.modeProfiles) {
       const uses =
-        profile.mode === 'dmr' || profile.mode === 'nxdn'
+        profile.mode === 'dmr' || profile.mode === 'nxdn' || profile.mode === 'p25'
           ? isContact(profile.contactRef)
           : profile.mode === 'm17'
             ? isContact(profile.destinationRef)

@@ -227,7 +227,7 @@ describe('validateModeProfiles (NXDN)', () => {
 
 describe('isModeOnlyStub', () => {
   it('detects stub profiles', () => {
-    expect(isModeOnlyStub({ mode: 'p25' })).toBe(true);
+    expect(isModeOnlyStub({ mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile)).toBe(true);
     expect(isModeOnlyStub(defaultModeProfile('ysf'))).toBe(false);
   });
 });
@@ -709,3 +709,15 @@ describe('M17 mode profiles', () => {
     ]);
   });
 });
+
+const p25 = { mode: 'p25', rxNac: null, txNac: null, squelchMode: null, operatingMode: null, ownDigitalIdId: null, contactRef: null, rxGroupListId: null } as const;
+it('P25 default has every field null', () => expect(defaultModeProfile('p25')).toEqual(p25));
+it('stored P25 stub normalises to the typed profile', () => expect(normalizeModeProfile({ mode: 'p25' } as ChannelModeProfile)).toEqual(p25));
+it('P25 NAC limits', () => {
+  for (const rxNac of [null, 0xf7e]) expect(validateModeProfiles([{ ...p25, rxNac }])).toEqual([]);
+  for (const rxNac of [0xf7f, 0x1000]) expect(validateModeProfiles([{ ...p25, rxNac }])).toContain('P25 RX NAC must be 000–FFF and not F7F');
+  expect(validateModeProfiles([{ ...p25, txNac: 0xfff }])).toEqual([]);
+  for (const txNac of [0xf7e, 0xf7f]) expect(validateModeProfiles([{ ...p25, txNac }])).toContain('P25 TX NAC must be 000–FFF and not F7E or F7F');
+});
+it('P25 call kind', () => expect(validateModeProfiles([{ ...p25, contactRef: { kind: 'channel', id: 'x' } }])).toContain('P25 call must be a talk group or a digital contact'));
+it('P25 profile naming a DMR Digital ID is an error', () => expect(validateModeProfiles([{ ...p25, ownDigitalIdId: 'x' }], [{ id: 'x', projectId: 'p', revision: 1, updatedAt: '', name: '', protocol: 'dmr', number: 1, isDefault: true }])).toContain("This channel's P25 ID is not in Digital IDs"));

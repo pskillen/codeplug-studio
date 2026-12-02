@@ -126,8 +126,23 @@ export interface ChannelModeProfileM17 {
   destinationRef?: EntityRef | null;
 }
 
-export interface ChannelModeProfileStub {
+export type DigitalSquelchMode = 'all' | 'selective';
+export type P25OperatingMode = 'direct' | 'repeater';
+export interface ChannelModeProfileP25 {
   mode: 'p25';
+  /** 0–FFF; F7E receives any NAC, F7F is refused. Null uses the radio default (usually 293). */
+  rxNac: number | null;
+  /** Null uses RX (293 when RX is any); F7E and F7F are refused. */
+  txNac: number | null;
+  /** Null listens to all calls on the NAC. */
+  squelchMode?: DigitalSquelchMode | null;
+  /** Null derives direct or repeater from the RX and TX frequencies. */
+  operatingMode?: P25OperatingMode | null;
+  /** Null uses the default P25 Digital ID. */
+  ownDigitalIdId: string | null;
+  /** A P25 talk group or digital contact. */
+  contactRef: EntityRef | null;
+  rxGroupListId?: string | null;
 }
 
 export type ChannelModeProfile =
@@ -138,7 +153,7 @@ export type ChannelModeProfile =
   | ChannelModeProfileNxdn
   | ChannelModeProfileTetra
   | ChannelModeProfileM17
-  | ChannelModeProfileStub;
+  | ChannelModeProfileP25;
 
 export const CHANNEL_POWER_ABOVE_HIGH = 101;
 
@@ -181,7 +196,7 @@ export interface TalkGroup extends PersistableRow {
 }
 
 /** The protocols that have an operator-owned ID: what the radio sends. */
-export type NumericOwnDigitalIdProtocol = 'dmr' | 'nxdn';
+export type NumericOwnDigitalIdProtocol = 'dmr' | 'nxdn' | 'p25';
 export type OwnDigitalIdProtocol = NumericOwnDigitalIdProtocol | 'm17';
 
 /**

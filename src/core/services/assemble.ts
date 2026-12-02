@@ -207,7 +207,7 @@ function collectReferencedIds(channels: Channel[]): {
           rxGroupListIds.add(profile.rxGroupListId);
         }
       }
-      if (profile.mode === 'nxdn') {
+      if (profile.mode === 'nxdn' || profile.mode === 'p25') {
         if (profile.contactRef?.kind === 'digitalContact') {
           digitalContactIds.add(profile.contactRef.id);
         }

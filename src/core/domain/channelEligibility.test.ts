@@ -194,7 +194,7 @@ describe('DM-32UV RadioFoundry target', () => {
       },
     ];
     expect(getChannelIneligibilityReason(ch, target)).toBeNull();
-    ch.modeProfiles = [{ mode: 'p25' }];
+    ch.modeProfiles = [{ mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile];
     expect(getChannelIneligibilityReason(ch, target)).toBe('unsupported-mode');
   });
 });

@@ -389,7 +389,7 @@ describe('modeTalk', () => {
 
   it('P25 placeholder copy', () => {
     const channel = newChannel(projectId, 'Test');
-    expect(sentenceText(modeTalk({ mode: 'p25' }, channel, library).sentence)).toBe(
+    expect(sentenceText(modeTalk({ mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile, channel, library).sentence)).toBe(
       "Studio doesn't hold P25 settings yet.",
     );
   });
@@ -480,7 +480,7 @@ describe('modeTalk', () => {
           library,
         ).sentence,
       ),
-      sentenceText(modeTalk({ mode: 'p25' }, channel, library).sentence),
+      sentenceText(modeTalk({ mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile, channel, library).sentence),
     ].join('\n');
     expect(blob).not.toMatch(/Anytone|DM-?32|OpenGD77|RadioFoundry|\bcps\b/i);
   });
