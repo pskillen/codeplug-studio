@@ -21,6 +21,11 @@ describe('planForOperation', () => {
 
   it('returns undefined when an adapter declares no plan for an operation', () => {
     for (const d of listRadioDescriptors()) {
+      // The KT-WP12 plans its Restore; no other adapter declares one yet.
+      if (d.label === 'QYT KT-WP12') {
+        expect(planForOperation(d, 'restore', {})?.map((s) => s.label)).toEqual(['Restore']);
+        continue;
+      }
       expect(planForOperation(d, 'restore', {}), d.label).toBeUndefined();
     }
   });
