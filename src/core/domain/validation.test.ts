@@ -155,5 +155,13 @@ describe('rxGroupListCommonModes', () => {
   });
 });
 
-it('P25 talk group range', () => { for (const n of [1,65535]) expect(validateDigitalIdForMode('p25', n, 'talkGroup')).toBeNull(); for (const n of [0,65536]) expect(validateDigitalIdForMode('p25', n, 'talkGroup')).toBe('P25 talk group IDs are 1–65535'); });
-it('P25 contact range', () => { for (const n of [1,16777214]) expect(validateDigitalIdForMode('p25', n)).toBeNull(); for (const n of [0,16777215]) expect(validateDigitalIdForMode('p25', n)).toBe('P25 IDs are 1–16777214'); });
+it('P25 talk group range', () => {
+  for (const n of [1, 65535]) expect(validateDigitalIdForMode('p25', n, 'talkGroup')).toBeNull();
+  for (const n of [0, 65536])
+    expect(validateDigitalIdForMode('p25', n, 'talkGroup')).toBe('P25 talk group IDs are 1–65535');
+});
+it('P25 contact range', () => {
+  for (const n of [1, 16777214]) expect(validateDigitalIdForMode('p25', n)).toBeNull();
+  for (const n of [0, 16777215])
+    expect(validateDigitalIdForMode('p25', n)).toBe('P25 IDs are 1–16777214');
+});

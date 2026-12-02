@@ -41,7 +41,9 @@ export const OWN_ID_RANGE: Record<NumericOwnDigitalIdProtocol, readonly [number,
 
 export const P25_UNIT_ID_CONVENTIONAL_MAX = 9_999_999;
 export function p25UnitIdHint(id: number): string | null {
-  return id <= P25_UNIT_ID_CONVENTIONAL_MAX ? null : 'Above 9,999,999: outside the conventional general-use range. Fine on trunked systems.';
+  return id <= P25_UNIT_ID_CONVENTIONAL_MAX
+    ? null
+    : 'Above 9,999,999: outside the conventional general-use range. Fine on trunked systems.';
 }
 
 export function ownDigitalIdProtocolLabel(protocol: OwnDigitalIdProtocol): string {

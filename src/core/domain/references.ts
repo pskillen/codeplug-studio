@@ -139,7 +139,12 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
           fromKind: 'channel',
           fromId: channel.id,
           fromName: channel.name,
-          relationship: profile.mode === 'dmr' ? 'channel DMR ID' : profile.mode === 'nxdn' ? 'channel NXDN unit ID' : 'channel P25 unit ID',
+          relationship:
+            profile.mode === 'dmr'
+              ? 'channel DMR ID'
+              : profile.mode === 'nxdn'
+                ? 'channel NXDN unit ID'
+                : 'channel P25 unit ID',
         });
         break;
       }
@@ -165,7 +170,9 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
             fromKind: 'channel',
             fromId: channel.id,
             fromName: channel.name,
-            relationship: refsCall ? `channel ${profile.mode.toUpperCase()} call` : `channel ${profile.mode.toUpperCase()} RX group list`,
+            relationship: refsCall
+              ? `channel ${profile.mode.toUpperCase()} call`
+              : `channel ${profile.mode.toUpperCase()} RX group list`,
           });
           break;
         }
@@ -361,7 +368,11 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
         });
       }
     }
-    for (const profile of [...dmrProfiles(channel), ...nxdnProfiles(channel), ...p25Profiles(channel)]) {
+    for (const profile of [
+      ...dmrProfiles(channel),
+      ...nxdnProfiles(channel),
+      ...p25Profiles(channel),
+    ]) {
       if (
         profile.ownDigitalIdId &&
         ownDigitalIdsById.get(profile.ownDigitalIdId)?.protocol !== profile.mode
@@ -372,7 +383,12 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           fromName: channel.name,
           targetKind: 'ownDigitalId',
           targetId: profile.ownDigitalIdId,
-          relationship: profile.mode === 'dmr' ? 'channel DMR ID' : profile.mode === 'nxdn' ? 'channel NXDN unit ID' : 'channel P25 unit ID',
+          relationship:
+            profile.mode === 'dmr'
+              ? 'channel DMR ID'
+              : profile.mode === 'nxdn'
+                ? 'channel NXDN unit ID'
+                : 'channel P25 unit ID',
         });
       }
     }

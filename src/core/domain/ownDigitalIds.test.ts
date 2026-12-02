@@ -308,12 +308,21 @@ describe('M17 operator callsigns', () => {
 });
 
 it('P25 range', () => {
-  for (const number of [1, 16777214]) expect(validateOwnDigitalId({ id: 'a', protocol: 'p25', number }, [])).toEqual([]);
-  for (const number of [0, 16777215]) expect(validateOwnDigitalId({ id: 'a', protocol: 'p25', number }, [])).toHaveLength(1);
+  for (const number of [1, 16777214])
+    expect(validateOwnDigitalId({ id: 'a', protocol: 'p25', number }, [])).toEqual([]);
+  for (const number of [0, 16777215])
+    expect(validateOwnDigitalId({ id: 'a', protocol: 'p25', number }, [])).toHaveLength(1);
 });
-it('P25 label', () => expect(ownDigitalIdLabel(row({ id: 'x', protocol: 'p25', number: 123 }))).toBe('P25 123'));
-it('p25UnitIdHint', () => { expect(p25UnitIdHint(9999999)).toBeNull(); expect(p25UnitIdHint(10000000)).toBeTruthy(); });
+it('P25 label', () =>
+  expect(ownDigitalIdLabel(row({ id: 'x', protocol: 'p25', number: 123 }))).toBe('P25 123'));
+it('p25UnitIdHint', () => {
+  expect(p25UnitIdHint(9999999)).toBeNull();
+  expect(p25UnitIdHint(10000000)).toBeTruthy();
+});
 it('one default per protocol includes P25', () => {
-  const rows = [row({ id: 'x', protocol: 'p25', isDefault: true }), row({ id: 'y', protocol: 'p25', isDefault: true })];
+  const rows = [
+    row({ id: 'x', protocol: 'p25', isDefault: true }),
+    row({ id: 'y', protocol: 'p25', isDefault: true }),
+  ];
   expect(protocolsWithSeveralDefaults(rows)).toContain('p25');
 });
