@@ -6,7 +6,13 @@ import { buildSyntheticBtechImage } from './__fixtures__/syntheticImage.ts';
 import { KT_WP12_LAYOUT } from './layout.ts';
 import { createBtechCloneProtocol } from './protocol.ts';
 
-const layout = { ...KT_WP12_LAYOUT, settleAfterIdentMs: 0, restartWaitMs: 0, identRetryGapMs: 0 };
+const layout = {
+  ...KT_WP12_LAYOUT,
+  settleAfterIdentMs: 0,
+  restartMinWaitMs: 0,
+  restartQuietMs: 0,
+  restartWaitMs: 0,
+};
 
 function setup(opts: FakeBtechOptions = {}) {
   const image = buildSyntheticBtechImage(layout);

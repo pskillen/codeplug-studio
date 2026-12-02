@@ -19,6 +19,12 @@ export interface FakeBtechOptions {
    * then emits the startup banner and answers a fresh magic. `neverReturns` keeps it silent for good.
    */
   restartAfterEnd?: { silentMs: number; neverReturns?: boolean };
+  /**
+   * Boot model (bench: a boot takes ~5 s, the banner prints part-way, then silence). After the read's final 0x06 the
+   * radio boots for `bootMs`, printing the banner at `bannerAtMs`; every write during the boot is recorded in
+   * `writesDuringBoot`, and a magic during the boot restarts the boot (and prints the banner again).
+   */
+  bootAfterEnd?: { bootMs: number; bannerAtMs: number };
   /** Reply to the read of this block with the startup banner (the radio rebooted mid-read). */
   bannerAt?: number;
 }
@@ -33,9 +39,14 @@ const MAGIC = [0x55, 0x20, 0x18, 0x11, 0x02, 0xff, 0xdc, 0x02];
 export class FakeBtechRadio implements BytePipe {
   readonly writes: Uint8Array[] = [];
   readEnds = 0;
+  /** Writes (any bytes) that arrived while the radio was booting. */
+  readonly writesDuringBoot: Uint8Array[] = [];
+  boots = 0;
   magics = 0;
   private queue: number[] = [];
   private restartUntil = 0;
+  private bootUntil = 0;
+  private bannerTimer: ReturnType<typeof setTimeout> | undefined;
   private timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor(
@@ -46,6 +57,11 @@ export class FakeBtechRadio implements BytePipe {
   async write(data: Uint8Array): Promise<void> {
     this.writes.push(data.slice());
     if (Date.now() < this.restartUntil) return;
+    if (Date.now() < this.bootUntil) {
+      this.writesDuringBoot.push(data.slice());
+      if (data.length === MAGIC.length && MAGIC.every((b, i) => data[i] === b)) this.startBoot();
+      return;
+    }
     if (data.length === MAGIC.length && MAGIC.every((b, i) => data[i] === b)) {
       this.magics++;
       const ident = new Uint8Array(50);
@@ -79,6 +95,7 @@ export class FakeBtechRadio implements BytePipe {
       this.queue.push(0x06);
     } else if (data.length === 1 && data[0] === 0x06) {
       this.readEnds++;
+      if (this.opts.bootAfterEnd) this.startBoot();
       const restart = this.opts.restartAfterEnd;
       if (restart) {
         this.restartUntil = restart.neverReturns ? Infinity : Date.now() + restart.silentMs;
@@ -89,6 +106,16 @@ export class FakeBtechRadio implements BytePipe {
         }
       }
     }
+  }
+
+  private startBoot(): void {
+    const boot = this.opts.bootAfterEnd!;
+    this.boots++;
+    this.bootUntil = Date.now() + boot.bootMs;
+    this.queue = [];
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => this.queue.push(...FAKE_BTECH_BANNER), boot.bannerAtMs);
+    this.timers.push(this.bannerTimer);
   }
 
   async readExact(n: number): Promise<Uint8Array> {

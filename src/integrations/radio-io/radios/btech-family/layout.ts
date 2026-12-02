@@ -33,14 +33,17 @@ export interface BtechLayout {
   readonly ioTimeoutMs: number;
   readonly writeAckTimeoutMs: number;
   readonly settleAfterIdentMs: number;
-  /** After a clone session ends, the longest to wait for the radio to restart and go quiet before re-ident. */
-  readonly restartWaitMs: number;
-  /** The line counts as quiet once no byte has arrived for this long, after the radio's startup text began. */
+  /**
+   * After a clone session ends (and after a failed re-ident try), send nothing for at least this long, however the
+   * line looks: a magic that lands mid-boot restarts the radio again.
+   */
+  readonly restartMinWaitMs: number;
+  /** After the minimum, also wait until no byte has arrived for this long. */
   readonly restartQuietMs: number;
-  /** Ident tries after a session has ended (one try on a fresh connection). */
+  /** The longest the whole wait may take, counted from the session end (or the failed try). */
+  readonly restartWaitMs: number;
+  /** Ident tries after a session has ended (one try on a fresh connection). Each failed try is a fresh restart. */
   readonly identAttempts: number;
-  /** Pause between those tries. */
-  readonly identRetryGapMs: number;
 }
 
 const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -73,14 +76,16 @@ export const KT_WP12_LAYOUT: BtechLayout = {
   ioTimeoutMs: 1500,
   writeAckTimeoutMs: 1500,
   settleAfterIdentMs: 100,
-  // Bench (owner's KT-WP12, FTDI FT232): the radio restarts after the read's final 0x06 and prints ASCII text that
-  // starts "Uart functional " while it boots. A re-ident straight away got no answer; a second attempt soon after
-  // read the banner as a block reply. So wait out the startup text (up to 8 s, quiet for 500 ms), then ident up to
-  // three times, one second apart.
-  restartWaitMs: 8000,
-  restartQuietMs: 500,
+  // Bench (owner's KT-WP12, FTDI FT232): the radio restarts after the read's final 0x06 (about 5 s) and prints ASCII
+  // text starting "Uart functional " mid-boot, then goes silent while the boot finishes. A magic sent into that boot
+  // (our old wait ended after 500 ms of quiet; the retries came 1-2 s apart) restarted the radio a second time.
+  // So send nothing for 7 s after the session ends, then also wait for 2 s of quiet, never longer than 13 s. A try
+  // that gets startup text or no answer is a fresh restart: the whole wait again. Three tries: worst case about
+  // 3 x (13 + 1.5) = 43.5 s, usually 9 s + the ident.
+  restartMinWaitMs: 7000,
+  restartQuietMs: 2000,
+  restartWaitMs: 13000,
   identAttempts: 3,
-  identRetryGapMs: 1000,
 };
 
 /** Exact model ids for dispatch (backup regions, descriptor). The WP-9900 is the same radio per CHIRP (D13). */

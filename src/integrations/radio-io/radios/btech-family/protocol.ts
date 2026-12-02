@@ -33,6 +33,7 @@ import type { BtechLayout } from './layout.ts';
 
 const ACK = 0x06;
 const RESTART_POLL_MS = 25;
+const RESTART_REPORT_MS = 250;
 
 export const BTECH_RESTART_MESSAGE =
   'The radio restarted during the read. Wait for it to finish starting up, then try again. Nothing was changed on the radio.';
@@ -111,6 +112,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
   private identFresh = false;
   /** A clone session ended (the read's final 0x06) and the radio may still be restarting. */
   private sessionEnded = false;
+  private sessionEndedAt = 0;
   private lastIdent: Uint8Array | null = null;
   private priorImage: MemoryMap | null = null;
   private uploadStaging: WriteVerifyStagingSnapshot | undefined;
@@ -133,33 +135,73 @@ export class BtechCloneProtocol implements CloneImageRadio {
     };
   }
 
+  /** A stage note: kept in the trace for `debugText` and logged to the console so the owner can follow the run. */
+  private note(text: string, level: 'info' | 'debug' = 'info'): void {
+    this.trace.push('NOTE', text);
+    console[level](`[btech-clone] ${text}`);
+  }
+
   private requirePipe(): BytePipe {
     if (!this.pipe) throw new RadioProtocolError('Radio is not connected.');
     return this.pipe;
   }
 
   /**
-   * Discard what the radio sends while it restarts. Done once some bytes have arrived and the line has been quiet for
-   * `restartQuietMs`, or when `restartWaitMs` runs out (then the ident tries decide).
+   * Send nothing while the radio restarts (a magic mid-boot restarts it again), and discard what it prints. Counted
+   * from `from`: at least `restartMinWaitMs` however the line looks, then until the line has been quiet for
+   * `restartQuietMs`, or `restartWaitMs` runs out (then the ident tries decide).
    */
-  private async waitOutRestart(signal?: AbortSignal): Promise<void> {
+  private async waitOutRestart(
+    from: number,
+    signal?: AbortSignal,
+    onProgress?: ProgressFn,
+    stage?: string,
+  ): Promise<void> {
     const { layout } = this;
     const pipe = this.requirePipe();
-    const started = Date.now();
     let lastByteAt = 0;
     let discarded = 0;
-    while (Date.now() - started < layout.restartWaitMs) {
+    let firstBytes: Uint8Array | undefined;
+    let lastReport = 0;
+    this.note(
+      `restart wait start (send nothing for at least ${layout.restartMinWaitMs} ms, then quiet ${layout.restartQuietMs} ms, cap ${layout.restartWaitMs} ms)`,
+    );
+    for (;;) {
       throwIfAborted(signal);
+      const now = Date.now();
+      const elapsed = now - from;
+      if (elapsed >= layout.restartWaitMs) break;
       const bytes = pipe.drain ? await pipe.drain() : new Uint8Array(0);
       if (bytes.length > 0) {
         discarded += bytes.length;
         lastByteAt = Date.now();
-      } else if (lastByteAt > 0 && Date.now() - lastByteAt >= layout.restartQuietMs) break;
+        if (!firstBytes) {
+          firstBytes = bytes.slice();
+          this.note(`startup bytes after ${Date.now() - from} ms: ${hexBytes(firstBytes, 16)}`);
+        }
+      } else if (
+        elapsed >= layout.restartMinWaitMs &&
+        (lastByteAt === 0 || Date.now() - lastByteAt >= layout.restartQuietMs)
+      )
+        break;
+      if (onProgress && now - lastReport >= RESTART_REPORT_MS) {
+        lastReport = now;
+        reportProgress(
+          onProgress,
+          {
+            cur: Math.min(elapsed, layout.restartMinWaitMs),
+            max: layout.restartMinWaitMs,
+            msg: 'Waiting for the radio to restart…',
+            ...(stage ? { stage } : {}),
+          },
+          signal,
+        );
+      }
       await sleep(RESTART_POLL_MS, signal);
     }
-    this.trace.push(
-      'NOTE',
-      `waited ${Date.now() - started} ms for the radio to restart; ${discarded} bytes discarded`,
+    this.note(
+      `restart wait ended after ${Date.now() - from} ms for the radio to restart (min ${layout.restartMinWaitMs}, quiet ${layout.restartQuietMs}); ${discarded} bytes discarded` +
+        (firstBytes ? `; first: ${hexBytes(firstBytes, 16)}` : ''),
     );
   }
 
@@ -171,6 +213,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     else await pipe.flush?.();
     await sendBtechMagic(pipe, layout.magic);
     const reply = await pipe.readExact(layout.identLength, layout.identTimeoutMs);
+    this.note(`ident reply: ${hexBytes(reply, 16)}`, 'debug');
     if (isBannerStart(reply[0])) throw restartedError(layout, reply, this.trace);
     const ok = reply[0] === ACK && layout.fingerprints.some((fp) => hasSequence(reply, fp));
     if (!ok) {
@@ -190,31 +233,40 @@ export class BtechCloneProtocol implements CloneImageRadio {
   }
 
   /**
-   * Enter clone mode. After an ended session the radio restarts first: wait it out, then try up to `identAttempts`
-   * times (a timeout or startup text is retried; a wrong answer is final).
+   * Enter clone mode. After an ended session the radio restarts first: wait it out (sending nothing), then try up to
+   * `identAttempts` times. A timeout or startup text is a fresh restart (the magic itself may have restarted the
+   * radio), so the whole wait runs again before the next try; a wrong answer is final.
    */
-  private async ident(signal: AbortSignal | undefined, purpose: 'read' | 'write'): Promise<void> {
+  private async ident(
+    signal: AbortSignal | undefined,
+    purpose: 'read' | 'write',
+    onProgress?: ProgressFn,
+    stage?: string,
+  ): Promise<void> {
     const { layout } = this;
     if (!this.sessionEnded) {
       await this.identOnce(signal, purpose);
       return;
     }
-    await this.waitOutRestart(signal);
+    let from = this.sessionEndedAt;
     for (let attempt = 1; ; attempt++) {
+      await this.waitOutRestart(from, signal, onProgress, stage);
+      const tryStarted = Date.now();
       try {
         await this.identOnce(signal, purpose);
         this.sessionEnded = false;
+        this.note(
+          `ident try ${attempt}/${layout.identAttempts} ok after ${Date.now() - tryStarted} ms`,
+        );
         return;
       } catch (err) {
         const retryable =
           err instanceof RadioTimeoutError || err instanceof BtechRadioRestartedError;
-        if (!retryable || attempt >= layout.identAttempts) throw err;
-        this.trace.push(
-          'NOTE',
-          `ident try ${attempt} failed (${(err as Error).message}); retrying`,
+        this.note(
+          `ident try ${attempt}/${layout.identAttempts} failed after ${Date.now() - tryStarted} ms: ${(err as Error).message}`,
         );
-        await sleep(layout.identRetryGapMs, signal);
-        await this.waitOutRestart(signal);
+        if (!retryable || attempt >= layout.identAttempts) throw err;
+        from = Date.now();
       }
     }
   }
@@ -227,7 +279,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     const { layout } = this;
     const pipe = this.requirePipe();
     const { signal } = opts;
-    if (!this.identFresh) await this.ident(signal, 'read');
+    if (!this.identFresh) await this.ident(signal, 'read', opts.onProgress, opts.progressStage);
     this.identFresh = false;
     const image = createMemoryMap(layout.imageSize);
     const blocks = layout.imageSize / layout.readBlockSize;
@@ -251,6 +303,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
         }
         if (isBannerStart(reply[0])) throw restartedError(layout, reply, this.trace);
         image.set(addr, parseBtechReadReply(reply, addr, layout.readBlockSize));
+        console.debug(`[btech-clone] read block ${i + 1}/${blocks} at 0x${addr.toString(16)}`);
         reportProgress(
           opts.onProgress,
           {
@@ -264,6 +317,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
       }
       await sendBtechReadEnd(pipe);
       this.sessionEnded = true;
+      this.sessionEndedAt = Date.now();
     } catch (err) {
       if (err instanceof RadioIoError && err.debugText === undefined) {
         err.debugText = this.trace.format();
@@ -297,7 +351,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     );
     if (!this.identFresh) {
       try {
-        await this.ident(signal, 'write');
+        await this.ident(signal, 'write', opts.onProgress, 'Upload');
       } catch (err) {
         if (
           err instanceof RadioAbortedError ||
@@ -305,13 +359,15 @@ export class BtechCloneProtocol implements CloneImageRadio {
           err instanceof BtechRadioRestartedError
         )
           throw err;
-        throw adviseRadioError(
+        const handshake = adviseRadioError(
           new RadioIoError(
             'timeout',
             "The radio didn't answer the Write handshake. Turn the radio off and on, then Write again. Nothing was written.",
           ),
           { retry: 'reconnect', sent: 'nothing-sent' },
         );
+        handshake.debugText = `${(err as Error).message}\n${this.trace.format()}`;
+        throw handshake;
       }
     }
     this.identFresh = false;
@@ -330,6 +386,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
           ),
         );
         chunks.push({ address, data });
+        console.debug(`[btech-clone] wrote block ${i + 1}/${max} at 0x${address.toString(16)}`);
         reportProgress(
           opts.onProgress,
           {

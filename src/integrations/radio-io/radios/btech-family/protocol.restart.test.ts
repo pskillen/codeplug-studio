@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RadioIoError } from '../../kit/errors.ts';
 import { FakeBtechRadio, type FakeBtechOptions } from './__fixtures__/fakeBtechRadio.ts';
 import { buildSyntheticBtechImage } from './__fixtures__/syntheticImage.ts';
@@ -10,10 +10,10 @@ import { memoryMapFromBytes } from '../../kit/memoryMap.ts';
 const layout = {
   ...KT_WP12_LAYOUT,
   settleAfterIdentMs: 0,
-  restartWaitMs: 400,
+  restartMinWaitMs: 60,
   restartQuietMs: 40,
+  restartWaitMs: 400,
   identAttempts: 3,
-  identRetryGapMs: 10,
 };
 
 async function connect(opts: FakeBtechOptions) {
@@ -58,5 +58,92 @@ describe('BtechCloneProtocol restart after a session', () => {
       .catch((e) => e);
     expect(err.message).toContain('Nothing was changed on the radio.');
     expect(err.message).not.toContain('Nothing was written');
+  });
+
+  it('read then upload in one connection never sends during the boot', async () => {
+    // Boot 150 ms, banner at 40 ms; the minimum wait (200 ms) outlasts the boot.
+    const bootLayout = { ...layout, restartMinWaitMs: 200, restartQuietMs: 40, restartWaitMs: 900 };
+    const fake = new FakeBtechRadio(buildSyntheticBtechImage(bootLayout), {
+      bootAfterEnd: { bootMs: 150, bannerAtMs: 40 },
+    });
+    const radio = createBtechCloneProtocol(bootLayout);
+    await radio.connect(fake);
+    const image = await radio.download({});
+    await radio.upload(memoryMapFromBytes(image.bytes), {});
+    expect(fake.writesDuringBoot).toHaveLength(0);
+    expect(fake.boots).toBe(1);
+    expect(fake.magics).toBe(2);
+  });
+
+  it('control: sending the magic mid-boot restarts the boot (the old bug)', async () => {
+    const eager = { ...layout, restartMinWaitMs: 0, restartQuietMs: 10, restartWaitMs: 400 };
+    const fake = new FakeBtechRadio(buildSyntheticBtechImage(eager), {
+      bootAfterEnd: { bootMs: 300, bannerAtMs: 20 },
+    });
+    const radio = createBtechCloneProtocol(eager);
+    await radio.connect(fake);
+    const image = await radio.download({});
+    await radio.upload(image, {}).catch(() => undefined);
+    expect(fake.writesDuringBoot.length).toBeGreaterThan(0);
+    expect(fake.boots).toBeGreaterThan(1);
+  });
+
+  it('a failed try is a fresh restart: the next try waits the minimum again', async () => {
+    const tries = { ...layout, restartMinWaitMs: 100, restartQuietMs: 20, restartWaitMs: 300 };
+    const fake = new FakeBtechRadio(buildSyntheticBtechImage(tries), {
+      restartAfterEnd: { silentMs: 0, neverReturns: true },
+    });
+    const radio = createBtechCloneProtocol(tries);
+    await radio.connect(fake);
+    const image = await radio.download({});
+    const t0 = Date.now();
+    await radio.upload(image, {}).catch(() => undefined);
+    // 3 tries, each preceded by >= 100 ms of silence (+ the ident timeout).
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(300);
+  });
+
+  it('shows progress while waiting and aborts during the wait', async () => {
+    const slow = { ...layout, restartMinWaitMs: 500, restartQuietMs: 20, restartWaitMs: 900 };
+    const fake = new FakeBtechRadio(buildSyntheticBtechImage(slow), {
+      bootAfterEnd: { bootMs: 300, bannerAtMs: 20 },
+    });
+    const radio = createBtechCloneProtocol(slow);
+    await radio.connect(fake);
+    const image = await radio.download({});
+    const ac = new AbortController();
+    const msgs: string[] = [];
+    setTimeout(() => ac.abort(), 150);
+    const err = await radio
+      .upload(image, { signal: ac.signal, onProgress: (p) => msgs.push(p.msg) })
+      .catch((e) => e);
+    expect(msgs).toContain('Waiting for the radio to restart…');
+    expect(err.name).toMatch(/Abort/);
+    expect(fake.writesDuringBoot).toHaveLength(0);
+  });
+
+  it('the Write handshake error carries the trace and the console gets the stages', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { radio } = await connect({ restartAfterEnd: { silentMs: 0, neverReturns: true } });
+    const image = await radio.download({});
+    const err = await radio.upload(image, {}).catch((e) => e);
+    expect(err.debugText).toContain('restart wait ended');
+    expect(err.debugText).toContain('ident try 3/3 failed');
+    const logged = info.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(logged).toContain('[btech-clone] restart wait start');
+    expect(logged).toContain('ident try 1/3 failed');
+    info.mockRestore();
+  });
+
+  it('logs the startup bytes in hex when the radio prints text during the wait', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { radio } = await connect({ restartAfterEnd: { silentMs: 30 } });
+    await radio.download({});
+    await radio
+      .upload(memoryMapFromBytes(new Uint8Array(layout.imageSize)), {})
+      .catch(() => undefined);
+    const logged = info.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(logged).toContain('startup bytes after');
+    expect(logged).toContain('55 61 72 74');
+    info.mockRestore();
   });
 });
