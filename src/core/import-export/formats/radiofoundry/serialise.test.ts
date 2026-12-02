@@ -17,7 +17,7 @@ import type { Channel, OwnDigitalId, TalkGroup } from '@core/models/library.ts';
 import type { ChannelModeProfileDMR } from '@core/models/library.ts';
 import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import { exportBuildBinary, exportBuildZip } from '@core/services/exportBuild.ts';
-import { formatExportWarning } from '@core/import-export/exportWarning.ts';
+import { formatExportWarning, hasProblemWarnings } from '@core/import-export/exportWarning.ts';
 import {
   APRS_BASE,
   APRS_COMMENT_LEN,
@@ -527,6 +527,30 @@ describe('serialiseRadioFoundryCodeplug', () => {
     expect(formatExportWarning(warning!)).toContain(String(LIMITS.NAME_MAX));
     expect(bytes[0x3790 + 15]).toBe('P'.charCodeAt(0));
     expect(bytes[0x3790 + 16]).not.toBe('Q'.charCodeAt(0));
+  });
+
+  it('reports a 17-character channel name cut as a note that does not stop Review (D140)', () => {
+    const channel = fmChannel('ABCDEFGHIJKLMNOPQ');
+    const { warnings } = serialiseRadioFoundryCodeplug(assembled({ channels: [channel] }));
+    const wire = warnings.filter((item) => item.kind === 'wire_name');
+    expect(wire).toHaveLength(1);
+    expect(wire[0]).toMatchObject({
+      severity: 'info',
+      remediation: 'shortened',
+      entityId: channel.entity.id,
+    });
+    expect(hasProblemWarnings(warnings)).toBe(false);
+  });
+
+  it('reports a 17-character contact name cut as a note that does not stop Review (D140)', () => {
+    const contact = newDigitalContact('p', 'ABCDEFGHIJKLMNOPQ', 2_340_001, 'dmr');
+    const { warnings } = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [{ entity: contact, wireName: contact.name }] }),
+    );
+    const wire = warnings.filter((item) => item.kind === 'wire_name');
+    expect(wire).toHaveLength(1);
+    expect(wire[0]).toMatchObject({ severity: 'info', remediation: 'shortened' });
+    expect(hasProblemWarnings(warnings)).toBe(false);
   });
 
   it('drops a scan list with a warning and does not add a channel', () => {

@@ -245,7 +245,9 @@ export function formatExportWarnings(warnings: ExportWarning[]): FormattedExport
           {
             original: warning.original,
             exported: warning.exported,
-            stillExceedsLimit: warning.remediation !== 'shortened',
+            // A problem never hides in the notes, whatever its remediation says.
+            stillExceedsLimit:
+              warning.severity === 'problem' || warning.remediation !== 'shortened',
             entityId: warning.entityId,
           },
         );

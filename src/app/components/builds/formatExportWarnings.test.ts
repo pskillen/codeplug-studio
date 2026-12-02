@@ -237,3 +237,21 @@ describe('formatExportWarnings', () => {
     expect(wireNameShorteningIntro(result.shortenedProblemGroups[0]!)).toContain('collided');
   });
 });
+
+describe('formatExportWarnings: a problem never hides in the notes', () => {
+  it('lists a wire_name problem with remediation shortened as a problem item', () => {
+    const formatted = formatExportWarnings([
+      {
+        kind: 'wire_name',
+        severity: 'problem',
+        remediation: 'shortened',
+        entityKind: 'Channel',
+        original: 'ABCDEFGHIJKLMNOPQ',
+        exported: 'ABCDEFGHIJKLMNOP',
+        limit: 16,
+      },
+    ]);
+    expect(formatted.shortenedProblemGroups).toHaveLength(1);
+    expect(formatted.shortenedInfoGroups).toHaveLength(0);
+  });
+});
