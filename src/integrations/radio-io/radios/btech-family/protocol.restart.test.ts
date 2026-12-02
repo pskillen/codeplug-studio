@@ -112,11 +112,21 @@ describe('BtechCloneProtocol restart after a session', () => {
     const image = await radio.download({});
     const ac = new AbortController();
     const msgs: string[] = [];
+    const waits: { stage?: string; waiting?: boolean }[] = [];
     setTimeout(() => ac.abort(), 150);
     const err = await radio
-      .upload(image, { signal: ac.signal, onProgress: (p) => msgs.push(p.msg) })
+      .upload(image, {
+        signal: ac.signal,
+        onProgress: (p) => {
+          msgs.push(p.msg);
+          if (p.msg.startsWith('Waiting')) waits.push(p);
+        },
+      })
       .catch((e) => e);
     expect(msgs).toContain('Waiting for the radio to restart…');
+    // The wait is its own kind of event: no stage, so it never moves the Upload row.
+    expect(waits.length).toBeGreaterThan(0);
+    expect(waits.every((w) => w.waiting === true && w.stage === undefined)).toBe(true);
     expect(err.name).toMatch(/Abort/);
     expect(fake.writesDuringBoot).toHaveLength(0);
   });

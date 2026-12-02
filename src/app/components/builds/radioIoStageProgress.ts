@@ -78,7 +78,7 @@ export function rowFraction(row: StageRow, tracker: StageTracker, progress: Prog
         ? clamp01(row.fraction)
         : row.coarse
           ? 0
-          : progress?.max
+          : progress?.max && !progress.waiting
             ? clamp01(progress.cur / progress.max)
             : 0;
     return Math.max(tracker.frac[row.id] ?? 0, live);
@@ -119,6 +119,11 @@ export function advanceTracker(
   progress: ProgressUpdate | null,
   now: number,
 ): StageTracker {
+  // A wait (the radio restarting) is not transfer: it moves no row and its time must not dilute the
+  // rate or the estimate, so the clock starts over and the next transfer event is the baseline.
+  if (progress?.waiting) {
+    return { ...prev, rate: null, firstAt: null, firstDone: 0, lastAt: null, lastDone: 0 };
+  }
   const seen: Record<string, true> = { ...prev.seen };
   const frac: Record<string, number> = { ...prev.frac };
   for (const row of rows) {
@@ -167,7 +172,8 @@ export function etaSeconds(
   progress: ProgressUpdate | null,
   now: number,
 ): number | null {
-  if (tracker.firstAt == null || now - tracker.firstAt < ETA_MIN_ELAPSED_MS) return null;
+  if (progress?.waiting || tracker.firstAt == null || now - tracker.firstAt < ETA_MIN_ELAPSED_MS)
+    return null;
   const { done, total } = overallProgress(rows, tracker, progress);
   if (total <= 0) return null;
   const avg =

@@ -155,7 +155,6 @@ export class BtechCloneProtocol implements CloneImageRadio {
     from: number,
     signal?: AbortSignal,
     onProgress?: ProgressFn,
-    stage?: string,
   ): Promise<void> {
     const { layout } = this;
     const pipe = this.requirePipe();
@@ -192,7 +191,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
             cur: Math.min(elapsed, layout.restartMinWaitMs),
             max: layout.restartMinWaitMs,
             msg: 'Waiting for the radio to restart…',
-            ...(stage ? { stage } : {}),
+            waiting: true,
           },
           signal,
         );
@@ -241,7 +240,6 @@ export class BtechCloneProtocol implements CloneImageRadio {
     signal: AbortSignal | undefined,
     purpose: 'read' | 'write',
     onProgress?: ProgressFn,
-    stage?: string,
   ): Promise<void> {
     const { layout } = this;
     if (!this.sessionEnded) {
@@ -250,7 +248,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     }
     let from = this.sessionEndedAt;
     for (let attempt = 1; ; attempt++) {
-      await this.waitOutRestart(from, signal, onProgress, stage);
+      await this.waitOutRestart(from, signal, onProgress);
       const tryStarted = Date.now();
       try {
         await this.identOnce(signal, purpose);
@@ -279,7 +277,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     const { layout } = this;
     const pipe = this.requirePipe();
     const { signal } = opts;
-    if (!this.identFresh) await this.ident(signal, 'read', opts.onProgress, opts.progressStage);
+    if (!this.identFresh) await this.ident(signal, 'read', opts.onProgress);
     this.identFresh = false;
     const image = createMemoryMap(layout.imageSize);
     const blocks = layout.imageSize / layout.readBlockSize;
@@ -351,7 +349,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
     );
     if (!this.identFresh) {
       try {
-        await this.ident(signal, 'write', opts.onProgress, 'Upload');
+        await this.ident(signal, 'write', opts.onProgress);
       } catch (err) {
         if (
           err instanceof RadioAbortedError ||

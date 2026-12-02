@@ -60,6 +60,12 @@ export interface ProgressUpdate {
    * UI may accumulate these as extra progress list items during transfer.
    */
   stage?: string;
+  /**
+   * A wait with no transfer in it (the radio restarting between two sessions): `cur`/`max` count the
+   * wait, not bytes. It carries no `stage`, so it never moves a stage row; the stepper shows `msg`
+   * and keeps it out of the rate and the time-left estimate.
+   */
+  waiting?: boolean;
 }
 
 export type ProgressFn = (p: ProgressUpdate) => void;
