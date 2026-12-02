@@ -232,3 +232,17 @@ describe('vendor neutrality', () => {
     );
   });
 });
+
+it('P25 summary: same NAC, split NAC, Any, none', () => {
+  const p = {
+    mode: 'p25' as const,
+    rxNac: 0x293,
+    txNac: null,
+    ownDigitalIdId: null,
+    contactRef: null,
+  };
+  expect(modeProfileSummary(p, lookup)).toBe('NAC293');
+  expect(modeProfileSummary({ ...p, txNac: 0x2a3 }, lookup)).toBe('NAC293/2A3');
+  expect(modeProfileSummary({ ...p, rxNac: 0xf7e }, lookup)).toBe('NAC Any');
+  expect(modeProfileSummary({ ...p, rxNac: null }, lookup)).toBe('');
+});

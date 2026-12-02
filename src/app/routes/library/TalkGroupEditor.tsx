@@ -73,9 +73,20 @@ export function TalkGroupEditor({
   const { permitNavigationOnce, modalOpen, stay, leave, isDirty } =
     useEntityEditorUnsavedGuard(buildRow);
 
+  const idFields = {
+    nxdn: { label: 'NXDN ID', hint: 'NXDN ID, 1–65519, or 65535 for all-call.' },
+    p25: {
+      label: 'P25 talk group',
+      hint: 'P25 talk group, 1–65535. 65535 is everyone; 1 is the default talk group.',
+    },
+  };
+  const idField =
+    mode === 'nxdn' || mode === 'p25'
+      ? idFields[mode]
+      : { label: 'Talk group ID', hint: undefined };
   const idError = validateDigitalIdForMode(mode, parseOptionalInt(digitalId) ?? 0, 'talkGroup');
 
-  // A blank ID is invalid for NXDN, but the error only shows once the user typed one or tried to save.
+  // A blank ID is invalid for NXDN and P25, but the error only shows once the user typed one or tried to save.
   const idErrorShown = digitalId.trim() === '' && !saveAttempted ? null : idError;
 
   function handleSave() {
@@ -142,17 +153,17 @@ export function TalkGroupEditor({
               style={{ marginTop: 14 }}
             >
               <FormField
-                label={mode === 'nxdn' ? 'NXDN ID' : 'Talk group ID'}
+                label={idField.label}
                 mono
                 error={idErrorShown ?? undefined}
-                hint={mode === 'nxdn' ? 'NXDN ID, 1–65519, or 65535 for all-call.' : undefined}
+                hint={idField.hint}
               >
                 <TextInput
                   variant="plain"
                   value={digitalId}
                   onChange={(e) => setDigitalId(e.currentTarget.value)}
                   mono
-                  aria-label={mode === 'nxdn' ? 'NXDN ID' : 'Talk group ID'}
+                  aria-label={idField.label}
                 />
               </FormField>
               <FormField label="Abbreviation">

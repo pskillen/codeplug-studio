@@ -62,3 +62,33 @@ describe('modeProfileFacts', () => {
     ]);
   });
 });
+
+it('P25 facts: same NAC, split, Any, null TX, squelch, talkaround', () => {
+  const p = {
+    mode: 'p25' as const,
+    rxNac: 0x293,
+    txNac: null,
+    ownDigitalIdId: null,
+    contactRef: null,
+  };
+  expect(modeProfileFacts(p, emptyLibrary()).map((f) => [f.key, f.value])).toEqual([
+    ['nac', '293'],
+  ]);
+  expect(
+    modeProfileFacts(
+      { ...p, txNac: 0x2a3, squelchMode: 'selective', operatingMode: 'direct' },
+      emptyLibrary(),
+    ).map((f) => [f.key, f.value]),
+  ).toEqual([
+    ['rxNac', '293'],
+    ['txNac', '2A3'],
+    ['squelch', 'Selective'],
+    ['talkaround', 'Direct'],
+  ]);
+  expect(
+    modeProfileFacts({ ...p, rxNac: 0xf7e }, emptyLibrary()).map((f) => [f.key, f.value]),
+  ).toEqual([
+    ['rxNac', 'Any'],
+    ['txNac', '293'],
+  ]);
+});

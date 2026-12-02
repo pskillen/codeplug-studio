@@ -74,7 +74,7 @@ export function buildReferenceCountIndex(library: Library): Map<string, number> 
       bump(target);
     };
     for (const profile of channel.modeProfiles) {
-      if (profile.mode === 'dmr' || profile.mode === 'nxdn') {
+      if (profile.mode === 'dmr' || profile.mode === 'nxdn' || profile.mode === 'p25') {
         if (profile.ownDigitalIdId) {
           bumpProfileTarget({ kind: 'ownDigitalId', id: profile.ownDigitalIdId });
         }

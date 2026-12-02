@@ -1,3 +1,5 @@
+import { P25_NAC_ANY_RX, P25_NAC_DEFAULT } from '@core/domain/modeProfiles.ts';
+import { formatNac } from '../../../lib/p25ProfileFields.ts';
 import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type { ChannelModeProfile, ChannelTone, Library } from '@core/models/library.ts';
 import { entityRefDisplayName } from '../../../lib/entityRefs.ts';
@@ -127,14 +129,49 @@ export function modeProfileFacts(profile: ChannelModeProfile, library: Library):
       );
       push(facts, 'listen', 'Listen', profile.playEveryCan ? 'Every CAN' : 'This CAN only');
       break;
-    case 'p25':
+    case 'p25': {
+      const rx = profile.rxNac;
+      const tx = profile.txNac ?? (rx === P25_NAC_ANY_RX ? P25_NAC_DEFAULT : rx);
+      if (rx != null || tx != null) {
+        const rxText = rx === P25_NAC_ANY_RX ? 'Any' : formatNac(rx ?? P25_NAC_DEFAULT);
+        if (rx !== P25_NAC_ANY_RX && (rx ?? P25_NAC_DEFAULT) === tx)
+          push(facts, 'nac', 'NAC', rxText, true);
+        else {
+          push(facts, 'rxNac', 'RX NAC', rxText, true);
+          push(facts, 'txNac', 'TX NAC', tx == null ? null : formatNac(tx), true);
+        }
+      }
+      push(
+        facts,
+        'squelch',
+        'Squelch',
+        profile.squelchMode === 'all'
+          ? 'All calls'
+          : profile.squelchMode === 'selective'
+            ? 'Selective'
+            : null,
+      );
+      push(
+        facts,
+        'talkaround',
+        'Talkaround',
+        profile.operatingMode === 'direct'
+          ? 'Direct'
+          : profile.operatingMode === 'repeater'
+            ? 'Repeater'
+            : null,
+      );
+      push(facts, 'talkGroup', 'Talk group', entityRefDisplayName(profile.contactRef, library));
+      push(facts, 'ownId', 'Your ID', ownIdName(library, profile.ownDigitalIdId));
       break;
+    }
   }
   return facts;
 }
 
 /** The profile's RX group list id, for modes that have one (DMR, NXDN). */
 export function modeProfileRxGroupListId(profile: ChannelModeProfile): string | null {
-  if (profile.mode === 'dmr' || profile.mode === 'nxdn') return profile.rxGroupListId ?? null;
+  if (profile.mode === 'dmr' || profile.mode === 'nxdn' || profile.mode === 'p25')
+    return profile.rxGroupListId ?? null;
   return null;
 }

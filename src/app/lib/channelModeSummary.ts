@@ -10,6 +10,8 @@ import type {
 } from '@core/models/library.ts';
 import type { ChannelMode } from '@core/models/libraryTypes.ts';
 import { resolveChannelPrimaryMode } from '@core/domain/modeProfiles.ts';
+import { P25_NAC_ANY_RX, P25_NAC_DEFAULT } from '@core/domain/modeProfiles.ts';
+import { formatNac } from './p25ProfileFields.ts';
 import { modeLabel } from './channelModes.ts';
 
 /** The talk groups and contacts a summary may name; Library and LibrarySlice both satisfy it. */
@@ -118,8 +120,21 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
     }
     case 'm17':
       return `CAN ${profile.can ?? 0} → ${m17DestinationLabel(profile, lookup.digitalContacts)}`;
-    case 'p25':
+    case 'p25': {
+      const rx = profile.rxNac;
+      const tx = profile.txNac ?? (rx === P25_NAC_ANY_RX ? P25_NAC_DEFAULT : rx);
+      if (rx != null || tx != null) {
+        const display = rx === P25_NAC_ANY_RX ? 'Any' : formatNac(rx ?? P25_NAC_DEFAULT);
+        parts.push(
+          rx === P25_NAC_ANY_RX
+            ? `NAC ${display}`
+            : `NAC${display}${tx != null && tx !== (rx ?? P25_NAC_DEFAULT) ? `/${formatNac(tx)}` : ''}`,
+        );
+      }
+      const contact = contactRefSummary(profile.contactRef, lookup, profile.mode);
+      if (contact) parts.push(contact);
       break;
+    }
     default: {
       const _exhaustive: never = profile;
       return _exhaustive;
