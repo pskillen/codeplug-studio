@@ -13,6 +13,7 @@ export const OWN_ID_PAGE_PATH = '/library/digital-ids';
 export const OWN_ID_FIELD_HINTS: Record<OwnDigitalIdProtocol, string> = {
   dmr: 'The ID this channel sends. Default uses your default DMR ID.',
   nxdn: 'The ID this channel sends. Default uses your default NXDN ID. Radios with one NXDN ID always send the default.',
+  p25: 'The ID this channel sends. Default uses your default P25 ID.',
   m17: 'The default M17 callsign applies radio-wide.',
 };
 

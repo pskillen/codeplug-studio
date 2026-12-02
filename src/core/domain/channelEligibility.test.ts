@@ -180,7 +180,7 @@ describe('DM-32UV RadioFoundry target', () => {
     expect(channelEligibleForRadio(channelWith(['fm'], 220_000_000), target)).toBe(false);
   });
 
-  it('takes NXDN, and rejects P25 as an unsupported mode', () => {
+  it('takes NXDN and P25', () => {
     const ch = channelWith([], 446_000_000, 'Nxdn');
     ch.modeProfiles = [
       {
@@ -194,8 +194,8 @@ describe('DM-32UV RadioFoundry target', () => {
       },
     ];
     expect(getChannelIneligibilityReason(ch, target)).toBeNull();
-    ch.modeProfiles = [{ mode: 'p25' }];
-    expect(getChannelIneligibilityReason(ch, target)).toBe('unsupported-mode');
+    ch.modeProfiles = [defaultModeProfile('p25')];
+    expect(getChannelIneligibilityReason(ch, target)).toBeNull();
   });
 });
 

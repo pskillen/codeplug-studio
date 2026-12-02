@@ -6,12 +6,14 @@
 | Analogue FM | Yes                                                                                                                        |
 | M17         | Yes. The channel stores a CAN and a destination; the radio sends the CAN on air and filters on it (firmware M6 and later). |
 
+A firmware build without P25 parks conventional P25 channels. They tune, stay silent and refuse PTT.
+
 ### Frequency ranges (Studio eligibility)
 
-| Band (MHz) | Modes              | TX  |
-| ---------- | ------------------ | --- |
-| 136–174    | FM, DMR, M17, NXDN | Yes |
-| 400–480    | FM, DMR, M17, NXDN | Yes |
+| Band (MHz) | Modes                   | TX  |
+| ---------- | ----------------------- | --- |
+| 136–174    | FM, DMR, M17, NXDN, P25 | Yes |
+| 400–480    | FM, DMR, M17, NXDN, P25 | Yes |
 
 Satellite keps: over the debug link when the build has satellite tracking on; see [RadioFoundry satellite keps](../../radiofoundry/satellite-keps.md).
 

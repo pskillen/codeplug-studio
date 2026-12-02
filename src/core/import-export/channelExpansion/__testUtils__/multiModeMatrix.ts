@@ -1,3 +1,4 @@
+import { defaultModeProfile } from '@core/domain/modeProfiles.ts';
 /**
  * One library of multi-mode channels, built the same way for every radio target, so the
  * "what does this target get" rule is checked against the same inputs on every path.
@@ -68,7 +69,7 @@ export function matrixLibrary(): {
     make('DmrFm', [dmr(), fm()], 'dmr'),
     make('DmrNx', [dmr(), nxdn()]),
     make('DmrNxM17', [dmr(), nxdn(), m17()]),
-    make('Hotspot', [fm(), dmr(), nxdn(), m17(), { mode: 'p25' }], 'fm'),
+    make('Hotspot', [fm(), dmr(), nxdn(), m17(), defaultModeProfile('p25')], 'fm'),
     make('MxN', [dmr(true)]),
     make('FmMxN', [fm(), dmr(true)], 'fm'),
     make('FmOnly', [fm()]),

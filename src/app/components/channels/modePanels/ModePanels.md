@@ -43,9 +43,10 @@ Digital modes use **`DigitalModeGroups`** — fixed order **Access / Call / List
 | D-STAR | RPT1, RPT2                       | UR call               | note (repeater-wide listen)    | note (callsign on radio)    |
 | YSF    | DG-ID                            | WIRES-X DTMF ID       | note (same DG-ID)              | note (callsign on radio)    |
 | Tetra  | MCC + MNC, colour code           | Talk group, GSSI      | note (talk group)              | note (ISSI on radio)        |
-| P25    | pending: note only               | heading only          | heading only                   | heading only                |
+| P25    | RX/TX NAC, squelch, talkaround   | Talk group or contact | RX group list                  | Unit ID                     |
 | M17    | CAN, Play every CAN              | Destination           | Matching or every CAN          | Radio-wide default callsign |
 
+- P25 NACs use three hexadecimal digits. **Any** receives every NAC; an empty TX NAC means Same as RX. Squelch and talkaround select how calls are heard and routed.
 - Empty groups show a muted one-line **note** (or heading only when `note: ''`).
 - **Analogue** (FM, AM, SSB): no group headings; order is sideband (SSB), **TX then RX tone**, bandwidth, squelch, squelch mode.
 - **`compact`**: two-up rows (`TwoUp`) become a vertical stack below 48em.

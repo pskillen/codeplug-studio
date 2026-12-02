@@ -12,6 +12,7 @@ import {
   OWN_DIGITAL_ID_PROTOCOLS,
   OWN_ID_RANGE,
   ownDigitalIdLabel,
+  p25UnitIdHint,
   ownDigitalIdProtocolLabel,
   validateOwnDigitalId,
 } from '@core/domain/ownDigitalIds.ts';
@@ -174,7 +175,16 @@ export function OwnDigitalIdEditor({
                 label={fieldLabel}
                 mono
                 error={errorShown}
-                hint={isM17 ? OWN_ID_FIELD_HINTS.m17 : numberHint(protocol)}
+                hint={
+                  isM17
+                    ? OWN_ID_FIELD_HINTS.m17
+                    : [
+                        numberHint(protocol),
+                        protocol === 'p25' ? p25UnitIdHint(parseOptionalInt(number) ?? 0) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' ')
+                }
               >
                 <TextInput
                   variant="plain"

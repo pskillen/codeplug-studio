@@ -32,7 +32,9 @@ export {
   type ChannelModeProfileYsf,
   type ChannelModeProfileNxdn,
   type ChannelModeProfileTetra,
-  type ChannelModeProfileStub,
+  type ChannelModeProfileP25,
+  type DigitalSquelchMode,
+  type P25OperatingMode,
 } from './library.ts';
 export {
   BuildCapabilityTrait,

@@ -4,6 +4,7 @@ import type {
   ChannelModeProfileAnalog,
   ChannelModeProfileDMR,
   ChannelModeProfileNxdn,
+  ChannelModeProfileP25,
   OwnDigitalId,
 } from '../models/library.ts';
 import { DEFAULT_MODE_PROFILE_BEHAVIOUR_OVERRIDES } from '../models/channelBehaviourDefaults.ts';
@@ -21,6 +22,11 @@ import {
   normalizeM17Destination,
 } from './m17Address.ts';
 import { channelOwnIdOverride } from './ownDigitalIds.ts';
+
+export const P25_NAC_DEFAULT = 0x293;
+export const P25_NAC_ANY_RX = 0xf7e;
+export const P25_NAC_REPEATER = 0xf7f;
+export const P25_NAC_MAX = 0xfff;
 
 const ANALOG_MODES = new Set<AnalogChannelMode>(['fm', 'am', 'ssb']);
 
@@ -103,7 +109,16 @@ export function defaultModeProfile(
     case 'm17':
       return { mode, can: null, playEveryCan: null, destination: '' };
     case 'p25':
-      return { mode };
+      return {
+        mode,
+        rxNac: null,
+        txNac: null,
+        squelchMode: null,
+        operatingMode: null,
+        ownDigitalIdId: null,
+        contactRef: null,
+        rxGroupListId: null,
+      };
     default: {
       const _exhaustive: never = mode;
       return _exhaustive;
@@ -154,6 +169,19 @@ function normalizeNxdnProfile(
   };
 }
 
+function normalizeP25Profile(profile: ChannelModeProfileP25): ChannelModeProfileP25 {
+  return {
+    ...profile,
+    rxNac: profile.rxNac ?? null,
+    txNac: profile.txNac ?? null,
+    squelchMode: profile.squelchMode ?? null,
+    operatingMode: profile.operatingMode ?? null,
+    ownDigitalIdId: profile.ownDigitalIdId ?? null,
+    contactRef: profile.contactRef ?? null,
+    rxGroupListId: profile.rxGroupListId ?? null,
+  };
+}
+
 /** Upgrade legacy `{ mode }` stubs and partial analog profiles to full typed shapes. */
 export function normalizeModeProfile(profile: ChannelModeProfile): ChannelModeProfile {
   const legacySideband = legacySsbSideband(profile.mode);
@@ -177,6 +205,7 @@ export function normalizeModeProfile(profile: ChannelModeProfile): ChannelModePr
   if (profile.mode === 'nxdn') {
     return normalizeNxdnProfile(profile as ChannelModeProfileNxdn);
   }
+  if (profile.mode === 'p25') return normalizeP25Profile(profile);
   if (profile.mode === 'm17') {
     const destination = profile.destination ?? '';
     return {
@@ -460,12 +489,27 @@ export function validateModeProfiles(
     }
     if (
       ownIds &&
-      (profile.mode === 'dmr' || profile.mode === 'nxdn') &&
+      (profile.mode === 'dmr' || profile.mode === 'nxdn' || profile.mode === 'p25') &&
       profile.ownDigitalIdId &&
       !channelOwnIdOverride(profile, ownIds)
     ) {
-      const label = profile.mode === 'dmr' ? 'DMR' : 'NXDN';
+      const label = { dmr: 'DMR', nxdn: 'NXDN', p25: 'P25' }[profile.mode];
       errors.push(`This channel's ${label} ID is not in Digital IDs`);
+    }
+    if (profile.mode === 'p25') {
+      const valid = (n: number) => Number.isInteger(n) && n >= 0 && n <= P25_NAC_MAX;
+      if (profile.rxNac != null && (!valid(profile.rxNac) || profile.rxNac === P25_NAC_REPEATER))
+        errors.push('P25 RX NAC must be 000–FFF and not F7F');
+      if (
+        profile.txNac != null &&
+        (!valid(profile.txNac) ||
+          profile.txNac === P25_NAC_ANY_RX ||
+          profile.txNac === P25_NAC_REPEATER)
+      )
+        errors.push('P25 TX NAC must be 000–FFF and not F7E or F7F');
+      const kind = profile.contactRef?.kind;
+      if (kind != null && kind !== 'talkGroup' && kind !== 'digitalContact')
+        errors.push('P25 call must be a talk group or a digital contact');
     }
     if (profile.mode === 'nxdn') {
       for (const [label, ran] of [

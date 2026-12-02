@@ -358,6 +358,45 @@ function nxdnTalk(
   return { sentence, usedKeys };
 }
 
+function p25Talk(
+  profile: Extract<ChannelModeProfile, { mode: 'p25' }>,
+  library: Library,
+): { sentence: TalkPart[]; usedKeys: Set<string> } {
+  const sentence: TalkPart[] = [];
+  const usedKeys = new Set<string>();
+  const ref = profile.contactRef;
+  const contact =
+    ref?.kind === 'talkGroup'
+      ? talkGroupPhrase(ref, library)
+      : ref?.kind === 'digitalContact'
+        ? privateContactPhrase(ref, library, 'p25')
+        : null;
+  if (contact) {
+    sentence.push({ text: ref?.kind === 'digitalContact' ? 'Call ' : 'Talk on ' }, ...contact);
+    if (ref?.kind === 'digitalContact') sentence.push({ text: ' directly' });
+    usedKeys.add('talkGroup');
+  }
+  const facts = modeProfileFacts(profile, library);
+  const nac = facts.find((f) => f.key === 'nac');
+  const rx = facts.find((f) => f.key === 'rxNac');
+  const tx = facts.find((f) => f.key === 'txNac');
+  if (nac || rx) {
+    sentence.push(
+      { text: sentence.length ? ', NAC ' : 'NAC ' },
+      { text: (nac ?? rx)!.value, strong: true },
+    );
+    usedKeys.add(nac ? 'nac' : 'rxNac');
+    if (tx) {
+      sentence.push({ text: ', sending NAC ' }, { text: tx.value, strong: true });
+      usedKeys.add('txNac');
+    }
+  }
+  if (sentence.length) sentence.push({ text: '.' });
+  const list = rxListSentence(library, profile.rxGroupListId ?? null);
+  if (list.length) sentence.push(...(sentence.length ? list : list.slice(1)));
+  return { sentence, usedKeys };
+}
+
 function buildSentence(
   profile: ChannelModeProfile,
   channel: Channel,
@@ -438,10 +477,7 @@ function buildSentence(
       return { sentence, usedKeys };
     }
     case 'p25':
-      return {
-        sentence: [{ text: "Studio doesn't hold P25 settings yet." }],
-        usedKeys: new Set(),
-      };
+      return p25Talk(profile, library);
     case 'm17':
       return {
         sentence: [

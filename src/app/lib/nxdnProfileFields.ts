@@ -1,4 +1,4 @@
-import type { EntityRef, Library, NxdnRate } from '@core/models/library.ts';
+import type { Library, NxdnRate } from '@core/models/library.ts';
 import { rxGroupListCommonModes } from '@core/domain/validation.ts';
 import { contactHasMode } from '@core/domain/digitalContactModes.ts';
 
@@ -44,18 +44,10 @@ export function nxdnCallOptions(library: Library): Array<{ value: string; label:
   ];
 }
 
-export function nxdnCallValue(ref: EntityRef | null | undefined): string {
-  if (ref?.kind === 'digitalContact') return ref.id;
-  if (ref?.kind === 'talkGroup') return `tg:${ref.id}`;
-  return '';
-}
-
-export function nxdnCallFromSelectValue(value: string | null): EntityRef | null {
-  if (!value) return null;
-  return value.startsWith('tg:')
-    ? { kind: 'talkGroup', id: value.slice(3) }
-    : { kind: 'digitalContact', id: value };
-}
+export {
+  digitalCallValue as nxdnCallValue,
+  digitalCallFromSelectValue as nxdnCallFromSelectValue,
+} from './digitalCallSelect.ts';
 
 /**
  * RX group list options for an NXDN channel: lists whose every member has NXDN,

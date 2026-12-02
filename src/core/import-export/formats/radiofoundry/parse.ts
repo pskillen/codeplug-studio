@@ -21,6 +21,7 @@ import type {
   ChannelModeProfileDMR,
   ChannelModeProfileM17,
   ChannelModeProfileNxdn,
+  ChannelModeProfileP25,
   DigitalContact,
   OwnDigitalId,
   RxGroupList,
@@ -73,6 +74,14 @@ import {
   decodeNxdnUnitIdRecord,
   isNxdnUnitId,
 } from './nxdn.ts';
+import {
+  P25_RADIO_WIDE_KEY,
+  RADIOFOUNDRY_KIND_P25,
+  decodeP25ChannelBlock,
+  decodeP25UnitIdRecord,
+  isP25UnitId,
+  p25TxNacDefault,
+} from './p25.ts';
 import { M17_FIXED_DESTINATIONS } from '@core/domain/m17Address.ts';
 import { radioFoundryByteToLevel } from './power.ts';
 import {
@@ -558,6 +567,7 @@ function reportSettingsArea(
 
   let stale = 0;
   const nxdn: Array<{ tag: ChannelTagHeader; record: Uint8Array }> = [];
+  const p25: Array<{ tag: ChannelTagHeader; record: Uint8Array }> = [];
   for (const tag of readChannelTagHeaders(area)) {
     const imported = channels.get(tag.channelNumber);
     if (!imported || !isChannelTagLive(tag, imported.record)) {
@@ -573,6 +583,10 @@ function reportSettingsArea(
       nxdn.push({ tag, record: imported.record });
       continue;
     }
+    if (tag.kind === RADIOFOUNDRY_KIND_P25 && !tag.baseStandsAlone) {
+      p25.push({ tag, record: imported.record });
+      continue;
+    }
     const kind = radioFoundryChannelKindLabel(tag.kind);
     if (tag.baseStandsAlone) {
       const baseMode = imported.record[0x18] === 1 ? 'DMR' : 'FM';
@@ -583,11 +597,24 @@ function reportSettingsArea(
   }
   if (stale > 0) warnings.push(staleTagsWarning(stale));
   applyM17Callsign(area, ownDigitalIds, projectId);
-  applyLiveNxdn(area, nxdn, rows, byNumber, ownDigitalIds, projectId, library);
+  const numbers = new Map(
+    [...library.contacts.talkGroups, ...library.contacts.digitalContacts].map((row) => [
+      row.id,
+      row.digitalId,
+    ]),
+  );
+  const p25Ids = new Set(p25.map(({ tag }) => byNumber.get(tag.channelNumber)));
+  applyLiveNxdn(area, nxdn, rows, byNumber, ownDigitalIds, projectId, library, p25Ids);
+  applyLiveP25(area, p25, rows, byNumber, ownDigitalIds, projectId, library, numbers, warnings);
 
   const otherKeys = new Set<number>();
   for (const entry of area.entries) {
-    if (entry.key === M17_RADIO_WIDE_KEY || entry.key === NXDN_RADIO_WIDE_KEY) continue;
+    if (
+      entry.key === M17_RADIO_WIDE_KEY ||
+      entry.key === NXDN_RADIO_WIDE_KEY ||
+      entry.key === P25_RADIO_WIDE_KEY
+    )
+      continue;
     if (entry.key < CHANNEL_TAG_KEY_FIRST || entry.key > CHANNEL_TAG_KEY_LAST) {
       otherKeys.add(entry.key);
     }
@@ -636,6 +663,7 @@ function applyLiveNxdn(
   ownDigitalIds: OwnDigitalId[],
   projectId: string,
   library: { contacts: ParsedContacts; rxGroupLists: readonly RxGroupList[] },
+  p25Ids: ReadonlySet<string | undefined>,
 ): void {
   const radioWide = decodeNxdnUnitIdRecord(firstSettingsEntry(area, NXDN_RADIO_WIDE_KEY)?.value);
   if (radioWide != null && !ownDigitalIds.some((row) => row.protocol === 'nxdn')) {
@@ -646,7 +674,7 @@ function applyLiveNxdn(
   const nxdnChannelIds = new Set(tags.map(({ tag }) => byNumber.get(tag.channelNumber)));
   const usedByDmr = new Set<string>();
   for (const channel of rows) {
-    if (nxdnChannelIds.has(channel.id)) continue;
+    if (nxdnChannelIds.has(channel.id) || p25Ids.has(channel.id)) continue;
     for (const profile of channel.modeProfiles) {
       if (profile.mode === 'dmr' && profile.contactRef) usedByDmr.add(profile.contactRef.id);
     }
@@ -719,6 +747,112 @@ function applyLiveNxdn(
     channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
     channel.modeProfiles = [profile];
     channel.primaryMode = 'nxdn';
+  }
+}
+
+function applyLiveP25(
+  area: SettingsArea,
+  tags: ReadonlyArray<{ tag: ChannelTagHeader; record: Uint8Array }>,
+  rows: Channel[],
+  byNumber: Map<number, string>,
+  ownDigitalIds: OwnDigitalId[],
+  projectId: string,
+  library: { contacts: ParsedContacts; rxGroupLists: readonly RxGroupList[] },
+  numbers: Map<string, number>,
+  warnings: string[],
+): void {
+  const radioWide = decodeP25UnitIdRecord(firstSettingsEntry(area, P25_RADIO_WIDE_KEY)?.value);
+  if (radioWide != null && !ownDigitalIds.some((row) => row.protocol === 'p25'))
+    ownDigitalIds.push({ ...newOwnDigitalId(projectId, 'p25', '', radioWide), isDefault: true });
+  if (!tags.length) return;
+  const ids = new Set(tags.map(({ tag }) => byNumber.get(tag.channelNumber)));
+  const used = new Set<string>();
+  for (const channel of rows)
+    if (!ids.has(channel.id))
+      for (const profile of channel.modeProfiles)
+        if ((profile.mode === 'dmr' || profile.mode === 'nxdn') && profile.contactRef)
+          used.add(profile.contactRef.id);
+  for (const list of library.rxGroupLists)
+    for (const member of list.members) used.add(member.ref.id);
+  const copies = new Map<string, EntityRef>();
+  const { contacts } = library;
+  for (const { tag, record } of tags) {
+    const channel = rows.find((row) => row.id === byNumber.get(tag.channelNumber));
+    const value = firstSettingsEntry(area, CHANNEL_TAG_KEY_FIRST + tag.channelNumber - 1)?.value;
+    if (!channel || !value) continue;
+    const p25Target = (ref: EntityRef | undefined): EntityRef | null => {
+      if (!ref) return null;
+      const known = copies.get(ref.id);
+      if (known) return known;
+      const number = numbers.get(ref.id);
+      if (number == null) return null;
+      if (ref.kind === 'talkGroup') {
+        const found = contacts.talkGroups.find((row) => row.id === ref.id);
+        if (!found) return null;
+        const id = number === 16777215 ? 65535 : number;
+        if (id < 1 || id > 65535) {
+          warnings.push(
+            `Channel ${tag.channelNumber} "${channel.name}" calls talk group ${number}, which is not a P25 talk group, so the radio calls talk group 1.`,
+          );
+          return null;
+        }
+        let target = found;
+        if (used.has(ref.id)) {
+          target = newTalkGroup(projectId, found.name, id, 'p25');
+          contacts.talkGroups.push(target);
+        } else {
+          found.mode = 'p25';
+          found.digitalId = id;
+        }
+        const result: EntityRef = { kind: 'talkGroup', id: target.id };
+        copies.set(ref.id, result);
+        return result;
+      }
+      const found = contacts.digitalContacts.find((row) => row.id === ref.id);
+      if (!found) return null;
+      if (!isP25UnitId(number)) {
+        warnings.push(
+          `Channel ${tag.channelNumber} "${channel.name}" calls unit ${number}, which is not a P25 unit, so the radio calls talk group 1.`,
+        );
+        return null;
+      }
+      Object.assign(
+        found,
+        used.has(ref.id)
+          ? contactWithMode(found, 'p25', number)
+          : contactIdFieldsForMode('p25', number),
+      );
+      const result: EntityRef = { kind: 'digitalContact', id: found.id };
+      copies.set(ref.id, result);
+      return result;
+    };
+    const block = decodeP25ChannelBlock(value.subarray(value[4]! & 4 ? 9 : 5));
+    const slot = readU16(record, 0x2e);
+    let ownDigitalIdId: string | null = null;
+    if (record[0x26]! & FLAG1_DMR_ID) {
+      const unitId = (record[0x27]! << 16) | (record[0x28]! << 8) | record[0x29]!;
+      if (isP25UnitId(unitId)) {
+        let own = ownDigitalIds.find((row) => row.protocol === 'p25' && row.number === unitId);
+        if (!own) {
+          own = newOwnDigitalId(projectId, 'p25', '', unitId);
+          ownDigitalIds.push(own);
+        }
+        ownDigitalIdId = own.isDefault ? null : own.id;
+      }
+    }
+    const profile: ChannelModeProfileP25 = {
+      mode: 'p25',
+      rxNac: block.rxNac,
+      txNac: block.txNac === p25TxNacDefault(block.rxNac) ? null : block.txNac,
+      squelchMode: block.squelch === 'selective' ? 'selective' : null,
+      operatingMode: record[0x26]! & FLAG1_DMO ? 'direct' : null,
+      ownDigitalIdId,
+      contactRef: p25Target(slot === 0 ? undefined : contacts.bySlot.get(slot)),
+      rxGroupListId: null,
+    };
+    channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+    channel.modeProfiles = [profile];
+    channel.primaryMode = 'p25';
   }
 }
 

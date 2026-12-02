@@ -1,5 +1,5 @@
 /**
- * Digital IDs: the operator's own DMR and NXDN numbers and M17 callsigns.
+ * Digital IDs: the operator's own DMR, NXDN and P25 numbers and M17 callsigns.
  *
  * Not the `digitalId` number on a talk group or contact (who you call) and not the ID directory
  * (the downloaded lookup list). One ID per protocol can be the default. DMR and NXDN channels
@@ -15,12 +15,14 @@ import type {
   OwnDigitalId,
   OwnDigitalIdProtocol,
 } from '../models/library.ts';
+import { P25_UNIT_ID_MAX } from './digitalContactModes.ts';
 import { M17_CALLSIGN_ERROR, normalizeM17Callsign } from './m17Address.ts';
 import { NXDN_ID_MAX, NXDN_ID_MIN } from './validation.ts';
 
 export const NUMERIC_OWN_DIGITAL_ID_PROTOCOLS: readonly NumericOwnDigitalIdProtocol[] = [
   'dmr',
   'nxdn',
+  'p25',
 ];
 export const OWN_DIGITAL_ID_PROTOCOLS: readonly OwnDigitalIdProtocol[] = [
   ...NUMERIC_OWN_DIGITAL_ID_PROTOCOLS,
@@ -34,7 +36,15 @@ export const DMR_OWN_ID_MAX = 16_776_415;
 export const OWN_ID_RANGE: Record<NumericOwnDigitalIdProtocol, readonly [number, number]> = {
   dmr: [DMR_OWN_ID_MIN, DMR_OWN_ID_MAX],
   nxdn: [NXDN_ID_MIN, NXDN_ID_MAX],
+  p25: [1, P25_UNIT_ID_MAX],
 };
+
+export const P25_UNIT_ID_CONVENTIONAL_MAX = 9_999_999;
+export function p25UnitIdHint(id: number): string | null {
+  return id <= P25_UNIT_ID_CONVENTIONAL_MAX
+    ? null
+    : 'Above 9,999,999: outside the conventional general-use range. Fine on trunked systems.';
+}
 
 export function ownDigitalIdProtocolLabel(protocol: OwnDigitalIdProtocol): string {
   return protocol.toUpperCase();
@@ -81,7 +91,7 @@ export function validateOwnDigitalId(
 ): string[] {
   const errors: string[] = [];
   if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol)) {
-    return ['Protocol must be DMR, NXDN or M17'];
+    return ['Protocol must be DMR, NXDN, P25 or M17'];
   }
   if (row.protocol === 'm17') {
     const callsign = normalizeM17Callsign(row.callsign);
@@ -203,7 +213,7 @@ export interface OwnIdProfileChoice {
 
 /** Protocol of a mode profile that carries an own ID, or `null` for other modes. */
 export function ownIdProtocolOfMode(mode: string): NumericOwnDigitalIdProtocol | null {
-  return mode === 'dmr' || mode === 'nxdn' ? mode : null;
+  return mode === 'dmr' || mode === 'nxdn' || mode === 'p25' ? mode : null;
 }
 
 /**

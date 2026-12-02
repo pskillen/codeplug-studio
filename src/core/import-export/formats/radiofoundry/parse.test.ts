@@ -398,18 +398,18 @@ describe('parseRadioFoundryCodeplug', () => {
       expect(newerWarnings[0]).toContain('version 2');
     });
 
-    it('reports a live P25 tag over a receive-only DMR stand-in, then a stale one after a rename', () => {
+    it('reports a live DMR Tier III tag over a receive-only DMR stand-in, then a stale one after a rename', () => {
       const image = sampleImage();
-      writeSettingsArea(image, [[CHANNEL_TAG_KEY_FIRST_FOR_TEST + 1, tagFor(image, 2, 2, 0x01)]]);
+      writeSettingsArea(image, [[CHANNEL_TAG_KEY_FIRST_FOR_TEST + 1, tagFor(image, 2, 1, 0x01)]]);
       const live = parse(image).warnings;
       expect(live).toHaveLength(1);
       expect(live[0]).toContain('Channel 2 "Repeater"');
-      expect(live[0]).toContain('P25 conventional');
+      expect(live[0]).toContain('DMR Tier III trunked');
       expect(live[0]).toContain('receive-only DMR');
 
       const renamed = sampleImage();
       writeSettingsArea(renamed, [
-        [CHANNEL_TAG_KEY_FIRST_FOR_TEST + 1, tagFor(renamed, 2, 2, 0x01)],
+        [CHANNEL_TAG_KEY_FIRST_FOR_TEST + 1, tagFor(renamed, 2, 1, 0x01)],
       ]);
       const record = renamed.subarray(
         channelSlotAddress(2).record,
@@ -419,7 +419,7 @@ describe('parseRadioFoundryCodeplug', () => {
       const stale = parse(renamed).warnings;
       expect(stale).toHaveLength(1);
       expect(stale[0]).toContain('1 RadioFoundry channel tag no longer matches');
-      expect(stale[0]).not.toContain('P25');
+      expect(stale[0]).not.toContain('DMR Tier III');
     });
 
     it('reports a tag whose base stands alone as imported with its own settings only', () => {
@@ -439,9 +439,23 @@ describe('parseRadioFoundryCodeplug', () => {
       ]);
       const warnings = parse(image).warnings;
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain('2 RadioFoundry settings');
+      expect(warnings[0]).toContain('1 RadioFoundry setting');
       const joined = warnings.join('\n');
-      for (const leak of ['DEAD', 'dead', '222', '0xde', '0300', '0a02', '768']) {
+      for (const leak of [
+        'DEAD',
+        'dead',
+        '222',
+        '0xde',
+        '0300',
+        '0a02',
+        '768',
+        '4022250974',
+        'BEEF',
+        'beef',
+        '173',
+        '190',
+        '239',
+      ]) {
         expect(joined).not.toContain(leak);
       }
     });

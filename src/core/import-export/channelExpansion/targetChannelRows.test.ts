@@ -100,7 +100,7 @@ describe('RadioFoundry (one record per mode, every board)', () => {
     'retevis-rt84-radiofoundry',
     'retevis-rt90-radiofoundry',
     'tyt-md9600-radiofoundry',
-  ])('%s: FM, DMR, NXDN and M17 records; P25 dropped', (id) => {
+  ])('%s: FM, DMR, NXDN, M17 and P25 records', (id) => {
     expect(names(rowsFor(id))).toEqual([
       'FmDmr-F',
       'FmDmr-D',
@@ -115,6 +115,7 @@ describe('RadioFoundry (one record per mode, every board)', () => {
       'Hotspot-D',
       'Hotspot-NX',
       'Hotspot-M17',
+      'Hotspot-P25',
       'MxN',
       'FmMxN-F',
       'FmMxN-D',

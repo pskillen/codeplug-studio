@@ -387,11 +387,17 @@ describe('modeTalk', () => {
     expect(sentenceText(talk.sentence)).toBe('Talk on TG 12345.');
   });
 
-  it('P25 placeholder copy', () => {
+  it('P25 with nothing set', () => {
     const channel = newChannel(projectId, 'Test');
-    expect(sentenceText(modeTalk({ mode: 'p25' }, channel, library).sentence)).toBe(
-      "Studio doesn't hold P25 settings yet.",
-    );
+    expect(
+      sentenceText(
+        modeTalk(
+          { mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile,
+          channel,
+          library,
+        ).sentence,
+      ),
+    ).toBe('No P25 settings yet.');
   });
 
   it('describes the M17 destination and CAN, with filtering as a separate fact', () => {
@@ -480,8 +486,47 @@ describe('modeTalk', () => {
           library,
         ).sentence,
       ),
-      sentenceText(modeTalk({ mode: 'p25' }, channel, library).sentence),
+      sentenceText(
+        modeTalk(
+          { mode: 'p25' } as unknown as import('@core/models/library.ts').ChannelModeProfile,
+          channel,
+          library,
+        ).sentence,
+      ),
     ].join('\n');
     expect(blob).not.toMatch(/Anytone|DM-?32|OpenGD77|RadioFoundry|\bcps\b/i);
   });
+});
+
+describe('P25 talk', () => {
+  const library = emptyLibrary();
+  const tg = newTalkGroup(projectId, 'Local', 1, 'p25');
+  const contact = newDigitalContact(projectId, 'Alex', 123, 'p25');
+  library.talkGroups.push(tg);
+  library.digitalContacts.push(contact);
+  const channel = newChannel(projectId, 'Test');
+  const p = {
+    mode: 'p25' as const,
+    rxNac: 0x293,
+    txNac: null,
+    ownDigitalIdId: null,
+    contactRef: null,
+  };
+  it('P25 talk group sentence', () =>
+    expect(
+      sentenceText(
+        modeTalk({ ...p, contactRef: { kind: 'talkGroup', id: tg.id } }, channel, library).sentence,
+      ),
+    ).toBe('Talk on TG 1 Local, NAC 293.'));
+  it('P25 private call sentence', () =>
+    expect(
+      sentenceText(
+        modeTalk({ ...p, contactRef: { kind: 'digitalContact', id: contact.id } }, channel, library)
+          .sentence,
+      ),
+    ).toBe('Call Alex (123) directly, NAC 293.'));
+  it('P25 split NAC sentence', () =>
+    expect(sentenceText(modeTalk({ ...p, txNac: 0x2a3 }, channel, library).sentence)).toBe(
+      'NAC 293, sending NAC 2A3.',
+    ));
 });

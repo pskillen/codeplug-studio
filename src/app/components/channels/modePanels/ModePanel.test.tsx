@@ -72,9 +72,9 @@ describe('ModePanel groups and layout', () => {
     expect(screen.getByText('Your ISSI is set on the radio.')).toBeInTheDocument();
   });
 
-  it('P25 shows a pending note', () => {
+  it('P25 shows its settings', () => {
     renderMode('p25');
-    expect(screen.getByText(/Studio doesn't hold P25 settings yet/)).toBeInTheDocument();
+    expect(screen.getByLabelText('RX NAC')).toBeInTheDocument();
   });
 
   it('shows the read-only radio-wide default M17 callsign in You', () => {

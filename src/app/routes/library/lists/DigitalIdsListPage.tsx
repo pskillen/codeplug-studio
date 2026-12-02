@@ -27,7 +27,7 @@ import {
 import { useLibrary } from '../../../state/useLibrary.ts';
 import classes from '../../../components/library/LibraryInventoryPage.module.css';
 
-const SUBTITLE = 'The DMR and NXDN IDs and M17 callsigns your radio sends.';
+const SUBTITLE = 'The DMR, NXDN and P25 IDs and M17 callsigns your radio sends.';
 const CAPTION =
   'Your own IDs. People and groups you call are in Contacts and Talk groups; the downloaded lookup list is the ID directory.';
 
@@ -147,7 +147,7 @@ export default function DigitalIdsListPage() {
 
         {ownDigitalIds.length === 0 ? (
           <p className={classes.subtitle} style={{ marginTop: 16 }}>
-            Add a DMR ID, NXDN ID or M17 callsign.
+            Add a DMR, NXDN or P25 ID, or an M17 callsign.
           </p>
         ) : null}
 

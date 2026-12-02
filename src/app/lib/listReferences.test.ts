@@ -163,3 +163,30 @@ describe('Digital ID reference counts', () => {
     expect(referenceCount(library, { kind: 'digitalContact', id: contact.id })).toBe(1);
   });
 });
+
+it('P25 channel counts its ID, call and RX list', () => {
+  const library = emptyLibrary();
+  const tg = newTalkGroup(projectId, 'P25', 1, 'p25');
+  const list = newRxGroupList(projectId, 'P25 list');
+  library.talkGroups.push(tg);
+  library.rxGroupLists.push(list);
+  library.channels.push({
+    ...newChannel(projectId, 'P25'),
+    modeProfiles: [
+      {
+        mode: 'p25',
+        rxNac: null,
+        txNac: null,
+        ownDigitalIdId: 'my-id',
+        contactRef: { kind: 'talkGroup', id: tg.id },
+        rxGroupListId: list.id,
+      },
+    ],
+  });
+  for (const target of [
+    { kind: 'ownDigitalId' as const, id: 'my-id' },
+    { kind: 'talkGroup' as const, id: tg.id },
+    { kind: 'rxGroupList' as const, id: list.id },
+  ])
+    expect(referenceCount(library, target)).toBe(1);
+});

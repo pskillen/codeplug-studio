@@ -19,6 +19,7 @@ import {
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
 import { M17_RADIO_WIDE_KEY } from '@core/import-export/formats/radiofoundry/m17.ts';
 import { NXDN_RADIO_WIDE_KEY } from '@core/import-export/formats/radiofoundry/nxdn.ts';
+import { P25_RADIO_WIDE_KEY } from '@core/import-export/formats/radiofoundry/p25.ts';
 import {
   readRadioFoundrySettingsArea,
   type SettingsArea,
@@ -795,10 +796,12 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       : radioFoundryWriteOwnsChannelTable(source.owned);
     const callsign = source.settings?.callsignRecord;
     const nxdnUnitId = source.settings?.nxdnUnitIdRecord;
-    if (!owns && !callsign && !nxdnUnitId) return null;
+    const p25UnitId = source.settings?.p25UnitIdRecord;
+    if (!owns && !callsign && !nxdnUnitId && !p25UnitId) return null;
     const records = new Map<number, SettingsAreaHeadWrite>();
     if (callsign) records.set(M17_RADIO_WIDE_KEY, { value: callsign, head: true });
     if (nxdnUnitId) records.set(NXDN_RADIO_WIDE_KEY, { value: nxdnUnitId, head: true });
+    if (p25UnitId) records.set(P25_RADIO_WIDE_KEY, { value: p25UnitId, head: true });
     const radioWide = records.size > 0 ? records : undefined;
     return {
       ownsChannelTable: owns,

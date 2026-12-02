@@ -302,6 +302,8 @@ export interface RadioDescriptor {
       includesM17?: boolean;
       /** This write includes a channel with an NXDN mode profile. */
       includesNxdn?: boolean;
+      /** This write includes a channel with a P25 mode profile. */
+      includesP25?: boolean;
       /** M17 contacts this write would store. */
       m17ContactCount?: number;
     },

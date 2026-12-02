@@ -402,7 +402,7 @@ describe('RadioFoundry M17 import', () => {
       block: encodeM17ChannelBlock(1, true, 'ALL')!,
     });
     const p25 = writeRadioFoundryChannelTag({
-      kind: 2,
+      kind: 1,
       system: null,
       storedName: trunk.subarray(0, 16),
       txAllowed: true,
@@ -424,7 +424,7 @@ describe('RadioFoundry M17 import', () => {
     expect(parsed.channels[0]?.primaryMode).toBe('m17');
     expect(parsed.channels[1]?.primaryMode).toBe('dmr');
     const text = parsed.warnings.join('\n');
-    expect(text).toContain('P25 conventional');
+    expect(text).toContain('DMR Tier III trunked');
     expect(text).toContain('no longer matches');
     expect(text).not.toContain('M17 conventional');
   });

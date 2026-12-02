@@ -146,6 +146,38 @@ describe('Digital IDs: default flow', () => {
     });
   });
 
+  it('offers P25', async () => {
+    renderApp('/library/digital-ids');
+    await openNewId();
+    fireEvent.click(await screen.findByRole('button', { name: 'P25' }));
+    expect(screen.getByLabelText('P25 ID')).toBeInTheDocument();
+  });
+
+  it('P25 ID above 9,999,999 shows the hint and Save is enabled', async () => {
+    const router = renderApp('/library/digital-ids');
+    await openNewId();
+    fireEvent.click(await screen.findByRole('button', { name: 'P25' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'P25 station' } });
+    fireEvent.change(screen.getByLabelText('P25 ID'), { target: { value: '10000000' } });
+    expect(screen.getByText(/Above 9,999,999/)).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: 'Save Digital ID' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/library/digital-ids'));
+    const section = within(await screen.findByRole('region', { name: 'P25 IDs' }));
+    expect(section.getByText('P25 station')).toBeInTheDocument();
+  });
+
+  it('lists a P25 section', async () => {
+    await hoisted.store.putOwnDigitalId(
+      { ...newOwnDigitalId(hoisted.projectId, 'p25', 'P25 station', 123), isDefault: true },
+      null,
+    );
+    renderApp('/library/digital-ids');
+    const section = within(await screen.findByRole('region', { name: 'P25 IDs' }));
+    expect(section.getByText('P25 station')).toBeInTheDocument();
+  });
+
   it('refuses a duplicate number in the editor', async () => {
     renderApp('/library/digital-ids');
     await addId('Home', '2351234');

@@ -276,3 +276,45 @@ describe('channelsUsingContactByMode', () => {
     expect(channelsUsingContactByMode(library, 'someone-else').size).toBe(0);
   });
 });
+
+it('P25 profile references its ID, call and RX list', () => {
+  const profile = {
+    mode: 'p25' as const,
+    rxNac: null,
+    txNac: null,
+    ownDigitalIdId: 'id',
+    contactRef: { kind: 'talkGroup' as const, id: 'tg' },
+    rxGroupListId: 'rx',
+  };
+  const library = {
+    ...emptyLibrary(),
+    channels: [{ ...newChannel('p', 'P25'), modeProfiles: [profile] }],
+  };
+  for (const [kind, id, relationship] of [
+    ['ownDigitalId', 'id', 'channel P25 unit ID'],
+    ['talkGroup', 'tg', 'channel P25 call'],
+    ['rxGroupList', 'rx', 'channel P25 RX group list'],
+  ] as const)
+    expect(findReferencesTo(library, { kind, id })[0]?.relationship).toBe(relationship);
+});
+it('dangling P25 refs reported', () => {
+  const profile = {
+    mode: 'p25' as const,
+    rxNac: null,
+    txNac: null,
+    ownDigitalIdId: 'id',
+    contactRef: { kind: 'talkGroup' as const, id: 'tg' },
+    rxGroupListId: 'rx',
+  };
+  const library = {
+    ...emptyLibrary(),
+    channels: [{ ...newChannel('p', 'P25'), modeProfiles: [profile] }],
+  };
+  expect(findDanglingReferences(library).map((x) => x.relationship)).toEqual(
+    expect.arrayContaining([
+      'channel P25 unit ID',
+      'channel P25 call',
+      'channel P25 RX group list',
+    ]),
+  );
+});
