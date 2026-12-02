@@ -42,7 +42,7 @@ Wire time for a Read: 256 blocks x about 74 bytes at 9600 baud, roughly 20 s.
 
 ## Write
 
-Write is hidden on production deploys until the owner has bench-written a real radio; pre-prod deploys show it.
+Write was bench-written on the owner's radio (2026-12-02) and shows on production. Restore sends the same frames through the same sender ([backup-restore.md](backup-restore.md)).
 
 | Step           | Detail                                                                                       | CHIRP               |
 | -------------- | -------------------------------------------------------------------------------------------- | ------------------- |
@@ -50,13 +50,15 @@ Write is hidden on production deploys until the owner has bench-written a real r
 | Ident again    | Magic, 50-byte ident, `WP3094` check, before the first frame                                 | `_upload` l. 519    |
 | Frames         | 784 frames, address `0x0000` to `0x30F0` step `0x10`: `06 58 hi lo 10` + 16 bytes (21 bytes) | l. 519-575          |
 | ACK            | `0x06`, or one stray byte then `0x06` (the stray byte is noted in the trace)                 | l. 560-575          |
-| End            | Nothing is sent after the last ACK                                                           |                     |
+| End            | Nothing is sent after the last ACK. The radio restarts after it, as after a read             |                     |
 
 **The fence.** No frame at or above `0x3100` is ever sent, and none that is misaligned or not 16 bytes. CHIRP
 restricts upload below `0x3100` (l. 522); the band block (`0x3D80`), fingerprint (`0x3F70`) and probable factory
 calibration live above it. The check runs for the whole plan before the first byte and again for each frame
 (`btech-family/writeFence.ts`); a source test pins that `sendBtechWriteFrame` is the only code that builds a write
 frame and that every pipe write sits in one of the four senders.
+
+**After the upload.** The upload is a session end too: Check write or Restore later in the same connection waits out the restart.
 
 **Re-ident after the pre-write read.** The pre-write read ends with `0x06`, so the radio restarts; Write waits it
 out as above before the second ident.

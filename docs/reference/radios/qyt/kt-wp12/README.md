@@ -22,9 +22,9 @@ In CHIRP the WP-9900 shares the KT-WP12's magic, fingerprint and memory format, 
 | Page                                   | Holds                                                            |
 | -------------------------------------- | ---------------------------------------------------------------- |
 | [capabilities.md](capabilities.md)     | What Studio models: target, modes, power, bands, what Read drops |
-| [backup-restore.md](backup-restore.md) | The two backup regions and their roles; Restore not yet          |
+| [backup-restore.md](backup-restore.md) | The two backup regions and their roles; and Restore              |
 | [limits.md](limits.md)                 | Channel count, name length, power, default bands                 |
-| [protocol.md](protocol.md)             | Clone protocol: ident and Read                                   |
+| [protocol.md](protocol.md)             | Clone protocol: ident, Read, Write, the restart after a session  |
 | [fixtures.md](fixtures.md)             | The synthetic image and fake radio used in tests                 |
 
 ## Cable and USB
@@ -38,3 +38,18 @@ ends of the cable to recover. On Windows two reads in a row worked.
 Studio slot N is channel record N is CHIRP memory N, for N = 1-199. Record 0 is outside Studio's slots: Write keeps
 its bytes and name as the pre-write read found them, and Read into library does not import it
 ([limits.md](limits.md)).
+
+## Bench results
+
+The owner's radio, 2026-12-01 and 2026-12-02. Checks not listed here were not run.
+
+| Check                       | Result                                                                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HW-1                        | Read and Backup work. CH001 is record 1 and record 0 is empty (slots 1-199, record 0 kept)                                                                                                        |
+| HW-2                        | Write succeeds on Windows and on Ubuntu Chrome once Studio waits out the restart; the radio LCD shows "Write..."                                                                                  |
+| Boot                        | The radio restarts after every clone session (about 5 s) and prints startup text. A magic sent during boot restarts it again; Studio waits at least 7 s, then 2 s of quiet, before the next ident |
+| Linux                       | A second new connection soon after a session can wedge the FTDI (`ftdi_sio`) until both ends are unplugged. Plug the USB end in first                                                             |
+| RX-only                     | A channel with TX frequency `FF FF FF FF` is written, but the radio still transmits on it: see [capabilities.md](capabilities.md)                                                                 |
+| H3, H4, H5, H6, H8, H9, H11 | Not run                                                                                                                                                                                           |
+
+Check write after a Write in the same connection waits out the restart too (an upload is a session end).

@@ -13,6 +13,9 @@ Code mirror: `src/core/radios/qyt/kt-wp12/limits.ts` (`KT_WP12_LIMITS`, `KT_WP12
 
 Record 0 (CHIRP memory 0) is outside Studio's slots: Write keeps its bytes and its name exactly as the pre-write read found them, and Read into library does not import it. Studio slot N is record N is CHIRP memory N.
 
+**RX-only.** TX frequency `FF FF FF FF` is written for an RX-only channel, but the stock firmware does not appear to
+honour it: the radio still transmits (bench, 2026-12-02). Accepted limitation, see [capabilities.md](capabilities.md).
+
 ## Default bands
 
 Studio assumes 136-174 and 400-480 MHz until it has read the radio's own band block from the image (offset `0x3D80`,
