@@ -11,6 +11,8 @@ import {
 } from '../../kit/codecs/btechClone.ts';
 import { captureWriteVerifyStaging } from '../../writeVerifyCompare.ts';
 import type { WriteVerifyStagingSnapshot } from '../../writeVerify.ts';
+import type { RadioBackupManifestV1 } from '../../backup/types.ts';
+import { intendedBtechRestoreImage } from './restoreFromBackup.ts';
 import { assertBtechUploadPlan, assertBtechWriteAllowed } from './writeFence.ts';
 import { FrameTrace, TracingPipe, hexBytes } from '../../kit/frameTrace.ts';
 import { createMemoryMap, memoryMapFromBytes } from '../../kit/memoryMap.ts';
@@ -460,6 +462,27 @@ export class BtechCloneProtocol implements CloneImageRadio {
     const encoded = memoryMapFromBytes(image.bytes);
     encodeBtechChannelsIntoImage(layout, encoded, inBand);
     return { image: encoded, findings };
+  }
+
+  /** Restore: the backup's clone region through the same upload (fence, ident check and restart wait included). */
+  async restoreFromBackup(
+    archive: { manifest: RadioBackupManifestV1; image: MemoryMap },
+    opts: { regionIds: readonly string[]; onProgress?: ProgressFn; signal?: AbortSignal },
+  ): Promise<void> {
+    const intended = intendedBtechRestoreImage(this.layout, archive, opts.regionIds);
+    await this.upload(intended, {
+      signal: opts.signal,
+      onProgress: (p) => {
+        if (p.waiting) return reportProgress(opts.onProgress, p, opts.signal);
+        const msg =
+          p.msg === 'Upload handshake'
+            ? 'Restore handshake'
+            : p.msg.startsWith('Writing ')
+              ? `Restoring ${p.msg.slice('Writing '.length)}`
+              : p.msg;
+        reportProgress(opts.onProgress, { ...p, msg, stage: 'Restore' }, opts.signal);
+      },
+    });
   }
 
   /** The bytes the last upload sent, once. */

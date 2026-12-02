@@ -35,8 +35,6 @@ export const KT_WP12_DESCRIPTOR: RadioDescriptor = {
   attributionIds: ['chirp'],
   compatibleProfiles: [{ formatId: 'radio-io', profileId: 'radio-io-kt-wp12' }],
   writeStrategy: 'full-image',
-  // Hidden on production until the owner's bench write (cleared in a later step).
-  prodWriteDisabled: true,
   baudRate: KT_WP12_LAYOUT.baudRate,
   // 9600 baud: the default throughput would promise a 3 s Write.
   nominalBytesPerSecond: 800,
