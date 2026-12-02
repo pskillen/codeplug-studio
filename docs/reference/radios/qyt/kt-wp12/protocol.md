@@ -22,10 +22,18 @@ A short read, a bad ACK, or a header whose command, address or length differ is 
 **The restart after each session.** Bench (owner's radio, FTDI FT232): after the read's final `0x06` the radio
 reboots. While it starts up it sends ASCII text on the line that begins `Uart functional ` (`55 61 72 74 20 66 75 6e
 63 74 69 6f 6e 61 6c 20`, at least 69 bytes). Entering clone mode while it boots gets no answer; a later attempt got
-the text where a block reply belonged (`Bad ACK 0x55`). Studio therefore, after a session it ended itself, discards
-incoming bytes until the line has been quiet for 500 ms (after some arrived) or 8 s have passed, then idents up to
-three times, one second apart (`restartWaitMs`, `restartQuietMs`, `identAttempts`, `identRetryGapMs` in
-`btech-family/layout.ts`). A reply that starts with printable ASCII (a real one starts `0x06` or `0x05`) is reported
+the text where a block reply belonged (`Bad ACK 0x55`). A boot takes about 5 s: the text arrives part-way and the
+radio then goes silent while it finishes. A later bench Write (read, then upload in one connection) showed a magic
+sent into that silent boot **restarts the radio a second time**, and the handshake then gave up halfway through the
+second boot. Studio therefore, after a session it ended itself, sends **nothing** for at least 7 s
+(`restartMinWaitMs`), however the line looks; after that it also waits until the line has been quiet for 2 s
+(`restartQuietMs`), discarding what arrived, but never longer than 13 s in all (`restartWaitMs`). Then it idents,
+up to three times (`identAttempts`). A try that gets startup text or no answer counts as a fresh restart (the magic
+itself may have restarted the radio), so the whole wait runs again before the next try. Worst case is about 44 s;
+the usual case is about 9 s plus the ident. Progress shows "Waiting for the radio to restart…" meanwhile, and Cancel
+works during the wait. Values are in `btech-family/layout.ts`; the stages (wait start and end, the first startup
+bytes in hex, each try's timing and reply) go to the browser console as `[btech-clone]` and into the error's debug
+text. A reply that starts with printable ASCII (a real one starts `0x06` or `0x05`) is reported
 as "The radio restarted during the read" with the raw bytes in the debug text. A new connection cannot know a
 session just ended, so a second read straight after the first may still meet the banner: wait for the radio to finish
 starting up.
