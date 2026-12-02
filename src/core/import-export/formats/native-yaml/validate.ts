@@ -348,7 +348,34 @@ function parseModeProfile(
       };
     }
     case 'p25':
-      return { mode };
+      return normalizeModeProfile({
+        mode,
+        rxNac: expectNullableNumber(record.rxNac, `modeProfiles[${index}].rxNac`),
+        txNac: expectNullableNumber(record.txNac, `modeProfiles[${index}].txNac`),
+        squelchMode:
+          record.squelchMode == null
+            ? null
+            : parseEnumField(record.squelchMode, `modeProfiles[${index}].squelchMode`, [
+                'all',
+                'selective',
+              ] as const),
+        operatingMode:
+          record.operatingMode == null
+            ? null
+            : parseEnumField(record.operatingMode, `modeProfiles[${index}].operatingMode`, [
+                'direct',
+                'repeater',
+              ] as const),
+        ownDigitalIdId: expectNullableString(
+          record.ownDigitalIdId,
+          `modeProfiles[${index}].ownDigitalIdId`,
+        ),
+        contactRef: parseNullableEntityRef(record.contactRef, `modeProfiles[${index}].contactRef`),
+        rxGroupListId: expectNullableString(
+          record.rxGroupListId,
+          `modeProfiles[${index}].rxGroupListId`,
+        ),
+      });
     default:
       throw new NativeYamlImportError(`modeProfiles[${index}].mode is invalid: ${mode}`);
   }
@@ -1681,7 +1708,10 @@ function validateForeignKeys(
       }
     }
     for (const profile of channel.modeProfiles) {
-      if ((profile.mode === 'dmr' || profile.mode === 'nxdn') && profile.ownDigitalIdId) {
+      if (
+        (profile.mode === 'dmr' || profile.mode === 'nxdn' || profile.mode === 'p25') &&
+        profile.ownDigitalIdId
+      ) {
         const target = library.ownDigitalIds.find((row) => row.id === profile.ownDigitalIdId);
         if (!target || target.protocol !== profile.mode) {
           throw new NativeYamlImportError(
@@ -1705,7 +1735,7 @@ function validateForeignKeys(
           }
         }
       }
-      if (profile.mode === 'nxdn') {
+      if (profile.mode === 'nxdn' || profile.mode === 'p25') {
         if (profile.contactRef) {
           try {
             validateEntityRef(profile.contactRef, library);
@@ -1924,6 +1954,7 @@ export function validateDocument(raw: unknown): ValidateDocumentResult {
   const studioSchemaVersion = document.studioSchemaVersion;
   if (
     studioSchemaVersion !== STUDIO_SCHEMA_VERSION &&
+    studioSchemaVersion !== 32 &&
     studioSchemaVersion !== 31 &&
     studioSchemaVersion !== 30 &&
     studioSchemaVersion !== 29 &&
@@ -1955,7 +1986,7 @@ export function validateDocument(raw: unknown): ValidateDocumentResult {
     studioSchemaVersion !== 2
   ) {
     throw new NativeYamlImportError(
-      `Unsupported studioSchemaVersion: ${String(studioSchemaVersion)} (expected ${STUDIO_SCHEMA_VERSION}, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 10, 9, 8, 7, 6, 5, 4, 3, or 2)`,
+      `Unsupported studioSchemaVersion: ${String(studioSchemaVersion)} (expected ${STUDIO_SCHEMA_VERSION}, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 10, 9, 8, 7, 6, 5, 4, 3, or 2)`,
     );
   }
 

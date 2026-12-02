@@ -213,7 +213,7 @@ project:
     includeInZoneDerivedScanList: true
 radioBuilds: []
 schemaVersion: 1
-studioSchemaVersion: 32
+studioSchemaVersion: 33
 trackingSettings:
   id: ffffffff-ffff-4fff-8fff-ffffffffffff
   location:

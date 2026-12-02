@@ -36,5 +36,5 @@ project:
     includeInZoneDerivedScanList: true
 radioBuilds: []
 schemaVersion: 1
-studioSchemaVersion: 32
+studioSchemaVersion: 33
 trackingSettings: null

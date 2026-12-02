@@ -1,1 +1,1 @@
-export const STUDIO_SCHEMA_VERSION = 32;
+export const STUDIO_SCHEMA_VERSION = 33;

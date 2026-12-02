@@ -400,6 +400,54 @@ describe('IndexedDbProjectPersistence', () => {
     });
   });
 
+  it('opens a v32 project with a P25 stub', async () => {
+    const dbName = `v32-p25-db-${counter++}`;
+    const meta = newProjectMeta('Legacy P25');
+    const channel = {
+      ...newChannel(meta.projectId, 'P25 repeater'),
+      primaryMode: 'p25',
+      modeProfiles: [{ mode: 'p25' }],
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(dbName, 32);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        const projects = db.createObjectStore('projects', { keyPath: ['projectId', 'id'] });
+        projects.createIndex('byProject', 'projectId');
+        projects.put(meta);
+        const channels = db.createObjectStore('channels', { keyPath: ['projectId', 'id'] });
+        channels.createIndex('byProject', 'projectId');
+        channels.put(channel);
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    });
+
+    const store = new IndexedDbProjectPersistence(dbName);
+    open.add(store);
+    const seed = await store.loadProjectSeed(meta.projectId);
+    expect(seed?.channels?.[0]).toMatchObject({
+      id: channel.id,
+      primaryMode: 'p25',
+      modeProfiles: [
+        {
+          mode: 'p25',
+          rxNac: null,
+          txNac: null,
+          squelchMode: null,
+          operatingMode: null,
+          ownDigitalIdId: null,
+          contactRef: null,
+          rxGroupListId: null,
+        },
+      ],
+    });
+  });
+
   it('upgrading a v29 DB turns channel DMR and NXDN numbers into Digital IDs per project', async () => {
     const dbName = `v29-db-${counter++}`;
     const metaA = newProjectMeta('A');
