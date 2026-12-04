@@ -3,7 +3,7 @@ import {
   radioReportFrame,
   withCrc,
 } from '@core/radios/baofeng/uv-5r-mini/__fixtures__/radioReportFrame.ts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { decodeUv5rMiniFullRead } from '@integrations/radio-io/radios/uv5r-mini/debugRead/index.ts';
 import { archiveUv5rMiniRead } from './uv5rMiniCapture.ts';
 import { openDebugArchive, uv5rMiniArchiveDetails } from './captureArchive.ts';
@@ -106,4 +106,32 @@ it('rejects damaged clone bytes, sidecars and mismatched metadata', () => {
   const absent = unzipSync(archive.zipBytes);
   delete absent['debug/f.bin'];
   expect(() => openDebugArchive(zipSync(absent), 'UV-5R Mini')).toThrow(/Invalid Mini/);
+});
+
+describe('captureUv5rMini port grant', () => {
+  it('grants its own port even when the page passes `port: undefined`, and reads through it', async () => {
+    vi.resetModules();
+    const granted = { fake: 'port' };
+    const run = vi.fn().mockRejectedValue(new Error('stop'));
+    vi.doMock('@app/services/uv5rMiniDebugRead.ts', () => ({
+      grantUv5rMiniDebugPort: vi.fn().mockResolvedValue(granted),
+      runUv5rMiniDebugFullRead: run,
+    }));
+    const { captureUv5rMini } = await import('./uv5rMiniCapture.ts');
+    await expect(
+      captureUv5rMini({ port: undefined, options: {} } as Parameters<typeof captureUv5rMini>[0]),
+    ).rejects.toThrow('stop');
+    expect(run.mock.calls[0][0].port).toBe(granted);
+    vi.doUnmock('@app/services/uv5rMiniDebugRead.ts');
+  });
+  it('surfaces a cancelled picker as the picker error', async () => {
+    vi.resetModules();
+    vi.doMock('@app/services/uv5rMiniDebugRead.ts', () => ({
+      grantUv5rMiniDebugPort: vi.fn().mockRejectedValue(new Error('No port selected by the user.')),
+      runUv5rMiniDebugFullRead: vi.fn(),
+    }));
+    const { captureUv5rMini } = await import('./uv5rMiniCapture.ts');
+    await expect(captureUv5rMini()).rejects.toThrow('No port selected');
+    vi.doUnmock('@app/services/uv5rMiniDebugRead.ts');
+  });
 });
