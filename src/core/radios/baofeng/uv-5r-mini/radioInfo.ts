@@ -1,12 +1,3 @@
-/**
- * The UV-5R Mini's flash layout from its screens, for a radio with no radio report (stock firmware, or an MM9PDY
- * build from before the report). Studio does not ask Radio Info's Firmware line: it sends the L1 file first
- * (`uv5rMiniFirstInstallBase`) and the other layout's file if the radio refuses it. The suffix (`NRF`, `NRFB`) is
- * still asked, and refused when it is not one Studio lists. The Hardware line is the board version, asked only so
- * that a board Studio hasn't seen proven is refused. Both are dropdowns of the supported values; `Other` is refused.
- * The bases and the proven Hardware lines are `stockBases.ts`'s, the table the radio report uses too. A radio that
- * reports itself is still matched by suffix and Firmware line in that table.
- */
 import type {
   FirmwareRadioLayoutQuestion,
   RadioInfoAnswers,
@@ -14,11 +5,11 @@ import type {
 } from '../../../firmware/types.ts';
 import { decodeUv5rMiniRadioReport, uv5rMiniLayoutFromReport } from './radioReport.ts';
 import {
-  isUv5rMiniHardwareProven,
   UV5RMINI_NO_BUILD_FOR_RADIO,
-  UV5RMINI_PROVEN_HARDWARE,
   UV5RMINI_RADIO_INFO_REFUSAL,
-  uv5rMiniFirstInstallBase,
+  uv5rMiniStockBase,
+  UV5RMINI_STOCK_BASES,
+  type Uv5rMiniStockBase,
 } from './stockBases.ts';
 
 export { UV5RMINI_NO_BUILD_FOR_RADIO, UV5RMINI_RADIO_INFO_REFUSAL };
@@ -36,39 +27,44 @@ export function normaliseRadioInfoLine(line: string): string {
 export const UV5RMINI_SUFFIX_NOT_SUPPORTED =
   "Studio doesn't support this radio's suffix; nothing was sent.";
 
-/** The suffixes Studio lists. */
-const SUFFIXES: readonly string[] = ['NRF', 'NRFB'];
+export function uv5rMiniAnswerOptions(rows: readonly Uv5rMiniStockBase[] = UV5RMINI_STOCK_BASES) {
+  const options = (values: string[]) => [...new Set(values), UV5RMINI_RADIO_INFO_OTHER];
+  return {
+    suffix: options(rows.map((b) => b.suffix)),
+    hardware: options(rows.map((b) => b.hardware)),
+    firmware: options(rows.map((b) => b.firmware)),
+  };
+}
 
-export const UV5RMINI_SUFFIX_OPTIONS: readonly string[] = [...SUFFIXES, UV5RMINI_RADIO_INFO_OTHER];
-export const UV5RMINI_HARDWARE_OPTIONS: readonly string[] = [
-  ...UV5RMINI_PROVEN_HARDWARE,
-  UV5RMINI_RADIO_INFO_OTHER,
-];
+const ANSWER_OPTIONS = uv5rMiniAnswerOptions();
+export const UV5RMINI_SUFFIX_OPTIONS = ANSWER_OPTIONS.suffix;
+export const UV5RMINI_HARDWARE_OPTIONS = ANSWER_OPTIONS.hardware;
 
 /** The variant a base is for: its suffix (`nrf`, `nrfb`). NRF and NRFB radios get separate builds. */
 export function uv5rMiniVariantOfBase(base: string): string | undefined {
   return /^(nrfb?)-/.exec(base)?.[1];
 }
 
-/**
- * Shown with the question. A suffix or Hardware line Studio doesn't list stops the update. Studio does not ask the
- * Firmware line: it sends the L1 file, then the other file if the radio refuses the first.
- */
+/** Shown with the question: only a registered tuple can proceed. */
 export const UV5RMINI_RADIO_INFO_WARNING =
-  'Pick the suffix and Hardware line the radio shows. An unknown suffix or Hardware line stops the update. Studio sends one file first and, if the radio refuses it, sends the other.';
+  'Pick the suffix, Firmware and Hardware lines the radio shows. Unsupported combinations stop the update.';
 
-export function uv5rMiniLayoutFromRadioInfo(answers: RadioInfoAnswers): RadioLayoutAnswer {
+export function uv5rMiniLayoutFromRadioInfo(
+  answers: RadioInfoAnswers,
+  rows: readonly Uv5rMiniStockBase[] = UV5RMINI_STOCK_BASES,
+): RadioLayoutAnswer {
   const hardware = normaliseRadioInfoLine(answers.hardware);
   const suffix = (answers.suffix ?? '').replace(/\s+/g, '').toUpperCase();
-  if (hardware === '' || suffix === '') return { kind: 'incomplete' };
-  if (!isUv5rMiniHardwareProven(hardware)) {
+  const firmware = normaliseRadioInfoLine(answers.firmware);
+  if (hardware === '' || suffix === '' || firmware === '') return { kind: 'incomplete' };
+  if (!rows.some((b) => b.hardware === hardware)) {
     return { kind: 'refused', message: UV5RMINI_RADIO_INFO_REFUSAL };
   }
-  if (!SUFFIXES.includes(suffix))
+  if (!rows.some((b) => b.suffix === suffix))
     return { kind: 'refused', message: UV5RMINI_SUFFIX_NOT_SUPPORTED };
-  const first = uv5rMiniFirstInstallBase();
-  if (!first) return { kind: 'refused', message: UV5RMINI_SUFFIX_NOT_SUPPORTED };
-  return { kind: 'layout', layout: first.layout, codeBase: first.base };
+  const stock = uv5rMiniStockBase(suffix, firmware, hardware, rows);
+  if (!stock) return { kind: 'refused', message: UV5RMINI_NO_BUILD_FOR_RADIO(suffix, firmware) };
+  return { kind: 'layout', layout: stock.layout, codeBase: stock.base };
 }
 
 /** Where the Firmware and Hardware lines are. */
@@ -80,12 +76,12 @@ export const UV5RMINI_SUFFIX_HELP =
 
 export const UV5RMINI_RADIO_LAYOUT_QUESTION: FirmwareRadioLayoutQuestion = {
   intro:
-    'Each UV-5R Mini firmware gets its own releases. Studio reads the radio when it can. On a stock radio it asks for the suffix and the Hardware line, then sends one file and the other if the radio refuses the first.',
+    'Each UV-5R Mini firmware gets its own releases. On a stock radio, enter all three details.',
   steps: [
-    'Pick the Hardware line from the Radio Info screen (MENU → Radio Info).',
+    'Pick the Firmware and Hardware lines from the Radio Info screen (MENU → Radio Info).',
     'Pick the suffix from the start-up screen, as described under it.',
   ],
-  omitFirmwareLine: true,
+  firmwareOptions: ANSWER_OPTIONS.firmware,
   firmwareLabel: 'Radio Info: Firmware',
   hardwareLabel: 'Radio Info: Hardware',
   suffixLabel: 'Suffix',

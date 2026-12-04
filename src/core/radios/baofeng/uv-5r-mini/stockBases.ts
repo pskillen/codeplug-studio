@@ -7,27 +7,66 @@
  * offered instead.
  */
 
-/** A base by suffix and Firmware line, with the flash layout the stock radios on it have. */
+/** One verified stock identity and its pinned file. */
 export interface Uv5rMiniStockBase {
-  /** The stock descriptor's `baseName`: the code base every file for these radios is built on. */
   readonly base: string;
-  readonly layout: 'L1' | 'L2';
-  /**
-   * The variant's prefix in a build name (D133): `<stock version>-<suffix>`, as in `v0.04-NRFB-1.0.0`. A release is
-   * named `<prefix>-<semver>`; a PR or ad hoc build starts with the same prefix.
-   */
+  readonly layout: 'L1' | 'L2' | 'L3';
   readonly prefix: string;
+  readonly suffix: string;
+  readonly firmware: string;
+  readonly hardware: string;
+  readonly version: string;
+  readonly fileName: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly url: string;
 }
 
-/** The stock bases, by `"<suffix> <Firmware line>"`. */
-const BASES: Readonly<Record<string, Uv5rMiniStockBase>> = {
-  'NRFB V0.04': { base: 'nrfb-v0.04', layout: 'L1', prefix: 'v0.04-NRFB' },
-  'NRF V0.27': { base: 'nrf-v0.27', layout: 'L2', prefix: 'v0.27-NRF' },
-};
+export const UV5RMINI_STOCK_BASES: readonly Uv5rMiniStockBase[] = [
+  {
+    base: 'nrf-v0.27',
+    layout: 'L2',
+    prefix: 'v0.27-NRF',
+    suffix: 'NRF',
+    firmware: 'V0.27',
+    hardware: 'V1.7',
+    version: 'v0.27 (NRF)',
+    fileName: 'stock-nrf-v0.27.ufw',
+    size: 504832,
+    sha256: '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128',
+    url: 'https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ',
+  },
+  {
+    base: 'nrfb-v0.04',
+    layout: 'L1',
+    prefix: 'v0.04-NRFB',
+    suffix: 'NRFB',
+    firmware: 'V0.04',
+    hardware: 'V1.7',
+    version: 'v0.04 (NRFB)',
+    fileName: 'stock-nrfb-v0.04.ufw',
+    size: 520192,
+    sha256: '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e',
+    url: 'https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0',
+  },
+  {
+    base: 'nrfb-v0.05',
+    layout: 'L3',
+    prefix: 'v0.05-NRFB',
+    suffix: 'NRFB',
+    firmware: 'V0.05',
+    hardware: 'V1.7',
+    version: 'v0.05 (NRFB)',
+    fileName: 'stock-nrfb-v0.05.ufw',
+    size: 504832,
+    sha256: '054bddccd181b615b6f367179fada95f67b4f1b8611153e4f3d2836b86222772',
+    url: 'https://mega.nz/file/RlNzWSRL#QL3ljcDdDuRnRi1a9hWwPLThwAUftjXgWS6pbFAkMgg',
+  },
+];
 
 /** The flash layout a release file on `base` is built for; undefined for a base not in the table. */
 export function uv5rMiniLayoutOfBase(base: string): string | undefined {
-  return Object.values(BASES).find((b) => b.base === base)?.layout;
+  return UV5RMINI_STOCK_BASES.find((b) => b.base === base)?.layout;
 }
 
 /** A build name in the variant form (`v<digits>.<digits>-<LETTERS>-…`), registered prefix or not. */
@@ -43,29 +82,27 @@ export function uv5rMiniBaseFromBuildName(
   buildName: string,
 ): { readonly base: string; readonly rest: string } | null | undefined {
   if (!VARIANT_FORM.test(buildName)) return undefined;
-  const hit = Object.values(BASES).find((b) => buildName.startsWith(`${b.prefix}-`));
+  const hit = UV5RMINI_STOCK_BASES.find((b) => buildName.startsWith(`${b.prefix}-`));
   return hit ? { base: hit.base, rest: buildName.slice(hit.prefix.length + 1) } : null;
 }
 
-/** Every suffix and Firmware line in the table, as `[suffix, firmware]`. */
-export const UV5RMINI_STOCK_BASE_KEYS: readonly (readonly [string, string])[] = Object.keys(
-  BASES,
-).map((k) => k.split(' ') as [string, string]);
+/** Every supported suffix and firmware pair. */
+export const UV5RMINI_STOCK_BASE_KEYS = UV5RMINI_STOCK_BASES.map(
+  (b) => [b.suffix, b.firmware] as const,
+);
+export const UV5RMINI_PROVEN_HARDWARE: readonly string[] = [
+  ...new Set(UV5RMINI_STOCK_BASES.map((b) => b.hardware)),
+];
 
-/** The Hardware lines an update has been proven on. */
-export const UV5RMINI_PROVEN_HARDWARE: readonly string[] = ['V1.7'];
-
-/** The stock base for a suffix and Firmware line, exactly as the radio shows them; undefined when there is none. */
-export function uv5rMiniStockBase(suffix: string, firmware: string): Uv5rMiniStockBase | undefined {
-  return Object.hasOwn(BASES, `${suffix} ${firmware}`) ? BASES[`${suffix} ${firmware}`] : undefined;
-}
-
-/**
- * The file a stock radio (no radio report) is sent first: the base whose stock runs flash layout `L1`. A refusal
- * (`0x8F` from the loader, `0x83` from the app) sends the other layout's file.
- */
-export function uv5rMiniFirstInstallBase(): Uv5rMiniStockBase | undefined {
-  return Object.values(BASES).find((b) => b.layout === 'L1');
+export function uv5rMiniStockBase(
+  suffix: string,
+  firmware: string,
+  hardware: string,
+  rows: readonly Uv5rMiniStockBase[] = UV5RMINI_STOCK_BASES,
+): Uv5rMiniStockBase | undefined {
+  return rows.find(
+    (b) => b.suffix === suffix && b.firmware === firmware && b.hardware === hardware,
+  );
 }
 
 /** Whether an update has been proven on a Hardware line, exactly as the radio shows it. */

@@ -14,7 +14,7 @@ import {
 describe('UV5RMINI_STOCK_FIRMWARE.supportedRadios (#1670)', () => {
   const text = UV5RMINI_STOCK_FIRMWARE.supportedRadios!;
   const isSupported = ([suffix, firmware]: readonly [string, string]) =>
-    uv5rMiniStockBase(suffix, firmware)?.base === UV5RMINI_STOCK_FIRMWARE.baseName;
+    uv5rMiniStockBase(suffix, firmware, 'V1.7')?.base === UV5RMINI_STOCK_FIRMWARE.baseName;
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   it("names the descriptor's stock base, as the stock-base table spells it", () => {
@@ -46,7 +46,7 @@ describe('UV5RMINI_STOCK_FIRMWARE.supportedRadios (#1670)', () => {
 const here = dirname(fileURLToPath(import.meta.url));
 const srcRoot = join(here, '../../../..');
 const repoRoot = join(srcRoot, '..');
-const OWN_FILE = ['src', 'core', 'radios', 'baofeng', 'uv-5r-mini', 'firmware.ts'].join('/');
+const OWN_FILE = ['src', 'core', 'radios', 'baofeng', 'uv-5r-mini', 'stockBases.ts'].join('/');
 const STOCK_STEP = join(srcRoot, 'app', 'routes', 'firmware', 'steps', 'StockStep.tsx');
 
 /** Generated, vendored or gitignored trees: not ours to scan. */

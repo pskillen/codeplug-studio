@@ -1,12 +1,18 @@
 /** Baofeng UV-5R Mini pinned stock and update-mode facts. */
 import type { StockFirmwareDescriptor, StockFirmwareSource } from '../../../firmware/types.ts';
 import { UV5RMINI_RADIO_LAYOUT_QUESTION, uv5rMiniVariantOfBase } from './radioInfo.ts';
-import { uv5rMiniBaseFromBuildName, uv5rMiniLayoutOfBase } from './stockBases.ts';
+import {
+  uv5rMiniBaseFromBuildName,
+  uv5rMiniLayoutOfBase,
+  UV5RMINI_STOCK_BASES,
+} from './stockBases.ts';
 
 export const UV5RMINI_FIRMWARE_ROLE_UFW = 'ufw';
 
 /** A release's two files, one per flash layout (the factory firmware's packing, not the board). */
-export const UV5RMINI_RELEASE_LAYOUTS = ['L1', 'L2'] as const;
+export const UV5RMINI_RELEASE_LAYOUTS = [
+  ...new Set(UV5RMINI_STOCK_BASES.map((b) => b.layout)),
+].sort();
 
 /**
  * The layout tag in a legacy MM9PDY build name, `mm9pdy-<tag>-…`: `L1` (built on v0.04), `L2` (built on v0.27), or another
@@ -25,18 +31,7 @@ export function uv5rMiniLayoutFromBuildName(buildName: string): string | undefin
  */
 export const UV5RMINI_UNOFFICIAL_STOCK_COPIES = {
   host: 'mega.nz',
-  copies: [
-    {
-      version: 'v0.27 (NRF)',
-      fileName: 'stock-nrf-v0.27.ufw',
-      url: 'https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ',
-    },
-    {
-      version: 'v0.04 (NRFB)',
-      fileName: 'stock-nrfb-v0.04.ufw',
-      url: 'https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0',
-    },
-  ],
+  copies: UV5RMINI_STOCK_BASES.map(({ version, fileName, url }) => ({ version, fileName, url })),
 } as const;
 
 const UV5RMINI_STOCK_SOURCES: readonly StockFirmwareSource[] = [
@@ -57,45 +52,33 @@ const UV5RMINI_STOCK_SOURCES: readonly StockFirmwareSource[] = [
   })),
 ];
 
+function stockMember(b: (typeof UV5RMINI_STOCK_BASES)[number]) {
+  return { role: UV5RMINI_FIRMWARE_ROLE_UFW, fileName: b.fileName, size: b.size, sha256: b.sha256 };
+}
+
+export function uv5rMiniStockProjection(rows: typeof UV5RMINI_STOCK_BASES = UV5RMINI_STOCK_BASES) {
+  return {
+    members: [stockMember(rows[0]!)],
+    alsoAccepts: rows
+      .slice(1)
+      .map((b) => ({ version: b.version, baseName: b.base, members: [stockMember(b)] })),
+    layouts: [...new Set(rows.map((b) => b.layout))].sort(),
+  };
+}
+
 export const UV5RMINI_STOCK_FIRMWARE: StockFirmwareDescriptor = {
   radioId: 'baofeng-uv5rmini',
   label: 'Baofeng UV-5R Mini',
-  // The 1.0.0 release's stock (radios showing NRF, Firmware V0.27) is the primary; v0.04 (NRFB) is the second base.
-  version: 'v0.27 (NRF)',
-  // The radios the published releases are built for (1.0.0: v0.27 NRF only). Change it with the first release for
-  // another stock base (D133: v0.04 NRFB is a variant of its own, not yet released).
+  version: UV5RMINI_STOCK_BASES[0]!.version,
   supportedRadios:
     'UV-5R Minis whose Radio Info (MENU → Radio Info) shows Firmware V0.27 and Hardware V1.7, and whose start-up screen (hold 8 while switching on) shows 5RMINI NRF. Other Minis are not supported yet.',
-  baseName: 'nrf-v0.27',
+  baseName: UV5RMINI_STOCK_BASES[0]!.base,
   stockSources: UV5RMINI_STOCK_SOURCES,
   stockFlashOffered: false,
   stockReturn: {
     help: "Choose a published to-stock patch or pick one from disk. Studio can't flash the plain stock file.",
   },
-  // The vendor's v0.27 app. Its file carries no loader, by design; it is only ever a stock.
-  members: [
-    {
-      role: UV5RMINI_FIRMWARE_ROLE_UFW,
-      fileName: 'stock-nrf-v0.27.ufw',
-      size: 504832,
-      sha256: '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128',
-    },
-  ],
-  // The second stock base: the vendor's v0.04 app.
-  alsoAccepts: [
-    {
-      version: 'v0.04 (NRFB)',
-      baseName: 'nrfb-v0.04',
-      members: [
-        {
-          role: UV5RMINI_FIRMWARE_ROLE_UFW,
-          fileName: 'stock-nrfb-v0.04.ufw',
-          size: 520192,
-          sha256: '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e',
-        },
-      ],
-    },
-  ],
+  ...uv5rMiniStockProjection(),
   // Each stock base is its own variant with its own releases (D133): a v0.04 file is built on v0.04 and a v0.27 file
   // on v0.27 (a radio's code base never changes). Both stocks may be supplied at once; each file is prepared on its own.
   severalStocks: true,

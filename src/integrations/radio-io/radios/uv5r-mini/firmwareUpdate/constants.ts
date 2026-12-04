@@ -5,6 +5,7 @@
  * The page wins if the two differ.
  */
 import { UV5RMINI_FIRMWARE_ROLE_UFW } from '@core/radios/baofeng/uv-5r-mini/firmware.ts';
+import { UV5RMINI_STOCK_BASES } from '@core/radios/baofeng/uv-5r-mini/stockBases.ts';
 
 import { PROGRAMMING_CABLE_USB_FILTERS } from '../../../firmware/cableFilters.ts';
 import type { FirmwareLinkSpec } from '../../../firmware/types.ts';
@@ -34,7 +35,7 @@ export const OTA_LOADER_NAME = 'uart_user.bin';
 /** `flash.bin[i]` is SoC flash address `UV5RMINI_FLASH_BASE + i`. */
 export const UV5RMINI_FLASH_BASE = 0x1000;
 /** The UV-5R Mini's two flash layouts (the factory firmware's packing, not the board). */
-export type Uv5rMiniLayout = 'L1' | 'L2';
+export type Uv5rMiniLayout = 'L1' | 'L2' | 'L3';
 
 /**
  * A stock base, keyed by the name a release patch gives in `base`. Windows, area end and the hard write limit are the
@@ -59,6 +60,7 @@ export interface Uv5rMiniBase {
    * base's own name) carries exactly that layout's loader.
    */
   readonly loaderLayout: Uv5rMiniLayout;
+  readonly logicalLayout: Uv5rMiniLayout;
 }
 
 /** The hard write limit of a base: the start of its first per-unit record sector. */
@@ -68,7 +70,7 @@ export const uv5rMiniHardLimit = (base: Uv5rMiniBase): number => base.layout.rec
 export const UV5RMINI_BASES: Readonly<Record<string, Uv5rMiniBase>> = {
   'nrfb-v0.04': {
     name: 'nrfb-v0.04',
-    stockSha256: '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e',
+    stockSha256: UV5RMINI_STOCK_BASES.find((b) => b.base === 'nrfb-v0.04')!.sha256,
     areaEnd: 0x7c000,
     windows: [
       [0x4000, 0x4004],
@@ -77,10 +79,24 @@ export const UV5RMINI_BASES: Readonly<Record<string, Uv5rMiniBase>> = {
     ],
     layout: { recordSector: 0x94000 },
     loaderLayout: 'L1',
+    logicalLayout: 'L1',
+  },
+  'nrfb-v0.05': {
+    name: 'nrfb-v0.05',
+    stockSha256: UV5RMINI_STOCK_BASES.find((b) => b.base === 'nrfb-v0.05')!.sha256,
+    areaEnd: 0x7c000,
+    windows: [
+      [0x4000, 0x4004],
+      [0x4020, 0x4024],
+      [0x4100, 0x7be4c],
+    ],
+    layout: { recordSector: 0x94000 },
+    loaderLayout: 'L1',
+    logicalLayout: 'L3',
   },
   'nrf-v0.27': {
     name: 'nrf-v0.27',
-    stockSha256: '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128',
+    stockSha256: UV5RMINI_STOCK_BASES.find((b) => b.base === 'nrf-v0.27')!.sha256,
     areaEnd: 0x7c000,
     windows: [
       [0x4000, 0x4004],
@@ -89,6 +105,7 @@ export const UV5RMINI_BASES: Readonly<Record<string, Uv5rMiniBase>> = {
     ],
     layout: { recordSector: 0x93000 },
     loaderLayout: 'L2',
+    logicalLayout: 'L2',
   },
 };
 

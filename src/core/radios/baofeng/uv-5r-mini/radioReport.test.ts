@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -266,7 +263,7 @@ describe('uv5rMiniLayoutFromReport', () => {
 
 describe('uv5rMiniLayoutFromReport: the stock base from the shared table', () => {
   const answer = (b: Uint8Array) => uv5rMiniLayoutFromReport(decodeUv5rMiniRadioReport(b));
-  const VM = { L1: L1_VM, L2: L2_VM } as const;
+  const VM = { L1: L1_VM, L2: L2_VM, L3: L1_VM } as const;
 
   it('NRF / V0.27 / V1.7 on L2 is nrf-v0.27, with the strings, layout, build and RF chip shown', () => {
     expect(answer(radioReportFrame())).toEqual({
@@ -364,7 +361,7 @@ describe('uv5rMiniLayoutFromReport: the stock base from the shared table', () =>
       }
     }
     for (const [suffix, firmware, hardware] of combos) {
-      const hit = uv5rMiniStockBase(suffix, firmware);
+      const hit = uv5rMiniStockBase(suffix, firmware, 'V1.7');
       const layout = hit?.layout ?? 'L2';
       const reported = answer(
         radioReportFrame({ vm: VM[layout], suffix, version: firmware, hardware: `${hardware} ` }),
@@ -390,29 +387,27 @@ describe('uv5rMiniLayoutFromReport: the stock base from the shared table', () =>
     }
   });
 
-  it('names each stock base key in the shared table only', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const srcRoot = join(here, '../../../..');
-    const sources: { rel: string; text: string }[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
-          sources.push({
-            rel: relative(srcRoot, full).split(sep).join('/'),
-            text: readFileSync(full, 'utf8'),
-          });
-        }
-      }
-    };
-    walk(srcRoot);
-    for (const [suffix, firmware] of UV5RMINI_STOCK_BASE_KEYS) {
-      const key = `${suffix} ${firmware}`;
-      const holders = sources
-        .filter((s) => s.text.includes(`'${key}'`) || s.text.includes(`"${key}"`))
-        .map((s) => s.rel);
-      expect(holders, key).toEqual(['core/radios/baofeng/uv-5r-mini/stockBases.ts']);
+  it('distinguishes v0.04 and v0.05 on the same VM pair', () => {
+    for (const [version, layout, base] of [
+      ['V0.04', 'L1', 'nrfb-v0.04'],
+      ['V0.05', 'L3', 'nrfb-v0.05'],
+    ]) {
+      expect(answer(radioReportFrame({ vm: L1_VM, suffix: 'NRFB', version }))).toMatchObject({
+        kind: 'layout',
+        layout,
+        codeBase: base,
+      });
+    }
+  });
+
+  it('refuses v0.05 with inconsistent VM or build-name evidence', () => {
+    for (const opts of [
+      { vm: L2_VM, name: 'v0.05-NRFB-1.1.0' },
+      { vm: L1_VM, name: 'v0.04-NRFB-1.1.0' },
+    ]) {
+      expect(answer(radioReportFrame({ ...opts, suffix: 'NRFB', version: 'V0.05' }))).toMatchObject(
+        { kind: 'refused' },
+      );
     }
   });
 });
