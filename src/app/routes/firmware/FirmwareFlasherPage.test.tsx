@@ -1002,6 +1002,63 @@ describe('FirmwareFlasherPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('stock v0.04 and v0.05 each offer only their own published release', async () => {
+      const mini = (base: string, stockVersion: string): FirmwareReleaseSummary => ({
+        ...summaryOf({
+          ...release('1.1.0', 'final'),
+          radioId: 'baofeng-uv5rmini',
+          patchName: 'baofeng-uv5rmini-firmware',
+          stockVersion,
+          base,
+        }),
+        key: `${base}:1.1.0`,
+        supports: [stockVersion],
+      });
+      const rows = [mini('nrfb-v0.04', 'v0.04 (NRFB)'), mini('nrfb-v0.05', 'v0.05 (NRFB)')];
+      for (const [version, expected, available] of [
+        ['V0.04', 'nrfb-v0.04', rows],
+        ['V0.05', 'nrfb-v0.05', rows],
+        ['V0.05', 'nrfb-v0.05', [rows[0]!]],
+      ] as const) {
+        vi.mocked(flash.listPublishedReleases).mockResolvedValue(available);
+        vi.mocked(flash.loadChosenPatch).mockClear();
+        const view = renderPage();
+        await walkMiniToCheck();
+        await readAs(new Uint8Array(64).fill(0xff));
+        fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'NRFB' } });
+        fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
+          target: { value: 'V1.7' },
+        });
+        fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+          target: { value: version },
+        });
+        cont();
+        if (available.length === 1) {
+          expect(
+            await screen.findByText(/No firmware release is published.*v0\.05/),
+          ).toBeInTheDocument();
+          expect(
+            screen.queryByRole('radio', { name: /MM9PDY modded firmware 1\.1\.0/ }),
+          ).toBeNull();
+        } else {
+          const choices = await screen.findAllByRole('radio', {
+            name: /MM9PDY modded firmware 1\.1\.0/,
+          });
+          expect(choices).toHaveLength(1);
+          fireEvent.click(choices[0]!);
+          await waitFor(() =>
+            expect(flash.loadChosenPatch).toHaveBeenCalledWith(
+              'baofeng-uv5rmini',
+              expect.objectContaining({
+                summary: expect.objectContaining({ key: `${expected}:1.1.0` }),
+              }),
+            ),
+          );
+        }
+        view.unmount();
+      }
+    });
+
     it("says no release is published for the radio's firmware when its base has none", async () => {
       vi.mocked(flash.listPublishedReleases).mockResolvedValue([]);
       renderPage();
@@ -1015,11 +1072,44 @@ describe('FirmwareFlasherPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('explains a crossed local patch before allowing Continue', async () => {
+      vi.mocked(flash.loadChosenPatch).mockResolvedValue({
+        ...UNREVIEWED,
+        parsed: {
+          description: { base: 'nrfb-v0.05', name: 'mini', version: '1.1.0' },
+        } as LoadedFirmwarePatch['parsed'],
+      });
+      renderPage();
+      await walkMiniToCheck();
+      await readAs(new Uint8Array(64).fill(0xff));
+      fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'NRFB' } });
+      fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
+        target: { value: 'V1.7' },
+      });
+      fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+        target: { value: 'V0.04' },
+      });
+      cont();
+      const patch = Array.from(
+        document.querySelectorAll<HTMLInputElement>('input[type="file"][accept=".json"]'),
+      ).at(-1)!;
+      fireEvent.change(patch, { target: { files: [new File(['{}'], 'crossed.patch.json')] } });
+      expect(await screen.findByText(/Not available in this release:/)).toHaveTextContent(
+        'Nothing was prepared or sent to the radio.',
+      );
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'I understand' }));
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+      expect(flash.prepareFlash).not.toHaveBeenCalled();
+    });
+
     it('stops an unsupported Mini before any release is offered', async () => {
       renderPage();
       await walkMiniToCheck();
       await readAs(new Uint8Array(64).fill(0xff));
-      expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
+      expect(screen.getByLabelText('Radio Info: Firmware')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+        target: { value: 'V0.27' },
+      });
       fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'Other' } });
       fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
         target: { value: 'V1.7' },

@@ -108,9 +108,8 @@ export default function FirmwareStep({ state, dispatch, updater }: WizardStepPro
   const current = releases?.key === listKey ? releases : null;
   // A radio with a check was identified on "Your radio": only the releases built on its own stock base are offered,
   // by base and version, never the same version on another base (D133).
-  const radioBase = state.radioCheck
-    ? radioCheckAnswer(state, state.radioCheck).radioCodeBase
-    : undefined;
+  const radioAnswer = radioCheckAnswer(state, state.radioCheck);
+  const radioBase = radioAnswer.radioCodeBase;
   const forRadio = current ? releasesForBase(current.list, radioBase) : null;
   const list = forRadio ? forRadio.forBase : null;
   const radioStock =
@@ -233,6 +232,11 @@ export default function FirmwareStep({ state, dispatch, updater }: WizardStepPro
       <Panel title="Firmware" sub="Choose what to put on the radio.">
         <div className={classes.stack}>
           <FirmwareUserGuideLink radioId={radioId} />
+          {radioAnswer.unavailable ? (
+            <StatusBanner tone="warning">
+              {radioAnswer.unavailable} Nothing was prepared or sent to the radio.
+            </StatusBanner>
+          ) : null}
           <ToggleSwitch
             label="Show release candidates"
             checked={state.includeRc}

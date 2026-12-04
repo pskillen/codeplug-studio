@@ -177,11 +177,9 @@ Per radio:
    the radio report an MM9PDY build answers: its flash layout and the suffix, Firmware and Hardware strings of its
    stock firmware, matched against the stock-base table. A report naming
    a layout Studio doesn't know is refused as "This radio reports firmware Studio doesn't support"; what it reported
-   shows only with developer mode on. With no report, or when the read fails, the step does not ask the Firmware
-   line. It asks the suffix (`NRF`, `NRFB`, `Other`) from the start-up screen shown while holding `8`, and Hardware
-   (`V1.7`, `Other`) from Radio Info. An unknown suffix or Hardware line is refused. A known suffix is sent the `L1`
-   file first; if the radio refuses it, Studio sends the other file. The warning names that, and does not mention
-   settings. A wrong Hardware pick may not be caught
+   shows only with developer mode on. With no report, or when the read fails, enter the suffix from
+   the start-up screen and the Firmware and Hardware lines from Radio Info. Studio matches all three
+   against supported stock radios; an unknown combination stops the update.
    ([UV-5R Mini firmware](../../reference/radios/baofeng/uv-5r-mini/firmware.md#radio-info)). Continue stays disabled until the answer names a
    supported radio; the step then says "Studio can update this radio". So an unsupported or unknown Mini stops here,
    before any release or file is fetched. Coming back here later and changing the answer drops the prepared image and
@@ -226,8 +224,7 @@ Per radio:
    The UV-5R Mini, whose vendor publishes no stock firmware, lists the user's own copy and then one "Unofficial copy
    shared by a third party" link per stock version, each naming its file
    ([UV-5R Mini: where the file comes from](../../reference/radios/baofeng/uv-5r-mini/firmware.md#stock-firmware-pin)).
-   A radio whose release files are built on different stocks (the UV-5R Mini: a v0.04 variant's file on v0.04, a
-   v0.27 variant's on v0.27) takes either stock file or both; each file is then prepared on its own stock. The step says so: "Studio
+   A radio whose release files are built on different stocks (the UV-5R Mini: each variant’s file on its own stock) accepts the stock files supplied; each patch is prepared on its own stock. The step says so: "Studio
    needs one of these, the one for your radio's firmware:" over the files, each "for stock firmware v0.27 (NRF)" and
    so on ([UV-5R Mini: one stock per base](../../reference/radios/baofeng/uv-5r-mini/firmware.md#stock-firmware-pin)).
 5. **Prepare** — builds the exact image (applying the patch and checking its result hash) and runs the updater's
@@ -236,12 +233,10 @@ Per radio:
    version stamp and the result hashes. A failure, such as a patch made for different stock, stops here; nothing is
    sent.
    For a radio with a **Your radio** step, Prepare computes the same answer again and runs every check on it (the
-   stock pins, the report's match, "already installed", the release's file for the radio, the per-layout refusal and
-   retry); nothing that step let through is trusted. It shows the answer read-only ("Your radio, as it reported
+   stock pins, the report's match, "already installed", the release's file for the radio, the per-layout refusal); nothing that step let through is trusted. It shows the answer read-only ("Your radio, as it reported
    itself:" or the Radio Info lines as answered) with **Check your radio again** to go back and change it. It
    prepares the release's file for exactly that radio; it never offers the nearest build. A release with no file for
-   it shows "Not available in this release: …" and prepares nothing; one with no other file for this radio says "If
-   the radio refuses this file, this release has no other file for this radio to try." **The flash layout is an
+   it shows "Not available in this release: …" and prepares nothing. A named base is checked for local and to-stock patches even when they carry no layout tag; an incompatible choice shows the refusal on Firmware and cannot continue. **The flash layout is an
    internal detail:** the words say "your radio's firmware", and the layout ("Flash layout: L2", with the prepared
    image or beside a refusal) shows only with [developer mode](../developer-mode/README.md) on. That is display only:
    no check reads developer mode. Studio never changes a radio's code base: the radio's interlocks refuse a file
@@ -307,14 +302,8 @@ Per radio:
    A failure after it shows the recovery steps.
    A refusal before anything was installed (on the UV-5R Mini: the loader's `0x8F`, or the app's `0x83` before any
    erase) shows **Nothing was installed** instead, even though after `0x8F` the loader ran, with the updater's words.
-   The loader's `0x90` (the image runs past the install area; nothing was erased) is not that panel: the other file
-   is not offered. When the release has a file for the other layout, the panel offers **Enter update mode
-   again with the other file**: Studio prepares that file, on its own stock, for that layout and runs every check
-   again, keeps the before-you-flash ticks, probe and safety backup, and goes back to **Enter update mode**. Nothing is
-   sent until you put the radio into update mode and press **Connect and flash**. It is offered once per flash. A
-   stock UV-5R Mini (no radio report) is offered today's other file even though the two files differ in suffix. A
-   radio that reported its own base is offered only a file of the same suffix. A second refusal, or a release with
-   no such file, offers nothing more
+   The panel directs the operator to check the radio details or choose firmware for the identified radio.
+   It does not prepare an alternate file. The loader's `0x90` uses the recovery panel
    ([UV-5R Mini results](../../reference/radios/baofeng/uv-5r-mini/firmware.md#results)).
 
 ## What to expect

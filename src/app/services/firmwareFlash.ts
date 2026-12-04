@@ -218,15 +218,19 @@ export const NO_FILE_FOR_LAYOUT = (
 
 /**
  * False when the loaded release has files by layout but none for `radioLayout` (and, where known, the radio's stock
- * `base`): Prepare then stops before building anything. True for a release with no files by layout, or a radio whose
- * layout is unknown.
+ * `base`): Prepare then stops before building anything. An explicitly named base must match even when the file has
+ * no layout tag or the radio layout is unknown.
  */
 export function releaseHasFileForLayout(
   loaded: LoadedFirmwarePatch,
   radioLayout: string | undefined,
   base?: string,
 ): boolean {
-  return radioLayout === undefined || patchForLayout(loaded, radioLayout, base) !== undefined;
+  const picked = radioLayout === undefined ? loaded : patchForLayout(loaded, radioLayout, base);
+  return (
+    picked !== undefined &&
+    (base === undefined || fileBase(picked) === undefined || fileBase(picked) === base)
+  );
 }
 
 /** The refusal text for a release with no file for this radio, from what the release has. */
@@ -252,7 +256,7 @@ export function noFileForRadioMessage(
 
 /**
  * The file of the loaded release to prepare for the radio's layout, and where known its stock base. A patch with no
- * files by layout, or a radio whose layout Studio doesn't know, is returned as is: the radio's interlocks decide. Throws
+ * files by layout, or a radio whose layout Studio doesn't know, is checked for an explicitly named base. Throws
  * FirmwareError('patch-wrong-layout') when the release has files by layout but none for this radio.
  */
 export function pickPatchForLayout(
@@ -260,12 +264,17 @@ export function pickPatchForLayout(
   radioLayout: string | undefined,
   radioCodeBase?: string,
 ): LoadedFirmwarePatch {
-  if (radioLayout === undefined) return loaded;
-  const picked = patchForLayout(loaded, radioLayout, radioCodeBase);
-  if (!picked) {
+  const picked =
+    radioLayout === undefined ? loaded : patchForLayout(loaded, radioLayout, radioCodeBase);
+  if (
+    !picked ||
+    (radioCodeBase !== undefined &&
+      fileBase(picked) !== undefined &&
+      fileBase(picked) !== radioCodeBase)
+  ) {
     throw new FirmwareError(
       'patch-wrong-layout',
-      noFileForRadioMessage(loaded, radioLayout, radioCodeBase),
+      noFileForRadioMessage(loaded, radioLayout ?? '', radioCodeBase),
     );
   }
   return picked;
