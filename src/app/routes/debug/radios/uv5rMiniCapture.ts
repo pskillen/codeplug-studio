@@ -58,7 +58,13 @@ export async function captureUv5rMini(opts?: {
   onProgress?: ProgressFn;
 }): Promise<DebugArchive> {
   const port = await grantUv5rMiniDebugPort();
-  const read = await runUv5rMiniDebugFullRead({ port, ...opts });
+  // Pass only what the read takes: the debug page's opts also carry a handoff `port` (undefined here), which would
+  // otherwise overwrite the port just granted.
+  const read = await runUv5rMiniDebugFullRead({
+    port,
+    signal: opts?.signal,
+    onProgress: opts?.onProgress,
+  });
   const at = new Date();
   const archive = archiveUv5rMiniRead(
     read,

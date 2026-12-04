@@ -29,7 +29,12 @@ export interface CapacitorFirmwarePort {
 export type FirmwarePort = SerialPortLike | CapacitorFirmwarePort;
 
 export function isCapacitorFirmwarePort(port: FirmwarePort): port is CapacitorFirmwarePort {
-  return 'transport' in port && port.transport === 'capacitor';
+  return (
+    port != null &&
+    typeof port === 'object' &&
+    'transport' in port &&
+    port.transport === 'capacitor'
+  );
 }
 
 /** Grant the port for `link`: Web Serial's picker, or on the Android app the one matching device. */
