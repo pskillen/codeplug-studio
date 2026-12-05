@@ -19,6 +19,8 @@ nothing is stored. The index is fetched once per page load; a failure is not kep
 When the index can't be fetched, stock and a patch file from disk still work (a dropped file then can't be matched to
 a published release, so it is treated as unreviewed).
 
+Before the wizard or release browser, the compatibility table uses this cached index and the existing final-release ordering. Mini rows match the exact radio ID and base; other models show their descriptor stock version. A final version is shown when available, “Not yet” when no final matches, and an availability error when the index cannot be loaded. The table does not download patches.
+
 A new firmware release reaches Studio users as soon as it is published there. No Studio release is needed.
 
 ## Index format (format 1)
@@ -52,7 +54,7 @@ The public repository generates it from each release's patch and sidecar notes (
 
 ### UV-5R Mini rows: one per stock base and version
 
-Each UV-5R Mini stock base (`nrf-v0.27`, `nrfb-v0.04`) is its own **variant**, with its own SemVer line set by its
+Each UV-5R Mini stock base (`nrf-v0.27`, `nrfb-v0.04`, `nrfb-v0.05`) is its own **variant**, with its own SemVer line set by its
 own features. A release is identified by **base and version**, never version alone: the index has one row per base and
 version, and the same version on two bases is two releases. One version means the same user-facing behaviour on every
 variant, so a variant may be behind or ahead of another, and the wizard says so.

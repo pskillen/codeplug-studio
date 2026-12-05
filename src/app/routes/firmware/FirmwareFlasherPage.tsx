@@ -15,6 +15,7 @@ import {
 } from '../../components/v2/index.ts';
 import { listOfferedFirmwareUpdaters } from '../../services/firmwareFlashEnvGate.ts';
 import classes from './FirmwareFlasherPage.module.css';
+import FirmwareCompatibilityMatrix from './FirmwareCompatibilityMatrix.tsx';
 import {
   canAdvance,
   firmwareWizardReducer,
@@ -85,6 +86,7 @@ export default function FirmwareFlasherPage() {
         <div className={classes.page}>
           <h1 className={classes.title}>Firmware flasher</h1>
           <FirmwareProjectLink />
+          <FirmwareCompatibilityMatrix offered={offered} />
           <ReleaseBrowser offered={offered} />
         </div>
       </DesignSystemV2Provider>
@@ -149,6 +151,7 @@ export default function FirmwareFlasherPage() {
           nothing here changes your codeplug, and nothing is stored.
         </p>
         <FirmwareProjectLink />
+        <FirmwareCompatibilityMatrix offered={offered} />
         {/* The radio step's cards say it too; from there on the chosen radio's line stays in view (#1670). */}
         {updater?.stock.supportedRadios && state.step !== 'radio' ? (
           <p className={classes.description}>Supported: {updater.stock.supportedRadios}</p>

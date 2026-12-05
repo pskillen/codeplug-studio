@@ -438,3 +438,7 @@ written to browser storage or uploaded. The flash summary is only kept if you co
 5. `BUILD_ENV=prod npm run dev`: `/firmware` offers only the radios whose prod gate is cleared (the DM-32UV, AT-D890UV, RT95 front panel and UV-5R Mini), and
    the Tools strip has a Firmware flasher entry. With no radio offered, `/firmware` shows "not available on this
    site yet" and the strip has no entry.
+
+## Compatibility before selection
+
+The `/firmware` page shows a compatibility table above the wizard, or above the release browser when serial access is unavailable. It lists each offered model and stock firmware; Mini rows show the exact suffix, hardware and original firmware from the shared variant data. The table reads the published index only. A final release version means a matching release exists, “Not yet” means the index loaded but contains no matching final, and an availability error means the index could not be loaded. The wizard still identifies the radio and checks its selected files before flashing.
