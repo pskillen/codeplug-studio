@@ -156,6 +156,28 @@ async function readRadio(answer: Uint8Array | { failure: string }) {
   );
 }
 
+it('ignores a report that finishes after the radio check is left', async () => {
+  let finish!: (value: { ok: true; bytes: Uint8Array }) => void;
+  vi.mocked(flash.grantFirmwareRadioReportPort).mockResolvedValueOnce({} as never);
+  vi.mocked(flash.readFirmwareRadioReport).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const view = render(<Harness updater={MINI} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Read the radio/ }));
+  await waitFor(() => expect(finish).toBeDefined());
+  view.unmount();
+  const next = render(<Harness updater={MINI} />);
+  await act(async () => finish({ ok: true, bytes: reportBlock({ v004: true, vm: L1 }) }));
+  expect(latest.radioRead).toBeNull();
+  act(() => dispatchLatest({ type: 'radioRead', status: { kind: 'none' } }));
+  radioInfo('V1.7', 'NRFB');
+  type('Radio Info: Firmware', 'V0.05');
+  expect(latest.radioInfo.firmware).toBe('V0.05');
+  next.unmount();
+});
+
 const lastPrepare = () => vi.mocked(flash.prepareFlash).mock.calls.at(-1)!;
 
 /** An image of whatever layout it is asked for, on the radio's base where it has one. */

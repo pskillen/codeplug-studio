@@ -84,13 +84,19 @@ function wrongRadioError(
   );
 }
 
-async function scanZip(bytes: Uint8Array, wanted: ReadonlySet<string>): Promise<ZipScan> {
+async function scanZip(
+  bytes: Uint8Array,
+  wanted: ReadonlySet<string>,
+  variantSizes: ReadonlySet<number>,
+): Promise<ZipScan> {
   const sha256 = await sha256Hex(bytes);
   const entries = new Map<string, Uint8Array[]>();
   let unzipped: Record<string, Uint8Array>;
   try {
     // Only member entries are inflated: large unrelated content (icon packs, manuals) is never decompressed.
-    unzipped = unzipSync(bytes, { filter: (f) => wanted.has(firmwareBasename(f.name)) });
+    unzipped = unzipSync(bytes, {
+      filter: (f) => wanted.has(firmwareBasename(f.name)) || variantSizes.has(f.originalSize),
+    });
   } catch {
     throw new FirmwareError(
       'stock-corrupt-zip',
@@ -176,10 +182,28 @@ export async function resolveStockFirmware(
 
   for (const input of inputs) {
     if (isZip(input.bytes)) {
-      const scan = await scanZip(input.bytes, wanted);
+      const variantSizes = new Set(
+        expected && radioDescriptor.severalStocks
+          ? variants.flatMap((v) => v.members.map((m) => m.size))
+          : [],
+      );
+      const scan = await scanZip(input.bytes, wanted, variantSizes);
       zipHashes.push(scan.sha256);
       for (const [name, list] of scan.entries) {
-        for (const bytes of list) addCandidate(name, { bytes, fromZip: true });
+        for (const bytes of list) {
+          let candidateName = name;
+          if (expected && radioDescriptor.severalStocks) {
+            const hash = await sha256Hex(bytes);
+            const match = variants.find(
+              (v) =>
+                v.members.length === 1 &&
+                v.members[0]!.size === bytes.length &&
+                v.members[0]!.sha256 === hash,
+            );
+            if (match) candidateName = match.members[0]!.fileName;
+          }
+          if (wanted.has(candidateName)) addCandidate(candidateName, { bytes, fromZip: true });
+        }
       }
     } else {
       const name = firmwareBasename(input.name);

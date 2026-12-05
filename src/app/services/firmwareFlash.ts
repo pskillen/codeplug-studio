@@ -636,8 +636,9 @@ export async function runFirmwareFlash(input: {
   let stage = 'connect';
   try {
     const descriptor = requireUpdater(radioId);
-    pipe = await openFirmwareLinkPipe(port, descriptor.link.baudRate, descriptor.link);
     const updater = descriptor.createUpdater();
+    updater.checkImage(image);
+    pipe = await openFirmwareLinkPipe(port, descriptor.link.baudRate, descriptor.link);
     stage = 'identify';
     ident = await updater.identify(pipe, { signal });
     input.onIdent?.(ident);

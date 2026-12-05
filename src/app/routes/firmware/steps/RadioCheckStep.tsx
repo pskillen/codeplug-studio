@@ -1,5 +1,5 @@
 import { NativeSelect } from '@mantine/core';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { FirmwareRadioLayoutQuestion, RadioInfoAnswers } from '@core/firmware/types.ts';
 
@@ -111,12 +111,20 @@ function ReadRadio({
   onRead: (status: RadioReadStatus | null) => void;
 }) {
   const [reading, setReading] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const read = async () => {
     setReading(true);
     onRead(null);
     try {
       const port = await grantFirmwareRadioReportPort(radioId);
       const out = await readFirmwareRadioReport({ radioId, port });
+      if (!active.current) return;
       if (!out.ok) {
         onRead({ kind: 'failed', message: out.message });
         return;
@@ -124,12 +132,13 @@ function ReadRadio({
       const answer = report.resolve(out.bytes);
       onRead(answer ? { kind: 'report', answer } : { kind: 'none' });
     } catch (err) {
+      if (!active.current) return;
       onRead({
         kind: 'failed',
         message: err instanceof Error ? err.message : 'The radio was not read.',
       });
     } finally {
-      setReading(false);
+      if (active.current) setReading(false);
     }
   };
   return (

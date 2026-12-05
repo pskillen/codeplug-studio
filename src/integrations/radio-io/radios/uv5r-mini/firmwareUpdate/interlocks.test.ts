@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { stockVariants } from '@core/firmware/stockVariants.ts';
+import { UV5RMINI_STOCK_BASES } from '@core/radios/baofeng/uv-5r-mini/stockBases.ts';
 import { UV5RMINI_STOCK_FIRMWARE } from '@core/radios/baofeng/uv-5r-mini/firmware.ts';
 import { uv5rMiniLayoutFromRadioInfo } from '@core/radios/baofeng/uv-5r-mini/radioInfo.ts';
 import type { PreparedFirmwareImage } from '@core/services/firmware/prepareFirmwareImage.ts';
@@ -814,4 +815,16 @@ describe('firmwareUpdate constants', () => {
     b[0x4004 - 0x1000] = 1;
     expect(firstDifferenceOutsideWindows(a, b, V04)).toBe(0x4004 - 0x1000);
   });
+});
+
+it('has interlock bounds for every registered stock row', () => {
+  for (const row of UV5RMINI_STOCK_BASES) {
+    const bounds = UV5RMINI_BASES[row.base];
+    expect(bounds, `Missing interlock bounds for ${row.base}`).toBeDefined();
+    expect(bounds!.logicalLayout).toBe(row.layout);
+    expect(bounds!.stockSha256).toBe(row.sha256);
+    expect(bounds!.windows.length).toBeGreaterThan(0);
+    expect(bounds!.areaEnd).toBeGreaterThan(0);
+    expect(bounds!.layout.recordSector).toBeGreaterThan(bounds!.areaEnd);
+  }
 });

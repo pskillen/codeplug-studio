@@ -1,3 +1,5 @@
+import { UV5RMINI_STOCK_BASES } from './stockBases.ts';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -383,6 +385,18 @@ describe('uv5rMiniLayoutFromReport: the stock base from the shared table', () =>
           layout: hit.layout,
           codeBase: hit.base,
         });
+      }
+    }
+  });
+
+  it('keeps stock identity literals in the shared table', () => {
+    for (const file of ['radioReport.ts', 'radioInfo.ts']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      for (const row of UV5RMINI_STOCK_BASES) {
+        for (const literal of [row.base, `${row.suffix} ${row.firmware}`]) {
+          expect(source, `${file} duplicates ${literal}`).not.toContain(`'${literal}'`);
+          expect(source, `${file} duplicates ${literal}`).not.toContain(`"${literal}"`);
+        }
       }
     }
   });

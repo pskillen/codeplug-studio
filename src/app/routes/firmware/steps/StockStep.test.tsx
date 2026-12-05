@@ -48,6 +48,7 @@ describe('StockStep, UV-5R Mini', () => {
       expect(within(list).getAllByRole('listitem')).toHaveLength(2);
       const link = within(list).getByRole('link', { name: base.fileName });
       expect(link).toHaveAttribute('href', base.url);
+      expect(list).toHaveTextContent('Unofficial, not run by the vendor');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       expect(screen.getByText(`Drop ${base.fileName}`)).toBeInTheDocument();
       for (const other of UV5RMINI_STOCK_BASES.filter((b) => b.base !== base.base))

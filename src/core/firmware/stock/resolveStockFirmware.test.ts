@@ -553,6 +553,17 @@ describe('identified stock base', () => {
       }),
     ).rejects.toThrow('This is the first stock file. Your radio needs second.ufw.');
   });
+  it('recognises a renamed wrong variant inside a zip', async () => {
+    const d = await setup();
+    const zip = zipSync({ 'renamed.ufw': oneBin });
+    await expect(
+      resolveStockFirmware(d, [{ name: 'stock.zip', bytes: zip }], {
+        otherDescriptors: [],
+        expectedBase: 'second',
+      }),
+    ).rejects.toThrow('This is the first stock file. Your radio needs second.ufw.');
+  });
+
   it('names the required stock for unrecognized bytes', async () => {
     const d = await setup();
     await expect(

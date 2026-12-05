@@ -139,8 +139,20 @@ describe('FlashStep: a refusal before anything was installed', () => {
     show(<Harness />);
     await flashWith(OTHER_LAYOUT_0X8F);
     expect(screen.getByText('Nothing was installed')).toBeInTheDocument();
+    expect(screen.queryByText('Recover the radio')).toBeNull();
     expect(screen.getByText(/Check the radio details/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Enter update mode again with/ })).toBeNull();
+    expect(flash.prepareFlash).not.toHaveBeenCalled();
+  });
+
+  it('an app 0x83 before installation shows nothing installed without recovery guidance', async () => {
+    show(<Harness />);
+    await flashWith({
+      ...OTHER_LAYOUT_0X8F,
+      message: 'The app refused the file before installation.',
+    });
+    expect(screen.getByText('Nothing was installed')).toBeInTheDocument();
+    expect(screen.queryByText('Recover the radio')).toBeNull();
     expect(flash.prepareFlash).not.toHaveBeenCalled();
   });
 

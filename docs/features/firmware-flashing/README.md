@@ -355,8 +355,8 @@ From `1.1.0` the mod shows `mm9pdy-<tag>` under Settings > Device Info > Version
 
 ## Recovery
 
-Flashing stock firmware is the zero-patch case of the same pipeline, and it is the documented way back on every
-supported radio. The wizard always lists **Stock firmware** on the Firmware step, for every radio. Stock flashing
+Returning to stock is the documented way back on every supported radio. For radios that support plain stock flashing,
+it is the zero-patch case of the same pipeline. The Firmware step offers **Stock firmware** where supported. Mini owners use **Back to stock** with a matching patch. Stock flashing
 has no hardware gate of its own: it sends the same kind of frame stream as a release.
 
 The wizard's own screens carry these steps too, so they work offline.
@@ -379,13 +379,13 @@ Studio never writes the bootloader or the activation area.
    The [UV-5R Mini](../../reference/radios/baofeng/uv-5r-mini/firmware.md#recovery): leave the cable in, switch the
    radio off and on with no keys held, then press **Connect and flash** with the same files; Studio hears the radio's
    loader and continues.
-3. **Flash again:** the same release, or **stock** from the wizard's **Stock firmware** entry (the **Flash stock
+3. **Flash again:** the same release, or **stock** from the wizard's **Stock firmware** entry (or **Back to stock** with a matching patch for the Mini) (the **Flash stock
    instead** button goes straight to the firmware choice).
 4. Either way you need the vendor's stock download. A release is built from it, and stock is it.
 
 ### Going back to stock on purpose
 
-Choose **Stock firmware** on the Firmware step and flash as usual. The radio then runs the vendor's pinned version.
+Choose **Stock firmware** on the Firmware step, or **Back to stock** with a matching patch for the Mini, and flash as usual. The radio then runs the vendor's pinned version.
 On the UV-5R Mini, choose **Back to stock** and select the published patch for your stock version, or pick a to-stock file from disk; the plain stock file can't be flashed. A radio that already runs that
 stock gets the same-build warning on Prepare, and can be rewritten with it ticked.
 

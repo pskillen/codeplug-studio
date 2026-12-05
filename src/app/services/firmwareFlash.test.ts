@@ -133,6 +133,16 @@ describe('runFirmwareFlash', () => {
     vi.clearAllMocks();
   });
 
+  it('refuses an invalid image before opening the port or identifying', async () => {
+    fakeUpdater.checkImage.mockImplementationOnce(() => {
+      throw new Error('crossed image');
+    });
+    const outcome = await run();
+    expect(outcome.ok).toBe(false);
+    expect(radioIo.openWebSerialPipe).not.toHaveBeenCalled();
+    expect(fakeUpdater.identify).not.toHaveBeenCalled();
+  });
+
   it('identifies, flashes and closes the pipe', async () => {
     fakeUpdater.identify.mockResolvedValue(IDENT);
     fakeUpdater.flash.mockResolvedValue({

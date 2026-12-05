@@ -208,7 +208,7 @@ A list-carrying loader does not establish the radio's layout; the independent lo
 
 **Code base.** Studio checks the patch's named base against the radio's exact base from its report or all three Radio Info answers. It refuses a change of base. L1 and L3 require exact base evidence because their loader is shared; L2 retains its unique-layout fallback. The logical layout is checked independently, including for to-stock. A historical v0.27-on-L1 report therefore cannot use a v0.04 file (wrong base) or a v0.27 L2 file (wrong layout). There is no override in Studio.
 
-**One release per base (D133).** Each stock base is its own variant with its own SemVer line: a release file on
+**One release per base.** Each stock base is its own variant with its own SemVer line: a release file on
 `nrfb-v0.04` is built for `L1`, one on `nrf-v0.27` for `L2`, and one on `nrfb-v0.05` for `L3`. New builds are named
 `<stock version>-<suffix>-<semver>` (`v0.04-NRFB-1.0.0`, `v0.27-NRF-1.0.1-rc.2`; RCs up to `rc.9`, 21 characters on
 the radio). The release index lists one row per base and version, each with its `base` and `layout`
@@ -274,7 +274,7 @@ What Studio concludes (`decodeUv5rMiniRadioReport`, then `uv5rMiniLayoutFromRepo
 
 **The stock base.** The exact suffix, Firmware and Hardware strings select the base. `NRF` / `V0.27` / `V1.7` selects `nrf-v0.27`; `NRFB` / `V0.04` / `V1.7` selects `nrfb-v0.04`; and `NRFB` / `V0.05` / `V1.7` selects `nrfb-v0.05`. The VM pair is also checked: L1 and L3 share a pair, resolved by the strings, and v0.05 requires that pair. Historical v0.27-on-L1 reports retain their reported layout. Bit 0 cross-checks v0.04. Unknown or inconsistent evidence is refused.
 
-A build name in the variant form (`v0.27-NRF-…`, D133) names a base by its prefix: it must be the strings' base, and a
+A build name in the variant form (`v0.27-NRF-…`) names a base by its prefix: it must be the strings' base, and a
 prefix that is no known base, or another base's, is refused: "…doesn't read right: its build name names other radio
 firmware than its suffix and Firmware strings…". A legacy name (`mm9pdy-L2-…`) or none says nothing about the base.
 
