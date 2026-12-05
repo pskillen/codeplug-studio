@@ -122,7 +122,7 @@ export interface StockFirmwareDescriptor {
   /**
    * For a radio whose releases ship one file per flash layout: the layouts a release file may be for, and how a
    * patch's build name names its layout. A release is one published row per layout; Studio picks the file for the
-   * radio's layout at Prepare; the other is kept for a retry only when it has the same suffix (`variantOfBase`).
+   * radio's layout at Prepare.
    */
   readonly releaseLayouts?: FirmwareReleaseLayouts;
 }
@@ -136,11 +136,6 @@ export interface FirmwareReleaseLayouts {
    * build). A tag outside `layouts` (a test-only build) is returned as is, for the caller to refuse.
    */
   readonly fromBuildName: (buildName: string) => string | undefined;
-  /**
-   * The radio variant a stock base is for (UV-5R Mini: the `NRF`/`NRFB` suffix, `nrf` or `nrfb`), where variants get
-   * separate builds. The retry with a release's other file only goes to a file of the same variant.
-   */
-  readonly variantOfBase?: (base: string) => string | undefined;
   /**
    * The flash layout a release file built on a stock base is for (UV-5R Mini `nrf-v0.27` → `L2`), from the radio's
    * own table of bases. For a radio whose releases are keyed by stock base, this (with the index row's `layout`) is

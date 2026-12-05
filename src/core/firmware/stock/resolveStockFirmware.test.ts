@@ -515,3 +515,65 @@ describe('resolveStockFirmware — two radios sharing one vendor zip', () => {
     ).toBe('stock-wrong-radio');
   });
 });
+
+describe('identified stock base', () => {
+  async function setup() {
+    const primary = await syntheticDescriptor(
+      'baofeng-uv5rmini',
+      [{ role: 'ufw', fileName: 'first.ufw', bytes: oneBin }],
+      { fileName: 'synthetic.zip', bytes: oneZip },
+    );
+    return {
+      ...primary,
+      version: 'first',
+      baseName: 'first',
+      severalStocks: true,
+      alsoAccepts: [
+        {
+          version: 'second',
+          baseName: 'second',
+          members: [
+            {
+              role: 'ufw',
+              fileName: 'second.ufw',
+              size: triA.length,
+              sha256: await sha256Hex(triA),
+            },
+          ],
+        },
+      ],
+    };
+  }
+  it('identifies valid stock for another Mini base by hash, including when renamed', async () => {
+    const d = await setup();
+    await expect(
+      resolveStockFirmware(d, [{ name: 'renamed.ufw', bytes: oneBin }], {
+        otherDescriptors: [],
+        expectedBase: 'second',
+      }),
+    ).rejects.toThrow('This is the first stock file. Your radio needs second.ufw.');
+  });
+  it('names the required stock for unrecognized bytes', async () => {
+    const d = await setup();
+    await expect(
+      resolveStockFirmware(d, [{ name: 'unknown.ufw', bytes: triB }], {
+        otherDescriptors: [],
+        expectedBase: 'second',
+      }),
+    ).rejects.toThrow('Your radio needs second.ufw');
+  });
+  it('accepts the exact base and preserves other-radio diagnostics', async () => {
+    const d = await setup();
+    const result = await resolveStockFirmware(d, [{ name: 'renamed.ufw', bytes: triA }], {
+      otherDescriptors: [one],
+      expectedBase: 'second',
+    });
+    expect(result.descriptor.baseName).toBe('second');
+    await expect(
+      resolveStockFirmware(d, [{ name: 'other.ufw', bytes: triC }], {
+        otherDescriptors: [tri],
+        expectedBase: 'second',
+      }),
+    ).rejects.toMatchObject({ code: 'stock-wrong-radio' });
+  });
+});

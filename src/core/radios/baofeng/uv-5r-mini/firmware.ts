@@ -1,6 +1,6 @@
 /** Baofeng UV-5R Mini pinned stock and update-mode facts. */
 import type { StockFirmwareDescriptor, StockFirmwareSource } from '../../../firmware/types.ts';
-import { UV5RMINI_RADIO_LAYOUT_QUESTION, uv5rMiniVariantOfBase } from './radioInfo.ts';
+import { UV5RMINI_RADIO_LAYOUT_QUESTION } from './radioInfo.ts';
 import {
   uv5rMiniBaseFromBuildName,
   uv5rMiniLayoutOfBase,
@@ -70,8 +70,7 @@ export const UV5RMINI_STOCK_FIRMWARE: StockFirmwareDescriptor = {
   radioId: 'baofeng-uv5rmini',
   label: 'Baofeng UV-5R Mini',
   version: UV5RMINI_STOCK_BASES[0]!.version,
-  supportedRadios:
-    'UV-5R Minis whose Radio Info (MENU → Radio Info) shows Firmware V0.27 and Hardware V1.7, and whose start-up screen (hold 8 while switching on) shows 5RMINI NRF. Other Minis are not supported yet.',
+  supportedRadios: `UV-5R Mini and Mini 5 radios with ${UV5RMINI_STOCK_BASES.map((b) => `5RMINI ${b.suffix} / Firmware ${b.firmware} / Hardware ${b.hardware}`).join(', ')}. Find the suffix on the start-up screen (hold 8 while switching on), and Firmware and Hardware under MENU → Radio Info. Available releases are listed in the firmware index.`,
   baseName: UV5RMINI_STOCK_BASES[0]!.base,
   stockSources: UV5RMINI_STOCK_SOURCES,
   stockFlashOffered: false,
@@ -80,7 +79,7 @@ export const UV5RMINI_STOCK_FIRMWARE: StockFirmwareDescriptor = {
   },
   ...uv5rMiniStockProjection(),
   // Each stock base is its own variant with its own releases (D133): a v0.04 file is built on v0.04 and a v0.27 file
-  // on v0.27 (a radio's code base never changes). Both stocks may be supplied at once; each file is prepared on its own.
+  // on v0.27 (a radio's code base never changes). The identified base selects the required stock.
   severalStocks: true,
   patchNames: ['baofeng-uv5rmini-firmware'],
   bootloaderEntry: {
@@ -101,7 +100,6 @@ export const UV5RMINI_STOCK_FIRMWARE: StockFirmwareDescriptor = {
   releaseLayouts: {
     layouts: UV5RMINI_RELEASE_LAYOUTS,
     fromBuildName: uv5rMiniLayoutFromBuildName,
-    variantOfBase: uv5rMiniVariantOfBase,
     layoutOfBase: uv5rMiniLayoutOfBase,
     baseFromBuildName: uv5rMiniBaseFromBuildName,
   },

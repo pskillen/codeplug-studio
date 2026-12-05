@@ -123,6 +123,7 @@ export async function syntheticUv5rMiniRelease(
 export const SYNTH_MINI_VARIANTS = {
   'nrf-v0.27': { version: 'v0.27 (NRF)', prefix: 'v0.27-NRF', layout: 'L2', seed: 5 },
   'nrfb-v0.04': { version: 'v0.04 (NRFB)', prefix: 'v0.04-NRFB', layout: 'L1', seed: 6 },
+  'nrfb-v0.05': { version: 'v0.05 (NRFB)', prefix: 'v0.05-NRFB', layout: 'L3', seed: 7 },
 } as const;
 export type SynthMiniBase = keyof typeof SYNTH_MINI_VARIANTS;
 
@@ -152,6 +153,18 @@ export async function syntheticUv5rMiniVariantsDescriptor(): Promise<StockFirmwa
             fileName: 'stock-nrfb.ufw',
             size: nrfb.length,
             sha256: await sha256Hex(nrfb),
+          },
+        ],
+      },
+      {
+        version: SYNTH_MINI_VARIANTS['nrfb-v0.05'].version,
+        baseName: 'nrfb-v0.05',
+        members: [
+          {
+            role: 'ufw',
+            fileName: 'stock-nrfb-v005.ufw',
+            size: stock('nrfb-v0.05').length,
+            sha256: await sha256Hex(stock('nrfb-v0.05')),
           },
         ],
       },

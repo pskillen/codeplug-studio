@@ -7,32 +7,20 @@ import { UV5RMINI_STOCK_FIRMWARE, UV5RMINI_UNOFFICIAL_STOCK_COPIES } from './fir
 import {
   isUv5rMiniHardwareProven,
   UV5RMINI_PROVEN_HARDWARE,
-  UV5RMINI_STOCK_BASE_KEYS,
-  uv5rMiniStockBase,
+  UV5RMINI_STOCK_BASES,
 } from './stockBases.ts';
 
 describe('UV5RMINI_STOCK_FIRMWARE.supportedRadios (#1670)', () => {
   const text = UV5RMINI_STOCK_FIRMWARE.supportedRadios!;
-  const isSupported = ([suffix, firmware]: readonly [string, string]) =>
-    uv5rMiniStockBase(suffix, firmware, 'V1.7')?.base === UV5RMINI_STOCK_FIRMWARE.baseName;
-  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-  it("names the descriptor's stock base, as the stock-base table spells it", () => {
-    const supported = UV5RMINI_STOCK_BASE_KEYS.filter(isSupported);
-    expect(supported).toHaveLength(1);
-    const [suffix, firmware] = supported[0]!;
-    expect(text).toContain(`Firmware ${firmware}`);
-    expect(text).toMatch(new RegExp(`5RMINI ${escape(suffix)}\\b`));
-  });
-
-  it('names no other base, and only Firmware lines the table has', () => {
-    for (const [suffix, firmware] of UV5RMINI_STOCK_BASE_KEYS.filter((k) => !isSupported(k))) {
-      expect(text).not.toContain(`Firmware ${firmware}`);
-      expect(text).not.toMatch(new RegExp(`5RMINI ${escape(suffix)}\\b`));
+  it('describes each registered Mini stock tuple and how to find it', () => {
+    for (const b of UV5RMINI_STOCK_BASES) {
+      expect(text).toContain(
+        `5RMINI ${b.suffix} / Firmware ${b.firmware} / Hardware ${b.hardware}`,
+      );
     }
-    const named = [...text.matchAll(/Firmware (V\d+\.\d+)/g)].map((m) => m[1]!);
-    expect(named.length).toBeGreaterThan(0);
-    for (const f of named) expect(UV5RMINI_STOCK_BASE_KEYS.some(([, kf]) => kf === f)).toBe(true);
+    expect(text).toContain('Mini 5');
+    expect(text).toContain('hold 8');
+    expect(text).toContain('MENU → Radio Info');
   });
 
   it('names every proven Hardware line, and no other', () => {

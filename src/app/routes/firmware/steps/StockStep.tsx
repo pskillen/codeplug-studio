@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 
 import { FirmwareError } from '@core/firmware/errors.ts';
-import { stockVariants } from '@core/firmware/stockVariants.ts';
+import { stockVariantForBase, stockVariants } from '@core/firmware/stockVariants.ts';
 import { isCapacitorSerialSupported } from '@integrations/radio-io';
 
 import { FileDropzone, Panel, StatusBanner } from '../../../components/v2/index.ts';
 import { filesToNamedBytes, verifyStockFiles } from '../../../services/firmwareFlash.ts';
 import classes from '../FirmwareFlasherPage.module.css';
+import { radioCheckAnswer } from '../radioCheck.ts';
 import { shortHash, type WizardStepProps } from './stepTypes.ts';
 
 function extensionOf(fileName: string): string | null {
@@ -16,7 +17,7 @@ function extensionOf(fileName: string): string | null {
 
 /** The copy for a radio that takes one stock file per stock version (`severalStocks`). */
 export const STOCK_PER_VERSION_COPY =
-  "Studio needs the stock file for your radio's firmware: one of the files below, not both. If you aren't sure which your radio runs, supply both and Studio uses the right one.";
+  "Studio needs the stock file for your radio's firmware. Supply the matching file below.";
 
 /** The heading over the stock files for a radio that takes one per stock version: one of them, not all. */
 export const STOCK_ONE_OF_HEADING = "Studio needs one of these, the one for your radio's firmware:";
@@ -24,6 +25,8 @@ export const STOCK_ONE_OF_HEADING = "Studio needs one of these, the one for your
 /** The operator supplies the vendor's stock firmware; Studio checks it against the pinned hashes, in memory only. */
 export default function StockStep({ state, dispatch, updater }: WizardStepProps) {
   const stock = updater.stock;
+  const base = radioCheckAnswer(state, state.radioCheck).radioCodeBase;
+  const selected = stockVariantForBase(stock, base);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fileNames, setFileNames] = useState<string[]>([]);
@@ -47,10 +50,10 @@ export default function StockStep({ state, dispatch, updater }: WizardStepProps)
     setFileNames(files.map((f) => f.name));
     try {
       const named = await filesToNamedBytes(files);
-      const verified = await verifyStockFiles(stock.radioId, named);
-      dispatch({ type: 'stockVerified', stock: verified });
+      const verified = await verifyStockFiles(stock.radioId, named, base);
+      dispatch({ type: 'stockVerified', stock: verified, epoch: state.stockEpoch });
     } catch (err) {
-      dispatch({ type: 'stockCleared' });
+      dispatch({ type: 'stockCleared', epoch: state.stockEpoch });
       setError(
         err instanceof FirmwareError
           ? err.message
@@ -63,7 +66,7 @@ export default function StockStep({ state, dispatch, updater }: WizardStepProps)
 
   const verified = state.stock;
   // A radio whose release files are built on different stocks takes one file per stock version.
-  const variants = stock.severalStocks ? stockVariants(stock) : [stock];
+  const variants = selected ? [selected] : stock.severalStocks ? stockVariants(stock) : [stock];
   const members = variants.flatMap((v) =>
     v.members.map((m) => ({ ...m, version: stock.severalStocks ? v.version : undefined })),
   );
@@ -79,54 +82,64 @@ export default function StockStep({ state, dispatch, updater }: WizardStepProps)
           {stock.zip
             ? 'Studio does not ship vendor firmware. Download it from the vendor, then drop the zip (or the files inside it) here.'
             : stock.severalStocks
-              ? STOCK_PER_VERSION_COPY
+              ? selected
+                ? 'Supply the stock firmware file for your radio listed below.'
+                : STOCK_PER_VERSION_COPY
               : 'Supply the stock firmware file listed below.'}{' '}
           The files stay in this browser tab and are dropped when you leave the page.
         </p>
         <div>
           <span className={classes.muted}>Where to get it:</span>
           <ul className={classes.list} aria-label="Where to get the stock firmware">
-            {stock.stockSources.map((src) => (
-              <li key={src.label}>
-                {src.kind === 'download' ? (
-                  <>
-                    <strong>{src.label}:</strong>{' '}
-                    <a href={src.url} target="_blank" rel="noopener noreferrer">
-                      {src.fileName ??
-                        stock.zip?.fileName ??
-                        stock.members.map((m) => m.fileName).join(', ')}
-                    </a>{' '}
-                    <span className={classes.muted}>
-                      from {src.host}
-                      {src.note ? `. ${src.note}` : ''}
-                    </span>
-                    {!src.official ? (
-                      <div className={classes.muted}>
-                        Unofficial, not run by the vendor. Studio checks every file against the
-                        pinned hashes before using it.
-                      </div>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <strong>{src.label}:</strong> {src.instructions}
-                    {src.kind === 'ask-vendor' && src.contact ? (
-                      <>
-                        {' '}
-                        <a
-                          href={src.contact.href}
-                          {...(src.contact.href.startsWith('https:')
-                            ? { target: '_blank', rel: 'noopener noreferrer' }
-                            : {})}
-                        >
-                          {src.contact.text}
-                        </a>
-                      </>
-                    ) : null}
-                  </>
-                )}
-              </li>
-            ))}
+            {stock.stockSources
+              .filter(
+                (src) =>
+                  !selected ||
+                  src.kind !== 'download' ||
+                  !src.fileName ||
+                  selected.members.some((m) => m.fileName === src.fileName),
+              )
+              .map((src) => (
+                <li key={src.label}>
+                  {src.kind === 'download' ? (
+                    <>
+                      <strong>{src.label}:</strong>{' '}
+                      <a href={src.url} target="_blank" rel="noopener noreferrer">
+                        {src.fileName ??
+                          stock.zip?.fileName ??
+                          stock.members.map((m) => m.fileName).join(', ')}
+                      </a>{' '}
+                      <span className={classes.muted}>
+                        from {src.host}
+                        {src.note ? `. ${src.note}` : ''}
+                      </span>
+                      {!src.official ? (
+                        <div className={classes.muted}>
+                          Unofficial, not run by the vendor. Studio checks every file against the
+                          pinned hashes before using it.
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <strong>{src.label}:</strong> {src.instructions}
+                      {src.kind === 'ask-vendor' && src.contact ? (
+                        <>
+                          {' '}
+                          <a
+                            href={src.contact.href}
+                            {...(src.contact.href.startsWith('https:')
+                              ? { target: '_blank', rel: 'noopener noreferrer' }
+                              : {})}
+                          >
+                            {src.contact.text}
+                          </a>
+                        </>
+                      ) : null}
+                    </>
+                  )}
+                </li>
+              ))}
           </ul>
         </div>
         <div>
@@ -134,7 +147,9 @@ export default function StockStep({ state, dispatch, updater }: WizardStepProps)
             {stock.zip
               ? 'Files Studio needs from the zip:'
               : stock.severalStocks
-                ? STOCK_ONE_OF_HEADING
+                ? selected
+                  ? 'File Studio needs:'
+                  : STOCK_ONE_OF_HEADING
                 : 'Files Studio needs:'}
           </span>
           <ul className={classes.list}>

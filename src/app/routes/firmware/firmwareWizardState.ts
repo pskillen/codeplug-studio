@@ -53,6 +53,7 @@ export interface FirmwareWizardState {
   readonly riskAccepted: boolean;
   /** Verified stock bytes, in memory only. Kept on back-navigation; cleared when the radio changes. */
   readonly stock: VerifiedStockFirmware | null;
+  readonly stockEpoch: number;
   readonly image: PreparedFirmwareImage | null;
   /** The radio's Radio Info lines, for a radio whose stock descriptor asks for its layout. In memory only. */
   readonly radioInfo: RadioInfoAnswers;
@@ -125,8 +126,8 @@ export type FirmwareWizardAction =
     }
   | { type: 'setIncludeRc'; value: boolean }
   | { type: 'setRiskAccepted'; value: boolean }
-  | { type: 'stockVerified'; stock: VerifiedStockFirmware }
-  | { type: 'stockCleared' }
+  | { type: 'stockVerified'; stock: VerifiedStockFirmware; epoch?: number }
+  | { type: 'stockCleared'; epoch?: number }
   | { type: 'imagePrepared'; image: PreparedFirmwareImage }
   | { type: 'imageCleared' }
   | { type: 'setRadioInfo'; patch: Partial<RadioInfoAnswers> }
@@ -160,6 +161,7 @@ export const INITIAL_FIRMWARE_WIZARD_STATE: FirmwareWizardState = {
   includeRc: false,
   riskAccepted: false,
   stock: null,
+  stockEpoch: 0,
   image: null,
   radioInfo: { firmware: '', hardware: '', suffix: '' },
   radioRead: null,
@@ -280,13 +282,14 @@ export function firmwareWizardReducer(
       return {
         ...INITIAL_FIRMWARE_WIZARD_STATE,
         radioId: action.radioId,
+        stockEpoch: state.stockEpoch + 1,
         radioCheck: action.radioCheck ?? null,
         choice: action.stockFlashOffered === false ? null : STOCK_CHOICE,
         includeRc: state.includeRc,
         radioPreflight: action.preflight ?? INITIAL_FIRMWARE_WIZARD_STATE.radioPreflight,
       };
     case 'restart':
-      return INITIAL_FIRMWARE_WIZARD_STATE;
+      return { ...INITIAL_FIRMWARE_WIZARD_STATE, stockEpoch: state.stockEpoch + 1 };
     case 'goTo':
       return reachable(state, action.step) ? { ...state, step: action.step } : state;
     case 'next': {
@@ -320,6 +323,7 @@ export function firmwareWizardReducer(
     case 'setRiskAccepted':
       return { ...state, riskAccepted: action.value };
     case 'stockVerified':
+      if (action.epoch !== undefined && action.epoch !== state.stockEpoch) return state;
       return {
         ...state,
         stock: action.stock,
@@ -331,6 +335,7 @@ export function firmwareWizardReducer(
         probeSkipped: false,
       };
     case 'stockCleared':
+      if (action.epoch !== undefined && action.epoch !== state.stockEpoch) return state;
       return {
         ...state,
         stock: null,
@@ -345,11 +350,19 @@ export function firmwareWizardReducer(
       return { ...state, image: action.image };
     case 'imageCleared':
       return { ...state, image: null };
-    case 'setRadioInfo':
-      // A new layout means a new image and fresh checks.
+    case 'setRadioInfo': {
+      // Invalidate pending verification whenever the identified base changes.
+      const nextInfo = { ...state.radioInfo, ...action.patch };
+      const oldBase = radioCheckAnswer(state, state.radioCheck).radioCodeBase;
+      const newBase = radioCheckAnswer(
+        { ...state, radioInfo: nextInfo },
+        state.radioCheck,
+      ).radioCodeBase;
       return dropChoiceNotForRadio({
         ...state,
-        radioInfo: { ...state.radioInfo, ...action.patch },
+        radioInfo: nextInfo,
+        stock: oldBase === newBase ? state.stock : null,
+        stockEpoch: oldBase === newBase ? state.stockEpoch : state.stockEpoch + 1,
         image: null,
         reinstallConfirmed: false,
         checks: NO_CHECKS,
@@ -357,11 +370,19 @@ export function firmwareWizardReducer(
         probe: null,
         probeSkipped: false,
       });
-    case 'radioRead':
+    }
+    case 'radioRead': {
+      const oldBase = radioCheckAnswer(state, state.radioCheck).radioCodeBase;
+      const newBase = radioCheckAnswer(
+        { ...state, radioRead: action.status },
+        state.radioCheck,
+      ).radioCodeBase;
       // A new read (or a cleared one) may mean a new layout or build: a new image and fresh checks.
       return dropChoiceNotForRadio({
         ...state,
         radioRead: action.status,
+        stock: oldBase === newBase ? state.stock : null,
+        stockEpoch: oldBase === newBase ? state.stockEpoch : state.stockEpoch + 1,
         image: null,
         reinstallConfirmed: false,
         checks: NO_CHECKS,
@@ -369,6 +390,7 @@ export function firmwareWizardReducer(
         probe: null,
         probeSkipped: false,
       });
+    }
     case 'setReinstallConfirmed':
       // The confirm is part of the image: a change rebuilds it, and the checks start again.
       if (action.value === state.reinstallConfirmed) return state;

@@ -3,7 +3,10 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FirmwareError } from '@core/firmware/errors.ts';
-import { radioReportFrame } from '@core/radios/baofeng/uv-5r-mini/__fixtures__/radioReportFrame.ts';
+import {
+  L1_VM,
+  radioReportFrame,
+} from '@core/radios/baofeng/uv-5r-mini/__fixtures__/radioReportFrame.ts';
 import { DEVELOPER_MODE_KEY, setDeveloperMode } from '@integrations/preferences/developerMode.ts';
 import type {
   PublishedFirmwareRelease,
@@ -953,6 +956,52 @@ describe('FirmwareFlasherPage', () => {
     };
     /** Firmware comes after "Your radio": nothing is offered until the radio is identified. */
     const firmwareStepShown = () => screen.queryByText(FIRMWARE_SUB) !== null;
+
+    it.each(['manual', 'report'])(
+      'a wrong Mini stock file names both variants and keeps Continue disabled (%s)',
+      async (method) => {
+        renderPage();
+        await walkMiniToCheck();
+        if (method === 'manual') {
+          await readAs(new Uint8Array(64).fill(0xff));
+          fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'NRFB' } });
+          fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
+            target: { value: 'V1.7' },
+          });
+          fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+            target: { value: 'V0.05' },
+          });
+        } else {
+          await readAs(
+            radioReportFrame({
+              suffix: 'NRFB',
+              version: 'V0.05',
+              vm: L1_VM,
+              name: 'v0.05-NRFB-1.1.0',
+            }),
+          );
+        }
+        cont();
+        await chooseMiniPatch();
+        vi.mocked(flash.verifyStockFiles).mockRejectedValueOnce(
+          new FirmwareError(
+            'stock-wrong-version',
+            'This is the v0.27 (NRF) stock file. Your radio needs stock-nrfb-v0.05.ufw.',
+          ),
+        );
+        const stock = document.querySelector('input[type="file"]') as HTMLInputElement;
+        fireEvent.change(stock, { target: { files: [new File(['x'], 'renamed.ufw')] } });
+        expect(await screen.findByText(/This is the v0.27/)).toHaveTextContent(
+          'stock-nrfb-v0.05.ufw',
+        );
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        expect(flash.verifyStockFiles).toHaveBeenCalledWith(
+          'baofeng-uv5rmini',
+          expect.anything(),
+          'nrfb-v0.05',
+        );
+      },
+    );
 
     it('comes between Radio and Firmware in the steps (D133)', async () => {
       renderPage();

@@ -170,27 +170,3 @@ export function loadedBases(loaded: LoadedFirmwarePatch): readonly string[] {
     return b === undefined ? [] : [b];
   });
 }
-
-/**
- * The release's file for a layout other than `layout`, the retry partner; undefined when there is none. With
- * `variantOfBase` (radios whose variants get separate builds), the partner must be for the same variant as the file
- * refused (`refusedBase`): a file for another variant is never a partner.
- */
-export function partnerFor(
-  loaded: LoadedFirmwarePatch,
-  layout: string,
-  opts: {
-    readonly refusedBase?: string;
-    readonly variantOfBase?: (base: string) => string | undefined;
-  } = {},
-): LoadedFirmwarePatch | undefined {
-  const { refusedBase, variantOfBase } = opts;
-  const variant =
-    variantOfBase && refusedBase !== undefined ? variantOfBase(refusedBase) : undefined;
-  return layoutFiles(loaded).find((f) => {
-    if (f.layout === undefined || f.layout === layout) return false;
-    if (!variantOfBase) return true;
-    const b = fileBase(f);
-    return variant !== undefined && b !== undefined && variantOfBase(b) === variant;
-  });
-}

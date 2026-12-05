@@ -221,12 +221,8 @@ Per radio:
 4. **Stock firmware** — the stock sources (the vendor's download link, or how to ask the vendor, and any unofficial
    mirror, labelled; all plain links: Studio never fetches them), the expected zip and
    file names, and a drop zone for the zip or the extracted files. Studio checks every file against the pinned hashes.
-   The UV-5R Mini, whose vendor publishes no stock firmware, lists the user's own copy and then one "Unofficial copy
-   shared by a third party" link per stock version, each naming its file
-   ([UV-5R Mini: where the file comes from](../../reference/radios/baofeng/uv-5r-mini/firmware.md#stock-firmware-pin)).
-   A radio whose release files are built on different stocks (the UV-5R Mini: each variant’s file on its own stock) accepts the stock files supplied; each patch is prepared on its own stock. The step says so: "Studio
-   needs one of these, the one for your radio's firmware:" over the files, each "for stock firmware v0.27 (NRF)" and
-   so on ([UV-5R Mini: one stock per base](../../reference/radios/baofeng/uv-5r-mini/firmware.md#stock-firmware-pin)).
+   For an identified UV-5R Mini, the step names only its required stock file and links its matching unofficial third-party source. The vendor publishes no stock firmware. A verified file for another Mini base is identified by its pinned bytes, even if renamed, and the message names the required file. Unrecognised bytes are not identified and the message names the required file. Changing the identified base clears verified stock and any prepared image; navigating back with the same base keeps the stock.
+   ([UV-5R Mini stock pins](../../reference/radios/baofeng/uv-5r-mini/firmware.md#stock-firmware-pin)).
 5. **Prepare** — builds the exact image (applying the patch and checking its result hash) and runs the updater's
    interlocks. Shows what will be flashed ("MM9PDY modded firmware 1.0.0 (published)", "MM9PDY modded firmware 1.1.0
    (unreviewed user-supplied patch)" or "stock firmware v1.01.048"), the

@@ -78,7 +78,7 @@ export interface LoadedFirmwarePatch {
   readonly layout?: string;
   /**
    * The same release's files for the radio's other layouts, each with its own `layout`. Prepare picks the file for
-   * the radio's layout (`patchForLayout`); a refusal of that one offers the other (`partnerFor`).
+   * the radio's layout (`patchForLayout`).
    */
   readonly otherLayouts?: readonly LoadedFirmwarePatch[];
 }

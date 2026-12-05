@@ -115,7 +115,11 @@ function Harness({
 /** Move on to Prepare: allowed only once the check passes, as Continue is. */
 function toPrepare() {
   expect(canAdvance(latest)).toBe(true);
-  act(() => dispatchLatest({ type: 'goTo', step: 'prepare' }));
+  // Stock is supplied after the radio is identified, as in the wizard.
+  act(() => {
+    dispatchLatest({ type: 'stockVerified', stock: STOCK });
+    dispatchLatest({ type: 'goTo', step: 'prepare' });
+  });
   expect(latest.step).toBe('prepare');
 }
 

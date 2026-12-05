@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { uv5rMiniStockProjection } from './firmware.ts';
 import {
-  uv5rMiniVariantOfBase,
   uv5rMiniAnswerOptions,
   uv5rMiniLayoutFromRadioInfo,
   UV5RMINI_RADIO_LAYOUT_QUESTION,
@@ -78,12 +77,6 @@ describe('UV-5R Mini radio identity', () => {
     expect(q.suffixHelp).toBe(
       'Not on Radio Info. Switch the radio off, then hold 8 while switching it on: for about a second it shows 5RMINI NRF or 5RMINI NRFB, then boots normally. Repeat it, or film the screen with your phone, if you miss it.',
     );
-  });
-
-  it('names the variant of a base by its suffix', () => {
-    expect(uv5rMiniVariantOfBase('nrf-v0.27')).toBe('nrf');
-    expect(uv5rMiniVariantOfBase('nrfb-v0.04')).toBe('nrfb');
-    expect(uv5rMiniVariantOfBase('synthetic')).toBeUndefined();
   });
 
   it('reads the radio report first and asks all three questions for stock', () => {

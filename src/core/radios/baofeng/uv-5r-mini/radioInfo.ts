@@ -40,11 +40,6 @@ const ANSWER_OPTIONS = uv5rMiniAnswerOptions();
 export const UV5RMINI_SUFFIX_OPTIONS = ANSWER_OPTIONS.suffix;
 export const UV5RMINI_HARDWARE_OPTIONS = ANSWER_OPTIONS.hardware;
 
-/** The variant a base is for: its suffix (`nrf`, `nrfb`). NRF and NRFB radios get separate builds. */
-export function uv5rMiniVariantOfBase(base: string): string | undefined {
-  return /^(nrfb?)-/.exec(base)?.[1];
-}
-
 /** Shown with the question: only a registered tuple can proceed. */
 export const UV5RMINI_RADIO_INFO_WARNING =
   'Pick the suffix, Firmware and Hardware lines the radio shows. Unsupported combinations stop the update.';

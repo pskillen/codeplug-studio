@@ -235,7 +235,10 @@ describe('firmwareWizardReducer', () => {
       { type: 'stockVerified', stock: STOCK },
       { type: 'setCheck', check: 'risk', value: true },
     );
-    expect(reduce(s, { type: 'restart' })).toEqual(INITIAL_FIRMWARE_WIZARD_STATE);
+    expect(reduce(s, { type: 'restart' })).toEqual({
+      ...INITIAL_FIRMWARE_WIZARD_STATE,
+      stockEpoch: s.stockEpoch + 1,
+    });
   });
 
   describe('radio pre-flight requirements', () => {
@@ -500,6 +503,18 @@ describe('the "Your radio" check step (#1670)', () => {
     expect(reduce(s, { type: 'back' }).step).toBe('check');
   });
 
+  it('changing the identified base clears verified stock and ignores an earlier file check', () => {
+    let s = answered(answer('V0.27', 'NRF'));
+    const epoch = s.stockEpoch;
+    s = reduce(s, { type: 'stockVerified', stock: STOCK, epoch });
+    s = reduce(s, answer('V0.27', 'NRF'));
+    expect(s.stock).toBe(STOCK);
+    s = reduce(s, answer('V0.04', 'Other'));
+    expect(s.stock).toBeNull();
+    s = reduce(s, { type: 'stockVerified', stock: STOCK, epoch });
+    expect(s.stock).toBeNull();
+  });
+
   it('a changed answer drops the prepared image and the before-you-flash ticks', () => {
     let s = answered(answer('V0.27', 'NRF'));
     for (const a of [
@@ -520,7 +535,7 @@ describe('the "Your radio" check step (#1670)', () => {
     s = reduce(s, answer('V0.04', 'Other'));
     expect(s.image).toBeNull();
     expect(s.checks.battery).toBe(false);
-    expect(s.stock).toBe(STOCK);
+    expect(s.stock).toBeNull();
     expect(reduce(s, { type: 'goTo', step: 'prepare' }).step).toBe('check');
   });
 

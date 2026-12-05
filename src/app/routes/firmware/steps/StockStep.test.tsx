@@ -6,14 +6,33 @@ import { getFirmwareUpdater } from '@integrations/radio-io';
 
 import { DesignSystemV2Provider } from '../../../components/v2/index.ts';
 import { INITIAL_FIRMWARE_WIZARD_STATE } from '../firmwareWizardState.ts';
+import { radioCheckSetup } from '../radioCheck.ts';
+import { UV5RMINI_STOCK_BASES } from '@core/radios/baofeng/uv-5r-mini/stockBases.ts';
 import StockStep, { STOCK_ONE_OF_HEADING, STOCK_PER_VERSION_COPY } from './StockStep.tsx';
 
 const MINI = getFirmwareUpdater('baofeng-uv5rmini')!;
 
-function renderMini() {
+function renderMini(base?: (typeof UV5RMINI_STOCK_BASES)[number]) {
   render(
     <DesignSystemV2Provider>
-      <StockStep state={INITIAL_FIRMWARE_WIZARD_STATE} dispatch={vi.fn()} updater={MINI} />
+      <StockStep
+        state={
+          base
+            ? {
+                ...INITIAL_FIRMWARE_WIZARD_STATE,
+                radioCheck: radioCheckSetup(MINI),
+                radioRead: { kind: 'none' },
+                radioInfo: {
+                  firmware: base.firmware,
+                  hardware: base.hardware,
+                  suffix: base.suffix,
+                },
+              }
+            : INITIAL_FIRMWARE_WIZARD_STATE
+        }
+        dispatch={vi.fn()}
+        updater={MINI}
+      />
     </DesignSystemV2Provider>,
   );
   return screen.getByRole('list', { name: 'Where to get the stock firmware' });
@@ -22,50 +41,27 @@ function renderMini() {
 describe('StockStep, UV-5R Mini', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("offers the user's own copy, then links each unofficial third-party copy by its file name", () => {
-    const list = renderMini();
-    const items = within(list).getAllByRole('listitem');
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent(
-      "Your own copy: If you already have the stock file for your radio's firmware, drop it below.",
-    );
-    expect(items[0]).toHaveTextContent('Studio checks it against the pinned hash');
-    UV5RMINI_UNOFFICIAL_STOCK_COPIES.copies.forEach((c, i) => {
-      const item = items[i + 1]!;
-      expect(item).toHaveTextContent(
-        `Unofficial copy shared by a third party, stock ${c.version}: ${c.fileName} from mega.nz.`,
-      );
-      expect(item).toHaveTextContent('Studio only links to it and never downloads it for you');
-      expect(item).toHaveTextContent(
-        'Unofficial, not run by the vendor. Studio checks every file against the pinned hashes before using it.',
-      );
-      const link = within(item).getByRole('link', { name: c.fileName });
-      expect(link).toHaveAttribute('href', c.url);
-      expect(link).toHaveAttribute('target', '_blank');
+  it.each(UV5RMINI_STOCK_BASES)(
+    'a known $version radio names and links only its pinned stock file',
+    (base) => {
+      const list = renderMini(base);
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+      const link = within(list).getByRole('link', { name: base.fileName });
+      expect(link).toHaveAttribute('href', base.url);
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    });
-    expect(list).not.toHaveTextContent(/read of your radio/);
-  });
+      expect(screen.getByText(`Drop ${base.fileName}`)).toBeInTheDocument();
+      for (const other of UV5RMINI_STOCK_BASES.filter((b) => b.base !== base.base))
+        expect(screen.queryByText(other.fileName)).toBeNull();
+    },
+  );
 
-  it('names v0.27 (NRF) first among the files it needs', () => {
-    renderMini();
-    expect(
-      screen.getByText('Drop stock-nrf-v0.27.ufw or stock-nrfb-v0.04.ufw'),
-    ).toBeInTheDocument();
-  });
-
-  it('says it needs one stock file, the one for the radio, not both', () => {
-    renderMini();
+  it('shows all variants as a data-driven fallback when no base is known', () => {
+    const list = renderMini();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(
+      1 + UV5RMINI_UNOFFICIAL_STOCK_COPIES.copies.length,
+    );
     expect(screen.getByText(STOCK_ONE_OF_HEADING)).toBeInTheDocument();
-    expect(screen.queryByText('Files Studio needs:')).toBeNull();
     expect(screen.getByText(STOCK_PER_VERSION_COPY, { exact: false })).toBeInTheDocument();
-    const files = screen.getByText(STOCK_ONE_OF_HEADING).parentElement!;
-    expect(files).toHaveTextContent(
-      'stock-nrf-v0.27.ufw (504,832 bytes): for stock firmware v0.27 (NRF)',
-    );
-    expect(files).toHaveTextContent(
-      'stock-nrfb-v0.04.ufw (520,192 bytes): for stock firmware v0.04 (NRFB)',
-    );
   });
 
   it('never fetches a link', () => {

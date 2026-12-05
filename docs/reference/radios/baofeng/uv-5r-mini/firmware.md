@@ -20,21 +20,9 @@ whether a file is accepted, and a radio whose key doesn't match the file refuses
 | `nrfb-v0.04` | `v0.04 (NRFB)` | `stock-nrfb-v0.04.ufw` | 520,192 bytes | `02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e` |
 | `nrfb-v0.05` | `v0.05 (NRFB)` | `stock-nrfb-v0.05.ufw` | 504,832 bytes | `054bddccd181b615b6f367179fada95f67b4f1b8611153e4f3d2836b86222772` |
 
-**Where the file comes from.** Baofeng publishes no stock firmware for the Mini. The Stock firmware step lists, in
-order:
+**Where the file comes from.** Baofeng publishes no stock firmware for the Mini. For the identified base, the Stock step offers the user's own copy and links the matching unofficial third-party mirror. It names the required file from the table above. When no base is known, the fallback lists the registered sources.
 
-1. **Your own copy:** "If you already have the stock file for your radio's firmware, drop it below. Studio checks it
-   against the pinned hash and refuses any other file."
-2. **Unofficial copy shared by a third party, stock v0.27 (NRF):** a link to `stock-nrf-v0.27.ufw` on mega.nz.
-3. **Unofficial copy shared by a third party, stock v0.04 (NRFB):** a link to `stock-nrfb-v0.04.ufw` on mega.nz.
-4. **Unofficial copy shared by a third party, stock v0.05 (NRFB):** [stock-nrfb-v0.05.ufw](https://mega.nz/file/RlNzWSRL#QL3ljcDdDuRnRi1a9hWwPLThwAUftjXgWS6pbFAkMgg).
-
-Each unofficial link is marked "Unofficial, not run by the vendor. Studio checks every file against the pinned hashes
-before using it." and says that Studio only links to it and never downloads it. The host decrypts the file in the
-browser, so there is no direct URL Studio could fetch; Studio never fetches, hosts, mirrors or commits a stock file.
-The links live in one constant, `UV5RMINI_UNOFFICIAL_STOCK_COPIES` in `firmware.ts`: a dead link is a one-line change
-there, and a test checks that no other source file holds them. A download source names the file its link gives
-(`fileName`), so each link reads as its own stock file.
+Each unofficial link says that it is not run by the vendor and that Studio checks the pinned hashes. Studio links to the file but never downloads, hosts, mirrors or commits it. The URLs live in the stock base table (`stockBases.ts`); a test checks that they are not duplicated elsewhere.
 
 The pre-flight asks for a full battery and a dummy load only; there is no "built from this radio" check, since the
 pin decides the file.
@@ -42,15 +30,9 @@ pin decides the file.
 Studio does not flash the plain stock file (`stockFlashOffered: false`); the pins are the bases a release patch is
 checked against. The way back to stock is a to-stock patch (below). Each base's name is on the descriptor
 (`baseName`), matching the base table's keys.
-The patch's `stock` hashes decide which file is the stock, never a user choice, and a patch's `base` must name the
-base whose file hashes to it. The descriptor carries `nrf-v0.27` (the stock of the MM9PDY firmware's 1.0.0 release)
-as its primary version, so the wizard names it first, and the v0.04 and v0.05 bases as `alsoAccepts`.
+The patch's `stock` hashes and its base must agree. The descriptor holds all three pinned variants. Once the radio is identified, the Stock step names only its required file and its matching source. A wrong Mini variant is identified by its hash even when renamed, and the message names the required file. For unrecognised bytes the message names the required file without identifying the supplied file. Changing the identified base clears verified stock and the prepared image.
 
-**One stock per base.** A radio's code base never changes, so a file for `L1` radios is built on `nrfb-v0.04` and one
-for `L2` radios on `nrf-v0.27` and for `L3` radios on `nrfb-v0.05`. The descriptor sets `severalStocks`: the Stock firmware step accepts one or more of the files at once, each verified against its own pin (`VerifiedStockFirmware.others` holds additional verified files). Prepare builds each patch
-on the stock its own `base` names (`verifiedStockForBase`), so each file is built on its own stock. A file whose base wasn't supplied is refused before anything is
-built: "This file is built on stock v0.27 (NRF), which wasn't supplied. Add stock-nrf-v0.27.ufw at the Stock firmware
-step."
+Each base has its own layout: `nrfb-v0.04` is L1, `nrf-v0.27` is L2 and `nrfb-v0.05` is L3. Prepare requires the stock and patch for the identified base. Legacy local bundles retain their selection by base and layout.
 
 The `nrf-v0.27` file carries **no loader** (`ota.bin` is `0x200` bytes of `0xFF`), by design. A file is accepted as a
 stock base with no loader only when `ota.bin` is blank; anything else in `ota.bin` must still be a well-formed loader

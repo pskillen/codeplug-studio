@@ -104,11 +104,13 @@ export async function filesToNamedBytes(files: readonly File[]): Promise<NamedBy
 export async function verifyStockFiles(
   radioId: FirmwareRadioId,
   files: readonly NamedBytes[],
+  expectedBase?: string,
 ): Promise<VerifiedStockFirmware> {
   const descriptor = getStockFirmwareDescriptor(radioId);
   const others = listStockFirmwareDescriptors().filter((d) => d.radioId !== radioId);
   return resolveStockFirmware(descriptor, files, {
     otherDescriptors: others,
+    expectedBase,
     knownPatchedResults: listKnownPatchedResults(radioId, await publishedRowsOrNone()),
   });
 }
