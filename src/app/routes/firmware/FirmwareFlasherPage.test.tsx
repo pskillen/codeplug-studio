@@ -252,6 +252,15 @@ describe('FirmwareFlasherPage', () => {
     expect(screen.queryByLabelText('Firmware compatibility table')).toBeNull();
   });
 
+  it("points the Mini's card at the table instead of listing every version", () => {
+    const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
+    vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
+    renderPage();
+    const card = screen.getByRole('radio', { name: /UV-5R Mini/ });
+    expect(card).toHaveTextContent('Supported versions: see Firmware compatibility below.');
+    expect(card).not.toHaveTextContent(mini.stock.supportedRadios!);
+  });
+
   it("shows the chosen Mini's own table on Your radio, before any read", async () => {
     const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
     vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
