@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FirmwareError } from '@core/firmware/errors.ts';
-import { radioReportFrame } from '@core/radios/baofeng/uv-5r-mini/__fixtures__/radioReportFrame.ts';
+import {
+  L1_VM,
+  radioReportFrame,
+} from '@core/radios/baofeng/uv-5r-mini/__fixtures__/radioReportFrame.ts';
 import { DEVELOPER_MODE_KEY, setDeveloperMode } from '@integrations/preferences/developerMode.ts';
 import type {
   PublishedFirmwareRelease,
@@ -218,6 +221,121 @@ describe('FirmwareFlasherPage', () => {
     vi.mocked(flash.grantFirmwarePort).mockResolvedValue({} as radioIo.SerialPortLike);
     vi.mocked(flash.grantFirmwarePreflightPort).mockResolvedValue({} as radioIo.SerialPortLike);
     vi.mocked(flash.grantFirmwareSafetyBackupPort).mockResolvedValue({} as radioIo.SerialPortLike);
+  });
+
+  it('shows compatibility below the radio cards on the first step, and before the release browser', async () => {
+    const view = renderPage();
+    expect(
+      screen
+        .getByRole('radio', { name: /Baofeng DM-32UV/ })
+        .compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await screen.findByText('1.0.0');
+    view.unmount();
+    vi.mocked(radioIo.isWebSerialSupported).mockReturnValue(false);
+    renderPage();
+    expect(
+      screen
+        .getByRole('table')
+        .compareDocumentPosition(screen.getByText(/This browser can't flash firmware/)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('shows the all-radios table on the first step only', async () => {
+    renderPage();
+    expect(screen.getByRole('heading', { name: 'Firmware compatibility' })).toBeInTheDocument();
+    await screen.findByText('1.0.0');
+    fireEvent.click(screen.getByRole('radio', { name: /Baofeng DM-32UV/ }));
+    cont();
+    expect(screen.queryByRole('heading', { name: 'Firmware compatibility' })).toBeNull();
+    expect(screen.queryByLabelText('Firmware compatibility table')).toBeNull();
+  });
+
+  it("points the Mini's card at the table instead of listing every version", () => {
+    const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
+    vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
+    renderPage();
+    const card = screen.getByRole('radio', { name: /UV-5R Mini/ });
+    expect(card).toHaveTextContent('Supported versions: see Firmware compatibility below.');
+    expect(card).not.toHaveTextContent(mini.stock.supportedRadios!);
+  });
+
+  it("shows the chosen Mini's own table on Your radio, before any read", async () => {
+    const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
+    vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: /UV-5R Mini/ }));
+    cont();
+    expect(
+      screen.getByRole('heading', { name: 'Is your Baofeng UV-5R Mini supported?' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Firmware compatibility' })).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(flash.readFirmwareRadioReport).not.toHaveBeenCalled();
+  });
+
+  it('matches each Mini row to its own published final', async () => {
+    const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
+    vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
+    const row = (base: string) => ({
+      ...FINAL,
+      radioId: mini.radioId,
+      release: { ...FINAL.release!, radioId: mini.radioId, base },
+    });
+    vi.mocked(flash.listPublishedReleases).mockResolvedValue([
+      row('nrfb-v0.04'),
+      row('nrfb-v0.05'),
+    ]);
+    renderPage();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('row', { name: /V0.05/ })).getByText('1.0.0'),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(screen.getByRole('row', { name: /V0.04/ })).getByText('1.0.0'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows Not yet for a known Mini base without a final', async () => {
+    const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
+    vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
+    vi.mocked(flash.listPublishedReleases).mockResolvedValue([
+      {
+        ...FINAL,
+        radioId: mini.radioId,
+        release: { ...FINAL.release!, radioId: mini.radioId, base: 'nrfb-v0.04' },
+      },
+    ]);
+    renderPage();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('row', { name: /V0.05/ })).getByText('Not yet'),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(screen.getByRole('row', { name: /V0.04/ })).getByText('1.0.0'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows index failure separately from unsupported', async () => {
+    vi.mocked(flash.listPublishedReleases).mockRejectedValue(new Error('offline'));
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load firmware availability',
+    );
+    expect(screen.getByText('Availability unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Not yet')).toBeNull();
+  });
+
+  it('leaves hardware and suffix blank where a model has no variant data', async () => {
+    renderPage();
+    const cells = within(screen.getByRole('row', { name: /Baofeng DM-32UV/ })).getAllByRole('cell');
+    expect(cells[0]).toBeEmptyDOMElement();
+    expect(cells[1]).toBeEmptyDOMElement();
+    expect(cells[2]).toHaveTextContent(DM32.stock.version);
+    await screen.findByText('1.0.0');
   });
 
   it('renders the radio card', () => {
@@ -954,6 +1072,52 @@ describe('FirmwareFlasherPage', () => {
     /** Firmware comes after "Your radio": nothing is offered until the radio is identified. */
     const firmwareStepShown = () => screen.queryByText(FIRMWARE_SUB) !== null;
 
+    it.each(['manual', 'report'])(
+      'a wrong Mini stock file names both variants and keeps Continue disabled (%s)',
+      async (method) => {
+        renderPage();
+        await walkMiniToCheck();
+        if (method === 'manual') {
+          await readAs(new Uint8Array(64).fill(0xff));
+          fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'NRFB' } });
+          fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
+            target: { value: 'V1.7' },
+          });
+          fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+            target: { value: 'V0.05' },
+          });
+        } else {
+          await readAs(
+            radioReportFrame({
+              suffix: 'NRFB',
+              version: 'V0.05',
+              vm: L1_VM,
+              name: 'v0.05-NRFB-1.1.0',
+            }),
+          );
+        }
+        cont();
+        await chooseMiniPatch();
+        vi.mocked(flash.verifyStockFiles).mockRejectedValueOnce(
+          new FirmwareError(
+            'stock-wrong-version',
+            'This is the v0.27 (NRF) stock file. Your radio needs stock-nrfb-v0.05.ufw.',
+          ),
+        );
+        const stock = document.querySelector('input[type="file"]') as HTMLInputElement;
+        fireEvent.change(stock, { target: { files: [new File(['x'], 'renamed.ufw')] } });
+        expect(await screen.findByText(/This is the v0.27/)).toHaveTextContent(
+          'stock-nrfb-v0.05.ufw',
+        );
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        expect(flash.verifyStockFiles).toHaveBeenCalledWith(
+          'baofeng-uv5rmini',
+          expect.anything(),
+          'nrfb-v0.05',
+        );
+      },
+    );
+
     it('comes between Radio and Firmware in the steps (D133)', async () => {
       renderPage();
       await walkMiniToCheck();
@@ -961,7 +1125,11 @@ describe('FirmwareFlasherPage', () => {
       expect(steps.indexOf('Radio')).toBeLessThan(steps.indexOf('Your radio'));
       expect(steps.indexOf('Your radio')).toBeLessThan(steps.indexOf('Firmware'));
       expect(steps.indexOf('Firmware')).toBeLessThan(steps.indexOf('Stock firmware'));
-      expect(flash.listPublishedReleases).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(flash.listPublishedReleases).toHaveBeenCalledWith('baofeng-uv5rmini', false),
+      );
+      expect(firmwareStepShown()).toBe(false);
+      expect(flash.loadChosenPatch).not.toHaveBeenCalled();
     });
 
     it("offers only the releases built on the radio's base, and says when its variant is behind", async () => {
@@ -1002,6 +1170,63 @@ describe('FirmwareFlasherPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('stock v0.04 and v0.05 each offer only their own published release', async () => {
+      const mini = (base: string, stockVersion: string): FirmwareReleaseSummary => ({
+        ...summaryOf({
+          ...release('1.1.0', 'final'),
+          radioId: 'baofeng-uv5rmini',
+          patchName: 'baofeng-uv5rmini-firmware',
+          stockVersion,
+          base,
+        }),
+        key: `${base}:1.1.0`,
+        supports: [stockVersion],
+      });
+      const rows = [mini('nrfb-v0.04', 'v0.04 (NRFB)'), mini('nrfb-v0.05', 'v0.05 (NRFB)')];
+      for (const [version, expected, available] of [
+        ['V0.04', 'nrfb-v0.04', rows],
+        ['V0.05', 'nrfb-v0.05', rows],
+        ['V0.05', 'nrfb-v0.05', [rows[0]!]],
+      ] as const) {
+        vi.mocked(flash.listPublishedReleases).mockResolvedValue(available);
+        vi.mocked(flash.loadChosenPatch).mockClear();
+        const view = renderPage();
+        await walkMiniToCheck();
+        await readAs(new Uint8Array(64).fill(0xff));
+        fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'NRFB' } });
+        fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
+          target: { value: 'V1.7' },
+        });
+        fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+          target: { value: version },
+        });
+        cont();
+        if (available.length === 1) {
+          expect(
+            await screen.findByText(/No firmware release is published.*v0\.05/),
+          ).toBeInTheDocument();
+          expect(
+            screen.queryByRole('radio', { name: /MM9PDY modded firmware 1\.1\.0/ }),
+          ).toBeNull();
+        } else {
+          const choices = await screen.findAllByRole('radio', {
+            name: /MM9PDY modded firmware 1\.1\.0/,
+          });
+          expect(choices).toHaveLength(1);
+          fireEvent.click(choices[0]!);
+          await waitFor(() =>
+            expect(flash.loadChosenPatch).toHaveBeenCalledWith(
+              'baofeng-uv5rmini',
+              expect.objectContaining({
+                summary: expect.objectContaining({ key: `${expected}:1.1.0` }),
+              }),
+            ),
+          );
+        }
+        view.unmount();
+      }
+    });
+
     it("says no release is published for the radio's firmware when its base has none", async () => {
       vi.mocked(flash.listPublishedReleases).mockResolvedValue([]);
       renderPage();
@@ -1015,11 +1240,44 @@ describe('FirmwareFlasherPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('explains a crossed local patch before allowing Continue', async () => {
+      vi.mocked(flash.loadChosenPatch).mockResolvedValue({
+        ...UNREVIEWED,
+        parsed: {
+          description: { base: 'nrfb-v0.05', name: 'mini', version: '1.1.0' },
+        } as LoadedFirmwarePatch['parsed'],
+      });
+      renderPage();
+      await walkMiniToCheck();
+      await readAs(new Uint8Array(64).fill(0xff));
+      fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'NRFB' } });
+      fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
+        target: { value: 'V1.7' },
+      });
+      fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+        target: { value: 'V0.04' },
+      });
+      cont();
+      const patch = Array.from(
+        document.querySelectorAll<HTMLInputElement>('input[type="file"][accept=".json"]'),
+      ).at(-1)!;
+      fireEvent.change(patch, { target: { files: [new File(['{}'], 'crossed.patch.json')] } });
+      expect(await screen.findByText(/Not available in this release:/)).toHaveTextContent(
+        'Nothing was prepared or sent to the radio.',
+      );
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'I understand' }));
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+      expect(flash.prepareFlash).not.toHaveBeenCalled();
+    });
+
     it('stops an unsupported Mini before any release is offered', async () => {
       renderPage();
       await walkMiniToCheck();
       await readAs(new Uint8Array(64).fill(0xff));
-      expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
+      expect(screen.getByLabelText('Radio Info: Firmware')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Radio Info: Firmware'), {
+        target: { value: 'V0.27' },
+      });
       fireEvent.change(screen.getByLabelText('Suffix'), { target: { value: 'Other' } });
       fireEvent.change(screen.getByLabelText('Radio Info: Hardware'), {
         target: { value: 'V1.7' },
@@ -1099,7 +1357,7 @@ describe('FirmwareFlasherPage — releases and patch files', () => {
       renderPage();
       expect(screen.getByText(/This browser can't flash firmware/)).toBeInTheDocument();
       expect(await screen.findByText('Summary of 1.0.0.')).toBeInTheDocument();
-      expect(screen.getByText(DM32.stock.label)).toBeInTheDocument();
+      expect(screen.getAllByText(DM32.stock.label).length).toBeGreaterThan(0);
       expect(screen.queryByText(/1\.1\.0-rc\.1/)).not.toBeInTheDocument();
       expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
@@ -1146,9 +1404,11 @@ describe('FirmwareFlasherPage — releases and patch files', () => {
     });
 
     it('says when the list cannot be downloaded, and retries', async () => {
-      vi.mocked(flash.listPublishedReleases).mockImplementationOnce(async () => {
-        throw new FirmwareError('patch-unreadable', 'The list is unavailable.');
-      });
+      vi.mocked(flash.listPublishedReleases)
+        .mockResolvedValueOnce([FINAL])
+        .mockImplementationOnce(async () => {
+          throw new FirmwareError('patch-unreadable', 'The list is unavailable.');
+        });
       renderPage();
       expect(await screen.findByText('The list is unavailable.')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -1234,7 +1494,7 @@ describe('FirmwareFlasherPage — releases and patch files', () => {
 
   it('adds no such line to a release without stock versions', async () => {
     await toFirmwareStep();
-    expect(screen.queryByText(/^For the /)).toBeNull();
+    expect(screen.queryByText(/^For the Baofeng DM-32UV on stock/)).toBeNull();
   });
 
   it('lists finals, and adds release candidates on request', async () => {
@@ -1250,9 +1510,11 @@ describe('FirmwareFlasherPage — releases and patch files', () => {
   });
 
   it('says when the release list cannot be downloaded, and retries', async () => {
-    vi.mocked(flash.listPublishedReleases).mockImplementationOnce(async () => {
-      throw new FirmwareError('patch-unreadable', 'The list is unavailable.');
-    });
+    vi.mocked(flash.listPublishedReleases)
+      .mockResolvedValueOnce([FINAL])
+      .mockImplementationOnce(async () => {
+        throw new FirmwareError('patch-unreadable', 'The list is unavailable.');
+      });
     renderPage();
     fireEvent.click(screen.getByRole('radio', { name: /Baofeng DM-32UV/ }));
     cont();

@@ -20,6 +20,9 @@ import {
   type MockUv5rMini,
   type Uv5rMiniMockOptions,
 } from './__fixtures__/mockUv5rMini.ts';
+import { makeSyntheticUfw } from './__fixtures__/makeSyntheticUfw.ts';
+import { UV5RMINI_BASES, type LayoutPinnedLoader } from './constants.ts';
+import { sha256HexSync } from '../../../digest/sha256Sync.ts';
 import { UV5RMINI_FW_CMD, UV5RMINI_FW_LOADER_BAUD } from './frames.ts';
 import * as interlocks from './interlocks.ts';
 import {
@@ -239,6 +242,56 @@ describe('UV-5R Mini updater: a clean update', () => {
     );
     // The erase message arrives with cmd 4.
     expect(progress.some((p) => p.msg === 'The radio is erasing its firmware area')).toBe(true);
+  });
+
+  it('crossed Mini images are refused before any serial write', async () => {
+    const actual = await vi.importActual<typeof interlocks>('./interlocks.ts');
+    const stock = makeSyntheticUfw({ flashSize: 0x7b000, flashSeed: 10, loaderSeed: 20 });
+    const pin: LayoutPinnedLoader = {
+      label: 'synthetic L1',
+      sha256: sha256HexSync(stock.loader),
+      layout: 'L1',
+      rawSize: 0,
+      packedSize: stock.loader.length,
+      layoutRecord: { vmOff: 0, vmSize: 0, hcrcVm: 0, hcrcPrct: 0, hcrcBtif: 0 },
+    };
+    const bases = Object.fromEntries(
+      Object.entries(UV5RMINI_BASES).map(([name, b]) => [
+        name,
+        { ...b, stockSha256: sha256HexSync(stock.bytes) },
+      ]),
+    );
+    vi.mocked(interlocks.checkUv5rMiniImage).mockImplementation((image) =>
+      actual.checkUv5rMiniImage(image, [pin], bases),
+    );
+    for (const [base, radioCodeBase, radioLayout] of [
+      ['nrfb-v0.04', 'nrfb-v0.05', 'L3'],
+      ['nrfb-v0.05', 'nrfb-v0.04', 'L1'],
+    ]) {
+      for (const toStock of [false, true]) {
+        const m = make();
+        const updater = createUv5rMiniFirmwareUpdater();
+        expect((await connect(m, updater)).error).toBeUndefined();
+        const before = m.hostFrames.length;
+        const image = {
+          ...imageFor(m),
+          baseName: base,
+          radioCodeBase,
+          radioLayout,
+          versionStamp: toStock ? base : 'v0.05-NRFB-1.1.0',
+          package: { radioId: 'baofeng-uv5rmini' as const, files: { ufw: stock.bytes } },
+          stockPackage: { radioId: 'baofeng-uv5rmini' as const, files: { ufw: stock.bytes } },
+        };
+        const result = await settle(updater.flash(image, {}), 1000);
+        expect(result.error).toBeInstanceOf(FirmwareFlashError);
+        expect(m.hostFrames).toHaveLength(before);
+        await pipe?.close();
+        pipe = undefined;
+        m.dispose();
+        mock = undefined;
+      }
+    }
+    vi.mocked(interlocks.checkUv5rMiniImage).mockReset();
   });
 
   it('runs the image checks at Prepare (checkImage) and again at the start of flash, with one argument', async () => {

@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useEffect, useReducer, type ReactElement } from 'react';
+import { useReducer, type ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LoadedFirmwarePatch } from '@core/firmware/releases/types.ts';
 import type { PreparedFirmwareImage } from '@core/services/firmware/prepareFirmwareImage.ts';
-import { getFirmwareUpdater, RadioInterlockError } from '@integrations/radio-io';
+import { getFirmwareUpdater } from '@integrations/radio-io';
 import type { SerialPortLike } from '@integrations/radio-io';
 
 import { DesignSystemV2Provider } from '../../../components/v2/index.ts';
@@ -19,7 +19,7 @@ import {
   INITIAL_FIRMWARE_WIZARD_STATE,
   type FirmwareWizardState,
 } from '../firmwareWizardState.ts';
-import FlashStep, { RETRY_OTHER_FILE_LABEL } from './FlashStep.tsx';
+import FlashStep from './FlashStep.tsx';
 
 vi.mock('../../../services/firmwareFlash.ts', () => ({
   grantFirmwarePort: vi.fn(),
@@ -57,7 +57,6 @@ const imageFor = (layout: string, o: { reported?: boolean; base?: string } = {})
     verifyHint: 'x',
   }) as unknown as PreparedFirmwareImage;
 const L1_IMAGE = imageFor('L1');
-const L2_IMAGE = imageFor('L2');
 
 /** The loader's 0x8F as the flash service returns it: typed, with the loader having run. */
 const OTHER_LAYOUT_0X8F = {
@@ -71,15 +70,11 @@ const OTHER_LAYOUT_0X8F = {
   startedAt: 'now',
 } as const satisfies FirmwareFlashOutcome;
 
-let latest: FirmwareWizardState;
-
 function Harness({
   loaded = PAIR,
-  layoutRetry = null,
   image = L1_IMAGE,
 }: {
   loaded?: LoadedFirmwarePatch;
-  layoutRetry?: FirmwareWizardState['layoutRetry'];
   image?: PreparedFirmwareImage;
 }) {
   const [state, dispatch] = useReducer(firmwareWizardReducer, {
@@ -91,15 +86,11 @@ function Harness({
     stock: STOCK,
     image,
     reinstallConfirmed: true,
-    layoutRetry,
     checks: { risk: true, battery: true, cable: true, otherApps: true },
     probe: { summary: 'probe ok' },
     safetyBackupSerial: 'SERIAL-1234',
     safetyBackup: { kind: 'saved', radioKey: 'SERIAL-1234', summary: 'saved' },
   } satisfies FirmwareWizardState);
-  useEffect(() => {
-    latest = state;
-  }, [state]);
   return (
     <DesignSystemV2Provider>
       {state.step === 'flash' && state.image ? (
@@ -137,8 +128,6 @@ async function flashWith(outcome: FirmwareFlashOutcome) {
   await screen.findByTestId('firmware-flash-summary');
 }
 
-const RETRY = RETRY_OTHER_FILE_LABEL;
-
 beforeEach(() => {
   vi.mocked(flash.runFirmwareFlash).mockReset();
   vi.mocked(flash.prepareFlash).mockReset();
@@ -146,152 +135,25 @@ beforeEach(() => {
 });
 
 describe('FlashStep: a refusal before anything was installed', () => {
-  it('a loader 0x8F shows "Nothing was installed", not "Recover the radio", and offers the L2 file', async () => {
+  it('a before-install refusal never offers or prepares another layout', async () => {
     show(<Harness />);
     await flashWith(OTHER_LAYOUT_0X8F);
     expect(screen.getByText('Nothing was installed')).toBeInTheDocument();
-    expect(screen.getByText(OTHER_LAYOUT_0X8F.message)).toBeInTheDocument();
     expect(screen.queryByText('Recover the radio')).toBeNull();
-    expect(screen.queryByText(/Don't keep power-cycling the radio/)).toBeNull();
-    expect(screen.getByRole('button', { name: RETRY })).toBeInTheDocument();
-    // The flash layout is an internal detail (#1670): the user is told about their radio's firmware.
-    expect(screen.getByText(/this file isn't for your radio's firmware/)).toBeInTheDocument();
-    expect(screen.queryByText(/flash layout|the L2 file/)).toBeNull();
-    // The progress dialog's plain Retry would resend the refused file: not offered here.
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-    // Nothing is prepared or sent until the operator asks.
+    expect(screen.getByText(/Check the radio details/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Enter update mode again with/ })).toBeNull();
     expect(flash.prepareFlash).not.toHaveBeenCalled();
-    expect(flash.runFirmwareFlash).toHaveBeenCalledTimes(1);
   });
 
-  it('an app 0x83 before cmd 4 (radio untouched) offers the L2 file and prepares it', async () => {
-    vi.mocked(flash.prepareFlash).mockResolvedValue(L2_IMAGE);
+  it('an app 0x83 before installation shows nothing installed without recovery guidance', async () => {
     show(<Harness />);
     await flashWith({
       ...OTHER_LAYOUT_0X8F,
-      radioTouched: false,
-      message:
-        "The file isn't for this radio's firmware; the radio refused it before installing anything.",
+      message: 'The app refused the file before installation.',
     });
     expect(screen.getByText('Nothing was installed')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: RETRY }));
-    await waitFor(() => expect(flash.prepareFlash).toHaveBeenCalled());
-    expect(vi.mocked(flash.prepareFlash).mock.calls[0]![4]).toBe('L2');
-  });
-
-  it('the retry prepares the L2 file through the interlocks and goes back to update mode, keeping the ticks', async () => {
-    vi.mocked(flash.prepareFlash).mockResolvedValue(L2_IMAGE);
-    show(<Harness />);
-    await flashWith(OTHER_LAYOUT_0X8F);
-    fireEvent.click(screen.getByRole('button', { name: RETRY }));
-    await waitFor(() => expect(latest.step).toBe('updateMode'));
-    // prepareFlash runs the updater's interlocks (checkImage); the partner's layout is the radio's for this prepare.
-    const [radioId, stock, choice, loaded, radioLayout, radioBuild, confirmed, reported, base] =
-      vi.mocked(flash.prepareFlash).mock.calls[0]!;
-    expect([radioId, stock, choice, loaded]).toEqual([
-      'baofeng-uv5rmini',
-      STOCK,
-      latest.choice,
-      PAIR,
-    ]);
-    expect(radioLayout).toBe('L2');
-    expect(radioBuild).toBe('mm9pdy-L1-0.9.0');
-    expect(confirmed).toBe(false);
-    expect(reported).toBe(true);
-    // A reported code base stands: the interlocks refuse the retry if it would change it.
-    expect(base).toBe('nrf-v0.04');
-    expect(latest.image).toBe(L2_IMAGE);
-    expect(latest.layoutRetry).toEqual({ from: 'L1', to: 'L2', toBase: 'nrf-v0.27' });
-    expect(latest.reinstallConfirmed).toBe(false);
-    expect(latest.checks).toEqual({ risk: true, battery: true, cable: true, otherApps: true });
-    expect(latest.probe).toEqual({ summary: 'probe ok' });
-    expect(latest.safetyBackup?.kind).toBe('saved');
-    // Nothing more was sent: the operator re-enters update mode and presses Connect.
-    expect(flash.runFirmwareFlash).toHaveBeenCalledTimes(1);
-  });
-
-  it('an interlock refusal of the L2 file stops the retry: nothing is sent and the step stays', async () => {
-    vi.mocked(flash.prepareFlash).mockRejectedValue(
-      new RadioInterlockError('This image changes the radio’s flash outside its area.'),
-    );
-    show(<Harness />);
-    await flashWith(OTHER_LAYOUT_0X8F);
-    fireEvent.click(screen.getByRole('button', { name: RETRY }));
-    expect(
-      await screen.findByText(/outside its area\. Nothing was sent to the radio\./),
-    ).toBeInTheDocument();
-    expect(latest.step).toBe('flash');
-    expect(latest.image).toBe(L1_IMAGE);
-    expect(latest.layoutRetry).toBeNull();
-  });
-
-  it('a stock radio retries L2 to L1 and L1 to L2, each prepared on the partner file own base', async () => {
-    for (const [from, to] of [
-      ['L2', 'L1'],
-      ['L1', 'L2'],
-    ] as const) {
-      const refused = imageFor(from, { reported: false });
-      const next = imageFor(to, { reported: false });
-      vi.mocked(flash.prepareFlash).mockReset().mockResolvedValue(next);
-      vi.mocked(flash.runFirmwareFlash).mockReset();
-      const view = show(<Harness image={refused} />);
-      await flashWith({ ...OTHER_LAYOUT_0X8F, image: refused });
-      fireEvent.click(screen.getByRole('button', { name: RETRY }));
-      await waitFor(() => expect(latest.step).toBe('updateMode'));
-      const call = vi.mocked(flash.prepareFlash).mock.calls[0]!;
-      expect(call[4]).toBe(to);
-      // The radio's answers were wrong; the partner is picked and prepared on its own base.
-      expect(call[8]).toBe(NRF_BASE[to]);
-      expect(latest.layoutRetry).toEqual({ from, to, toBase: NRF_BASE[to] });
-      view.unmount();
-    }
-  });
-
-  it("a stock radio is offered today's other file even though the two bases differ in suffix", async () => {
-    const today: LoadedFirmwarePatch = {
-      ...fileFor('L1', 'nrfb-v0.04'),
-      otherLayouts: [fileFor('L2', 'nrf-v0.27')],
-    };
-    const refused = imageFor('L1', { reported: false, base: 'nrfb-v0.04' });
-    const next = imageFor('L2', { reported: false, base: 'nrf-v0.27' });
-    vi.mocked(flash.prepareFlash).mockResolvedValue(next);
-    show(<Harness loaded={today} image={refused} />);
-    await flashWith({ ...OTHER_LAYOUT_0X8F, image: refused });
-    fireEvent.click(screen.getByRole('button', { name: RETRY }));
-    await waitFor(() => expect(latest.step).toBe('updateMode'));
-    const call = vi.mocked(flash.prepareFlash).mock.calls[0]!;
-    expect(call[4]).toBe('L2');
-    expect(call[7]).toBe(false);
-    expect(call[8]).toBe('nrf-v0.27');
-  });
-
-  it('a radio that reported its own base is not offered the other suffix', async () => {
-    const today: LoadedFirmwarePatch = {
-      ...fileFor('L1', 'nrfb-v0.04'),
-      otherLayouts: [fileFor('L2', 'nrf-v0.27')],
-    };
-    const refused = imageFor('L1', { reported: true, base: 'nrfb-v0.04' });
-    show(<Harness loaded={today} image={refused} />);
-    await flashWith({ ...OTHER_LAYOUT_0X8F, image: refused });
-    expect(screen.getByText('Nothing was installed')).toBeInTheDocument();
-    expect(screen.getByText(/This release has no other file for this radio/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Enter update mode again with/ })).toBeNull();
+    expect(screen.queryByText('Recover the radio')).toBeNull();
     expect(flash.prepareFlash).not.toHaveBeenCalled();
-  });
-
-  it('a release with no file for the other layout says so and offers nothing', async () => {
-    show(<Harness loaded={fileFor('L1')} />);
-    await flashWith(OTHER_LAYOUT_0X8F);
-    expect(screen.getByText('Nothing was installed')).toBeInTheDocument();
-    expect(screen.getByText(/This release has no other file for this radio/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Enter update mode again with/ })).toBeNull();
-  });
-
-  it('is offered once per flash: after the retry, a second refusal offers nothing', async () => {
-    show(<Harness image={L2_IMAGE} layoutRetry={{ from: 'L1', to: 'L2' }} />);
-    await flashWith({ ...OTHER_LAYOUT_0X8F, image: L2_IMAGE });
-    expect(screen.getByText(/refused both of this release's files for it/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Enter update mode again with/ })).toBeNull();
   });
 
   it('a loader 0x90 is not "nothing installed": no other file is offered', async () => {

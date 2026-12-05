@@ -7,17 +7,9 @@ import {
   syntheticUv5rMiniVariantRelease,
 } from './__fixtures__/syntheticReleases.ts';
 import { UV5RMINI_STOCK_FIRMWARE } from '../../radios/baofeng/uv-5r-mini/firmware.ts';
-import { uv5rMiniVariantOfBase } from '../../radios/baofeng/uv-5r-mini/radioInfo.ts';
-import {
-  fileBase,
-  layoutFiles,
-  loadedBases,
-  loadedLayouts,
-  partnerFor,
-  patchForLayout,
-} from './layouts.ts';
+import { layoutFiles, loadedBases, loadedLayouts, patchForLayout } from './layouts.ts';
 import { createPublishedFirmwareReleaseSource } from './publishedSource.ts';
-import type { LoadedFirmwarePatch, PublishedFirmwareRelease } from './types.ts';
+import type { PublishedFirmwareRelease } from './types.ts';
 import { createUserPatchSource, NOT_ONE_RELEASE } from './userPatchSource.ts';
 
 const MINI = 'baofeng-uv5rmini';
@@ -55,8 +47,6 @@ describe('published release with one row per flash layout', () => {
     expect(forL2.sha256).toBe(l2.patchSha256);
     expect(forL2.otherLayouts?.map((f) => f.layout)).toEqual(['L1']);
     expect(patchForLayout(loaded, 'L1')!.sha256).toBe(l1.patchSha256);
-    expect(partnerFor(loaded, 'L2')!.sha256).toBe(l1.patchSha256);
-    expect(partnerFor(loaded, 'L1')!.sha256).toBe(l2.patchSha256);
   });
 
   it("says which stock versions a release's rows are on, in the radio's stock order", async () => {
@@ -98,7 +88,6 @@ describe('published release with one row per flash layout', () => {
     ]).loadPatch(MINI, '9.9.9');
     expect(loaded.layout).toBe('L2');
     expect(loaded.otherLayouts).toBeUndefined();
-    expect(partnerFor(loaded, 'L2')).toBeUndefined();
     expect(patchForLayout(loaded, 'L1')).toBeUndefined();
   });
 
@@ -146,32 +135,6 @@ describe('published release with one row per flash layout', () => {
       ),
     );
     expect(bare.message).toMatch(/its patch names other, but it is built on synthetic/);
-  });
-
-  it('offers a retry partner only of the same variant (NRF or NRFB)', () => {
-    const file = (layout: string, base: string) =>
-      ({ layout, parsed: { description: { base } } }) as unknown as LoadedFirmwarePatch;
-    const variantOfBase = uv5rMiniVariantOfBase;
-    // Today's bases: L1 is NRFB v0.04 and L2 is NRF v0.27, so the partner always crosses the suffix: none.
-    const today: LoadedFirmwarePatch = {
-      ...file('L1', 'nrfb-v0.04'),
-      otherLayouts: [file('L2', 'nrf-v0.27')],
-    };
-    expect(partnerFor(today, 'L2', { refusedBase: 'nrf-v0.27', variantOfBase })).toBeUndefined();
-    expect(partnerFor(today, 'L1', { refusedBase: 'nrfb-v0.04', variantOfBase })).toBeUndefined();
-    // A same-suffix pair (a future NRF v0.04 base) is a partner, both ways.
-    const nrf: LoadedFirmwarePatch = {
-      ...file('L1', 'nrf-v0.04'),
-      otherLayouts: [file('L2', 'nrf-v0.27'), file('L2', 'nrfb-v0.27')],
-    };
-    expect(fileBase(partnerFor(nrf, 'L2', { refusedBase: 'nrf-v0.27', variantOfBase })!)).toBe(
-      'nrf-v0.04',
-    );
-    expect(fileBase(partnerFor(nrf, 'L1', { refusedBase: 'nrf-v0.04', variantOfBase })!)).toBe(
-      'nrf-v0.27',
-    );
-    // An unknown refused base gives no partner.
-    expect(partnerFor(nrf, 'L2', { variantOfBase })).toBeUndefined();
   });
 
   it('refuses a row whose layout disagrees with its build name', async () => {
@@ -298,7 +261,6 @@ describe('user patch files, one per flash layout', () => {
     const [summary] = await source.listReleases(MINI, { includeRc: true });
     const loaded = await source.loadPatch(MINI, summary!.key);
     expect(loaded.layout).toBe('L2');
-    expect(partnerFor(loaded, 'L2')).toBeUndefined();
   });
 
   it('refuses two files of the same layout', async () => {

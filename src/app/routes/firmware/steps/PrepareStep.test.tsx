@@ -6,8 +6,6 @@ import type { LoadedFirmwarePatch } from '@core/firmware/releases/types.ts';
 import type { PreparedFirmwareImage } from '@core/services/firmware/prepareFirmwareImage.ts';
 import { getFirmwareUpdater, RadioInterlockError } from '@integrations/radio-io';
 
-import { DEVELOPER_MODE_KEY, setDeveloperMode } from '@integrations/preferences/developerMode.ts';
-
 import { DesignSystemV2Provider } from '../../../components/v2/index.ts';
 import * as flash from '../../../services/firmwareFlash.ts';
 import type { VerifiedStockFirmware } from '../../../services/firmwareFlash.ts';
@@ -111,76 +109,6 @@ beforeEach(() => {
   });
 });
 
-describe('PrepareStep: after the radio refused one layout before installing anything', () => {
-  it("prepares the other layout's file, says why, and runs the checks for it", async () => {
-    vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
-    render(
-      <Harness
-        updater={MINI}
-        start={{
-          radioRead: {
-            kind: 'report',
-            answer: { kind: 'layout', layout: 'L1', reported: true },
-          },
-          layoutRetry: { from: 'L1', to: 'L2' },
-        }}
-      />,
-    );
-    expect(
-      screen.getByText(
-        "The radio refused the first file before installing anything, so Studio prepares this release's other file for it.",
-      ),
-    ).toBeInTheDocument();
-    expect(await screen.findByText(/Ready to flash: L2 build/)).toBeInTheDocument();
-    expect(lastPrepare()[4]).toBe('L2');
-  });
-
-  it('with developer mode on, the retry banner names the refused and the next flash layout', async () => {
-    setDeveloperMode(true);
-    try {
-      vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
-      render(
-        <Harness
-          updater={MINI}
-          start={{
-            radioRead: {
-              kind: 'report',
-              answer: { kind: 'layout', layout: 'L1', reported: true },
-            },
-            layoutRetry: { from: 'L1', to: 'L2' },
-          }}
-        />,
-      );
-      expect(
-        screen.getByText(
-          "The radio refused the first file before installing anything, so Studio prepares this release's other file for it (L1 refused, L2 next).",
-        ),
-      ).toBeInTheDocument();
-      expect(await screen.findByText(/Ready to flash: L2 build/)).toBeInTheDocument();
-      expect(lastPrepare()[4]).toBe('L2');
-    } finally {
-      localStorage.removeItem(DEVELOPER_MODE_KEY);
-    }
-  });
-
-  it("a stock radio's retry is prepared on the partner file's base, not the answered one", async () => {
-    vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
-    render(
-      <Harness
-        updater={MINI}
-        start={{
-          radioRead: { kind: 'none' },
-          radioInfo: { firmware: 'V0.27', suffix: 'NRF', hardware: 'V1.7' },
-          layoutRetry: { from: 'L2', to: 'L1', toBase: 'nrf-v0.04' },
-        }}
-      />,
-    );
-    expect(await screen.findByText(/Ready to flash: L1 build/)).toBeInTheDocument();
-    expect(lastPrepare()[4]).toBe('L1');
-    expect(lastPrepare()[8]).toBe('nrf-v0.04');
-  });
-});
-
 describe('PrepareStep: a radio with one layout', () => {
   it('asks nothing and reads nothing', async () => {
     vi.mocked(flash.prepareFlash).mockResolvedValue({
@@ -229,16 +157,16 @@ describe('PrepareStep: the radio check, read-only (#1670)', () => {
         updater={MINI}
         start={{
           radioRead: { kind: 'none' },
-          radioInfo: { firmware: '', suffix: 'NRF', hardware: 'V1.7' },
+          radioInfo: { firmware: 'V0.27', suffix: 'NRF', hardware: 'V1.7' },
         }}
       />,
     );
     expect(screen.getByText('Your radio, as you answered:')).toBeInTheDocument();
-    expect(screen.queryByText(/Radio Info: Firmware/)).toBeNull();
+    expect(screen.getByText('Radio Info: Firmware: V0.27')).toBeInTheDocument();
     expect(screen.getByText('Suffix: NRF')).toBeInTheDocument();
     expect(screen.getByText('Radio Info: Hardware: V1.7')).toBeInTheDocument();
     expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
-    expect(await screen.findByText(/Ready to flash: L1 build/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ready to flash: L2 build/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Check your radio again' }));
     expect(latest.step).toBe('check');
   });
@@ -264,7 +192,7 @@ describe('PrepareStep: the radio check, read-only (#1670)', () => {
         updater={MINI}
         start={{
           radioRead: { kind: 'none' },
-          radioInfo: { firmware: '', suffix: 'Other', hardware: 'V1.7' },
+          radioInfo: { firmware: 'V0.27', suffix: 'Other', hardware: 'V1.7' },
         }}
       />,
     );

@@ -67,7 +67,7 @@ export type Uv5rMiniRadioReport =
     }
   | {
       readonly kind: 'report';
-      readonly layout: 'L1' | 'L2';
+      readonly layout: 'L1' | 'L2' | 'L3';
       /** The suffix the start-up screen shows after `5RMINI` (`NRF`, `NRFB`). */
       readonly suffix: string;
       /** Radio Info's Firmware line (`V0.27`, `V0.04`). */
@@ -167,9 +167,10 @@ export function decodeUv5rMiniRadioReport(bytes: Uint8Array): Uv5rMiniRadioRepor
   const name = readName(bytes);
   const known = LAYOUTS.find((l) => l.vmStart === vmStart && l.vmSize === vmSize);
   if (!known) return { kind: 'unknownLayout', vmStart, vmSize, name };
+  const stock = uv5rMiniStockBase(strings.suffix, strings.version, strings.hardware);
   return {
     kind: 'report',
-    layout: known.layout,
+    layout: known.layout === 'L1' && stock?.layout === 'L3' ? 'L3' : known.layout,
     suffix: strings.suffix,
     version: strings.version,
     hardware: strings.hardware,
@@ -236,12 +237,15 @@ export function uv5rMiniLayoutFromReport(report: Uv5rMiniRadioReport): RadioLayo
       if (!isUv5rMiniHardwareProven(report.hardware)) {
         return { kind: 'refused', message: UV5RMINI_RADIO_INFO_REFUSAL };
       }
-      const stock = uv5rMiniStockBase(report.suffix, report.version);
+      const stock = uv5rMiniStockBase(report.suffix, report.version, report.hardware);
       if (!stock) {
         return {
           kind: 'refused',
           message: UV5RMINI_NO_BUILD_FOR_RADIO(report.suffix, report.version),
         };
+      }
+      if (stock.layout === 'L3' && report.layout !== 'L3') {
+        return { kind: 'refused', message: UV5RMINI_UNKNOWN_LAYOUT_REFUSAL };
       }
       // A variant build name (`v0.27-NRF-1.0.1`) names its base by its prefix: it must be the strings' base. A legacy
       // name (`mm9pdy-L2-…`), or none, says nothing about the base.

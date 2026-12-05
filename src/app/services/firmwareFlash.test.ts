@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FirmwareError } from '@core/firmware/errors.ts';
+import type { LoadedFirmwarePatch } from '@core/firmware/releases/types.ts';
 import type { PreparedFirmwareImage } from '@core/services/firmware/prepareFirmwareImage.ts';
 import { RADIO_SAFETY_BACKUP_KEY } from '@integrations/persistence/radioSafetyBackupRecords.ts';
 import * as radioIo from '@integrations/radio-io';
@@ -14,6 +15,9 @@ import {
 
 import {
   formatFirmwareFlashSummary,
+  prepareFlash,
+  releaseHasFileForLayout,
+  type VerifiedStockFirmware,
   grantFirmwarePort,
   grantFirmwarePreflightPort,
   grantFirmwareRadioReportPort,
@@ -127,6 +131,16 @@ function run() {
 describe('runFirmwareFlash', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('refuses an invalid image before opening the port or identifying', async () => {
+    fakeUpdater.checkImage.mockImplementationOnce(() => {
+      throw new Error('crossed image');
+    });
+    const outcome = await run();
+    expect(outcome.ok).toBe(false);
+    expect(radioIo.openWebSerialPipe).not.toHaveBeenCalled();
+    expect(fakeUpdater.identify).not.toHaveBeenCalled();
   });
 
   it('identifies, flashes and closes the pipe', async () => {
@@ -683,5 +697,37 @@ describe('the transport seam (Web Serial or the Android app)', () => {
     expect(radioIo.openWebSerialPipe).not.toHaveBeenCalled();
     expect(radioIo.openCapacitorSerialPipe).not.toHaveBeenCalled();
     expect(fakeSafety.run).not.toHaveBeenCalled();
+  });
+});
+
+describe('early exact-base guard', () => {
+  it('refuses crossed layout-less local and to-stock patches before building', async () => {
+    for (const [radioBase, fileBase, layout] of [
+      ['nrfb-v0.04', 'nrfb-v0.05', 'L1'],
+      ['nrfb-v0.05', 'nrfb-v0.04', 'L3'],
+    ] as const) {
+      const loaded = {
+        parsed: { description: { base: fileBase } },
+        provenance: 'unreviewed',
+      } as unknown as LoadedFirmwarePatch;
+      expect(releaseHasFileForLayout(loaded, layout, radioBase)).toBe(false);
+      expect(releaseHasFileForLayout(loaded, layout, fileBase)).toBe(true);
+      expect(releaseHasFileForLayout(loaded, undefined, radioBase)).toBe(false);
+      for (const kind of ['user-patch', 'back-to-stock'] as const) {
+        await expect(
+          prepareFlash(
+            'baofeng-uv5rmini',
+            {} as VerifiedStockFirmware,
+            { kind, file: { name: 'crossed.json', bytes: new Uint8Array() } },
+            loaded,
+            layout,
+            undefined,
+            false,
+            false,
+            radioBase,
+          ),
+        ).rejects.toMatchObject({ code: 'patch-wrong-layout' });
+      }
+    }
   });
 });

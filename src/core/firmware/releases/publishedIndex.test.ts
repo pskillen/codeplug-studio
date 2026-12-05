@@ -170,6 +170,42 @@ describe('parsePublishedReleaseIndex: one row per flash layout', () => {
     ]);
   });
 
+  it('parses the v0.05 row beside the two existing 1.1.0 rows', async () => {
+    const variants = await Promise.all(
+      (['nrf-v0.27', 'nrfb-v0.04', 'nrfb-v0.05'] as const).map((base) =>
+        syntheticUv5rMiniVariantRelease({ base, version: '1.1.0' }),
+      ),
+    );
+    const rows = parsePublishedReleaseIndex(
+      { format: 1, releases: variants.map((v) => entryOf(v.row)) },
+      { descriptors: [variants[0]!.descriptor], loadPatchBytes: async () => new Uint8Array() },
+    );
+    expect(rows.map((r) => [r.base, r.layout])).toEqual([
+      ['nrf-v0.27', 'L2'],
+      ['nrfb-v0.04', 'L1'],
+      ['nrfb-v0.05', 'L3'],
+    ]);
+  });
+
+  it('an older descriptor skips the new stock version and retains other rows', async () => {
+    const variants = await Promise.all(
+      (['nrf-v0.27', 'nrfb-v0.04', 'nrfb-v0.05'] as const).map((base) =>
+        syntheticUv5rMiniVariantRelease({ base, version: '1.1.0' }),
+      ),
+    );
+    const d = variants[0]!.descriptor;
+    const rows = parsePublishedReleaseIndex(
+      { format: 1, releases: variants.map((v) => entryOf(v.row)) },
+      {
+        descriptors: [
+          { ...d, alsoAccepts: d.alsoAccepts!.filter((v) => v.baseName !== 'nrfb-v0.05') },
+        ],
+        loadPatchBytes: async () => new Uint8Array(),
+      },
+    );
+    expect(rows.map((r) => r.base)).toEqual(['nrf-v0.27', 'nrfb-v0.04']);
+  });
+
   it("takes a row's missing base from its stock version, and refuses a row whose base can't be told", async () => {
     const nrfb = await syntheticUv5rMiniVariantRelease({ base: 'nrfb-v0.04' });
     const bare: Record<string, unknown> = { ...entryOf(nrfb.row) };
@@ -214,8 +250,8 @@ describe('parsePublishedReleaseIndex: one row per flash layout', () => {
     expect(messageOf(() => parse({ ...entryOf(l1.row), layout: 'V4' }))).toMatch(
       /baofeng-uv5rmini 9\.9\.9: V4 is not a release layout/,
     );
-    expect(messageOf(() => parse({ ...entryOf(l1.row), layout: 'L3' }))).toMatch(
-      /L3 is not a release layout/,
+    expect(messageOf(() => parse({ ...entryOf(l1.row), layout: 'L9' }))).toMatch(
+      /L9 is not a release layout/,
     );
     expect(messageOf(() => parse({ ...entryOf(l1.row), layout: 7 }))).toMatch(/bad layout/);
   });

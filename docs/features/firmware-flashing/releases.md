@@ -19,6 +19,8 @@ nothing is stored. The index is fetched once per page load; a failure is not kep
 When the index can't be fetched, stock and a patch file from disk still work (a dropped file then can't be matched to
 a published release, so it is treated as unreviewed).
 
+On the wizard's first step, on the Mini's Your radio step, and above the release browser, the compatibility table uses this cached index and the existing final-release ordering. Rows from a descriptor's `stock.compatibility` (the Mini's stock bases) match the exact radio ID and base; other models show their descriptor stock version. A final version is shown when available, “Not yet” when no final matches, and an availability error when the index cannot be loaded. The table does not download patches.
+
 A new firmware release reaches Studio users as soon as it is published there. No Studio release is needed.
 
 ## Index format (format 1)
@@ -52,7 +54,7 @@ The public repository generates it from each release's patch and sidecar notes (
 
 ### UV-5R Mini rows: one per stock base and version
 
-Each UV-5R Mini stock base (`nrf-v0.27`, `nrfb-v0.04`) is its own **variant**, with its own SemVer line set by its
+Each UV-5R Mini stock base (`nrf-v0.27`, `nrfb-v0.04`, `nrfb-v0.05`) is its own **variant**, with its own SemVer line set by its
 own features. A release is identified by **base and version**, never version alone: the index has one row per base and
 version, and the same version on two bases is two releases. One version means the same user-facing behaviour on every
 variant, so a variant may be behind or ahead of another, and the wizard says so.
@@ -80,7 +82,7 @@ variant, so a variant may be behind or ahead of another, and the wizard says so.
   rows of one version on one base make the index invalid. Studio keys the release `<base>:<version>`
   (`nrf-v0.27:1.0.0`).
 - **The layout comes from verified metadata**: the row's `layout` and the layout of its base in Studio's own table
-  (`nrf-v0.27` → `L2`, `nrfb-v0.04` → `L1`). A downloaded patch must name the row's base and be built on exactly that
+  (`nrf-v0.27` → `L2`, `nrfb-v0.04` → `L1`, `nrfb-v0.05` → `L3`). A downloaded patch must name the row's base and be built on exactly that
   base's pinned stock. The build name only cross-checks: a new-style name (`v0.27-NRF-1.0.1`, `v0.04-NRFB-1.0.0-rc.1`)
   must carry the prefix of that same base and the row's version, with an RC no higher than 9; a legacy name
   (`mm9pdy-L1-…`, `mm9pdy-L2-…`) must carry that base's layout tag; `V4` and any prefix that is no known base are
@@ -92,7 +94,7 @@ variant, so a variant may be behind or ahead of another, and the wizard says so.
   base's releases (`listReleases(radioId, { base })`, or `releasesForBase` over the whole list), so a lower version
   built for the radio is offered over a higher one for another base. Prepare still picks the file on the radio's base
   and layout and never the nearest build. **Back to stock** offers only that base's to-stock patch: one per base,
-  finals first (`publishedToStockChoices`).
+  finals first (`publishedToStockChoices`). Loading a published release fetches rows for its exact base and version only; it does not fetch another base's patch.
 - **Patch files from disk.** A new-style name is checked the same way (its prefix names a base that is the patch's
   `base`, and the patch is built on that base's pinned stock); a PR build with the base's prefix
   (`v0.27-NRF-pr12-gabc12`) is taken on the same terms. Such a file is picked on its own: two files with a variant name

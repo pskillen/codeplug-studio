@@ -16,16 +16,11 @@
  *  I4. Every `flash.bin` byte equals the stock image's byte at the same SoC address, except inside the base's app
  *      windows, and both have the same length. (The per-radio scramble is a keystream XOR by address, so equal stored
  *      bytes at an address are equal plain bytes; Studio never descrambles.)
- *  Layout. When the pinned loader is a layout loader (`L1`, `L2`), the radio's layout is known
- *      (`PreparedFirmwareImage.radioLayout`) and is the loader's. The radio's stock "UPDATE..." stage loses settings on
- *      a crossed pick before the loader can refuse, so this is checked before anything is sent.
- *  To stock. An image whose build name is a base's own name (`nrfb-v0.04`, `nrf-v0.27`) puts the radio back to that
- *      stock: a to-stock image. Its build name is its own `base`; its loader is exactly that base's layout loader
- *      (never a list-carrying one); and I4 tightens to no difference from the stock flash at all, app windows
- *      included. Keyed on the build name, so a patch can't opt out by saying nothing.
- *  Code base. A radio's code base never changes: the image's base is the radio's own code base, which is
- *      the one its radio report names (`radioCodeBase`) or, without a report, the base whose stock runs on the radio's
- *      layout (L1 is v0.04, L2 is v0.27). Checked after the layout check, so a crossed pick still reads as one.
+ *  Layout. The radio's logical layout must match the image independently of the loader. L3 uses the L1 loader.
+ *      A crossed selection must be refused before the stock update stage receives anything.
+ *  To stock. An image named for a base must use that base's loader and match its stock flash exactly.
+ *  Code base. The image must match the radio's identified base. L1 and L3 require exact base evidence because
+ *      their loader is shared. L2 retains its unique-layout fallback. Reported v0.27 on L1 retains its layout.
  *  I7. For a list-carrying loader only: the image's build name is not on its loader's list (a re-flash or a late cut
  *      of an image its loader already lists would leave the radio looping in the loader). A layout loader has no
  *      list, so I7 does not apply to it. Keyed on the pin, never on the patch's descriptive `loader.list`.
@@ -241,22 +236,30 @@ export function checkUv5rMiniImage(
         "Studio doesn't know which firmware this radio runs, so it can't check this file is for it. Nothing was sent.",
       );
     }
-    if (image.radioLayout !== pin.layout) {
+    if ((image.radioLayout === 'L3' ? 'L1' : image.radioLayout) !== pin.layout) {
       throw new RadioInterlockError(UV5RMINI_OTHER_LAYOUT_REFUSAL);
     }
   }
 
-  // Code base: the radio's own, from its report or else from its layout. Never a change. Unknown fails closed.
+  // The shared-loader layouts require exact base evidence; L2 retains its unique layout fallback.
   const radioBase =
     image.radioCodeBase ??
-    (image.radioLayout === undefined
-      ? undefined
-      : Object.values(bases).find((b) => b.loaderLayout === image.radioLayout)?.name);
+    (image.radioLayout === 'L2'
+      ? Object.values(bases).find((b) => b.loaderLayout === 'L2')?.name
+      : undefined);
   if (radioBase === undefined) {
     throw new RadioInterlockError(UV5RMINI_CODE_BASE_UNKNOWN_REFUSAL);
   }
   if (radioBase !== base.name) {
     throw new RadioInterlockError(UV5RMINI_CODE_BASE_CHANGE_REFUSAL(base.name, radioBase));
+  }
+
+  if (
+    image.radioLayout !== undefined &&
+    base.loaderLayout === 'L1' &&
+    image.radioLayout !== base.logicalLayout
+  ) {
+    throw new RadioInterlockError(UV5RMINI_OTHER_LAYOUT_REFUSAL);
   }
 
   // I3: the area.

@@ -15,6 +15,7 @@ import {
 } from '../../components/v2/index.ts';
 import { listOfferedFirmwareUpdaters } from '../../services/firmwareFlashEnvGate.ts';
 import classes from './FirmwareFlasherPage.module.css';
+import FirmwareCompatibilityMatrix from './FirmwareCompatibilityMatrix.tsx';
 import {
   canAdvance,
   firmwareWizardReducer,
@@ -85,6 +86,7 @@ export default function FirmwareFlasherPage() {
         <div className={classes.page}>
           <h1 className={classes.title}>Firmware flasher</h1>
           <FirmwareProjectLink />
+          <FirmwareCompatibilityMatrix offered={offered} />
           <ReleaseBrowser offered={offered} />
         </div>
       </DesignSystemV2Provider>
@@ -150,7 +152,10 @@ export default function FirmwareFlasherPage() {
         </p>
         <FirmwareProjectLink />
         {/* The radio step's cards say it too; from there on the chosen radio's line stays in view (#1670). */}
-        {updater?.stock.supportedRadios && state.step !== 'radio' ? (
+        {/* On "Your radio" the chosen radio's compatibility table says the same, row by row. */}
+        {updater?.stock.supportedRadios &&
+        state.step !== 'radio' &&
+        !(state.step === 'check' && updater.stock.compatibility) ? (
           <p className={classes.description}>Supported: {updater.stock.supportedRadios}</p>
         ) : null}
         <div className={classes.stepperRow}>
@@ -166,6 +171,8 @@ export default function FirmwareFlasherPage() {
           ) : null}
         </div>
         {body}
+        {/* Every offered radio, below the radio cards on the first step only; "Your radio" shows the chosen radio's own. */}
+        {state.step === 'radio' ? <FirmwareCompatibilityMatrix offered={offered} /> : null}
         <div className={classes.actions}>
           <Button
             variant="secondary"

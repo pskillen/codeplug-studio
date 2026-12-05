@@ -39,3 +39,11 @@ export function toStockVariantFor(
   if (base === undefined || buildName !== base) return undefined;
   return stockVariants(d).find((v) => v.baseName !== undefined && v.baseName === base);
 }
+
+/** The descriptor for an identified stock base, if it is registered. */
+export function stockVariantForBase(
+  d: StockFirmwareDescriptor,
+  base: string | undefined,
+): StockFirmwareDescriptor | undefined {
+  return base === undefined ? undefined : stockVariants(d).find((v) => v.baseName === base);
+}

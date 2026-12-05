@@ -53,6 +53,7 @@ export interface FirmwareWizardState {
   readonly riskAccepted: boolean;
   /** Verified stock bytes, in memory only. Kept on back-navigation; cleared when the radio changes. */
   readonly stock: VerifiedStockFirmware | null;
+  readonly stockEpoch: number;
   readonly image: PreparedFirmwareImage | null;
   /** The radio's Radio Info lines, for a radio whose stock descriptor asks for its layout. In memory only. */
   readonly radioInfo: RadioInfoAnswers;
@@ -63,17 +64,6 @@ export interface FirmwareWizardState {
    * warning at Prepare. Cleared whenever the image would change.
    */
   readonly reinstallConfirmed: boolean;
-  /**
-   * Set once the radio refused the file for one flash layout before installing anything and the operator chose the
-   * release's file for the other layout (`from` → `to`). Offered once per flash: while set, no further retry is offered.
-   * Prepare uses `to` as the radio's layout. Cleared whenever the choice, stock or radio answers change.
-   */
-  readonly layoutRetry: {
-    readonly from: string;
-    readonly to: string;
-    /** The stock base of the file prepared for `to`: the radio's base, if the retry is right. */
-    readonly toBase?: string;
-  } | null;
   readonly checks: Readonly<Record<PreflightCheck, boolean>>;
   /** What the selected radio's descriptor asks for on top of the generic checks. */
   readonly radioPreflight: {
@@ -136,19 +126,13 @@ export type FirmwareWizardAction =
     }
   | { type: 'setIncludeRc'; value: boolean }
   | { type: 'setRiskAccepted'; value: boolean }
-  | { type: 'stockVerified'; stock: VerifiedStockFirmware }
-  | { type: 'stockCleared' }
+  | { type: 'stockVerified'; stock: VerifiedStockFirmware; epoch?: number }
+  | { type: 'stockCleared'; epoch?: number }
   | { type: 'imagePrepared'; image: PreparedFirmwareImage }
   | { type: 'imageCleared' }
   | { type: 'setRadioInfo'; patch: Partial<RadioInfoAnswers> }
   | { type: 'radioRead'; status: RadioReadStatus | null }
   | { type: 'setReinstallConfirmed'; value: boolean }
-  /**
-   * The radio refused the image for `from` before installing anything: swap in `image`, the release's other layout's
-   * file, already prepared and checked by the interlocks, and go back to update mode. Keeps the preflight ticks, probe
-   * and safety backup; drops the reinstall confirm. Ignored once a retry has been used.
-   */
-  | { type: 'retryOtherLayout'; from: string; image: PreparedFirmwareImage }
   | { type: 'setCheck'; check: PreflightCheck; value: boolean }
   | { type: 'setRadioCheck'; id: string; value: boolean }
   | { type: 'probePassed'; summary: string }
@@ -177,11 +161,11 @@ export const INITIAL_FIRMWARE_WIZARD_STATE: FirmwareWizardState = {
   includeRc: false,
   riskAccepted: false,
   stock: null,
+  stockEpoch: 0,
   image: null,
   radioInfo: { firmware: '', hardware: '', suffix: '' },
   radioRead: null,
   reinstallConfirmed: false,
-  layoutRetry: null,
   checks: NO_CHECKS,
   radioPreflight: { attestationIds: [], probe: false },
   radioChecks: {},
@@ -267,7 +251,12 @@ export function isRadioIdentified(state: FirmwareWizardState): boolean {
  * answers is dropped, so Firmware offers the radio's own releases again. Never the nearest build instead.
  */
 function dropChoiceNotForRadio(state: FirmwareWizardState): FirmwareWizardState {
-  if (state.choice?.kind !== 'release' && state.choice?.kind !== 'user-patch') return state;
+  if (
+    state.choice?.kind !== 'release' &&
+    state.choice?.kind !== 'user-patch' &&
+    state.choice?.kind !== 'back-to-stock'
+  )
+    return state;
   if (radioCheckAnswer(state, state.radioCheck).unavailable === null) return state;
   return { ...state, choice: null, loadedPatch: null, riskAccepted: false };
 }
@@ -293,13 +282,14 @@ export function firmwareWizardReducer(
       return {
         ...INITIAL_FIRMWARE_WIZARD_STATE,
         radioId: action.radioId,
+        stockEpoch: state.stockEpoch + 1,
         radioCheck: action.radioCheck ?? null,
         choice: action.stockFlashOffered === false ? null : STOCK_CHOICE,
         includeRc: state.includeRc,
         radioPreflight: action.preflight ?? INITIAL_FIRMWARE_WIZARD_STATE.radioPreflight,
       };
     case 'restart':
-      return INITIAL_FIRMWARE_WIZARD_STATE;
+      return { ...INITIAL_FIRMWARE_WIZARD_STATE, stockEpoch: state.stockEpoch + 1 };
     case 'goTo':
       return reachable(state, action.step) ? { ...state, step: action.step } : state;
     case 'next': {
@@ -323,7 +313,6 @@ export function firmwareWizardReducer(
         riskAccepted: false,
         image: null,
         reinstallConfirmed: false,
-        layoutRetry: null,
         checks: NO_CHECKS,
         radioChecks: {},
         probe: null,
@@ -334,24 +323,24 @@ export function firmwareWizardReducer(
     case 'setRiskAccepted':
       return { ...state, riskAccepted: action.value };
     case 'stockVerified':
+      if (action.epoch !== undefined && action.epoch !== state.stockEpoch) return state;
       return {
         ...state,
         stock: action.stock,
         image: null,
         reinstallConfirmed: false,
-        layoutRetry: null,
         checks: NO_CHECKS,
         radioChecks: {},
         probe: null,
         probeSkipped: false,
       };
     case 'stockCleared':
+      if (action.epoch !== undefined && action.epoch !== state.stockEpoch) return state;
       return {
         ...state,
         stock: null,
         image: null,
         reinstallConfirmed: false,
-        layoutRetry: null,
         checks: NO_CHECKS,
         radioChecks: {},
         probe: null,
@@ -361,32 +350,47 @@ export function firmwareWizardReducer(
       return { ...state, image: action.image };
     case 'imageCleared':
       return { ...state, image: null };
-    case 'setRadioInfo':
-      // A new layout means a new image and fresh checks.
+    case 'setRadioInfo': {
+      // Invalidate pending verification whenever the identified base changes.
+      const nextInfo = { ...state.radioInfo, ...action.patch };
+      const oldBase = radioCheckAnswer(state, state.radioCheck).radioCodeBase;
+      const newBase = radioCheckAnswer(
+        { ...state, radioInfo: nextInfo },
+        state.radioCheck,
+      ).radioCodeBase;
       return dropChoiceNotForRadio({
         ...state,
-        radioInfo: { ...state.radioInfo, ...action.patch },
+        radioInfo: nextInfo,
+        stock: oldBase === newBase ? state.stock : null,
+        stockEpoch: oldBase === newBase ? state.stockEpoch : state.stockEpoch + 1,
         image: null,
         reinstallConfirmed: false,
-        layoutRetry: null,
         checks: NO_CHECKS,
         radioChecks: {},
         probe: null,
         probeSkipped: false,
       });
-    case 'radioRead':
+    }
+    case 'radioRead': {
+      const oldBase = radioCheckAnswer(state, state.radioCheck).radioCodeBase;
+      const newBase = radioCheckAnswer(
+        { ...state, radioRead: action.status },
+        state.radioCheck,
+      ).radioCodeBase;
       // A new read (or a cleared one) may mean a new layout or build: a new image and fresh checks.
       return dropChoiceNotForRadio({
         ...state,
         radioRead: action.status,
+        stock: oldBase === newBase ? state.stock : null,
+        stockEpoch: oldBase === newBase ? state.stockEpoch : state.stockEpoch + 1,
         image: null,
         reinstallConfirmed: false,
-        layoutRetry: null,
         checks: NO_CHECKS,
         radioChecks: {},
         probe: null,
         probeSkipped: false,
       });
+    }
     case 'setReinstallConfirmed':
       // The confirm is part of the image: a change rebuilds it, and the checks start again.
       if (action.value === state.reinstallConfirmed) return state;
@@ -399,22 +403,6 @@ export function firmwareWizardReducer(
         probe: null,
         probeSkipped: false,
       };
-    case 'retryOtherLayout': {
-      // Once per flash, and only to an image prepared for a layout other than the refused one.
-      const to = action.image.radioLayout;
-      if (state.layoutRetry || !to || to === action.from) return state;
-      return {
-        ...state,
-        step: 'updateMode',
-        image: action.image,
-        reinstallConfirmed: false,
-        layoutRetry: {
-          from: action.from,
-          to,
-          ...(action.image.baseName ? { toBase: action.image.baseName } : {}),
-        },
-      };
-    }
     case 'setCheck':
       return { ...state, checks: { ...state.checks, [action.check]: action.value } };
     case 'setRadioCheck':

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { stockVariants } from '@core/firmware/stockVariants.ts';
+import { UV5RMINI_STOCK_BASES } from '@core/radios/baofeng/uv-5r-mini/stockBases.ts';
 import { UV5RMINI_STOCK_FIRMWARE } from '@core/radios/baofeng/uv-5r-mini/firmware.ts';
 import { uv5rMiniLayoutFromRadioInfo } from '@core/radios/baofeng/uv-5r-mini/radioInfo.ts';
 import type { PreparedFirmwareImage } from '@core/services/firmware/prepareFirmwareImage.ts';
@@ -72,10 +73,8 @@ function prepared(
   if (o.extraRole) files.extra = new Uint8Array(4);
   const radioId = o.radioId ?? 'baofeng-uv5rmini';
   const baseName = 'base' in o ? o.base : 'nrfb-v0.04';
-  // A radio whose layout isn't given runs the file's own code base unless the test says otherwise (the code-base
-  // check fails closed when Studio knows neither); pass `radioCodeBase: undefined` for a radio Studio knows nothing of.
-  const radioCodeBase =
-    'radioCodeBase' in o ? o.radioCodeBase : 'radioLayout' in o ? undefined : baseName;
+  // Default to explicit matching identity; tests of unknown or crossed identity override it.
+  const radioCodeBase = 'radioCodeBase' in o ? o.radioCodeBase : baseName;
   return {
     radioId,
     provenance: o.provenance ?? 'published',
@@ -310,9 +309,9 @@ describe('checkUv5rMiniImage — layout loaders', () => {
   });
 
   it('a list-carrying loader ignores the radio layout, but not the code base it implies', () => {
-    check(prepared({ radioLayout: 'L1' }));
+    check(prepared({ radioLayout: 'L1', radioCodeBase: 'nrfb-v0.04' }));
     check(prepared({ radioCodeBase: 'nrfb-v0.04' }));
-    expect(() => check(prepared({ radioLayout: 'L2' }))).toThrow(
+    expect(() => check(prepared({ radioLayout: 'L2', radioCodeBase: 'nrf-v0.27' }))).toThrow(
       UV5RMINI_CODE_BASE_CHANGE_REFUSAL('nrfb-v0.04', 'nrf-v0.27'),
     );
   });
@@ -322,7 +321,7 @@ describe('checkUv5rMiniImage — layout loaders', () => {
       UV5RMINI_CODE_BASE_UNKNOWN_REFUSAL,
     );
     // A layout that names no base Studio knows is no better.
-    expect(() => check(prepared({ radioLayout: 'L3' }))).toThrow(
+    expect(() => check(prepared({ radioLayout: 'L3', radioCodeBase: undefined }))).toThrow(
       UV5RMINI_CODE_BASE_UNKNOWN_REFUSAL,
     );
     expect(UV5RMINI_CODE_BASE_UNKNOWN_REFUSAL).toBe(
@@ -337,7 +336,12 @@ describe('checkUv5rMiniImage — a radio code base never changes', () => {
   const change = (file: string, radio: string) => UV5RMINI_CODE_BASE_CHANGE_REFUSAL(file, radio);
 
   it('accepts a file on the code base of the radio, from its layout or from its report', () => {
-    expect(checkWith('L1', prepared({ radioLayout: 'L1', base: 'nrfb-v0.04' }))).not.toThrow();
+    expect(
+      checkWith(
+        'L1',
+        prepared({ radioLayout: 'L1', base: 'nrfb-v0.04', radioCodeBase: undefined }),
+      ),
+    ).toThrow(UV5RMINI_CODE_BASE_UNKNOWN_REFUSAL);
     expect(checkWith('L2', prepared({ radioLayout: 'L2', base: 'nrf-v0.27' }))).not.toThrow();
     expect(
       checkWith(
@@ -349,12 +353,18 @@ describe('checkUv5rMiniImage — a radio code base never changes', () => {
 
   it("refuses a file on the other code base than the radio's layout runs", () => {
     // An L2 (v0.27) radio and a v0.04 app with the L2 loader; an L1 (v0.04) radio and a v0.27 app with the L1 loader.
-    expect(checkWith('L2', prepared({ radioLayout: 'L2', base: 'nrfb-v0.04' }))).toThrow(
-      change('nrfb-v0.04', 'nrf-v0.27'),
-    );
-    expect(checkWith('L1', prepared({ radioLayout: 'L1', base: 'nrf-v0.27' }))).toThrow(
-      change('nrf-v0.27', 'nrfb-v0.04'),
-    );
+    expect(
+      checkWith(
+        'L2',
+        prepared({ radioLayout: 'L2', base: 'nrfb-v0.04', radioCodeBase: 'nrf-v0.27' }),
+      ),
+    ).toThrow(change('nrfb-v0.04', 'nrf-v0.27'));
+    expect(
+      checkWith(
+        'L1',
+        prepared({ radioLayout: 'L1', base: 'nrf-v0.27', radioCodeBase: 'nrfb-v0.04' }),
+      ),
+    ).toThrow(change('nrf-v0.27', 'nrfb-v0.04'));
   });
 
   it('goes by the code base the radio reported, over its layout', () => {
@@ -374,6 +384,43 @@ describe('checkUv5rMiniImage — a radio code base never changes', () => {
     expect(checkWith('L1', prepared({ radioLayout: 'L2', base: 'nrfb-v0.04' }))).toThrow(
       UV5RMINI_OTHER_LAYOUT_REFUSAL,
     );
+  });
+});
+
+describe('shared L1 loader', () => {
+  const guard =
+    (base: string, radioBase: string | undefined, radioLayout: string, toStock: boolean) => () =>
+      checkUv5rMiniImage(
+        prepared({
+          base,
+          radioCodeBase: radioBase,
+          radioLayout,
+          stamp: toStock ? base : 'v0.05-NRFB-1.1.0',
+          radioBuild: 'other',
+        }),
+        [layoutPin('L1')],
+        bases,
+      );
+
+  it('accepts the L3 file on v0.05 with the shared L1 loader', () => {
+    for (const toStock of [false, true])
+      expect(guard('nrfb-v0.05', 'nrfb-v0.05', 'L3', toStock)).not.toThrow();
+  });
+  it('refuses both v0.04/v0.05 crossed images despite their shared loader', () => {
+    for (const toStock of [false, true]) {
+      expect(guard('nrfb-v0.04', 'nrfb-v0.05', 'L3', toStock)).toThrow(RadioInterlockError);
+      expect(guard('nrfb-v0.05', 'nrfb-v0.04', 'L1', toStock)).toThrow(RadioInterlockError);
+    }
+  });
+  it('requires an identified base for the shared-loader layouts', () => {
+    for (const [base, layout] of [
+      ['nrfb-v0.04', 'L1'],
+      ['nrfb-v0.05', 'L3'],
+    ])
+      for (const toStock of [false, true])
+        expect(guard(base!, undefined, layout!, toStock)).toThrow(
+          UV5RMINI_CODE_BASE_UNKNOWN_REFUSAL,
+        );
   });
 });
 
@@ -768,4 +815,16 @@ describe('firmwareUpdate constants', () => {
     b[0x4004 - 0x1000] = 1;
     expect(firstDifferenceOutsideWindows(a, b, V04)).toBe(0x4004 - 0x1000);
   });
+});
+
+it('has interlock bounds for every registered stock row', () => {
+  for (const row of UV5RMINI_STOCK_BASES) {
+    const bounds = UV5RMINI_BASES[row.base];
+    expect(bounds, `Missing interlock bounds for ${row.base}`).toBeDefined();
+    expect(bounds!.logicalLayout).toBe(row.layout);
+    expect(bounds!.stockSha256).toBe(row.sha256);
+    expect(bounds!.windows.length).toBeGreaterThan(0);
+    expect(bounds!.areaEnd).toBeGreaterThan(0);
+    expect(bounds!.layout.recordSector).toBeGreaterThan(bounds!.areaEnd);
+  }
 });

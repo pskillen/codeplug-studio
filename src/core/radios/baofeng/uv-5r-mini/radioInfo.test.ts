@@ -1,32 +1,72 @@
 import { describe, expect, it } from 'vitest';
-
-import { fromHex, RADIO_REPORT_EXAMPLE_HEX } from './__fixtures__/radioReportFrame.ts';
+import { uv5rMiniStockProjection } from './firmware.ts';
 import {
-  normaliseRadioInfoLine,
-  UV5RMINI_HARDWARE_OPTIONS,
-  UV5RMINI_RADIO_INFO_REFUSAL,
-  UV5RMINI_RADIO_INFO_WARNING,
-  UV5RMINI_RADIO_LAYOUT_QUESTION,
-  UV5RMINI_SUFFIX_NOT_SUPPORTED,
-  UV5RMINI_SUFFIX_OPTIONS,
+  uv5rMiniAnswerOptions,
   uv5rMiniLayoutFromRadioInfo,
-  uv5rMiniVariantOfBase,
+  UV5RMINI_RADIO_LAYOUT_QUESTION,
 } from './radioInfo.ts';
+import { UV5RMINI_STOCK_BASES } from './stockBases.ts';
+import { fromHex, RADIO_REPORT_EXAMPLE_HEX } from './__fixtures__/radioReportFrame.ts';
 
-const ask = (suffix: string, hardware: string, firmware = '') =>
-  uv5rMiniLayoutFromRadioInfo({ firmware, suffix, hardware });
-const FIRST = { kind: 'layout', layout: 'L1', codeBase: 'nrfb-v0.04' } as const;
-const REFUSED = { kind: 'refused', message: UV5RMINI_RADIO_INFO_REFUSAL } as const;
+describe('UV-5R Mini radio identity', () => {
+  it('resolves all three stock tuples to their own bases', () => {
+    for (const b of UV5RMINI_STOCK_BASES) {
+      expect(
+        uv5rMiniLayoutFromRadioInfo({
+          suffix: b.suffix,
+          firmware: b.firmware,
+          hardware: b.hardware,
+        }),
+      ).toEqual({ kind: 'layout', layout: b.layout, codeBase: b.base });
+    }
+    expect(
+      uv5rMiniLayoutFromRadioInfo({ suffix: ' nrfb ', firmware: '0.05', hardware: '1.7' }),
+    ).toMatchObject({ kind: 'layout', codeBase: 'nrfb-v0.05' });
+  });
 
-describe('uv5rMiniLayoutFromRadioInfo', () => {
-  it('offers dropdowns of the supported values: suffix and Hardware, and no Firmware line', () => {
-    expect(UV5RMINI_SUFFIX_OPTIONS).toEqual(['NRF', 'NRFB', 'Other']);
-    expect(UV5RMINI_HARDWARE_OPTIONS).toEqual(['V1.7', 'Other']);
-    const q = UV5RMINI_RADIO_LAYOUT_QUESTION;
-    expect(q.omitFirmwareLine).toBe(true);
-    expect(q.firmwareOptions).toBeUndefined();
-    expect(q.suffixOptions).toBe(UV5RMINI_SUFFIX_OPTIONS);
-    expect(q.hardwareOptions).toBe(UV5RMINI_HARDWARE_OPTIONS);
+  it('waits for all three answers and refuses an unlisted tuple', () => {
+    for (const answers of [
+      { suffix: '', firmware: 'V0.05', hardware: 'V1.7' },
+      { suffix: 'NRFB', firmware: '', hardware: 'V1.7' },
+      { suffix: 'NRFB', firmware: 'V0.05', hardware: '' },
+    ]) {
+      expect(uv5rMiniLayoutFromRadioInfo(answers)).toEqual({ kind: 'incomplete' });
+    }
+    expect(
+      uv5rMiniLayoutFromRadioInfo({ suffix: 'NRF', firmware: 'V0.05', hardware: 'V1.7' }),
+    ).toMatchObject({ kind: 'refused' });
+    expect(
+      uv5rMiniLayoutFromRadioInfo({ suffix: 'NRFB', firmware: 'V0.05', hardware: 'Other' }),
+    ).toMatchObject({ kind: 'refused' });
+  });
+
+  it('a synthetic fourth row supplies identity, stock and layout without a new branch', () => {
+    const row = {
+      ...UV5RMINI_STOCK_BASES[0]!,
+      base: 'test-base',
+      suffix: 'TEST',
+      firmware: 'V9.9',
+      hardware: 'V9.8',
+      layout: 'L3' as const,
+      fileName: 'test.ufw',
+    };
+    const rows = [...UV5RMINI_STOCK_BASES, row];
+    expect(
+      uv5rMiniLayoutFromRadioInfo(
+        { suffix: row.suffix, firmware: row.firmware, hardware: row.hardware },
+        rows,
+      ),
+    ).toEqual({ kind: 'layout', layout: row.layout, codeBase: row.base });
+    expect(uv5rMiniAnswerOptions(rows)).toMatchObject({
+      suffix: expect.arrayContaining(['TEST']),
+      firmware: expect.arrayContaining(['V9.9']),
+      hardware: expect.arrayContaining(['V9.8']),
+    });
+    expect(uv5rMiniStockProjection(rows).alsoAccepts.at(-1)).toMatchObject({
+      baseName: row.base,
+      members: [{ fileName: row.fileName }],
+    });
+    expect(uv5rMiniStockProjection(rows).layouts).toContain(row.layout);
   });
 
   it('says where each line is: Hardware on Radio Info, the suffix on the hold-8 start-up screen', () => {
@@ -39,99 +79,14 @@ describe('uv5rMiniLayoutFromRadioInfo', () => {
     );
   });
 
-  it('sends the L1 file first for either known suffix, whatever the Firmware line', () => {
-    expect(ask('NRFB', 'V1.7')).toEqual(FIRST);
-    expect(ask('NRF', 'V1.7')).toEqual(FIRST);
-    expect(ask('NRF', 'V1.7', 'V0.27')).toEqual(FIRST);
-    expect(ask('NRFB', 'V1.7', 'V0.04')).toEqual(FIRST);
-    expect(ask('NRF', 'V1.7', 'Other')).toEqual(FIRST);
-  });
-
-  it('refuses Other, or any unlisted suffix, as not supported', () => {
-    for (const sfx of ['Other', 'NRFC']) {
-      expect(ask(sfx, 'V1.7')).toEqual({
-        kind: 'refused',
-        message: UV5RMINI_SUFFIX_NOT_SUPPORTED,
-      });
-    }
-    expect(ask('Other', 'Other')).toEqual(REFUSED);
-  });
-
-  it('warns without a settings warning: an unknown suffix or Hardware line stops the update', () => {
-    expect(UV5RMINI_RADIO_LAYOUT_QUESTION.warning).toBe(UV5RMINI_RADIO_INFO_WARNING);
-    expect(UV5RMINI_RADIO_INFO_WARNING).toMatch(/suffix and Hardware line the radio shows/);
-    expect(UV5RMINI_RADIO_INFO_WARNING).toMatch(/unknown suffix or Hardware line stops the update/);
-    expect(UV5RMINI_RADIO_INFO_WARNING).toMatch(/sends one file first/);
-    expect(UV5RMINI_RADIO_INFO_WARNING).not.toMatch(/FM presets|volume|settings/);
-    expect(UV5RMINI_RADIO_INFO_WARNING).not.toMatch(/brick/i);
-  });
-
-  it('reads the lines loosely: case, spaces and a missing V', () => {
-    expect(ask('nrfb ', '1.7')).toEqual(FIRST);
-    expect(ask('Nrf', 'v 1.7')).toEqual(FIRST);
-    expect(normaliseRadioInfoLine('v 0.04')).toBe('V0.04');
-  });
-
-  it('refuses a Hardware line not proven, whatever the suffix', () => {
-    for (const hw of ['V1.6', 'V1.8', 'V2.0', 'V0.04', 'Other'] as const) {
-      expect(ask('NRF', hw)).toEqual(REFUSED);
-    }
-    expect(UV5RMINI_RADIO_INFO_REFUSAL).toBe(
-      "Studio hasn't been proven on this radio's Hardware version; nothing was sent.",
-    );
-  });
-
-  it('waits for the suffix and the Hardware line, and does not wait for a Firmware line', () => {
-    expect(ask('', 'V1.7')).toEqual({ kind: 'incomplete' });
-    expect(ask('NRF', ' ')).toEqual({ kind: 'incomplete' });
-    expect(uv5rMiniLayoutFromRadioInfo({ firmware: '', suffix: 'NRF', hardware: 'V1.7' })).toEqual(
-      FIRST,
-    );
-    expect(uv5rMiniLayoutFromRadioInfo({ firmware: 'V0.27', hardware: 'V1.7' })).toEqual({
-      kind: 'incomplete',
-    });
-  });
-
-  it('names the variant of a base by its suffix', () => {
-    expect(uv5rMiniVariantOfBase('nrf-v0.27')).toBe('nrf');
-    expect(uv5rMiniVariantOfBase('nrfb-v0.04')).toBe('nrfb');
-    expect(uv5rMiniVariantOfBase('synthetic')).toBeUndefined();
-  });
-
-  it('asks the suffix and Hardware line, not the Firmware line, and never calls L1/L2 a hardware layout', () => {
+  it('reads the radio report first and asks all three questions for stock', () => {
     const q = UV5RMINI_RADIO_LAYOUT_QUESTION;
-    expect(Object.keys(q).sort()).toEqual(
-      [
-        'firmwareLabel',
-        'hardwareHelp',
-        'hardwareLabel',
-        'hardwareOptions',
-        'intro',
-        'omitFirmwareLine',
-        'report',
-        'resolve',
-        'steps',
-        'suffixHelp',
-        'suffixLabel',
-        'suffixOptions',
-        'warning',
-      ].sort(),
-    );
-    const text = [q.intro, ...q.steps, q.report!.intro, ...q.report!.steps].join(' ');
-    expect(text).not.toMatch(/hardware layout/i);
-    // The flash layout is an internal detail: the user is told about their radio's firmware.
-    expect(text).not.toMatch(/layout/i);
-    expect(text).toMatch(/your radio's firmware/);
-  });
-
-  it('reads the radio report first: a report decides, no report means the question', () => {
-    const resolve = UV5RMINI_RADIO_LAYOUT_QUESTION.report!.resolve;
-    expect(resolve(new Uint8Array(64).fill(0xff))).toBeNull();
-    const example = fromHex(RADIO_REPORT_EXAMPLE_HEX);
-    expect(resolve(example)).toMatchObject({
+    expect(q.omitFirmwareLine).not.toBe(true);
+    expect(q.firmwareOptions).toEqual(uv5rMiniAnswerOptions().firmware);
+    expect(q.report!.resolve(new Uint8Array(64).fill(0xff))).toBeNull();
+    expect(q.report!.resolve(fromHex(RADIO_REPORT_EXAMPLE_HEX))).toMatchObject({
       kind: 'layout',
       layout: 'L2',
-      build: 'mm9pdy-L2-0.2.0-rc.1',
     });
   });
 });

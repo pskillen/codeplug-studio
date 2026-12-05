@@ -46,6 +46,7 @@ export function verifiedStockForBase(
 export interface ResolveStockContext {
   /** Every other radio's descriptor, for 'stock-wrong-radio'. */
   readonly otherDescriptors: readonly StockFirmwareDescriptor[];
+  readonly expectedBase?: string;
   /** Known patched results (later: from the release catalog), for 'stock-is-patched'. */
   readonly knownPatchedResults?: readonly KnownPatchedResult[];
 }
@@ -83,13 +84,19 @@ function wrongRadioError(
   );
 }
 
-async function scanZip(bytes: Uint8Array, wanted: ReadonlySet<string>): Promise<ZipScan> {
+async function scanZip(
+  bytes: Uint8Array,
+  wanted: ReadonlySet<string>,
+  variantSizes: ReadonlySet<number>,
+): Promise<ZipScan> {
   const sha256 = await sha256Hex(bytes);
   const entries = new Map<string, Uint8Array[]>();
   let unzipped: Record<string, Uint8Array>;
   try {
     // Only member entries are inflated: large unrelated content (icon packs, manuals) is never decompressed.
-    unzipped = unzipSync(bytes, { filter: (f) => wanted.has(firmwareBasename(f.name)) });
+    unzipped = unzipSync(bytes, {
+      filter: (f) => wanted.has(firmwareBasename(f.name)) || variantSizes.has(f.originalSize),
+    });
   } catch {
     throw new FirmwareError(
       'stock-corrupt-zip',
@@ -113,6 +120,49 @@ export async function resolveStockFirmware(
   context: ResolveStockContext,
 ): Promise<VerifiedStockFirmware> {
   const variants = stockVariants(radioDescriptor);
+  const expected =
+    context.expectedBase === undefined
+      ? undefined
+      : variants.find((v) => v.baseName === context.expectedBase);
+  // One-file variants can be recognised independently of the supplied filename.
+  if (
+    expected &&
+    radioDescriptor.severalStocks &&
+    expected.members.length === 1 &&
+    inputs.length === 1 &&
+    !isZip(inputs[0]!.bytes)
+  ) {
+    const input = inputs[0]!;
+    const hash = await sha256Hex(input.bytes);
+    const match = variants.find(
+      (v) =>
+        v.members.length === 1 &&
+        v.members[0]!.size === input.bytes.length &&
+        v.members[0]!.sha256 === hash,
+    );
+    if (match && match.baseName !== expected.baseName) {
+      throw new FirmwareError(
+        'stock-wrong-version',
+        `This is the ${match.version} stock file. Your radio needs ${expected.members[0]!.fileName}.`,
+      );
+    }
+    if (match) {
+      inputs = [{ ...input, name: expected.members[0]!.fileName }];
+    } else {
+      // Preserve the existing wrong-radio and patched-firmware diagnostics below.
+      const otherMatch = context.otherDescriptors.some((d) =>
+        stockVariants(d).some((v) => v.members.some((m) => m.sha256 === hash)),
+      );
+      const patched = context.knownPatchedResults?.some((k) =>
+        Object.values(k.sha256).includes(hash),
+      );
+      if (!otherMatch && !patched)
+        throw new FirmwareError(
+          'stock-wrong-version',
+          `The file could not be recognised. Your radio needs ${expected.members[0]!.fileName}.`,
+        );
+    }
+  }
   const others = context.otherDescriptors.filter((d) => d.radioId !== radioDescriptor.radioId);
   const ownNames = new Set(variants.flatMap((v) => v.members.map((m) => m.fileName)));
   const otherNames = new Map<string, StockFirmwareDescriptor>();
@@ -132,10 +182,28 @@ export async function resolveStockFirmware(
 
   for (const input of inputs) {
     if (isZip(input.bytes)) {
-      const scan = await scanZip(input.bytes, wanted);
+      const variantSizes = new Set(
+        expected && radioDescriptor.severalStocks
+          ? variants.flatMap((v) => v.members.map((m) => m.size))
+          : [],
+      );
+      const scan = await scanZip(input.bytes, wanted, variantSizes);
       zipHashes.push(scan.sha256);
       for (const [name, list] of scan.entries) {
-        for (const bytes of list) addCandidate(name, { bytes, fromZip: true });
+        for (const bytes of list) {
+          let candidateName = name;
+          if (expected && radioDescriptor.severalStocks) {
+            const hash = await sha256Hex(bytes);
+            const match = variants.find(
+              (v) =>
+                v.members.length === 1 &&
+                v.members[0]!.size === bytes.length &&
+                v.members[0]!.sha256 === hash,
+            );
+            if (match) candidateName = match.members[0]!.fileName;
+          }
+          if (wanted.has(candidateName)) addCandidate(candidateName, { bytes, fromZip: true });
+        }
       }
     } else {
       const name = firmwareBasename(input.name);
@@ -173,10 +241,26 @@ export async function resolveStockFirmware(
   // A radio that takes several stocks gets each supplied version verified on its own; the first is the primary.
   const [first, ...rest] = present.length > 0 ? present : [variants[0]!];
   const primary = await verifyStockVariant(first!, candidates, zipHashes, others, context);
-  if (rest.length === 0) return primary;
+  if (rest.length === 0) {
+    if (expected && primary.descriptor.baseName !== expected.baseName)
+      throw new FirmwareError(
+        'stock-wrong-version',
+        `This is the ${primary.descriptor.version} stock file. Your radio needs ${expected.members[0]!.fileName}.`,
+      );
+    return primary;
+  }
   const more: VerifiedStockFirmware[] = [];
   for (const v of rest)
     more.push(await verifyStockVariant(v, candidates, zipHashes, others, context));
+  if (expected) {
+    const found = [primary, ...more].find((v) => v.descriptor.baseName === expected.baseName);
+    if (!found)
+      throw new FirmwareError(
+        'stock-missing-member',
+        `Your radio needs ${expected.members[0]!.fileName}.`,
+      );
+    return found;
+  }
   return { ...primary, others: more };
 }
 

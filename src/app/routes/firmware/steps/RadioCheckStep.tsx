@@ -1,5 +1,5 @@
 import { NativeSelect } from '@mantine/core';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { FirmwareRadioLayoutQuestion, RadioInfoAnswers } from '@core/firmware/types.ts';
 
@@ -9,6 +9,7 @@ import {
   readFirmwareRadioReport,
 } from '../../../services/firmwareFlash.ts';
 import classes from '../FirmwareFlasherPage.module.css';
+import FirmwareCompatibilityMatrix from '../FirmwareCompatibilityMatrix.tsx';
 import { radioCheckAnswer, radioCheckSetup, type RadioReadStatus } from '../radioCheck.ts';
 import DeveloperOnly from './DeveloperOnly.tsx';
 import type { WizardStepProps } from './stepTypes.ts';
@@ -91,6 +92,14 @@ function RadioInfoLine({
   );
 }
 
+/** One stable list per descriptor, so the table's index fetch runs once per radio, not on every render. */
+const ONE = new WeakMap<WizardStepProps['updater'], readonly WizardStepProps['updater'][]>();
+function offeredOne(updater: WizardStepProps['updater']): readonly WizardStepProps['updater'][] {
+  let list = ONE.get(updater);
+  if (!list) ONE.set(updater, (list = [updater]));
+  return list;
+}
+
 /** Shown when the read found no report: the question below is then asked. */
 const NO_REPORT_NOTE =
   'Studio found no MM9PDY radio report: the radio runs stock firmware, or an MM9PDY build from before the report.';
@@ -111,12 +120,20 @@ function ReadRadio({
   onRead: (status: RadioReadStatus | null) => void;
 }) {
   const [reading, setReading] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const read = async () => {
     setReading(true);
     onRead(null);
     try {
       const port = await grantFirmwareRadioReportPort(radioId);
       const out = await readFirmwareRadioReport({ radioId, port });
+      if (!active.current) return;
       if (!out.ok) {
         onRead({ kind: 'failed', message: out.message });
         return;
@@ -124,12 +141,13 @@ function ReadRadio({
       const answer = report.resolve(out.bytes);
       onRead(answer ? { kind: 'report', answer } : { kind: 'none' });
     } catch (err) {
+      if (!active.current) return;
       onRead({
         kind: 'failed',
         message: err instanceof Error ? err.message : 'The radio was not read.',
       });
     } finally {
-      setReading(false);
+      if (active.current) setReading(false);
     }
   };
   return (
@@ -174,10 +192,20 @@ export default function RadioCheckStep({ state, dispatch, updater }: WizardStepP
   const setup = radioCheckSetup(updater);
   if (!setup) return null;
   const { question, report } = setup;
-  const { answer, asksQuestion, radioLayout, unavailable } = radioCheckAnswer(state, setup);
+  const { answer, asksQuestion, radioLayout, radioCodeBase, unavailable } = radioCheckAnswer(
+    state,
+    setup,
+  );
   return (
     <Panel title="Your radio" sub="Check Studio can update this radio before you find any files.">
       <div className={classes.stack}>
+        {updater.stock.compatibility ? (
+          <FirmwareCompatibilityMatrix
+            offered={offeredOne(updater)}
+            chosen
+            yourBase={radioCodeBase}
+          />
+        ) : null}
         {report ? (
           <ReadRadio
             report={report}

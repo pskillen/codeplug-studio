@@ -11,28 +11,18 @@ Keep them in step.
 
 ## Stock firmware pin
 
-A stock base is one `.ufw` file, member role `ufw`; Studio accepts two bases. The pinned hash, not the user, decides
+A stock base is one `.ufw` file, member role `ufw`; Studio accepts three bases. The pinned hash, not the user, decides
 whether a file is accepted, and a radio whose key doesn't match the file refuses it before anything is written.
 
 | Base         | Version        | File name              | Size          | sha256                                                             |
 | ------------ | -------------- | ---------------------- | ------------- | ------------------------------------------------------------------ |
 | `nrf-v0.27`  | `v0.27 (NRF)`  | `stock-nrf-v0.27.ufw`  | 504,832 bytes | `811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128` |
 | `nrfb-v0.04` | `v0.04 (NRFB)` | `stock-nrfb-v0.04.ufw` | 520,192 bytes | `02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e` |
+| `nrfb-v0.05` | `v0.05 (NRFB)` | `stock-nrfb-v0.05.ufw` | 504,832 bytes | `054bddccd181b615b6f367179fada95f67b4f1b8611153e4f3d2836b86222772` |
 
-**Where the file comes from.** Baofeng publishes no stock firmware for the Mini. The Stock firmware step lists, in
-order:
+**Where the file comes from.** Baofeng publishes no stock firmware for the Mini. For the identified base, the Stock step offers the user's own copy and links the matching unofficial third-party mirror. It names the required file from the table above. When no base is known, the fallback lists the registered sources.
 
-1. **Your own copy:** "If you already have the stock file for your radio's firmware, drop it below. Studio checks it
-   against the pinned hash and refuses any other file."
-2. **Unofficial copy shared by a third party, stock v0.27 (NRF):** a link to `stock-nrf-v0.27.ufw` on mega.nz.
-3. **Unofficial copy shared by a third party, stock v0.04 (NRFB):** a link to `stock-nrfb-v0.04.ufw` on mega.nz.
-
-Each unofficial link is marked "Unofficial, not run by the vendor. Studio checks every file against the pinned hashes
-before using it." and says that Studio only links to it and never downloads it. The host decrypts the file in the
-browser, so there is no direct URL Studio could fetch; Studio never fetches, hosts, mirrors or commits a stock file.
-The links live in one constant, `UV5RMINI_UNOFFICIAL_STOCK_COPIES` in `firmware.ts`: a dead link is a one-line change
-there, and a test checks that no other source file holds them. A download source names the file its link gives
-(`fileName`), so each link reads as its own stock file.
+Each unofficial link says that it is not run by the vendor and that Studio checks the pinned hashes. Studio links to the file but never downloads, hosts, mirrors or commits it. The URLs live in the stock base table (`stockBases.ts`); a test checks that they are not duplicated elsewhere.
 
 The pre-flight asks for a full battery and a dummy load only; there is no "built from this radio" check, since the
 pin decides the file.
@@ -40,17 +30,9 @@ pin decides the file.
 Studio does not flash the plain stock file (`stockFlashOffered: false`); the pins are the bases a release patch is
 checked against. The way back to stock is a to-stock patch (below). Each base's name is on the descriptor
 (`baseName`), matching the base table's keys.
-The patch's `stock` hashes decide which file is the stock, never a user choice, and a patch's `base` must name the
-base whose file hashes to it. The descriptor carries `nrf-v0.27` (the stock of the MM9PDY firmware's 1.0.0 release)
-as its primary version, so the wizard names it first, and `nrfb-v0.04` as `alsoAccepts`.
+The patch's `stock` hashes and its base must agree. The descriptor holds all three pinned variants. Once the radio is identified, the Stock step names only its required file and its matching source. A wrong Mini variant is identified by its hash even when renamed, and the message names the required file. For unrecognised bytes the message names the required file without identifying the supplied file. Changing the identified base clears verified stock and the prepared image.
 
-**One stock per base.** A radio's code base never changes, so a file for `L1` radios is built on `nrfb-v0.04` and one
-for `L2` radios on `nrf-v0.27`. The descriptor sets `severalStocks`: the Stock firmware step takes either file or both at
-once, each verified against its own pin (`VerifiedStockFirmware.others` holds the second). Prepare builds each patch
-on the stock its own `base` names (`verifiedStockForBase`), so a retry's same-suffix file (see Retry partner below)
-is built on its own stock, not the first file's. A file whose base wasn't supplied is refused before anything is
-built: "This file is built on stock v0.27 (NRF), which wasn't supplied. Add stock-nrf-v0.27.ufw at the Stock firmware
-step."
+Each base has its own layout: `nrfb-v0.04` is L1, `nrf-v0.27` is L2 and `nrfb-v0.05` is L3. Prepare requires the stock and patch for the identified base. Legacy local bundles retain their selection by base and layout.
 
 The `nrf-v0.27` file carries **no loader** (`ota.bin` is `0x200` bytes of `0xFF`), by design. A file is accepted as a
 stock base with no loader only when `ota.bin` is blank; anything else in `ota.bin` must still be a well-formed loader
@@ -139,27 +121,28 @@ image is prepared and again as the flash starts; each refusal says nothing was s
 "already installed" warning for a layout loader, which the operator passes with an explicit confirm (below). Code:
 `src/integrations/radio-io/radios/uv5r-mini/firmwareUpdate/` (`interlocks.ts`, `ufw.ts`, `constants.ts`).
 
-| Check             | Refused unless                                                                                                                                                                                                                                                                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Target            | The image is for the UV-5R Mini and the package is exactly one `ufw` file                                                                                                                                                                                                                                                                                |
-| Known build       | The image has a build name (the patch's `build.name`) and is not the plain stock image, which its own loader lists                                                                                                                                                                                                                                       |
-| Container         | The `.ufw` header CRC, file-table CRC and each file's data CRC are good; it holds exactly `flash.bin` (type 0) and `ota.bin` (type 100), both inside the file                                                                                                                                                                                            |
-| Loader            | `ota.bin` holds exactly one entry, `uart_user.bin`, attribute `0x41`, with good CRCs, and the SHA-256 of the packed loader is on the pinned list below                                                                                                                                                                                                   |
-| Base              | The patch's `base` names a base in the table below, and the verified stock hashes to that base's stock file                                                                                                                                                                                                                                              |
-| Area              | `flash.bin` starts at SoC address `0x1000` and ends at or below the base's area end (`0x7C000` for both bases), never past the base's own hard limit (the start of its first per-unit record sector)                                                                                                                                                     |
-| Stock bytes       | `flash.bin` has the stock's length and every byte equals the stock's at the same address, except inside the base's app windows (SoC, half-open), from the table below                                                                                                                                                                                    |
-| Layout            | For a layout loader (`L1`, `L2`): Studio knows the radio's flash layout and it is the loader's. Checked before anything is sent                                                                                                                                                                                                                          |
-| Code base         | The image's `base` is the radio's own code base: the one its [radio report](#the-radio-report) names (`radioCodeBase`), or without a report the base whose stock runs on the radio's layout (`L1` is `nrfb-v0.04`, `L2` is `nrf-v0.27`). Studio never changes a radio's code base. When Studio knows neither, the image is refused. Checked after Layout |
-| Not listed itself | For a list-carrying loader only: the image's build name is not on its loader's list. Flashing it again, or after a cut update, would leave the radio stuck in its loader                                                                                                                                                                                 |
-| To stock          | For a to-stock image (build name is a base's own name): see [Back to stock](#back-to-stock). Its loader and stock-byte rules replace the general ones above, never loosen them                                                                                                                                                                           |
-| Already installed | Checked last. For a list-carrying loader: the build name the radio gives in its [radio report](#the-radio-report), trimmed and compared ignoring case, is not the image's own. For a layout loader this is a warning with an explicit confirm, not a refusal: see [Already installed](#already-installed)                                                |
+| Check             | Refused unless                                                                                                                                                                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target            | The image is for the UV-5R Mini and the package is exactly one `ufw` file                                                                                                                                                                                                                                 |
+| Known build       | The image has a build name (the patch's `build.name`) and is not the plain stock image, which its own loader lists                                                                                                                                                                                        |
+| Container         | The `.ufw` header CRC, file-table CRC and each file's data CRC are good; it holds exactly `flash.bin` (type 0) and `ota.bin` (type 100), both inside the file                                                                                                                                             |
+| Loader            | `ota.bin` holds exactly one entry, `uart_user.bin`, attribute `0x41`, with good CRCs, and the SHA-256 of the packed loader is on the pinned list below                                                                                                                                                    |
+| Base              | The patch's `base` names a base in the table below, and the verified stock hashes to that base's stock file                                                                                                                                                                                               |
+| Area              | `flash.bin` starts at SoC address `0x1000` and ends at or below the base's area end (`0x7C000` for all three bases), never past the base's own hard limit (the start of its first per-unit record sector)                                                                                                 |
+| Stock bytes       | `flash.bin` has the stock's length and every byte equals the stock's at the same address, except inside the base's app windows (SoC, half-open), from the table below                                                                                                                                     |
+| Layout            | Studio checks the radio’s logical layout independently of the loader. Checked before anything is sent                                                                                                                                                                                                     |
+| Code base         | The image must match the exact base identified by the radio report or Radio Info. L1 and L3 share a loader, so that loader cannot identify the base.                                                                                                                                                      |
+| Not listed itself | For a list-carrying loader only: the image's build name is not on its loader's list. Flashing it again, or after a cut update, would leave the radio stuck in its loader                                                                                                                                  |
+| To stock          | For a to-stock image (build name is a base's own name): see [Back to stock](#back-to-stock). Its loader and stock-byte rules replace the general ones above, never loosen them                                                                                                                            |
+| Already installed | Checked last. For a list-carrying loader: the build name the radio gives in its [radio report](#the-radio-report), trimmed and compared ignoring case, is not the image's own. For a layout loader this is a warning with an explicit confirm, not a refusal: see [Already installed](#already-installed) |
 
-**Bases** (keyed by the patch's `base`; the windows are SoC half-open ranges, both also hold `[0x4000, 0x4004)` and `[0x4020, 0x4024)`):
+**Bases** (keyed by the patch's `base`; the windows are SoC half-open ranges, all also hold `[0x4000, 0x4004)` and `[0x4020, 0x4024)`):
 
 | Base         | App window          | Hard limit (record sector) |
 | ------------ | ------------------- | -------------------------- |
 | `nrfb-v0.04` | `[0x4100, 0x7BE1C)` | `0x94000`                  |
 | `nrf-v0.27`  | `[0x4100, 0x7BBC8)` | `0x93000`                  |
+| `nrfb-v0.05` | `[0x4100, 0x7BE4C)` | `0x94000`                  |
 
 The hard limit comes from each base's flash layout, never from one shared constant. A base built on another (a stock
 file plus a small layout patch) is one more row, with its own stock hash, windows and limit.
@@ -170,9 +153,9 @@ are equal plain bytes. Studio never descrambles anything. The stock bytes come f
 
 **Pinned loaders** (SHA-256 over the packed loader bytes). Two kinds:
 
-- **Layout loaders**, one per flash layout. They carry no list of builds. Before it erases the firmware area, each one
+- **Layout loaders**, pinned by loader layout; L1 and L3 share the L1 loader. They carry no list of builds. Before it erases the firmware area, each one
   checks the radio's installed VM, PRCT and BTIF directory entries against its own layout record, and refuses a
-  radio of the other layout with result `0x8F`. The 1.1.0 loaders put the radio's settings back when its settings log fits in one sector (the used part of the live VM bank is at most `0xF3` bytes) before that refusal,
+  radio with a different loader layout with result `0x8F`. The shared L1 loader cannot distinguish L1 from L3 or establish the base. The 1.1.0 loaders put the radio's settings back when its settings log fits in one sector (the used part of the live VM bank is at most `0xF3` bytes) before that refusal,
   and refuse an image that would run past the record's area end with result `0x90` and nothing erased. Studio checks
   only the packed hash; the record is reference. Each loader always builds to the same bytes, so its packed hash is
   its pin. The previous always-write loaders stay pinned so images already built on them still verify.
@@ -183,12 +166,12 @@ are equal plain bytes. Studio never descrambles anything. The stock bytes come f
 - **List-carrying loaders**: the older loaders, each with a list of the builds it may install. They stay pinned so that
   images already built on them still pass the checks.
 
-| Loader  | Packed SHA-256                                                     | Raw / packed size   | Record at | Layout record: VM offset, VM size, VM / PRCT / BTIF header CRCs, area end |
-| ------- | ------------------------------------------------------------------ | ------------------- | --------- | ------------------------------------------------------------------------- |
-| `L1`    | `bb3e038cde0412127992206cb1461b6ce7bc5e21273c1f2b0d2a09a46ca649da` | 18,112 B / 15,848 B | `0xD670`  | `0x95000`, `0x68000`, `0x06D9` / `0xD9BB` / `0xF13A`, area end `0x7C000`  |
-| `L2`    | `957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372` | 18,112 B / 15,848 B | `0xD670`  | `0x94000`, `0x6A000`, `0x2074` / `0x48F9` / `0xF13A`, area end `0x7C000`  |
-| `L1-v2` | `b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd` | 17,904 B / 15,648 B | `0xD5A0`  | `0x95000`, `0x68000`, `0x06D9` / `0xD9BB` / `0xF13A`                      |
-| `L2-v2` | `1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e` | 17,904 B / 15,648 B | `0xD5A0`  | `0x94000`, `0x6A000`, `0x2074` / `0x48F9` / `0xF13A`                      |
+| Loader      | Packed SHA-256                                                     | Raw / packed size   | Record at | Layout record: VM offset, VM size, VM / PRCT / BTIF header CRCs, area end |
+| ----------- | ------------------------------------------------------------------ | ------------------- | --------- | ------------------------------------------------------------------------- |
+| `L1` / `L3` | `bb3e038cde0412127992206cb1461b6ce7bc5e21273c1f2b0d2a09a46ca649da` | 18,112 B / 15,848 B | `0xD670`  | `0x95000`, `0x68000`, `0x06D9` / `0xD9BB` / `0xF13A`, area end `0x7C000`  |
+| `L2`        | `957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372` | 18,112 B / 15,848 B | `0xD670`  | `0x94000`, `0x6A000`, `0x2074` / `0x48F9` / `0xF13A`, area end `0x7C000`  |
+| `L1-v2`     | `b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd` | 17,904 B / 15,648 B | `0xD5A0`  | `0x95000`, `0x68000`, `0x06D9` / `0xD9BB` / `0xF13A`                      |
+| `L2-v2`     | `1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e` | 17,904 B / 15,648 B | `0xD5A0`  | `0x94000`, `0x6A000`, `0x2074` / `0x48F9` / `0xF13A`                      |
 
 **Retired loaders.** The first layout loaders wrote nothing when the radio already held the image's build, and with
 Studio's short images that ended in a read past the file. Studio no longer sends them. An image built with one is
@@ -211,27 +194,22 @@ lists is from before the report) names no build, so that refusal can't fire; the
 | `stock+c4`    | `87f53dec40c4335ec0c38734c7e3ee08af8847e795da15068f5c9ba876939867` | `nrfb-v0.04`, `mm9pdy-0.1.0-rc.1`                          |
 | `stock+c4+w1` | `3ec9a37db41f98bcf9e2b2a75200fd3450ac48807860470f5ca11b08a11724e8` | `nrfb-v0.04`, `mm9pdy-0.1.0-rc.1`, `mm9pdy-pr125-g1c0a9df` |
 
-**Layout match.** `L1` and `L2` are the factory firmware's flash packing, not the board: firmware version and board
+**Layout match.** `L1`, `L2` and `L3` are the factory firmware's flash packing, not the board: firmware version and board
 variant are separate things. The radio's stock app runs the first stage of an update ("UPDATE..."), before any
 loader. The 1.1.0 loader puts the radio's settings back when its settings log fits in one sector (the used part of the live VM bank is at most `0xF3` bytes) and then refuses with `0x8F`; an image that runs past the
 install area is `0x90`, with nothing erased. Studio checks the layout itself, before it sends anything. For an image whose
-loader is `L1` or `L2`, the radio's layout must be on the prepared image (`PreparedFirmwareImage.radioLayout`, passed
+loader is a layout loader, the radio’s logical layout must be on the prepared image (`PreparedFirmwareImage.radioLayout`, passed
 to `prepareFirmwareImage` as `radioLayout`; from the radio report or Radio Info, below):
 
 - the layouts differ: "This file isn't for this radio's firmware; nothing was sent."
 - no layout given: refused, because Studio can't check the file is for this radio.
 
-A list-carrying loader's image ignores the layout, but not the code base the layout implies.
+A list-carrying loader does not establish the radio's layout; the independent logical-layout and code-base checks still apply to the shared-loader bases.
 
-**Code base.** A radio's code base never changes: every build goes on the code base its radio shipped with, so an
-`L1` radio gets a v0.04 file and an `L2` radio a v0.27 file. Studio refuses any image that would move a radio between
-them: "This file is built on nrfb-v0.04, but this radio runs the nrf-v0.27 code. Studio never changes a radio's code
-base. Nothing was sent." With a report, its suffix and Firmware strings decide the radio's code base; without one, its
-layout does. There is
-no override in Studio.
+**Code base.** Studio checks the patch's named base against the radio's exact base from its report or all three Radio Info answers. It refuses a change of base. L1 and L3 require exact base evidence because their loader is shared; L2 retains its unique-layout fallback. The logical layout is checked independently, including for to-stock. A historical v0.27-on-L1 report therefore cannot use a v0.04 file (wrong base) or a v0.27 L2 file (wrong layout). There is no override in Studio.
 
-**One release per base (D133).** Each stock base is its own variant with its own SemVer line: a release file on
-`nrfb-v0.04` is built for `L1` radios and one on `nrf-v0.27` for `L2` radios. New builds are named
+**One release per base.** Each stock base is its own variant with its own SemVer line: a release file on
+`nrfb-v0.04` is built for `L1`, one on `nrf-v0.27` for `L2`, and one on `nrfb-v0.05` for `L3`. New builds are named
 `<stock version>-<suffix>-<semver>` (`v0.04-NRFB-1.0.0`, `v0.27-NRF-1.0.1-rc.2`; RCs up to `rc.9`, 21 characters on
 the radio). The release index lists one row per base and version, each with its `base` and `layout`
 ([releases](../../../../features/firmware-flashing/releases.md#uv-5r-mini-rows-one-per-stock-base-and-version)), and
@@ -264,8 +242,8 @@ up). Studio reads format 2 only; no radio carries format 1. Integers are little-
 | `0x04` | 1    | format     | `2`. The magic, format and CRC keep their places in every later format                                          |
 | `0x05` | 1    | flags      | Bit 0: set exactly when the strings below read `NRFB` / `V0.04` / `V1.7`, a cross-check. Bits 1–7 reserved, `0` |
 | `0x06` | 2    | reserved   | `0`                                                                                                             |
-| `0x08` | 4    | `vm_start` | Start of the radio's `VM` entry: `0x95000` on `L1`, `0x94000` on `L2`                                           |
-| `0x0C` | 4    | `vm_size`  | Size of the `VM` entry: `0x68000` on `L1`, `0x6A000` on `L2`                                                    |
+| `0x08` | 4    | `vm_start` | Start of the radio's `VM` entry: `0x95000` on `L1` and `L3`, `0x94000` on `L2`                                  |
+| `0x0C` | 4    | `vm_size`  | Size of the `VM` entry: `0x68000` on `L1` and `L3`, `0x6A000` on `L2`                                           |
 | `0x10` | 4    | `vm_bank0` | Where the app's settings store put its first bank; equal to `vm_start` on a sane store                          |
 | `0x14` | 2    | `rf0`      | The RF chip's register 0                                                                                        |
 | `0x16` | 2    | reserved   | `0`                                                                                                             |
@@ -292,15 +270,11 @@ What Studio concludes (`decodeUv5rMiniRadioReport`, then `uv5rMiniLayoutFromRepo
 | A string empty or not printable                                                   | Refused, naming it: "…doesn't read right: its Hardware string is unreadable…"                                     |
 | Bit 0 set and the strings aren't `NRFB` / `V0.04` / `V1.7`, or clear and they are | Refused: "…doesn't read right: its NRFB V0.04 flag disagrees with its suffix, Firmware and Hardware strings…"     |
 | `(vm_start, vm_size)` neither `(0x95000, 0x68000)` nor `(0x94000, 0x6A000)`       | Refused: "This radio reports firmware Studio doesn't support."; the `VM` entry shows with developer mode on only  |
-| `(0x95000, 0x68000)` / `(0x94000, 0x6A000)`                                       | `L1` / `L2`, then the strings pick the stock base (below)                                                         |
+| `(0x95000, 0x68000)` / `(0x94000, 0x6A000)`                                       | `L1` or `L3` / `L2`, with the strings resolving the shared pair                                                   |
 
-**The stock base.** A report's suffix and Firmware strings are looked up in
-`src/core/radios/baofeng/uv-5r-mini/stockBases.ts`: a Hardware string not proven (today only
-`V1.7`) gets "Studio hasn't been proven on this radio's Hardware version; nothing was sent.", and a suffix and Firmware
-pair with no base gets "There is no MM9PDY build for this radio (NRFB V0.27) yet; nothing was sent." `NRF` / `V0.27`
-is `nrf-v0.27` and `NRFB` / `V0.04` is `nrfb-v0.04`. The [Radio Info](#radio-info) question, asked only when there is
-no report, does not use this table: it sends the `L1` file first. Bit 0 never picks the base: it is only the cross-check above.
-A build name in the variant form (`v0.27-NRF-…`, D133) names a base by its prefix: it must be the strings' base, and a
+**The stock base.** The exact suffix, Firmware and Hardware strings select the base. `NRF` / `V0.27` / `V1.7` selects `nrf-v0.27`; `NRFB` / `V0.04` / `V1.7` selects `nrfb-v0.04`; and `NRFB` / `V0.05` / `V1.7` selects `nrfb-v0.05`. The VM pair is also checked: L1 and L3 share a pair, resolved by the strings, and v0.05 requires that pair. Historical v0.27-on-L1 reports retain their reported layout. Bit 0 cross-checks v0.04. Unknown or inconsistent evidence is refused.
+
+A build name in the variant form (`v0.27-NRF-…`) names a base by its prefix: it must be the strings' base, and a
 prefix that is no known base, or another base's, is refused: "…doesn't read right: its build name names other radio
 firmware than its suffix and Firmware strings…". A legacy name (`mm9pdy-L2-…`) or none says nothing about the base.
 
@@ -341,43 +315,26 @@ code-base check refuses a file on the other base.
 
 ### Radio Info
 
-With no radio report, the wizard does not ask the Firmware line. It asks two dropdowns. Studio can't
-read either over the K-plug, so nothing is pre-filled for a stock radio.
+With no radio report, the wizard asks for three dropdowns. Studio cannot read these values over the K-plug, so nothing is pre-filled for a stock radio.
+
+- **Firmware** (`V0.27`, `V0.04`, `V0.05`, `Other`): from Radio Info (MENU → Radio Info).
 
 - **Hardware** (`V1.7`, `Other`): "From Radio Info (MENU → Radio Info)."
 - **Suffix** (`NRF`, `NRFB`, `Other`): not on Radio Info. Its help says: switch the radio off, then hold `8` while
   switching it on: for about a second it shows `5RMINI NRF` or `5RMINI NRFB`, then boots normally; repeat it, or film
   the screen with your phone, if you miss it.
 
-A proven Hardware line and a known suffix (`NRF` or `NRFB`) both send the `L1` file first, on `nrfb-v0.04`. The
-Firmware line is not used, and the suffix does not pick which file goes first. Firmware then lists the `nrfb-v0.04`
-releases. Loading one also keeps the same version's `nrf-v0.27` file, so a refusal can send that file next. A version
-published only on `nrf-v0.27`, with no same-version `nrfb-v0.04` row, is not in that list.
+Studio waits for all three answers and matches the exact tuple:
 
-| Suffix  | Hardware | Result                                                                                   |
-| ------- | -------- | ---------------------------------------------------------------------------------------- |
-| `NRF`   | `V1.7`   | `nrfb-v0.04`, `L1` (the `L2` file is sent only if the radio refuses this one)            |
-| `NRFB`  | `V1.7`   | `nrfb-v0.04`, `L1`, the same first file                                                  |
-| `Other` | `V1.7`   | Refused: "Studio doesn't support this radio's suffix; nothing was sent."                 |
-| Any     | `Other`  | Refused: "Studio hasn't been proven on this radio's Hardware version; nothing was sent." |
+| Suffix | Firmware | Hardware | Base       | Layout |
+| ------ | -------- | -------- | ---------- | ------ |
+| NRF    | V0.27    | V1.7     | nrf-v0.27  | L2     |
+| NRFB   | V0.04    | V1.7     | nrfb-v0.04 | L1     |
+| NRFB   | V0.05    | V1.7     | nrfb-v0.05 | L3     |
 
-A release row is identified by its whole base (its stock version, and the optional row `base`), not by `layout` alone.
-Prepare picks the `L1` file on `nrfb-v0.04` and never offers the nearest build: a release with no `L1` file on that
-base shows "Not available in this release: there is no MM9PDY build for this radio (…) yet." on the
-**Your radio** step, which then holds the wizard before the stock file is asked for, and again at Prepare, which
-prepares nothing.
+Unsupported combinations stop the update. Firmware offers releases for the identified base; Prepare checks both base and layout. Changing the identity drops incompatible choices and prepared images. Answers stay in wizard memory.
 
-Above the dropdowns, a warning: "Pick the suffix and Hardware line the radio shows. An unknown suffix or Hardware
-line stops the update. Studio sends one file first and, if the radio refuses it, sends the other." A wrong Hardware
-pick is not caught by the radio: the file's layout and code base match, so the loader installs it on a board it was
-never proven on. The answers live in the wizard's memory only.
-
-**Retry partner.** A radio that reported its own code base is offered only a file of the same suffix
-(`releaseLayouts.variantOfBase`). A stock radio (no report) is offered the other layout's file of the same version
-even when the two files differ in suffix: the first file was a guess. Today's `L1` file is NRFB and the `L2` file NRF,
-so that cross-suffix file is the stock radio's retry, and it is not offered to a radio that reported itself.
-Code: `src/core/radios/baofeng/uv-5r-mini/radioInfo.ts`, rendered by the wizard's **Your radio** step from
-`StockFirmwareDescriptor.radioLayout`.
+Code: `src/core/radios/baofeng/uv-5r-mini/radioInfo.ts`, rendered by the wizard's **Your radio** step.
 
 **Not listed itself** applies only to list-carrying loaders. A layout loader has no list, and the patch's own
 `loader.list` (now written as `[]`) is descriptive: the check follows the pinned loader, never the patch.
@@ -429,7 +386,7 @@ or written, and the radio boots its installed app.
 
 Studio can't flash the plain stock file. The way back is the firmware project's **to-stock patch**,
 `uv5rmini-fw-to-stock-<base>.patch.json`, one in each release artifact: `nrfb-v0.04` for a layout-1 radio,
-`nrf-v0.27` for a layout-2 radio. It is an ordinary format-1 patch with no extra field. Its result is the radio's own
+`nrf-v0.27` for a layout-2 radio, and `nrfb-v0.05` for a layout-3 radio. It is an ordinary format-1 patch with no extra field. Its result is the radio's own
 stock with the layout's loader appended: `flash.bin` equals the stock's byte for byte, so the result differs from the
 stock file only in `ota.bin`.
 
@@ -442,16 +399,15 @@ stock file only in `ota.bin`.
 **Recognised by the build name.** An image whose build name is a base's own name is a to-stock image; no patch field
 can say otherwise. For one, the interlocks also require:
 
-| Check             | Refused unless                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Own base          | The build name is the patch's own `base`: a to-stock file for one base built on the other is refused               |
-| Exact loader      | The loader is a layout loader, never a list-carrying one                                                           |
-| The base's layout | The loader's layout is the base's: `nrfb-v0.04` takes `L1`, `nrf-v0.27` takes `L2` (`UV5RMINI_BASES.loaderLayout`) |
-| Stock bytes       | `flash.bin` equals the stock's at **every** address, app windows included                                          |
-| Layout match      | As for any layout loader: the radio's layout is the loader's, checked before anything is sent                      |
+| Check             | Refused unless                                                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Own base          | The build name is the patch's own `base`: a to-stock file for one base built on the other is refused                                         |
+| Exact loader      | The loader is a layout loader, never a list-carrying one                                                                                     |
+| The base's layout | The loader's layout is the base's: `nrfb-v0.04` takes `L1`, `nrf-v0.27` takes `L2`, and `nrfb-v0.05` takes logical `L3` with the `L1` loader |
+| Stock bytes       | `flash.bin` equals the stock's at **every** address, app windows included                                                                    |
+| Layout match      | The radio's logical layout matches the base's layout, checked before anything is sent                                                        |
 
-Studio knows only these two bases, and a to-stock file is held to the code-base check like any other: a layout-1
-radio gets the `nrfb-v0.04` file and a layout-2 radio the `nrf-v0.27` file. A layout-1 radio whose report says it runs
+A to-stock file is held to the exact code-base and logical-layout checks like any other: v0.04 uses L1, v0.27 uses L2 and v0.05 uses L3. L1 and L3 share a loader, so that loader alone cannot authorize a crossed file. A layout-1 radio whose report says it runs
 the v0.27 code is refused the `nrfb-v0.04` file (that would change its code base), and an `nrf-v0.27` to-stock file
 carries `L2`, which the layout match refuses for it.
 
@@ -518,19 +474,7 @@ the radio asked for (at most 0x1000, inside the image), and an echo of the radio
 
 The summary always says to check the power-on name: a torn last page also ends in `0`.
 
-**Nothing installed, and the retry.** The `0x8F` and app-`0x83` rows tell the user the file was refused before
-anything was installed. The updater throws `RadioNothingInstalledError` (code `nothingInstalled`) for them, so the
-wizard shows **Nothing was installed** rather than **Recover the radio**, although after a `0x8F` the loader has run.
-`0x90` is not this error: nothing is offered as the other file. A loader `0x83` after cmd 4 stays the recover text;
-`0x90` after cmd 4 does too. When the release has a file for the other layout, the wizard offers it once:
-it prepares that file with the radio's layout set to the file's (the refusal is the evidence Studio's layout was wrong,
-so the layout check passes by construction; every other interlock runs again, at Prepare and at the start of
-`flash()`), keeps the preflight ticks, probe and safety backup, drops the reinstall confirm, and returns to update
-mode. The file is picked and built on its own stock base: for a radio without a report, the partner's base is taken as
-the radio's, including today's pair (`L1` on `nrfb-v0.04`, `L2` on `nrf-v0.27`); a reported code base stands, and the
-same-suffix rule (`releaseLayouts.variantOfBase`) then applies, so a reported radio is not offered the other suffix.
-The operator re-enters UPDATE... and presses Connect; Studio never resends by itself. With no such file,
-or after one retry, nothing more is offered.
+**Nothing installed.** The `0x8F` and app-`0x83` results before installation show **Nothing was installed** and the outcome. Check the radio details or choose firmware for the identified radio. Studio does not prepare another layout after a refusal. Other interrupted writes use the same-image recovery below.
 
 ## Recovery
 

@@ -235,7 +235,10 @@ describe('firmwareWizardReducer', () => {
       { type: 'stockVerified', stock: STOCK },
       { type: 'setCheck', check: 'risk', value: true },
     );
-    expect(reduce(s, { type: 'restart' })).toEqual(INITIAL_FIRMWARE_WIZARD_STATE);
+    expect(reduce(s, { type: 'restart' })).toEqual({
+      ...INITIAL_FIRMWARE_WIZARD_STATE,
+      stockEpoch: s.stockEpoch + 1,
+    });
   });
 
   describe('radio pre-flight requirements', () => {
@@ -306,65 +309,6 @@ describe('firmwareWizardReducer', () => {
       const s = atPreflight();
       expect(reduce(s, { type: 'goTo', step: 'updateMode' }).step).toBe('preflight');
     });
-  });
-});
-
-describe('retry with the other layout', () => {
-  const layoutImage = (radioLayout: string) =>
-    ({ provenance: 'published', radioLayout }) as unknown as PreparedFirmwareImage;
-  const atFlash: FirmwareWizardState = {
-    ...INITIAL_FIRMWARE_WIZARD_STATE,
-    step: 'flash',
-    radioId: 'baofeng-uv5rmini',
-    choice: USER_CHOICE,
-    loadedPatch: BUNDLED,
-    stock: STOCK,
-    image: layoutImage('L1'),
-    reinstallConfirmed: true,
-    checks: { risk: true, battery: true, cable: true, otherApps: true },
-    radioChecks: { attest: true },
-    probe: { summary: 'ok' },
-    safetyBackupSerial: 'S1',
-    safetyBackup: { kind: 'saved', radioKey: 'S1', summary: 'saved' },
-  };
-  const L2 = layoutImage('L2');
-
-  it('swaps in the other image and goes back to update mode, keeping ticks, probe and backup', () => {
-    const s = reduce(atFlash, { type: 'retryOtherLayout', from: 'L1', image: L2 });
-    expect(s.step).toBe('updateMode');
-    expect(s.image).toBe(L2);
-    expect(s.layoutRetry).toEqual({ from: 'L1', to: 'L2' });
-    expect(s.reinstallConfirmed).toBe(false);
-    expect(s.checks).toBe(atFlash.checks);
-    expect(s.radioChecks).toBe(atFlash.radioChecks);
-    expect(s.probe).toBe(atFlash.probe);
-    expect(s.safetyBackup).toBe(atFlash.safetyBackup);
-    expect(canAdvance(s)).toBe(true);
-  });
-
-  it('is used once per flash, and never to the refused layout or a layout-less image', () => {
-    const once = reduce(atFlash, { type: 'retryOtherLayout', from: 'L1', image: L2 });
-    expect(reduce(once, { type: 'retryOtherLayout', from: 'L2', image: layoutImage('L1') })).toBe(
-      once,
-    );
-    expect(
-      reduce(atFlash, { type: 'retryOtherLayout', from: 'L1', image: layoutImage('L1') }),
-    ).toBe(atFlash);
-    expect(reduce(atFlash, { type: 'retryOtherLayout', from: 'L1', image: IMAGE })).toBe(atFlash);
-  });
-
-  it('a new choice, stock or radio answer starts a new flash with the retry unused', () => {
-    const once = reduce(atFlash, { type: 'retryOtherLayout', from: 'L1', image: L2 });
-    expect(reduce(once, { type: 'chooseFirmware', choice: USER_CHOICE }).layoutRetry).toBeNull();
-    expect(reduce(once, { type: 'stockVerified', stock: STOCK }).layoutRetry).toBeNull();
-    expect(reduce(once, { type: 'stockCleared' }).layoutRetry).toBeNull();
-    expect(
-      reduce(once, { type: 'setRadioInfo', patch: { firmware: 'V0.27' } }).layoutRetry,
-    ).toBeNull();
-    expect(reduce(once, { type: 'radioRead', status: null }).layoutRetry).toBeNull();
-    expect(reduce(once, { type: 'restart' }).layoutRetry).toBeNull();
-    // Going back and forth keeps it.
-    expect(reduce(once, { type: 'back' }).layoutRetry).toEqual({ from: 'L1', to: 'L2' });
   });
 });
 
@@ -516,21 +460,26 @@ describe('the "Your radio" check step (#1670)', () => {
     expect(reduce(s, { type: 'next' }).step).toBe('stock');
   });
 
-  it('keeps the L1 release for either known suffix, and drops it when the suffix is not one Studio lists', () => {
-    let s = reduce(answered(answer('V0.27', 'NRF')), { type: 'next' });
+  it('drops a release when the identified base changes', () => {
+    let s = reduce(answered(answer('V0.04', 'NRFB')), { type: 'next' });
     s = reduce(reduce(s, choose(RELEASE_L1)), { type: 'next' });
     expect(s.step).toBe('stock');
     s = reduce(s, { type: 'goTo', step: 'check' });
-    expect(s.step).toBe('check');
-    // The same answers again, and the other known suffix: a stock radio is sent the L1 file either way.
     s = reduce(s, answer('V0.27', 'NRF'));
-    expect(s.loadedPatch).toBe(RELEASE_L1);
-    s = reduce(s, answer('V0.04', 'NRFB'));
-    expect(s.loadedPatch).toBe(RELEASE_L1);
-    // An unlisted suffix is not a radio Studio can update, so the wizard stays on the check.
-    s = reduce(s, answer('V0.04', 'Other'));
-    expect(canAdvance(s)).toBe(false);
-    expect(reduce(s, { type: 'next' }).step).toBe('check');
+    expect(s.loadedPatch).toBeNull();
+  });
+
+  it('drops an incompatible to-stock choice when the identified base changes', () => {
+    let s = reduce(answered(answer('V0.04', 'NRFB')), { type: 'next' });
+    s = reduce(s, {
+      type: 'chooseFirmware',
+      choice: { kind: 'back-to-stock', file: { name: 'stock.json', bytes: new Uint8Array() } },
+      loadedPatch: RELEASE_L1,
+    });
+    s = reduce(s, { type: 'goTo', step: 'check' });
+    s = reduce(s, answer('V0.05', 'NRFB'));
+    expect(s.choice).toBeNull();
+    expect(s.loadedPatch).toBeNull();
   });
 
   it('drops a chosen release when a new read of the radio names another base', () => {
@@ -554,11 +503,23 @@ describe('the "Your radio" check step (#1670)', () => {
     expect(reduce(s, { type: 'back' }).step).toBe('check');
   });
 
+  it('changing the identified base clears verified stock and ignores an earlier file check', () => {
+    let s = answered(answer('V0.27', 'NRF'));
+    const epoch = s.stockEpoch;
+    s = reduce(s, { type: 'stockVerified', stock: STOCK, epoch });
+    s = reduce(s, answer('V0.27', 'NRF'));
+    expect(s.stock).toBe(STOCK);
+    s = reduce(s, answer('V0.04', 'Other'));
+    expect(s.stock).toBeNull();
+    s = reduce(s, { type: 'stockVerified', stock: STOCK, epoch });
+    expect(s.stock).toBeNull();
+  });
+
   it('a changed answer drops the prepared image and the before-you-flash ticks', () => {
     let s = answered(answer('V0.27', 'NRF'));
     for (const a of [
       { type: 'next' },
-      choose(RELEASE_L1),
+      choose(RELEASE_L2),
       { type: 'next' },
       { type: 'stockVerified', stock: STOCK },
       { type: 'next' },
@@ -574,7 +535,7 @@ describe('the "Your radio" check step (#1670)', () => {
     s = reduce(s, answer('V0.04', 'Other'));
     expect(s.image).toBeNull();
     expect(s.checks.battery).toBe(false);
-    expect(s.stock).toBe(STOCK);
+    expect(s.stock).toBeNull();
     expect(reduce(s, { type: 'goTo', step: 'prepare' }).step).toBe('check');
   });
 

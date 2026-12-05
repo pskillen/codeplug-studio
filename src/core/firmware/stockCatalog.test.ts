@@ -110,12 +110,29 @@ describe('stock firmware catalog', () => {
           },
         ],
       ],
+      [
+        'v0.05 (NRFB)',
+        'nrfb-v0.05',
+        [
+          {
+            role: 'ufw',
+            fileName: 'stock-nrfb-v0.05.ufw',
+            size: 504832,
+            sha256: '054bddccd181b615b6f367179fada95f67b4f1b8611153e4f3d2836b86222772',
+          },
+        ],
+      ],
     ]);
   });
 
   it("lists the Mini user's own copy, then one unofficial third-party copy per stock version", () => {
     const d = getStockFirmwareDescriptor('baofeng-uv5rmini');
-    expect(d.stockSources.map((s) => s.kind)).toEqual(['own-image', 'download', 'download']);
+    expect(d.stockSources.map((s) => s.kind)).toEqual([
+      'own-image',
+      'download',
+      'download',
+      'download',
+    ]);
     const downloads = d.stockSources.filter((s) => s.kind === 'download');
     for (const s of downloads) {
       expect(s.official).toBe(false);

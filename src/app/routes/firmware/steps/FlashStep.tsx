@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { fileBase, partnerFor } from '@core/firmware/releases/layouts.ts';
 import type { PreparedFirmwareImage } from '@core/services/firmware/prepareFirmwareImage.ts';
 import {
   isoTimestampForFilename,
@@ -28,7 +27,6 @@ import { useUnsavedNavigationGuard } from '../../../hooks/useUnsavedNavigationGu
 import {
   formatFirmwareFlashSummary,
   grantFirmwarePort,
-  prepareFlash,
   runFirmwareFlash,
   type FirmwareFlashOutcome,
 } from '../../../services/firmwareFlash.ts';
@@ -112,7 +110,6 @@ export interface FlashStepProps extends WizardStepProps {
 
 export default function FlashStep({
   state,
-  dispatch,
   updater,
   image,
   onReenterUpdateMode,
@@ -140,59 +137,6 @@ export default function FlashStep({
   const [nowMs, setNowMs] = useState(0);
   // When the latest progress report arrived: the estimate's rate runs up to here, not to the ticker's time.
   const [progressAtMs, setProgressAtMs] = useState(0);
-  const [retryPrep, setRetryPrep] = useState<{ busy: boolean; error: string | null }>({
-    busy: false,
-    error: null,
-  });
-
-  // The release's file for the radio's other layout, offered once after a refusal before anything was installed. A
-  // radio that reported its own code base stays on that variant. A stock radio (no report) is offered the other
-  // layout's file of this release even when the two files differ in suffix: the first file was a guess.
-  const refusedLayout = image.radioLayout;
-  const partner =
-    refusedLayout && state.loadedPatch
-      ? partnerFor(state.loadedPatch, refusedLayout, {
-          refusedBase: image.baseName,
-          variantOfBase: image.radioReported
-            ? updater.stock.releaseLayouts?.variantOfBase
-            : undefined,
-        })
-      : undefined;
-  const retry: LayoutRetryOffer =
-    state.layoutRetry !== null
-      ? { kind: 'used', from: state.layoutRetry.from, to: state.layoutRetry.to }
-      : partner?.layout && refusedLayout
-        ? { kind: 'offer', to: partner.layout, ...retryPrep }
-        : { kind: 'none' };
-
-  /** Prepare the partner file for its layout (the interlocks run again), then go back to update mode. Sends nothing. */
-  async function retryOtherLayout() {
-    if (!partner?.layout || !refusedLayout || !state.stock || !state.choice || !state.loadedPatch)
-      return;
-    setRetryPrep({ busy: true, error: null });
-    try {
-      const next = await prepareFlash(
-        updater.radioId,
-        state.stock,
-        state.choice,
-        state.loadedPatch,
-        partner.layout,
-        image.radioBuild,
-        false,
-        image.radioReported === true,
-        // A reported base stands (the interlocks then refuse a change); otherwise the partner's own base, so it is
-        // picked and prepared on its own stock.
-        image.radioReported ? image.radioCodeBase : fileBase(partner),
-      );
-      dispatch({ type: 'retryOtherLayout', from: refusedLayout, image: next });
-    } catch (err) {
-      setRetryPrep({
-        busy: false,
-        error: err instanceof Error ? err.message : 'The other file could not be prepared.',
-      });
-    }
-  }
-
   useScreenWakeLock(running);
   const guard = useUnsavedNavigationGuard(running);
 
@@ -353,8 +297,6 @@ export default function FlashStep({
           onDownload={downloadSummary}
           onReenterUpdateMode={onReenterUpdateMode}
           onChooseFirmware={onChooseFirmware}
-          retry={retry}
-          onRetryOtherLayout={() => void retryOtherLayout()}
         />
       ) : null}
 
@@ -438,15 +380,6 @@ function flashFinalLine(outcome: FirmwareFlashOutcome): string | null {
 /** The error code of a refusal before anything was installed (`RadioNothingInstalledError`). */
 const NOTHING_INSTALLED = 'nothingInstalled';
 
-/** The button that prepares the release's other file for this radio after a refusal. */
-export const RETRY_OTHER_FILE_LABEL = 'Enter update mode again with the other file';
-
-/** After a refusal before anything was installed: the other layout's file on offer, already tried, or none. */
-type LayoutRetryOffer =
-  | { kind: 'offer'; to: string; busy: boolean; error: string | null }
-  | { kind: 'used'; from: string; to: string }
-  | { kind: 'none' };
-
 function FlashResult({
   outcome,
   summary,
@@ -455,8 +388,6 @@ function FlashResult({
   onDownload,
   onReenterUpdateMode,
   onChooseFirmware,
-  retry,
-  onRetryOtherLayout,
 }: {
   outcome: FirmwareFlashOutcome;
   summary: string;
@@ -465,8 +396,6 @@ function FlashResult({
   onDownload: () => void;
   onReenterUpdateMode: () => void;
   onChooseFirmware: () => void;
-  retry: LayoutRetryOffer;
-  onRetryOtherLayout: () => void;
 }) {
   const summaryBlock = (
     <>
@@ -539,48 +468,15 @@ function FlashResult({
             unchanged.
           </StatusBanner>
           <p className={classes.copy}>{outcome.message}</p>
-          {retry.kind === 'offer' ? (
-            <>
-              <p className={classes.copy}>
-                The refusal means this file isn't for your radio's firmware. This release has one
-                other file for this radio: Studio prepares and checks it, then you put the radio
-                into update mode again and press Connect. Nothing is sent until you do.
-              </p>
-              {retry.error ? (
-                <StatusBanner tone="warning">
-                  {retry.error} Nothing was sent to the radio.
-                </StatusBanner>
-              ) : null}
-              <div className={classes.actionsRight}>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={onRetryOtherLayout}
-                  disabled={retry.busy}
-                >
-                  {retry.busy ? 'Preparing…' : RETRY_OTHER_FILE_LABEL}
-                </Button>
-              </div>
-            </>
-          ) : retry.kind === 'used' ? (
-            <p className={classes.copy}>
-              The radio refused both of this release's files for it. Studio offers no further file.
-              Switch the radio off and on, and keep the summary below for a report.
-            </p>
-          ) : (
-            <>
-              <p className={classes.copy}>
-                This release has no other file for this radio, so Studio has nothing else to send.
-                Check the answers on Prepare match the radio. Switch the radio off and on; it boots
-                its installed firmware.
-              </p>
-              <div>
-                <Button variant="secondary" size="sm" onClick={onChooseFirmware}>
-                  Choose other firmware
-                </Button>
-              </div>
-            </>
-          )}
+          <p className={classes.copy}>
+            Check the radio details or choose firmware for the identified radio. Switch the radio
+            off and on; it boots its installed firmware.
+          </p>
+          <div>
+            <Button variant="secondary" size="sm" onClick={onChooseFirmware}>
+              Choose other firmware
+            </Button>
+          </div>
           {summaryBlock}
         </div>
       </Panel>

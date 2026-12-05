@@ -38,6 +38,7 @@ vi.mock('../../../services/firmwareFlash.ts', async (importOriginal) => {
     prepareFlash: vi.fn(),
     grantFirmwareRadioReportPort: vi.fn(),
     readFirmwareRadioReport: vi.fn(),
+    listPublishedReleases: vi.fn(async () => []),
   };
 });
 
@@ -115,7 +116,11 @@ function Harness({
 /** Move on to Prepare: allowed only once the check passes, as Continue is. */
 function toPrepare() {
   expect(canAdvance(latest)).toBe(true);
-  act(() => dispatchLatest({ type: 'goTo', step: 'prepare' }));
+  // Stock is supplied after the radio is identified, as in the wizard.
+  act(() => {
+    dispatchLatest({ type: 'stockVerified', stock: STOCK });
+    dispatchLatest({ type: 'goTo', step: 'prepare' });
+  });
   expect(latest.step).toBe('prepare');
 }
 
@@ -128,10 +133,11 @@ function backToCheck() {
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-/** The suffix and Hardware line. The Firmware line is not asked; a stock radio is sent the L1 file. */
+/** Enter the three stock Radio Info answers. */
 const radioInfo = (hardware: string, suffix = 'NRF') => {
   type('Suffix', suffix);
   type('Radio Info: Hardware', hardware);
+  type('Radio Info: Firmware', suffix === 'NRFB' ? 'V0.04' : 'V0.27');
 };
 
 /** Click Read the radio with the read answering `bytes`, or failing with `failure`. */
@@ -150,6 +156,28 @@ async function readRadio(answer: Uint8Array | { failure: string }) {
     expect(screen.getByRole('button', { name: /^Read the radio/ })).toBeEnabled(),
   );
 }
+
+it('ignores a report that finishes after the radio check is left', async () => {
+  let finish!: (value: { ok: true; bytes: Uint8Array }) => void;
+  vi.mocked(flash.grantFirmwareRadioReportPort).mockResolvedValueOnce({} as never);
+  vi.mocked(flash.readFirmwareRadioReport).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const view = render(<Harness updater={MINI} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Read the radio/ }));
+  await waitFor(() => expect(finish).toBeDefined());
+  view.unmount();
+  const next = render(<Harness updater={MINI} />);
+  await act(async () => finish({ ok: true, bytes: reportBlock({ v004: true, vm: L1 }) }));
+  expect(latest.radioRead).toBeNull();
+  act(() => dispatchLatest({ type: 'radioRead', status: { kind: 'none' } }));
+  radioInfo('V1.7', 'NRFB');
+  type('Radio Info: Firmware', 'V0.05');
+  expect(latest.radioInfo.firmware).toBe('V0.05');
+  next.unmount();
+});
 
 const lastPrepare = () => vi.mocked(flash.prepareFlash).mock.calls.at(-1)!;
 
@@ -209,17 +237,6 @@ describe('RadioCheckStep: a release with one file per flash layout and stock bas
       layout,
       parsed: { description: { base } },
     }) as unknown as LoadedFirmwarePatch;
-  const NO_PARTNER =
-    'If the radio refuses this file, this release has no other file for this radio to try.';
-
-  it('says so when the release has no other file for this radio', async () => {
-    vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
-    render(<Harness updater={MINI} loaded={fileFor('L2')} />);
-    await readRadio(reportBlock({}));
-    toPrepare();
-    expect(await screen.findByText(/Ready to flash: L2 build/)).toBeInTheDocument();
-    expect(screen.getByText(NO_PARTNER)).toBeInTheDocument();
-  });
 
   /**
    * The radio is identified before Firmware (D133): a release chosen earlier (the wizard was gone back through) that has
@@ -243,12 +260,12 @@ describe('RadioCheckStep: a release with one file per flash layout and stock bas
     expectDropped();
   });
 
-  it('keeps a release chosen earlier that has the L1 file a stock radio is sent first', async () => {
+  it('keeps a release chosen earlier for the identified stock base', async () => {
     vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
     const release = fileFor('L1');
     render(<Harness updater={MINI} loaded={release} />);
     await readRadio(STOCK_FLASH);
-    radioInfo('V1.7', 'NRF');
+    radioInfo('V1.7', 'NRFB');
     expect(latest.loadedPatch).toBe(release);
     expect(screen.getByText(RADIO_CHECK_PASSED_RELEASE)).toBeInTheDocument();
     toPrepare();
@@ -285,29 +302,6 @@ describe('RadioCheckStep: a release with one file per flash layout and stock bas
         localStorage.removeItem(DEVELOPER_MODE_KEY);
       }
     }
-  });
-
-  it("today's two bases are different variants, so neither file is the other's partner", async () => {
-    vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
-    render(<Harness updater={MINI} loaded={{ ...fileFor('L1'), otherLayouts: [fileFor('L2')] }} />);
-    await readRadio(reportBlock({}));
-    toPrepare();
-    expect(await screen.findByText(/Ready to flash: L2 build/)).toBeInTheDocument();
-    expect(screen.getByText(NO_PARTNER)).toBeInTheDocument();
-  });
-
-  it('says nothing when the release has a same-variant file for the other layout', async () => {
-    vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
-    render(
-      <Harness
-        updater={MINI}
-        loaded={{ ...fileFor('L1', 'nrf-v0.04'), otherLayouts: [fileFor('L2')] }}
-      />,
-    );
-    await readRadio(reportBlock({}));
-    toPrepare();
-    expect(await screen.findByText(/Ready to flash: L2 build/)).toBeInTheDocument();
-    expect(screen.queryByText(NO_PARTNER)).toBeNull();
   });
 });
 
@@ -502,17 +496,39 @@ describe('RadioCheckStep: reading the UV-5R Mini', () => {
       expect(latest.reinstallConfirmed).toBe(false);
     });
     expect(screen.getByText(NO_REPORT)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
+    expect(screen.getByLabelText('Radio Info: Firmware')).toBeInTheDocument();
     expect(screen.getByLabelText('Suffix')).toBeInTheDocument();
   });
 });
 
 describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', () => {
-  it('a stock radio is asked the suffix and Hardware line, and not the Firmware line', async () => {
+  it('shows the Mini compatibility table before the read, and marks no row yet', async () => {
+    render(<Harness updater={MINI} />);
+    expect(
+      screen.getByRole('heading', { name: 'Is your Baofeng UV-5R Mini supported?' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/MENU → Radio Info/)).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(flash.readFirmwareRadioReport).not.toHaveBeenCalled();
+    expect(screen.queryByRole('row', { current: true })).toBeNull();
+    await waitFor(() => expect(screen.getAllByText('Not yet')).toHaveLength(3));
+  });
+
+  it('marks the row for the radio in hand once its Radio Info lines are answered', async () => {
+    render(<Harness updater={MINI} />);
+    await readRadio(STOCK_FLASH);
+    radioInfo('V1.7', 'NRF');
+    const marked = screen.getByRole('row', { current: true });
+    expect(marked).toHaveTextContent('NRF');
+    expect(marked).toHaveTextContent('V0.27');
+    expect(marked).toHaveTextContent('Your radio');
+  });
+
+  it('a stock radio is asked all three identity values', async () => {
     render(<Harness updater={MINI} />);
     await readRadio(STOCK_FLASH);
     expect(screen.getByText(NO_REPORT)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
+    expect(screen.getByLabelText('Radio Info: Firmware')).toBeInTheDocument();
     expect(screen.getByLabelText('Suffix')).toBeInTheDocument();
     expect(screen.getByLabelText('Radio Info: Hardware')).toBeInTheDocument();
     expect(screen.queryByLabelText(/MM9PDY build/)).toBeNull();
@@ -523,17 +539,17 @@ describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', (
     expect(canAdvance(latest)).toBe(false);
   });
 
-  it('a stock radio is sent the L1 file first, prepared with no build name', async () => {
+  it('an NRF stock radio selects its L2 file, prepared with no build name', async () => {
     vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
     render(<Harness updater={MINI} />);
     await readRadio(STOCK_FLASH);
     radioInfo('V1.7');
     toPrepare();
     expect(
-      await screen.findByText(/Ready to flash: L1 build/, undefined, SLOW),
+      await screen.findByText(/Ready to flash: L2 build/, undefined, SLOW),
     ).toBeInTheDocument();
-    expect(lastPrepare()[4]).toBe('L1');
-    expect(lastPrepare()[8]).toBe('nrfb-v0.04');
+    expect(lastPrepare()[4]).toBe('L2');
+    expect(lastPrepare()[8]).toBe('nrf-v0.27');
     expect(lastPrepare()[5]).toBeUndefined();
     expect(lastPrepare()[7]).toBe(false);
     // The flash layout is an internal detail (#1670): shown only with developer mode on.
@@ -550,10 +566,10 @@ describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', (
       radioInfo('V1.7');
       toPrepare();
       expect(
-        await screen.findByText(/Ready to flash: L1 build/, undefined, SLOW),
+        await screen.findByText(/Ready to flash: L2 build/, undefined, SLOW),
       ).toBeInTheDocument();
-      expect(screen.getByText('Flash layout: L1')).toBeInTheDocument();
-      expect(lastPrepare()[4]).toBe('L1');
+      expect(screen.getByText('Flash layout: L2')).toBeInTheDocument();
+      expect(lastPrepare()[4]).toBe('L2');
       expect(canAdvance(latest)).toBe(true);
     } finally {
       localStorage.removeItem(DEVELOPER_MODE_KEY);
@@ -600,7 +616,7 @@ describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', (
       [...(screen.getByLabelText(label) as HTMLSelectElement).options]
         .filter((o) => !o.disabled)
         .map((o) => o.value);
-    expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
+    expect(options('Radio Info: Firmware')).toEqual(['V0.27', 'V0.04', 'V0.05', 'Other']);
     expect(options('Suffix')).toEqual(['NRF', 'NRFB', 'Other']);
     expect(options('Radio Info: Hardware')).toEqual(['V1.7', 'Other']);
     expect(screen.getAllByText('From Radio Info (MENU → Radio Info).')).toHaveLength(1);
@@ -609,24 +625,58 @@ describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', (
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Pick the suffix and Hardware line the radio shows. An unknown suffix or Hardware line stops the update. Studio sends one file first and, if the radio refuses it, sends the other.',
+        'Pick the suffix, Firmware and Hardware lines the radio shows. Unsupported combinations stop the update.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/FM presets|volume/)).toBeNull();
   });
 
-  it('sends the L1 file for the suffix that used to have no base (NRF), without refusing it', async () => {
+  it('resolves NRF V0.27 to its own base', async () => {
     vi.mocked(flash.prepareFlash).mockImplementation(anyLayout);
     render(<Harness updater={MINI} />);
     await readRadio(STOCK_FLASH);
     radioInfo('V1.7', 'NRF');
     toPrepare();
     expect(
-      await screen.findByText(/Ready to flash: L1 build/, undefined, SLOW),
+      await screen.findByText(/Ready to flash: L2 build/, undefined, SLOW),
     ).toBeInTheDocument();
-    expect(lastPrepare()[4]).toBe('L1');
-    expect(lastPrepare()[8]).toBe('nrfb-v0.04');
+    expect(lastPrepare()[4]).toBe('L2');
+    expect(lastPrepare()[8]).toBe('nrf-v0.27');
     expect(screen.queryByText(/no MM9PDY build/)).toBeNull();
+  });
+
+  it('v0.04 and v0.05 crossed choices are rejected before Prepare in both directions', async () => {
+    for (const [firmware, crossedBase] of [
+      ['V0.04', 'nrfb-v0.05'],
+      ['V0.05', 'nrfb-v0.04'],
+    ] as const) {
+      for (const kind of ['user-patch', 'back-to-stock'] as const) {
+        const loaded = {
+          provenance: 'unreviewed',
+          parsed: { description: { base: crossedBase } },
+        } as unknown as LoadedFirmwarePatch;
+        const view = render(<Harness updater={MINI} start={{ choice: null, loadedPatch: null }} />);
+        await readRadio(STOCK_FLASH);
+        radioInfo('V1.7', 'NRFB');
+        type('Radio Info: Firmware', firmware);
+        act(() => dispatchLatest({ type: 'next' }));
+        expect(latest.step).toBe('firmware');
+        act(() =>
+          dispatchLatest({
+            type: 'chooseFirmware',
+            choice: { kind, file: { name: 'crossed.json', bytes: new Uint8Array() } },
+            loadedPatch: loaded,
+          }),
+        );
+        act(() => dispatchLatest({ type: 'setRiskAccepted', value: true }));
+        expect(canAdvance(latest)).toBe(false);
+        act(() => dispatchLatest({ type: 'next' }));
+        expect(latest.step).toBe('firmware');
+        expect(flash.prepareFlash).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Connect and flash' })).toBeNull();
+        view.unmount();
+      }
+    }
   });
 
   it('refuses suffix Other as not supported', async () => {
@@ -639,13 +689,14 @@ describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', (
     expect(flash.prepareFlash).not.toHaveBeenCalled();
   });
 
-  it('does not ask a Firmware line, so a stock radio is not refused for one', async () => {
+  it('waits for the Firmware line before identifying a stock radio', async () => {
     render(<Harness updater={MINI} />);
     await readRadio(STOCK_FLASH);
-    expect(screen.queryByLabelText('Radio Info: Firmware')).toBeNull();
-    expect(
-      screen.queryByText("Studio doesn't support this radio's Firmware version; nothing was sent."),
-    ).toBeNull();
+    type('Suffix', 'NRFB');
+    type('Radio Info: Hardware', 'V1.7');
+    expect(canAdvance(latest)).toBe(false);
+    type('Radio Info: Firmware', 'V0.05');
+    expect(canAdvance(latest)).toBe(true);
   });
 
   it('refuses Hardware Other, without building anything', async () => {
@@ -671,7 +722,7 @@ describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', (
     radioInfo('V1.7');
     toPrepare();
     expect(
-      await screen.findByText(/Ready to flash: L1 build/, undefined, SLOW),
+      await screen.findByText(/Ready to flash: L2 build/, undefined, SLOW),
     ).toBeInTheDocument();
   });
 

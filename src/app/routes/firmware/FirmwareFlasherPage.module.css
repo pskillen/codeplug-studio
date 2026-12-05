@@ -193,3 +193,36 @@
   display: block;
   font-variant-numeric: tabular-nums;
 }
+
+.compatibility {
+  margin: 20px 0;
+}
+
+.compatibility h2 {
+  font-size: var(--dsv2-font-heading-md, 1.1rem);
+}
+
+.tableScroll {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+
+.compatibilityTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--dsv2-font-body-sm);
+  text-align: left;
+}
+
+.compatibilityYours th,
+.compatibilityYours td {
+  background: var(--dsv2-accent-tint-10);
+  font-weight: 600;
+}
+
+.compatibilityTable th,
+.compatibilityTable td {
+  border-bottom: 1px solid var(--dsv2-border);
+  padding: 8px;
+  white-space: nowrap;
+}

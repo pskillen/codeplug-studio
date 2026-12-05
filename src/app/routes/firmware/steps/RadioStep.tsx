@@ -45,7 +45,12 @@ export default function RadioStep({
               <span className={classes.cardTitle}>{d.label}</span>
               <span className={classes.cardMeta}>Stock firmware {d.stock.version}</span>
               <span className={classes.cardMeta}>Takes {d.expectedDuration}</span>
-              {d.stock.supportedRadios ? (
+              {/* A radio with per-version rows is listed in full in the compatibility table under the cards. */}
+              {d.stock.compatibility ? (
+                <span className={classes.cardMeta}>
+                  Supported versions: see Firmware compatibility below.
+                </span>
+              ) : d.stock.supportedRadios ? (
                 <span className={classes.cardMeta}>Supported: {d.stock.supportedRadios}</span>
               ) : null}
             </button>
