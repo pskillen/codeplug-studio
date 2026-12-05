@@ -9,6 +9,7 @@ import {
   readFirmwareRadioReport,
 } from '../../../services/firmwareFlash.ts';
 import classes from '../FirmwareFlasherPage.module.css';
+import FirmwareCompatibilityMatrix from '../FirmwareCompatibilityMatrix.tsx';
 import { radioCheckAnswer, radioCheckSetup, type RadioReadStatus } from '../radioCheck.ts';
 import DeveloperOnly from './DeveloperOnly.tsx';
 import type { WizardStepProps } from './stepTypes.ts';
@@ -89,6 +90,14 @@ function RadioInfoLine({
       onChange={(e) => onChange(e.currentTarget.value)}
     />
   );
+}
+
+/** One stable list per descriptor, so the table's index fetch runs once per radio, not on every render. */
+const ONE = new WeakMap<WizardStepProps['updater'], readonly WizardStepProps['updater'][]>();
+function offeredOne(updater: WizardStepProps['updater']): readonly WizardStepProps['updater'][] {
+  let list = ONE.get(updater);
+  if (!list) ONE.set(updater, (list = [updater]));
+  return list;
 }
 
 /** Shown when the read found no report: the question below is then asked. */
@@ -183,10 +192,20 @@ export default function RadioCheckStep({ state, dispatch, updater }: WizardStepP
   const setup = radioCheckSetup(updater);
   if (!setup) return null;
   const { question, report } = setup;
-  const { answer, asksQuestion, radioLayout, unavailable } = radioCheckAnswer(state, setup);
+  const { answer, asksQuestion, radioLayout, radioCodeBase, unavailable } = radioCheckAnswer(
+    state,
+    setup,
+  );
   return (
     <Panel title="Your radio" sub="Check Studio can update this radio before you find any files.">
       <div className={classes.stack}>
+        {updater.stock.compatibility ? (
+          <FirmwareCompatibilityMatrix
+            offered={offeredOne(updater)}
+            chosen
+            yourBase={radioCodeBase}
+          />
+        ) : null}
         {report ? (
           <ReadRadio
             report={report}

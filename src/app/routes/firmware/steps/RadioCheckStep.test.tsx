@@ -38,6 +38,7 @@ vi.mock('../../../services/firmwareFlash.ts', async (importOriginal) => {
     prepareFlash: vi.fn(),
     grantFirmwareRadioReportPort: vi.fn(),
     readFirmwareRadioReport: vi.fn(),
+    listPublishedReleases: vi.fn(async () => []),
   };
 });
 
@@ -501,6 +502,28 @@ describe('RadioCheckStep: reading the UV-5R Mini', () => {
 });
 
 describe('RadioCheckStep: the UV-5R Mini Radio Info question, with no report', () => {
+  it('shows the Mini compatibility table before the read, and marks no row yet', async () => {
+    render(<Harness updater={MINI} />);
+    expect(
+      screen.getByRole('heading', { name: 'Is your Baofeng UV-5R Mini supported?' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/MENU → Radio Info/)).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(flash.readFirmwareRadioReport).not.toHaveBeenCalled();
+    expect(screen.queryByRole('row', { current: true })).toBeNull();
+    await waitFor(() => expect(screen.getAllByText('Not yet')).toHaveLength(3));
+  });
+
+  it('marks the row for the radio in hand once its Radio Info lines are answered', async () => {
+    render(<Harness updater={MINI} />);
+    await readRadio(STOCK_FLASH);
+    radioInfo('V1.7', 'NRF');
+    const marked = screen.getByRole('row', { current: true });
+    expect(marked).toHaveTextContent('NRF');
+    expect(marked).toHaveTextContent('V0.27');
+    expect(marked).toHaveTextContent('Your radio');
+  });
+
   it('a stock radio is asked all three identity values', async () => {
     render(<Harness updater={MINI} />);
     await readRadio(STOCK_FLASH);

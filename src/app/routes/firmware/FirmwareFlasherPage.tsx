@@ -151,9 +151,11 @@ export default function FirmwareFlasherPage() {
           nothing here changes your codeplug, and nothing is stored.
         </p>
         <FirmwareProjectLink />
-        <FirmwareCompatibilityMatrix offered={offered} />
         {/* The radio step's cards say it too; from there on the chosen radio's line stays in view (#1670). */}
-        {updater?.stock.supportedRadios && state.step !== 'radio' ? (
+        {/* On "Your radio" the chosen radio's compatibility table says the same, row by row. */}
+        {updater?.stock.supportedRadios &&
+        state.step !== 'radio' &&
+        !(state.step === 'check' && updater.stock.compatibility) ? (
           <p className={classes.description}>Supported: {updater.stock.supportedRadios}</p>
         ) : null}
         <div className={classes.stepperRow}>
@@ -169,6 +171,8 @@ export default function FirmwareFlasherPage() {
           ) : null}
         </div>
         {body}
+        {/* Every offered radio, below the radio cards on the first step only; "Your radio" shows the chosen radio's own. */}
+        {state.step === 'radio' ? <FirmwareCompatibilityMatrix offered={offered} /> : null}
         <div className={classes.actions}>
           <Button
             variant="secondary"

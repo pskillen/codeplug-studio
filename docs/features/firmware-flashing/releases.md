@@ -19,7 +19,7 @@ nothing is stored. The index is fetched once per page load; a failure is not kep
 When the index can't be fetched, stock and a patch file from disk still work (a dropped file then can't be matched to
 a published release, so it is treated as unreviewed).
 
-Before the wizard or release browser, the compatibility table uses this cached index and the existing final-release ordering. Mini rows match the exact radio ID and base; other models show their descriptor stock version. A final version is shown when available, “Not yet” when no final matches, and an availability error when the index cannot be loaded. The table does not download patches.
+On the wizard's first step, on the Mini's Your radio step, and above the release browser, the compatibility table uses this cached index and the existing final-release ordering. Rows from a descriptor's `stock.compatibility` (the Mini's stock bases) match the exact radio ID and base; other models show their descriptor stock version. A final version is shown when available, “Not yet” when no final matches, and an availability error when the index cannot be loaded. The table does not download patches.
 
 A new firmware release reaches Studio users as soon as it is published there. No Studio release is needed.
 

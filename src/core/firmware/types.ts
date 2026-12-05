@@ -120,6 +120,11 @@ export interface StockFirmwareDescriptor {
    */
   readonly radioLayout?: FirmwareRadioLayoutQuestion;
   /**
+   * For a radio whose stock firmware comes in several versions, each with its own release: one row per version for
+   * the compatibility table, and where the radio shows each line. Without it the table shows one row, `version`.
+   */
+  readonly compatibility?: FirmwareCompatibilityRows;
+  /**
    * For a radio whose releases ship one file per flash layout: the layouts a release file may be for, and how a
    * patch's build name names its layout. A release is one published row per layout; Studio picks the file for the
    * radio's layout at Prepare.
@@ -191,6 +196,20 @@ export type RadioLayoutAnswer =
     };
 
 /** Rendered generically by the wizard's Prepare step. */
+/** One stock version a radio may run, as the radio names it; `base` matches a published release's base. */
+export interface FirmwareCompatibilityRow {
+  readonly base: string;
+  readonly suffix: string;
+  readonly firmware: string;
+  readonly hardware: string;
+}
+
+export interface FirmwareCompatibilityRows {
+  /** Where the radio shows its suffix, Firmware and Hardware lines. */
+  readonly help: string;
+  readonly rows: readonly FirmwareCompatibilityRow[];
+}
+
 export interface FirmwareRadioLayoutQuestion {
   readonly intro: string;
   readonly steps: readonly string[];

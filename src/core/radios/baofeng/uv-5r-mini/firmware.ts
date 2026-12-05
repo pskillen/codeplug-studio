@@ -97,6 +97,15 @@ export const UV5RMINI_STOCK_FIRMWARE: StockFirmwareDescriptor = {
   },
   stockVerifyHint: 'The radio boots to its normal screen.',
   radioLayout: UV5RMINI_RADIO_LAYOUT_QUESTION,
+  compatibility: {
+    help: 'Find Hardware and Firmware under MENU → Radio Info. Find the suffix on the start-up screen by holding 8 while switching on.',
+    rows: UV5RMINI_STOCK_BASES.map(({ base, suffix, firmware, hardware }) => ({
+      base,
+      suffix,
+      firmware,
+      hardware,
+    })),
+  },
   releaseLayouts: {
     layouts: UV5RMINI_RELEASE_LAYOUTS,
     fromBuildName: uv5rMiniLayoutFromBuildName,

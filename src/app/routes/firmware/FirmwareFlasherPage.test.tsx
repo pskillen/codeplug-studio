@@ -223,13 +223,12 @@ describe('FirmwareFlasherPage', () => {
     vi.mocked(flash.grantFirmwareSafetyBackupPort).mockResolvedValue({} as radioIo.SerialPortLike);
   });
 
-  it('shows compatibility before the first wizard step and before the release browser', async () => {
+  it('shows compatibility below the radio cards on the first step, and before the release browser', async () => {
     const view = renderPage();
     expect(
       screen
-        .getByRole('table')
-        .compareDocumentPosition(screen.getByLabelText('Firmware flasher steps')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+        .getByRole('radio', { name: /Baofeng DM-32UV/ })
+        .compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await screen.findByText('1.0.0');
     view.unmount();
@@ -241,6 +240,30 @@ describe('FirmwareFlasherPage', () => {
         .compareDocumentPosition(screen.getByText(/This browser can't flash firmware/)) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('shows the all-radios table on the first step only', async () => {
+    renderPage();
+    expect(screen.getByRole('heading', { name: 'Firmware compatibility' })).toBeInTheDocument();
+    await screen.findByText('1.0.0');
+    fireEvent.click(screen.getByRole('radio', { name: /Baofeng DM-32UV/ }));
+    cont();
+    expect(screen.queryByRole('heading', { name: 'Firmware compatibility' })).toBeNull();
+    expect(screen.queryByLabelText('Firmware compatibility table')).toBeNull();
+  });
+
+  it("shows the chosen Mini's own table on Your radio, before any read", async () => {
+    const mini = getFirmwareUpdater('baofeng-uv5rmini')!;
+    vi.mocked(envGate.listOfferedFirmwareUpdaters).mockReturnValue([mini]);
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: /UV-5R Mini/ }));
+    cont();
+    expect(
+      screen.getByRole('heading', { name: 'Is your Baofeng UV-5R Mini supported?' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Firmware compatibility' })).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(flash.readFirmwareRadioReport).not.toHaveBeenCalled();
   });
 
   it('matches each Mini row to its own published final', async () => {
