@@ -15,6 +15,8 @@ A valid report identifies MM9PDY firmware. An MM9PDY build from before the repor
 
 Detection reads only the two frames at `0xC000` and `0xEFC0`; it never writes. It runs in the same session straight after the clone read, because the radio ends the session about two seconds after the last byte. These probes are covered by fakes only and have not yet been confirmed on a stock radio.
 
+Open-UV5R-Mini answers `R` with `FF` at `0xC000` and `0xEFC0` (as at every address outside the ranges it keeps in place), so neither signal is present and it is treated as stock. Studio has no separate target for it ([channel-record.md](channel-record.md#open-uv5r-mini)). Source: fork commit `89a21f5`, `src/app/program.c`.
+
 ## Reading zones
 
 After detecting MM9PDY firmware, the zone table sector `0xC000`–`0xCFFF` can be read in 64 frames. Zone list order follows the table. Valid MMZO data (firmware 1.1.0 and later) supplies each zone's member order; otherwise members are in ascending channel number. Valid MMZS data supplies each zone's scan set; without it no scan set is read. A table rejected by the radio's reader is treated as no zones, not an error. A valid table can have an empty zone list.

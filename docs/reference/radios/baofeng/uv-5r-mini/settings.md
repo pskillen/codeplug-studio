@@ -109,6 +109,10 @@ Two 32-byte records, A then B (`0x8000`, `0x8020`). Per record: **24 bytes named
 | `1B`    | SP-Mute                        | Raw                                                                     | traced             | Radio repo F302-F309 trace           |
 | `1C-1F` | Unused (no reader)             |                                                                         | unused (no reader) | No reader found (static)             |
 
+### Open-UV5R-Mini
+
+Open-UV5R-Mini (fork commit `89a21f5`, `src/store/settings.h`, `src/store/settings.c`) uses VFO record byte `1F` (the last of the unused `1C-1F`) as that side's squelch, `0xA0 + level` (level 0-9). Stock writes `FF` there and has no reader; any other value on Open means "not set". Studio retains the byte from Read and never edits it, so a Write keeps it. Open's other settings sit outside the clone image. See [channel-record.md](channel-record.md#open-uv5r-mini).
+
 ## Upload behaviours (document all three)
 
 | Behaviour             | NeonPlug                                                                  | CHIRP                                     | Studio Web Serial                                                                                                                                                               |
