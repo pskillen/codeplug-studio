@@ -1,5 +1,5 @@
 /**
- * UV-5R Mini radio descriptor — registry entry for Web Serial I/O.
+ * UV-5R Mini radio descriptor — registry entry for radio I/O.
  */
 
 import { readUv5rMiniIntoLibrary } from './readIntoLibrary.ts';
@@ -19,6 +19,7 @@ import { createUv17ProWriteVerifyHooks } from '../uv17pro-family/writeVerifyHook
 import { UV5R_MINI_LAYOUT } from '../uv17pro-family/layout.ts';
 import { uv5rMiniZoneIntentFromOrganisation } from './modDataIntent.ts';
 import { planUv5rMiniStages } from './plannedStages.ts';
+import { UV5R_MINI_FFE0_LINK } from './bleLinks.ts';
 import { MMZ1_BASE, MMZ1_END } from './modData/index.ts';
 
 export { UV5R_MINI_MODEL_ID };
@@ -28,14 +29,13 @@ export const UV5R_MINI_DESCRIPTOR: RadioDescriptor = {
   modelIds: [UV5R_MINI_MODEL_ID, 'UV-5R Mini'],
   label: 'Baofeng UV-5R Mini',
   group: 'Baofeng',
-  supportsBle: true, // NeonPlug supports BLE; Studio BLE pipe deferred
+  bleLinks: [UV5R_MINI_FFE0_LINK],
   protocolFactory: createUv5rMiniProtocol,
   capabilities: {
     maxChannels: UV5R_MINI_CHANNEL_COUNT,
     supportsZones: false,
     supportsScanLists: false,
     analogOnly: true,
-    supportsBle: true,
     supportsBulkRead: true,
   },
   attributionIds: ['chirp', 'neonplug'],

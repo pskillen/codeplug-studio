@@ -75,7 +75,6 @@ describe('session', () => {
   const descriptor: RadioDescriptor = {
     modelIds: ['test'],
     label: 'Test',
-    supportsBle: false,
     protocolFactory: () => radio,
     capabilities: {
       maxChannels: 1,

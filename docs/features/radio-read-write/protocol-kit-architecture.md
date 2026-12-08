@@ -98,7 +98,6 @@ interface RadioCapabilities {
   supportsZones: boolean;
   supportsScanLists: boolean;
   analogOnly: boolean;
-  supportsBle?: boolean;
   supportsBulkRead?: boolean;
   // …extend with flags; UI gates on these, never instanceof concrete radios
 }
@@ -107,7 +106,7 @@ interface RadioDescriptor {
   modelIds: readonly string[];
   label: string;
   group?: string; // e.g. "Baofeng", "Yaesu"
-  supportsBle: boolean;
+  bleLinks?: readonly BleLinkSpec[]; // Bluetooth links, in the order to try; unset = cable only
   protocolFactory: () => CloneImageRadio;
   capabilities: RadioCapabilities;
   attributionIds: readonly string[]; // keys into Studio attributions lib

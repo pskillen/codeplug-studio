@@ -60,7 +60,6 @@ function fakeSession(pipe: OpenGd77ScriptedPipe, radio: OpenGd77Protocol): Radio
   const descriptor: RadioDescriptor = {
     modelIds: ['DM-1701'],
     label: 'DM-1701',
-    supportsBle: false,
     protocolFactory: () => radio,
     capabilities: {
       maxChannels: 1023,
