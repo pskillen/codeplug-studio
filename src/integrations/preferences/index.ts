@@ -11,6 +11,7 @@ export const MAPBOX_TOKEN_KEY = 'codeplug-studio:mapboxToken';
 export const OPENAIP_API_KEY = 'codeplug-studio:openaipApiKey';
 export const REPEATERBOOK_TOKEN_KEY = 'codeplug-studio:repeaterbookToken';
 export const MAIDENHEAD_GRID_KEY = 'codeplug-studio:maidenheadGrid';
+export const RADIO_LINK_KEY = 'codeplug-studio:radioLink';
 export const DISTANCE_UNIT_KEY = 'codeplug-studio:distanceUnit';
 export const PREFERENCES_STORAGE_PREFIX = 'codeplug-studio:';
 
@@ -141,6 +142,27 @@ export function loadDistanceUnit(): DistanceUnitPreference {
 export function saveDistanceUnit(unit: DistanceUnitPreference): void {
   try {
     globalThis.localStorage?.setItem(DISTANCE_UNIT_KEY, unit);
+  } catch {
+    // Ignore write failures.
+  }
+}
+
+export type RadioLinkPreference = 'serial' | 'ble';
+
+/** The Cable / Bluetooth choice the operator last made, or null when they never chose. */
+export function loadRadioLinkPreference(): RadioLinkPreference | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(RADIO_LINK_KEY);
+    if (raw === 'serial' || raw === 'ble') return raw;
+  } catch {
+    // localStorage may be unavailable.
+  }
+  return null;
+}
+
+export function saveRadioLinkPreference(kind: RadioLinkPreference): void {
+  try {
+    globalThis.localStorage?.setItem(RADIO_LINK_KEY, kind);
   } catch {
     // Ignore write failures.
   }

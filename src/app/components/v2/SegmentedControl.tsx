@@ -3,6 +3,8 @@ import classes from './SegmentedControl.module.css';
 export interface SegmentedControlOption<T extends string = string> {
   value: T;
   label: string;
+  /** Disables just this option. */
+  disabled?: boolean;
 }
 
 export interface SegmentedControlProps<T extends string = string> {
@@ -39,7 +41,7 @@ export default function SegmentedControl<T extends string = string>({
           <button
             key={opt.value}
             type="button"
-            disabled={disabled}
+            disabled={disabled || opt.disabled}
             className={[classes.option, classes[size], active ? classes.active : '']
               .filter(Boolean)
               .join(' ')}
