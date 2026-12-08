@@ -90,6 +90,13 @@ export class FakeMiniRadio implements BytePipe {
     return out;
   }
 
+  /** Return and clear the queued reply bytes (for a transport that delivers them itself). */
+  takePending(): Uint8Array {
+    const out = this.buf;
+    this.buf = new Uint8Array(0);
+    return out;
+  }
+
   async flush(): Promise<void> {
     this.buf = new Uint8Array(0);
   }
