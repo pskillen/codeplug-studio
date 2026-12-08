@@ -73,6 +73,7 @@ Once a tag-derived release APK (≥ 10 000) is sideloaded, a later `dev` APK wit
 2. **Open testing** track set up in the Console (countries, testers) before `staging.yaml` can publish to `beta`.
 3. At least one tester configured on Open testing — Play rejects uploads to a track with no testers.
 4. Listing / Data safety / content rating still under [#890](https://github.com/pskillen/codeplug-studio/issues/890).
+5. Data safety: once the release that ships Bluetooth is out, the app requests the Bluetooth "Nearby devices" permissions (`BLUETOOTH_SCAN` flagged `neverForLocation`, `BLUETOOTH_CONNECT`). No data leaves the device over them: the radio link carries codeplug bytes between the phone and the radio only. The owner updates the Play Console Data safety form with that release.
 
 ## Manual re-run
 
