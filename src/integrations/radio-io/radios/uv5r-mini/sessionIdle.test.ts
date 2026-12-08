@@ -22,10 +22,12 @@ import { Uv5rMiniProtocol } from './protocol.ts';
 
 /** The idle drop decoded from the Mini's firmware. */
 const RADIO_SESSION_DROP_MS = 2000;
+/** Open-UV5R-Mini's session length (`IDLE_END_MS` in its `src/app/program.c`, fork commit 89a21f5). */
+const OPEN_SESSION_DROP_MS = 3000;
 
-function sessionRadio(modelPrefix?: Uint8Array): FakeMiniRadio {
+function sessionRadio(modelPrefix?: Uint8Array, dropMs = RADIO_SESSION_DROP_MS): FakeMiniRadio {
   const radio = modelPrefix ? new FakeMiniRadio(modelPrefix) : new FakeMiniRadio();
-  radio.sessionDropMs = RADIO_SESSION_DROP_MS;
+  radio.sessionDropMs = dropMs;
   return radio;
 }
 
@@ -126,7 +128,7 @@ describe('UV-5R Mini Write after the radio dropped the session', () => {
     const radio = sessionRadio();
     const proto = await readThenHold(radio, 1700);
     const upload = proto.upload(createMemoryMap(layout.memTotal), {});
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2000);
     await upload;
     expect(beforeFirstW(radio)).toEqual(['ident', 'magic', 'magic', 'magic']);
     expect(radio.wAddresses()).toHaveLength(layout.cloneBlockCount);
@@ -143,6 +145,23 @@ describe('UV-5R Mini Write after the radio dropped the session', () => {
     );
     expect(other.wAddresses()).toEqual([]);
   });
+});
+
+describe('UV-5R Mini Write to Open-UV5R-Mini, whose session lasts 3 s', () => {
+  // Open reads an ident inside its session as a command and never answers it, so the re-handshake must wait
+  // until the 3 s are over (a failure seen with the fork's tests/studio_host.mjs at idle gaps of 1.5 s to 3 s).
+  it.each([1600, 1700, 2500, 2800, 2999])(
+    'waits out the session after an idle gap of %i ms, then writes the whole plan',
+    async (holdMs) => {
+      const radio = sessionRadio(undefined, OPEN_SESSION_DROP_MS);
+      const proto = await readThenHold(radio, holdMs);
+      const upload = proto.upload(createMemoryMap(layout.memTotal), {});
+      await vi.advanceTimersByTimeAsync(4000);
+      await upload;
+      expect(beforeFirstW(radio)).toEqual(['ident', 'magic', 'magic', 'magic']);
+      expect(radio.wAddresses()).toHaveLength(layout.cloneBlockCount);
+    },
+  );
 });
 
 describe('UV-5R Mini Restore after the radio dropped the session', () => {
@@ -170,6 +189,10 @@ describe('UV-5R Mini session idle settings', () => {
   it('trusts the session for less than the 2 s drop, and waits past it before a re-handshake', () => {
     expect(layout.sessionIdleMs).toBeLessThan(RADIO_SESSION_DROP_MS);
     expect(layout.sessionEndedAfterMs).toBeGreaterThan(RADIO_SESSION_DROP_MS);
+  });
+
+  it('waits at least 0.5 s past the 3 s session of Open-UV5R-Mini', () => {
+    expect(layout.sessionEndedAfterMs).toBeGreaterThanOrEqual(OPEN_SESSION_DROP_MS + 500);
   });
 
   it('the descriptor reconnects after any Review longer than the drop (backstop)', () => {

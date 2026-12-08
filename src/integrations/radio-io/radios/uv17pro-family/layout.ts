@@ -135,9 +135,11 @@ export const UV5R_MINI_LAYOUT: Uv17ProLayout = {
   ioTimeoutMs: 6000,
   writeAckTimeoutMs: 400,
   // The Mini's firmware ends a clone session about 2 s after the last byte it receives (decoded, not yet seen on a
-  // radio). Trust it for 1.5 s; a re-handshake waits 2.5 s from the last exchange so the old session is surely over.
+  // radio). Open-UV5R-Mini's session lasts 3 s (IDLE_END_MS in its program.c). Trust a session for 1.5 s; a
+  // re-handshake waits 3.5 s from the last exchange so either firmware's old session is surely over, with 0.5 s of
+  // margin on Open's. Earlier than that, Open reads the new ident as a command and never answers it.
   sessionIdleMs: 1500,
-  sessionEndedAfterMs: 2500,
+  sessionEndedAfterMs: 3500,
   magics: buildUv17ProMagics(0x00, 0x01),
   modelReplyPrefix: new TextEncoder().encode('5RMINI'),
   ...SHARED_RETAIN,

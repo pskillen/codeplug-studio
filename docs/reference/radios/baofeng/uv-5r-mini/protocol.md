@@ -126,8 +126,14 @@ What Studio does:
 - `UV5R_MINI_LAYOUT.sessionIdleMs` is **1500 ms**. The protocol records when the radio last completed an exchange
   (handshake, read reply or write ACK). Before the first `W` of a Write or Restore, if more than that has passed, it
   runs the ident and the upload magics again, with the [model-reply check](#model-reply-check).
-- A re-handshake first waits until **2500 ms** (`sessionEndedAfterMs`) after the last exchange, so a radio still in
-  its old session does not swallow the ident. After a Review of a few seconds there is nothing left to wait.
+- A re-handshake first waits until **3500 ms** (`sessionEndedAfterMs`) after the last exchange, so a radio still in
+  its old session does not swallow the ident. After a Review longer than 3.5 s there is nothing left to wait.
+- <a id="open-uv5r-mini-session-length"></a>The 3500 ms is set by Open-UV5R-Mini, whose session lasts **3000 ms** after the last byte (`IDLE_END_MS` in
+  its `src/app/program.c`, fork commit `89a21f5`). Inside a session Open reads a second ident as a `P` command and never
+  replies. A re-handshake sent 1.5 s to 3 s after the last exchange (the old wait was 2500 ms) therefore made the Write
+  fail with a wrong-ident error before any flash changed. At 3200 ms the Write passed with only about 0.2 s of margin,
+  so the value leaves 0.5 s over Open's session. Stock firmware (about 2 s) only waits longer. The fork's
+  `tests/studio_host.mjs` runs this protocol against Open's programming mode on a PC (`--studio <checkout>`).
 - The descriptor also sets `programHoldSafeMs` to **1500 ms**, so a Write whose Review stays open longer reconnects
   and re-reads before writing: the radio was back on its idle screen and may have been changed. The protocol check
   covers Restore and any gap outside Review.
