@@ -1,0 +1,41 @@
+# RadioLinkChoice
+
+## Purpose
+
+"Connect with: Cable | Bluetooth" for a radio that has Bluetooth links. Shown on the Backup tab and Start from radio.
+Renders nothing for a radio without `bleLinks`, and on the prod build until developer mode is on (a link marked
+`prodDisabled`).
+
+## Props
+
+| Prop       | Type                   | Description                                                        |
+| ---------- | ---------------------- | ------------------------------------------------------------------ |
+| `choice`   | `RadioLinkChoiceState` | From `useRadioLinkChoice(descriptor)`                              |
+| `disabled` | `boolean`              | Optional. Locks both options (a read is running)                   |
+| `children` | `ReactNode`            | Optional. Extra lines under the Bluetooth hint, e.g. the read note |
+
+## `useRadioLinkChoice(descriptor)` (`useRadioLinkChoice.ts`)
+
+Returns `{ visible, link, setLink, cable, bluetooth, spec, linkSupported }`. Availability is feature detection
+(`isRadioSerialSupported`, `isRadioBleSupported`), never the user agent. The default is the saved choice if it works
+here, else Cable if it works, else Bluetooth. When `visible` is false, `link` is `serial`. A pick is saved under
+`codeplug-studio:radioLink`.
+
+## Usage
+
+```tsx
+const choice = useRadioLinkChoice(descriptor);
+<RadioLinkChoice choice={choice}>{choice.spec?.readNote}</RadioLinkChoice>;
+await openRadioSessionForEgress(egress, { link: choice.link });
+```
+
+## Behaviour
+
+- A disabled option shows its reason below the control.
+- Under Bluetooth: the spec's `connectHint` (UI copy carried by the radio) and "Keep this screen on and the radio
+  close until it finishes."
+
+## Related
+
+- `services/radioLinkGate.ts` (the prod gate), `services/radioIoSession.ts` (`grantRadioLink`)
+- [Developer mode](../../../../docs/features/developer-mode/README.md)

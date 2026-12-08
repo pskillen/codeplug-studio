@@ -24,6 +24,10 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   pairing: 'none',
   writeFrameBytes: 0x80, // read by the write path in a later PR, not yet
   ackTimeoutMs: 1500,
+  connectHint:
+    'On the radio: Menu › Wireless Cps › On. Your browser then lists nearby radios; a UV-5R Mini shows as walkie-talkie.',
+  readNote:
+    "Over Bluetooth, Studio can't see the MM9PDY firmware report yet, so it recognises MM9PDY only by its zone table. If this radio runs MM9PDY with no zones, change the build's target after reading.",
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,
 };
