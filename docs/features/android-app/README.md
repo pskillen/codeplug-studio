@@ -40,6 +40,15 @@ Capacitor-based Android shell for Codeplug Studio. Allows operators to carry the
   until it finishes." Not yet tried on a phone.
 
 - **USB-Serial Plugin:** `@leeskies/capacitor-usb-serial` (MIT) backed by `mik3y/usb-serial-for-android`. Common chips (CH340, CP2102, FTDI, PL2303, CDC/ACM) listed in `android/app/src/main/res/xml/device_filter.xml`. Root `android/build.gradle` must include JitPack (`maven { url 'https://jitpack.io' }` in `allprojects.repositories`) so Gradle can resolve that transitive dependency.
+- **Bluetooth Plugin:** `@capacitor-community/bluetooth-le` (MIT) gives the app's WebView the Bluetooth LE access it
+  lacks (no `navigator.bluetooth`). `capacitorBleBackend.ts` in `src/integrations/radio-io/transport/ble/` drives the
+  same radio-neutral Bluetooth pipe the browser uses, so codeplug Read and Back up can use Bluetooth for radios that
+  offer it (the UV-5R Mini). Bluetooth is hidden on the production build unless developer mode is on; other builds show
+  it. Permissions: `BLUETOOTH_SCAN` (flagged `neverForLocation`: the app never works out where you are from scan
+  results) and `BLUETOOTH_CONNECT`, which Android shows as **Nearby devices**; on Android 11 and earlier the legacy
+  `BLUETOOTH` / `BLUETOOTH_ADMIN` entries apply (`maxSdkVersion="30"`) and scanning also needs the location permission
+  already declared. `bluetooth_le` is declared `required=false`, so the app still installs on phones without it. The
+  plugin reports a failed write without a status code, so the app can only recognise a "pair first" failure by its words.
 - **Serial line rate and DTR/RTS:** the plugin's `open` takes no rate, so a port comes up at its driver's default
   (a CH340 runs 9600). `openCapacitorSerialPipe` (`src/integrations/radio-io/transport/capacitorSerialPipe.ts`) sets the
   requested rate with the plugin's `setParameters` (8 data bits, 1 stop bit, no parity) before it starts reading, then
