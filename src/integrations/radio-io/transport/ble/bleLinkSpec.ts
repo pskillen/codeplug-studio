@@ -42,6 +42,10 @@ export interface BleLinkSpec {
   readonly ackTimeoutMs?: number;
   /** Protocol hint: first Write estimate. */
   readonly nominalBytesPerSecond?: number;
+  /** UI copy: how to put the radio in Bluetooth mode and what the chooser shows. Carried by the radio. */
+  readonly connectHint?: string;
+  /** UI copy: what a Bluetooth read cannot see. Carried by the radio. */
+  readonly readNote?: string;
   /** App: hide the Bluetooth choice on prod (developer mode shows it). */
   readonly prodDisabled?: boolean;
   /** App: hide Write/Restore over this link on prod. */
