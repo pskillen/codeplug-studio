@@ -1,6 +1,6 @@
-import { RadioUnsupportedError } from '../../kit/errors.ts';
 import { openBlePipe, type BlePipe, type OpenBlePipeOptions } from './blePipe.ts';
 import type { BleLinkSpec, GrantedBleDevice } from './bleLinkSpec.ts';
+import { capacitorGattBackend } from './capacitorBleBackend.ts';
 import { webBluetoothGattBackend } from './webBluetoothBackend.ts';
 
 export { bleUuid16 } from './bleLinkSpec.ts';
@@ -12,6 +12,11 @@ export {
   type GattBackendConnection,
   type OpenBlePipeOptions,
 } from './blePipe.ts';
+export {
+  capacitorGattBackend,
+  requestCapacitorBleDevice,
+  type BleClientLike,
+} from './capacitorBleBackend.ts';
 export { requestWebBluetoothDevice, webBluetoothGattBackend } from './webBluetoothBackend.ts';
 
 /** Open a pipe over the backend that matches the granted device. */
@@ -23,5 +28,5 @@ export async function openBleLink(
   if (device.backend === 'web-bluetooth') {
     return openBlePipe(webBluetoothGattBackend, device, specs, opts);
   }
-  throw new RadioUnsupportedError('The Capacitor Bluetooth backend is not available yet.');
+  return openBlePipe(capacitorGattBackend(), device, specs, opts);
 }
