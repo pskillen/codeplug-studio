@@ -76,7 +76,6 @@ function fakeSession(pipe: AtD890ScriptedPipe): RadioSession {
   const descriptor: RadioDescriptor = {
     modelIds: ['AT-D890UV'],
     label: 'D890',
-    supportsBle: false,
     protocolFactory: () => radio,
     capabilities: {
       maxChannels: 4000,

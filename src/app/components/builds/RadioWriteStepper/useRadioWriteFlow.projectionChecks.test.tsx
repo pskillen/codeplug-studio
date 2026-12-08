@@ -81,7 +81,6 @@ function descriptorWithRefusals(refusals: readonly RadioWriteRefusal[]): RadioDe
   return {
     label: 'Anytone AT-D890UV',
     modelIds: ['AT-D890UV'],
-    supportsBle: false,
     protocolFactory: () => {
       throw new Error('not used');
     },
@@ -90,7 +89,6 @@ function descriptorWithRefusals(refusals: readonly RadioWriteRefusal[]): RadioDe
       supportsZones: true,
       supportsScanLists: true,
       analogOnly: false,
-      supportsBle: false,
       supportsBulkRead: true,
     },
     attributionIds: [],
@@ -112,7 +110,6 @@ function descriptorWithRefusals(refusals: readonly RadioWriteRefusal[]): RadioDe
 const descriptorNoHook: RadioDescriptor = {
   label: 'Test radio',
   modelIds: ['TEST'],
-  supportsBle: false,
   protocolFactory: () => {
     throw new Error('not used');
   },
@@ -121,7 +118,6 @@ const descriptorNoHook: RadioDescriptor = {
     supportsZones: false,
     supportsScanLists: false,
     analogOnly: true,
-    supportsBle: false,
     supportsBulkRead: false,
   },
   attributionIds: [],

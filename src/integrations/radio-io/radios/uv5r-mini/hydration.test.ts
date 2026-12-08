@@ -24,6 +24,12 @@ describe('UV-5R Mini hydration', () => {
     expect(restored.bytes[0x8040]).toBe(0x42);
   });
 
+  it('records how the image was read, web-serial by default', () => {
+    const map = memoryMapFromBytes(createSyntheticImageBase());
+    expect(extractUv5rMiniHydration(map).retain.capturedVia).toBe('web-serial');
+    expect(extractUv5rMiniHydration(map, { capturedVia: 'ble' }).retain.capturedVia).toBe('ble');
+  });
+
   it('clears orphan channels not in the projection', () => {
     const source = createSyntheticImageBase();
     encodeChannelsIntoImage(source, [
