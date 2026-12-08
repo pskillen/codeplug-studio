@@ -32,8 +32,15 @@ import {
   openWebSerialPipe,
   requestCapacitorSerialPort,
   requestWebSerialPort,
+  requestCapacitorBleDevice,
+  requestWebBluetoothDevice,
+  openBleLink,
+  isCapacitorBleSupported,
   setCachedImage,
   type MemoryMap,
+  type BleLinkSpec,
+  type BytePipe,
+  type GrantedBleDevice,
   type ProgressFn,
   type RadioDescriptor,
   type RadioSession,
@@ -204,6 +211,49 @@ export async function grantRadioSerialPortForEgress(opts?: {
   return { transport: 'web', port };
 }
 
+/** How the operator reaches the radio: the cable or a Bluetooth link. */
+export type RadioLinkKind = 'serial' | 'ble';
+
+/** A granted link: a serial port or a Bluetooth device with the specs it was requested with. */
+export type GrantedRadioLink =
+  | GrantedRadioSerialPort
+  | { transport: 'ble'; device: GrantedBleDevice; specs: readonly BleLinkSpec[] };
+
+/**
+ * Request (or reuse) a link without opening it. Call inside the click so the chooser keeps user activation.
+ * `serial` is today's {@link grantRadioSerialPortForEgress}; `ble` asks for the descriptor's Bluetooth links.
+ */
+export async function grantRadioLink(
+  kind: RadioLinkKind,
+  descriptor: Pick<RadioDescriptor, 'bleLinks' | 'label'>,
+  opts?: { forcePortSelection?: boolean },
+): Promise<GrantedRadioLink> {
+  if (kind === 'serial') return grantRadioSerialPortForEgress(opts);
+  const specs = descriptor.bleLinks;
+  if (!specs || specs.length === 0) {
+    throw new Error(`${descriptor.label} has no Bluetooth link.`);
+  }
+  const device = isCapacitorBleSupported()
+    ? await requestCapacitorBleDevice(specs)
+    : await requestWebBluetoothDevice(specs);
+  return { transport: 'ble', device, specs };
+}
+
+/** The backup manifest's `capturedVia` for a pipe. */
+export function capturedViaForPipe(
+  pipe: Pick<BytePipe, 'link'>,
+): 'web-serial' | 'android-usb-serial' | 'web-bluetooth' | 'android-ble' {
+  if (pipe.link?.kind === 'ble') {
+    return isCapacitorBleSupported() ? 'android-ble' : 'web-bluetooth';
+  }
+  return isCapacitorSerialSupported() ? 'android-usb-serial' : 'web-serial';
+}
+
+/** The hydration bag's `capturedVia` for a pipe. */
+export function hydrationCapturedViaForPipe(pipe: Pick<BytePipe, 'link'>): 'ble' | 'web-serial' {
+  return pipe.link?.kind === 'ble' ? 'ble' : 'web-serial';
+}
+
 export function withBaudsTriedMessage(err: unknown, baudsTried: readonly number[]): Error {
   const list = baudsTried.join(', ');
   if (err instanceof Error) {
@@ -253,7 +303,9 @@ export async function openRadioSessionForEgress(
     forcePortSelection?: boolean;
     signal?: AbortSignal;
     /** When set, skip requestPort / requestPermission — use a prior {@link grantRadioSerialPortForEgress}. */
-    grantedPort?: GrantedRadioSerialPort;
+    grantedPort?: GrantedRadioLink;
+    /** Which link to open when nothing is granted yet. Default `serial`; `ble` needs the descriptor's `bleLinks`. */
+    link?: RadioLinkKind;
     /**
      * Restore opens without read handshake; restoreFromBackup supplies upload handshake.
      * Write uses the read handshake so ident runs before in-session pre-write download
@@ -277,6 +329,48 @@ export async function openRadioSessionForEgress(
     (opts?.modelId ? candidates.find((d) => d.modelIds.includes(opts.modelId!)) : undefined) ??
     candidates[0]!;
 
+  const wantsBle = opts?.grantedPort ? opts.grantedPort.transport === 'ble' : opts?.link === 'ble';
+  const handshake = async (pipe: BytePipe): Promise<OpenRadioSessionResult> => {
+    const radio = descriptor.protocolFactory();
+    await radio.connect(pipe, {
+      signal: opts?.signal,
+      handshake: opts?.purpose === 'restore' ? 'none' : 'read',
+      ...(opts?.captureFactorySector ? { captureFactorySector: true as const } : {}),
+    });
+    const session = createRadioSession({ descriptor, pipe, radio });
+    if (radio instanceof AtD890uvProtocol && radio.mustNotEnd()) {
+      // #1288: END would clear a stun/kill flag and rewrite LocalInfo, and an unreadable LocalInfo
+      // leaves the state unknown. `disconnect()` leaves without END; nothing is read or written.
+      try {
+        radio.assertNoStunKillFlag();
+      } finally {
+        await closeRadioSession(session).catch(() => undefined);
+      }
+    }
+    return { session, descriptor };
+  };
+
+  if (wantsBle) {
+    // One open, no baud ladder: a Bluetooth link has no line rate.
+    const granted: Extract<GrantedRadioLink, { transport: 'ble' }> =
+      opts?.grantedPort?.transport === 'ble'
+        ? opts.grantedPort
+        : ((await grantRadioLink('ble', descriptor)) as Extract<
+            GrantedRadioLink,
+            { transport: 'ble' }
+          >);
+    const pipe = await openBleLink(granted.device, granted.specs);
+    try {
+      return await handshake(pipe);
+    } catch (err) {
+      await pipe.close().catch(() => undefined);
+      throw err;
+    }
+  }
+
+  const grantedSerial =
+    opts?.grantedPort && opts.grantedPort.transport !== 'ble' ? opts.grantedPort : undefined;
+
   const bauds = descriptor.baudRateFallback
     ? ([descriptor.baudRate, descriptor.baudRateFallback] as const)
     : ([descriptor.baudRate] as const);
@@ -284,11 +378,11 @@ export async function openRadioSessionForEgress(
   const isNative = isCapacitorSerialSupported();
   let nativeDevice: UsbDeviceLike | null = null;
   let webPort: SerialPortLike | null = null;
-  if (opts?.grantedPort) {
-    if (opts.grantedPort.transport === 'capacitor') {
-      nativeDevice = opts.grantedPort.device;
+  if (grantedSerial) {
+    if (grantedSerial.transport === 'capacitor') {
+      nativeDevice = grantedSerial.device;
     } else {
-      webPort = opts.grantedPort.port;
+      webPort = grantedSerial.port;
     }
   } else {
     nativeDevice = isNative ? await requestCapacitorSerialPort() : null;
@@ -302,25 +396,7 @@ export async function openRadioSessionForEgress(
       if (webPort) return openWebSerialPipe(webPort, baud);
       throw new Error('No available serial transport found.');
     },
-    handshake: async (pipe) => {
-      const radio = descriptor.protocolFactory();
-      await radio.connect(pipe, {
-        signal: opts?.signal,
-        handshake: opts?.purpose === 'restore' ? 'none' : 'read',
-        ...(opts?.captureFactorySector ? { captureFactorySector: true as const } : {}),
-      });
-      const session = createRadioSession({ descriptor, pipe, radio });
-      if (radio instanceof AtD890uvProtocol && radio.mustNotEnd()) {
-        // #1288: END would clear a stun/kill flag and rewrite LocalInfo, and an unreadable LocalInfo
-        // leaves the state unknown. `disconnect()` leaves without END; nothing is read or written.
-        try {
-          radio.assertNoStunKillFlag();
-        } finally {
-          await closeRadioSession(session).catch(() => undefined);
-        }
-      }
-      return { session, descriptor };
-    },
+    handshake,
     mapError: withBaudsTriedMessage,
   });
   return result;
@@ -361,6 +437,7 @@ export async function readRadioHydrationForBuild(
   const hydration = session.descriptor.hydration.extractHydration(image, {
     sourceFileName: `web-serial:${modelId}`,
     protocol: session.radio,
+    capturedVia: hydrationCapturedViaForPipe(session.pipe),
   });
 
   return {
