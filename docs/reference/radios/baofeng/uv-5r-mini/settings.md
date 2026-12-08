@@ -111,7 +111,7 @@ Two 32-byte records, A then B (`0x8000`, `0x8020`). Per record: **24 bytes named
 
 ### Open-UV5R-Mini
 
-Open-UV5R-Mini (fork commit `89a21f5`, `src/store/settings.h`, `src/store/settings.c`) uses VFO record byte `1F` (the last of the unused `1C-1F`) as that side's squelch, `0xA0 + level` (level 0-9). Stock writes `FF` there and has no reader; any other value on Open means "not set". Studio retains the byte from Read and never edits it, so a Write keeps it. Open's other settings sit outside the clone image. See [channel-record.md](channel-record.md#open-uv5r-mini).
+Open-UV5R-Mini (fork commit `89a21f5`, `src/store/settings.h`, `src/store/settings.c`, `src/app/program.c`) uses VFO record byte `1F` (the last of the unused `1C-1F`) as that side's squelch, `0xA0 + level` (level 0-9). No reader of it was found in stock (static, see the table). Open's `settings.h` records `FF` at bytes 29-31 in every slot of one radio's log, so any other value on Open means "not set". Studio retains the byte from Read and never edits it, so a Write keeps it. Open's other saved state (each side's channel, volume, modulation) is in the settings slot at `0x40-0x4F`, past the 64-byte block the clone image carries (`settings.h` `SETTINGS_EXT_OFF`, `program.c` `SET_ADDR`). See [channel-record.md](channel-record.md#open-uv5r-mini).
 
 ## Upload behaviours (document all three)
 

@@ -100,7 +100,7 @@ A record whose `b19` does not equal that value has no extras: Open uses AUTO mod
 What this means for Write:
 
 - A channel Studio treats as unchanged keeps the record as read ([What Write keeps](#what-write-keeps)), so Open's extras survive.
-- An edited channel, or a different channel landing in the slot, is written as a fresh record with `16-19` as `00`. Open's extras for that slot are lost and the channel falls back to AUTO, no app mode, and the side's step and squelch. This follows Studio's rule above ([#1578](https://github.com/pskillen/codeplug-studio/issues/1578)); it is not a fault.
+- An edited channel, or a different channel landing in the slot, is written as a fresh record with `16-19` as `00`. Open's extras for that slot are lost and the channel falls back to AUTO, no app mode, and the side's step and squelch. This follows Studio's rule above (an unchanged channel is kept as read, any other is encoded fresh); it is not a fault.
 - Open answers `R` from its flash only for `0x0000-0x7FFF` (channels) and `0xA000-0xAFFF` (ANI/DTMF); the VFO frame at `0x8000` and the settings frame it rebuilds from its own state. Any other address reads as `FF`, so `0xC000`, `0xEFC0` and `0xF000+` look erased and Open is detected as stock ([read-into-library.md](read-into-library.md#firmware-detection)). Facts from `program.c` (`in_place`, `read_block`).
 
 ## Related
