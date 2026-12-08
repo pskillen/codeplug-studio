@@ -145,7 +145,6 @@ export interface RadioCapabilities {
   supportsZones: boolean;
   supportsScanLists: boolean;
   analogOnly: boolean;
-  supportsBle?: boolean;
   supportsBulkRead?: boolean;
 }
 
@@ -174,6 +173,8 @@ export interface RadioHydrationHooks {
     meta?: {
       sourceFileName?: string;
       capturedAt?: string;
+      /** How the image was read; hydration records it. Default `web-serial`. */
+      capturedVia?: 'web-serial' | 'ble' | 'import';
       /** Active protocol — sparse radios may read download cache from here. */
       protocol?: CloneImageRadio;
     },
@@ -239,7 +240,8 @@ export interface RadioDescriptor {
   modelIds: readonly string[];
   label: string;
   group?: string;
-  supportsBle: boolean;
+  /** The Bluetooth links this radio can use, in the order to try. Unset: cable only. */
+  bleLinks?: readonly BleLinkSpec[];
   protocolFactory: () => CloneImageRadio;
   capabilities: RadioCapabilities;
   /** Keys into Studio attributions lib (#597). */

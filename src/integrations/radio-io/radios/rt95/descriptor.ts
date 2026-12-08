@@ -15,7 +15,6 @@ export const RT95_DESCRIPTOR: RadioDescriptor = {
   modelIds: [RT95_MODEL_ID, 'RT95-P', 'Retevis RT95 VOX'],
   label: 'Retevis RT95 VOX',
   group: 'Retevis',
-  supportsBle: false,
   protocolFactory: createRt95Protocol,
   capabilities: {
     maxChannels: RT95_CHANNEL_COUNT,

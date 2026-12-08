@@ -41,14 +41,12 @@ export const OPENGD77_DM1701_DESCRIPTOR: RadioDescriptor = {
   modelIds: [OPENGD77_DM1701_MODEL_ID, 'DM-1701', 'RT-84', 'Baofeng DM-1701', 'Retevis RT-84'],
   label: 'Baofeng DM-1701 / RT-84 (OpenGD77)',
   group: 'Baofeng',
-  supportsBle: false,
   protocolFactory: createOpenGd77Dm1701Protocol,
   capabilities: {
     maxChannels: OPENGD77_CHANNEL_SLOTS - 1, // CSV / export cap 1023
     supportsZones: true,
     supportsScanLists: false, // zone-as-scan-list
     analogOnly: false,
-    supportsBle: false,
     supportsBulkRead: true,
   },
   attributionIds: ['qdmr'],

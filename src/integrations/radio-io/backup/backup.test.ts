@@ -207,6 +207,22 @@ describe('radio-backup zip', () => {
     expect(() => parseRadioBackupZip(zip)).toThrow(/missing manifest\.json/);
   });
 
+  it('accepts every capturedVia and rejects an unknown one', () => {
+    for (const via of [
+      'web-serial',
+      'android-usb-serial',
+      'web-bluetooth',
+      'android-ble',
+      'file',
+    ] as const) {
+      const m = { ...d890LikeManifest(), capturedVia: via };
+      expect(validateRadioBackupManifest(JSON.parse(JSON.stringify(m))).capturedVia).toBe(via);
+    }
+    expect(() =>
+      validateRadioBackupManifest({ ...d890LikeManifest(), capturedVia: 'carrier-pigeon' }),
+    ).toThrow(/web-serial, android-usb-serial, web-bluetooth, android-ble or file/);
+  });
+
   it('rejects wrong format and unknown version', () => {
     expect(() =>
       validateRadioBackupManifest({ ...d890LikeManifest(), format: 'radio-info' }),
