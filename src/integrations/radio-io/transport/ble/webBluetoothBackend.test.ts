@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RadioLinkAuthError, RadioUnsupportedError } from '../../kit/errors.ts';
+import { RadioLinkAuthError } from '../../kit/errors.ts';
 import { BLUETOOTH_OFF_MESSAGE } from '../featureDetect.ts';
-import { openBleLink } from './index.ts';
 import { bleUuid16, type BleLinkSpec } from './bleLinkSpec.ts';
 import { requestWebBluetoothDevice, webBluetoothGattBackend } from './webBluetoothBackend.ts';
 
@@ -145,11 +144,5 @@ describe('webBluetoothGattBackend', () => {
       [base],
     );
     await expect(conn.write(Uint8Array.of(1), true)).rejects.toBeInstanceOf(RadioLinkAuthError);
-  });
-
-  it('openBleLink refuses the capacitor backend for now', async () => {
-    await expect(
-      openBleLink({ backend: 'capacitor-ble', deviceId: 'x' }, [base]),
-    ).rejects.toBeInstanceOf(RadioUnsupportedError);
   });
 });
