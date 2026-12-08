@@ -14,7 +14,8 @@ export type RadioIoErrorCode =
   | 'interlock'
   | 'alreadyInstalled'
   | 'nothingInstalled'
-  | 'needsConfirm';
+  | 'needsConfirm'
+  | 'linkAuth';
 
 /** What helps after this error. Set by the module that throws; the shell defaults it when unset. */
 export type RadioRetryAdvice = 'reconnect' | 'rewrite' | 'none';
@@ -148,5 +149,16 @@ export class RadioInterlockError extends RadioIoError {
     super('interlock', message);
     this.name = 'RadioInterlockError';
     this.interlockKey = interlockKey;
+  }
+}
+
+/**
+ * A Bluetooth link refused a write because the radio wants the devices paired (authentication or encryption)
+ * first. Nothing was accepted by the radio. The operator pairs in the system Bluetooth settings and retries.
+ */
+export class RadioLinkAuthError extends RadioIoError {
+  constructor(message = 'The radio wants pairing first.') {
+    super('linkAuth', message);
+    this.name = 'RadioLinkAuthError';
   }
 }

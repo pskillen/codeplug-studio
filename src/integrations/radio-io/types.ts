@@ -3,6 +3,7 @@
  * See docs/features/radio-read-write/protocol-kit-architecture.md §2.
  */
 
+import type { BleLinkSpec } from './transport/ble/bleLinkSpec.ts';
 import type { RadioReadIntoLibraryHooks } from './readIntoLibrary.ts';
 import type { RadioChannelDto } from './radioChannelDto.ts';
 import type { RadioWriteOrganisation } from './radioWriteProjection.ts';
@@ -17,8 +18,14 @@ export interface MemoryMap {
   fill(offset: number, length: number, value: number): void;
 }
 
+/** How a pipe reaches the radio: a serial port (the default) or a Bluetooth LE link described by its spec. */
+export type RadioLink =
+  { readonly kind: 'serial' } | { readonly kind: 'ble'; readonly spec: BleLinkSpec };
+
 /** Browser-agnostic byte pipe — Web Serial and BLE both implement this. */
 export interface BytePipe {
+  /** How this pipe reaches the radio. Unset means serial. */
+  readonly link?: RadioLink;
   readonly baudRate?: number;
   /**
    * Cumulative bytes handed to the transport since the pipe opened (the Web Serial and Capacitor pipes). For radio
