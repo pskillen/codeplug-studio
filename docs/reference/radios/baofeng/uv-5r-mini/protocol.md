@@ -75,8 +75,18 @@ read-only debug page, [`/debug/uv5r-mini`](../../../../features/debug/uv5r-mini-
 
 ### Write
 
-- Request: `0x57` + address (u16 BE) + `0x40` + **encrypted** 64-byte block
+- Request: `0x57` + address (u16 BE) + payload length + **encrypted** payload. The payload size comes from the link:
+  `0x40` (64 bytes) on the cable, `0x80` (128 bytes) over Bluetooth (see [Bluetooth LE](#bluetooth-le)). The cipher
+  restarts its key phase per payload, so one 128-byte payload ciphers as two 64-byte blocks side by side.
 - Response: ACK `0x06`
+
+Studio builds the frame list at the link's frame size (`uv17pro-family/writeFrames.ts`): each `MEM_*` span in steps of
+that size. On the cable that is the 521 blocks above, unchanged. Over Bluetooth it is **262 frames**: 256 at
+`0x0000–0x7F80`, then `0x8000`, `0x9000`, `0xA000`, `0xA080`, `0xA100` and `0xA180`. The three overhang frames
+(`0x8000`, `0x9000`, `0xA180`) carry 64 bytes of the clone and `FF` in bytes 64–127. Every payload is built before
+the handshake, so the interlock checks the whole plan with its bytes before the first frame. Each `W` waits for its
+ACK at least the link's floor (`ackTimeoutMs`; the layout's 400 ms on the cable). Reads stay at `0x40`. The UV-21Pro V2
+shares this code and writes over the cable only, unchanged.
 
 ### Write interlock
 
@@ -178,7 +188,9 @@ What Studio does:
 
 ## Write verify
 
-Upload stages **plaintext** 64-byte blocks at each radio `MEM_*` address. **Verify write** reconnects without a reboot wait, downloads and decrypts the full packed image, and compares staged payloads via packed-offset mapping. Regions follow `uv17pro-family/writeRole.ts`. Feature: [write-verify.md](../../../../features/radio-read-write/write-verify.md).
+Upload stages **plaintext** 64-byte blocks at each radio `MEM_*` address, only the bytes the radio keeps: a 128-byte
+Bluetooth frame stages as two 64-byte blocks, and an overhang frame's `FF` tail is not staged, so a Bluetooth Write
+stages the same 521 blocks as a cable Write of the same image. **Verify write** reconnects without a reboot wait, downloads and decrypts the full packed image, and compares staged payloads via packed-offset mapping. Regions follow `uv17pro-family/writeRole.ts`. Feature: [write-verify.md](../../../../features/radio-read-write/write-verify.md).
 
 ## Bluetooth LE
 
@@ -187,7 +199,12 @@ Facts from firmware decompilation and the NeonPlug and CHIRP sources. Items mark
 - **Service.** Stock and MM9PDY firmware expose GATT service `FFE0` with characteristic `FFE1` for write (with or without response) and notify. No pairing. The radio advertises as `walkie-talkie` with `FFE0` in the advert. On the radio, Menu › Wireless Cps must be On (settings byte `0x22`, address `0x9022`). _Unconfirmed._
 - **Subscribe first.** The radio drops replies while notifications are off. It counts bytes, so a write may be split anywhere; the 16-byte ident fits one 20-byte chunk. It buffers at most 144 bytes and clears the buffer silently on overflow, so keep one frame in flight.
 - **`R` is unchanged.** 4-byte request, 68-byte reply, which arrives as several notifications at the default MTU.
-- **`W` takes only a `0x80` payload** over Bluetooth (132-byte frame). A 64-byte `W` gets no ACK and the radio restarts at its idle end; if another frame follows, it writes mixed bytes. At `0x8000` and `0x9000` (RAM views) the radio keeps only the first 64 bytes of a frame. A `W` at a 4 KiB-aligned address erases that sector first. CHIRP pads Bluetooth upload tails with `FF`. Studio's Bluetooth Write is a later change; today Studio reads over Bluetooth. _Unconfirmed._
+- **`W` takes only a `0x80` payload** over Bluetooth (132-byte frame). A 64-byte `W` gets no ACK and the radio restarts at its idle end; if another frame follows, it writes mixed bytes. At `0x8000` and `0x9000` (RAM views) the radio keeps only the first 64 bytes of a frame. A `W` at a 4 KiB-aligned address erases that sector first. CHIRP pads Bluetooth upload tails with `FF`. _Unconfirmed._
+- **Studio's Bluetooth Write** sends `0x80` frames read from the link spec (`writeFrameBytes`): 262 frames for the
+  clone, `FF` tails at the three overhang frames, each ACK awaited at least the spec's `ackTimeoutMs` (1500 ms), and
+  Check write staging only the in-span bytes ([Write](#write)). The frame size, ACK floor and chunk pacing are fields
+  of `UV5R_MINI_FFE0_LINK`, so a bench result is a one-line change there. The MM9PDY zone table is not written over
+  Bluetooth yet: a Bluetooth Write with zones is refused before any frame. _Unconfirmed until the bench gate._
 - **Session end.** The clone session ends about 2 s after the last byte (each Bluetooth write restarts that timer). After a write session the radio restarts and the link drops.
 - **MM9PDY firmware report.** The report at `0xEFC0` is not served over Bluetooth until a firmware update adds it.
 - **Open-UV5R-Mini firmware** uses a different service (Nordic UART) with passkey pairing. Studio does not support it over Bluetooth yet.
