@@ -12,6 +12,8 @@ export class FakeGattBackend implements GattBackend, GattBackendConnection {
   onWrite?: (chunk: Uint8Array) => void;
   /** When true, writes reject as an authentication failure. */
   authRefuse = false;
+  /** When set, writes reject with this error (after the auth check). */
+  writeError?: Error;
   spec!: BleLinkSpec;
   notifyStarted = false;
   disconnected = false;
@@ -35,6 +37,7 @@ export class FakeGattBackend implements GattBackend, GattBackendConnection {
 
   async write(chunk: Uint8Array, withResponse: boolean): Promise<void> {
     if (this.authRefuse) throw new RadioLinkAuthError();
+    if (this.writeError) throw this.writeError;
     this.writes.push({ chunk: chunk.slice(), withResponse });
     this.onWrite?.(chunk);
   }
