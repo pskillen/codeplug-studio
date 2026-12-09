@@ -16,6 +16,7 @@ import type { WriteVerifyResult } from '@integrations/radio-io/writeVerify.ts';
 import type { SatelliteKepsWriteResult } from '../../../services/satelliteKepsWriteAdapters.ts';
 import type { WriteErrorOutcome } from '../../../services/egress/writeErrorOutcome.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
+import type { RadioLinkChoiceState } from '../../radio-io/useRadioLinkChoice.ts';
 import type { WriteParts } from './writeParts.ts';
 
 export type WriteStep =
@@ -59,7 +60,10 @@ export type CheckStatus = 'none' | 'available' | 'running' | 'passed' | 'failed'
 export interface WriteStepperConfig {
   radioLabel: string;
   buildId: string;
-  serialOk: boolean;
+  /** The chosen link (cable or Bluetooth) works on this device. */
+  linkOk: boolean;
+  /** The Cable / Bluetooth choice for this radio. Absent: cable only. */
+  linkChoice?: RadioLinkChoiceState;
   writeHidden: boolean;
   options: WriteShellOptions;
   /** Part summaries. */

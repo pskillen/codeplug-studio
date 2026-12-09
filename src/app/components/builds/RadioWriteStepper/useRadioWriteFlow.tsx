@@ -62,7 +62,9 @@ import {
 } from '../../../services/egress/radioSettingsParts.ts';
 import {
   closeRadioSession,
+  grantRadioLink,
   grantRadioSerialPortForEgress,
+  openRadioSessionAfterRestart,
   openRadioSessionForEgress,
   prepareRadioWriteImage,
   uploadPreparedRadioWrite,
@@ -72,7 +74,8 @@ import {
   type AtD890PreTransmitContext,
   type AtD890PreTransmitResult,
   type BeforeTransmitContext,
-  type GrantedRadioSerialPort,
+  type GrantedRadioLink,
+  type RadioLinkKind,
   type Rt95PreTransmitContext,
   type Rt95PreTransmitResult,
 } from '../../../services/radioIoSession.ts';
@@ -159,6 +162,8 @@ export interface UseRadioWriteFlowArgs {
   egress: EgressPath;
   descriptor: RadioDescriptor | undefined;
   activeProjectId: string | null;
+  /** How the operator reaches the radio: the cable (default) or a Bluetooth link. */
+  link?: RadioLinkKind;
   /** AT-D890 only: open the settings page (Edit on the part row, Review its settings). */
   onOpenSettingsPage?: () => void;
 }
@@ -204,6 +209,8 @@ function errorMessage(err: unknown): string {
 
 export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const { build, egress, descriptor, activeProjectId, onOpenSettingsPage } = args;
+  const linkRef = useRef<RadioLinkKind>('serial');
+  linkRef.current = args.link ?? 'serial';
   const settingsPart = radioSettingsPartFor(egress.profileId);
   const writeExtras = radioWriteExtrasFor(egress.profileId);
   const shellOptions = useMemo(
@@ -452,7 +459,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const writeActionPendingRef = useRef(false);
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const grantedPortRef = useRef<GrantedRadioSerialPort | null>(null);
+  const grantedPortRef = useRef<GrantedRadioLink | null>(null);
   const decisionRef = useRef<{ resolve: () => void; reject: (err: Error) => void } | null>(null);
   const reviewOpenedAtRef = useRef(0);
   const autoProceedRef = useRef(false);
@@ -496,6 +503,11 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       radioLabel: descriptor?.label ?? 'radio',
       profileId: egress.profileId,
       stage: lastStageRef.current,
+      link: grantedPortRef.current
+        ? grantedPortRef.current.transport === 'ble'
+          ? 'ble'
+          : 'serial'
+        : linkRef.current,
       build: { version: __BUILD_VERSION__, env: __BUILD_ENV__ },
     };
   }
@@ -601,9 +613,21 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
 
   async function ensureSession(
     forWrite: boolean,
-    grantedPort?: GrantedRadioSerialPort,
+    grantedPort?: GrantedRadioLink,
   ): Promise<RadioSession> {
     if (sessionRef.current) return sessionRef.current;
+    const held = grantedPortRef.current;
+    // After the radio restarted over Bluetooth, reuse the device the operator already chose (no second chooser)
+    // and wait for it to come back. A cable keeps today's picker.
+    if (!grantedPort && held?.transport === 'ble') {
+      const { session } = await openRadioSessionAfterRestart(egress, held, {
+        purpose: forWrite ? 'write' : 'read',
+        onProgress,
+        signal: abortRef.current?.signal,
+      });
+      sessionRef.current = session;
+      return session;
+    }
     const { session } = await openRadioSessionForEgress(egress, {
       forcePortSelection: !grantedPort,
       grantedPort,
@@ -728,9 +752,18 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     settingsControllerRef.current = settingsPart
       ? settingsPart.createReviewController(tx, ctx.channels ?? [], settingsDeps)
       : null;
+    // A Bluetooth read rate says nothing about its write speed: use the link's own nominal rate and no measurement.
+    const bleHeld = grantedPortRef.current;
+    const bleSpec = bleHeld?.transport === 'ble' ? bleHeld.specs[0] : undefined;
     const estimateSeconds = ctx.identityOnly
       ? null
-      : estimateWriteSeconds(writeOnly, rate, descriptor?.nominalBytesPerSecond);
+      : bleSpec
+        ? estimateWriteSeconds(
+            writeOnly,
+            null,
+            bleSpec.nominalBytesPerSecond ?? descriptor?.nominalBytesPerSecond,
+          )
+        : estimateWriteSeconds(writeOnly, rate, descriptor?.nominalBytesPerSecond);
     let radioBindings: Record<string, unknown> = {};
     if (settingsControllerRef.current && settingsPart) {
       radioBindings = settingsPart.reviewSectionBindings(
@@ -942,9 +975,11 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       }
       if (!grantedPortRef.current) {
         try {
-          grantedPortRef.current = await grantRadioSerialPortForEgress({
-            forcePortSelection: true,
-          });
+          // Serial keeps its own grant path; Bluetooth asks for the descriptor's links. Both run in the click.
+          grantedPortRef.current =
+            linkRef.current === 'ble'
+              ? await grantRadioLink('ble', descriptor ?? { label: 'radio' })
+              : await grantRadioSerialPortForEgress({ forcePortSelection: true });
         } catch (err) {
           // Cancelling the browser picker is not a failed radio read. Scope this to the picker:
           // a NotFoundError from an established session must still be reported.

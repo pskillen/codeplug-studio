@@ -23,6 +23,7 @@ import {
 import { hasPersistedStepKeySwitch, mm9pdyStepKeysDescription } from '../mm9pdyStepKeysCopy.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { resolveRadioWriteGate } from '../../../services/radioWriteEnvGate.ts';
+import { useRadioLinkChoice } from '../../radio-io/useRadioLinkChoice.ts';
 import RadioWriteStepper from '../RadioWriteStepper/RadioWriteStepper.tsx';
 import { useRadioWriteFlow } from '../RadioWriteStepper/useRadioWriteFlow.tsx';
 import type { WriteStepperConfig } from '../RadioWriteStepper/types.ts';
@@ -66,8 +67,15 @@ export function useRadioWriteDialog(args: {
   const { activeProjectId, activeProject } = useProjects();
   const descriptors = descriptorsForEgress(egress);
   const descriptor = descriptors[0];
-  const serialOk = isRadioSerialSupported();
-  const writeGate = resolveRadioWriteGate(descriptor, undefined, egress.profileId);
+  const linkChoice = useRadioLinkChoice(descriptor, { purpose: 'write' });
+  const linkOk = linkChoice.visible ? linkChoice.linkSupported : isRadioSerialSupported();
+  const writeGate = resolveRadioWriteGate(
+    descriptor,
+    undefined,
+    egress.profileId,
+    undefined,
+    linkChoice.link === 'ble' ? linkChoice.spec : undefined,
+  );
   const writeHidden = writeGate === 'hidden';
   const isAtD890Write = isAtD890RadioIoProfileId(egress.profileId);
   const isRt95Write = isRt95RadioIoProfileId(egress.profileId);
@@ -80,6 +88,7 @@ export function useRadioWriteDialog(args: {
     egress,
     descriptor,
     activeProjectId,
+    link: linkChoice.link,
     onOpenSettingsPage,
   });
   const { view: flowView, actions: flowActions } = flow;
@@ -136,7 +145,8 @@ export function useRadioWriteDialog(args: {
   const stepperConfig: WriteStepperConfig = {
     radioLabel: descriptor?.label ?? 'radio',
     buildId: build.id,
-    serialOk,
+    linkOk,
+    linkChoice,
     writeHidden,
     options: shellOptions,
     kepsSummary:

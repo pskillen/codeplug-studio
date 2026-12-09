@@ -74,6 +74,9 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
   const serialOk = isRadioSerialSupported();
   const descriptor = descriptors[0];
   const linkChoice = useRadioLinkChoice(descriptor);
+  const writeChoice = useRadioLinkChoice(descriptor, { purpose: 'write' });
+  // Write works over the cable, or over Bluetooth when the Write choice is offered and Bluetooth works here.
+  const writeLinkOk = serialOk || (writeChoice.visible && writeChoice.bluetooth.enabled);
   const writeGate = resolveRadioWriteGate(descriptor, undefined, egress.profileId);
   const writeHidden = writeGate === 'hidden';
   const hydration = getRadioCloneHydration(egress);
@@ -156,10 +159,10 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
             : undefined
         }
         writeHidden={writeHidden}
-        disabled={!serialOk || writeDialog.busy}
+        disabled={!writeLinkOk || writeDialog.busy}
         onWrite={openWriteRadio}
       />
-      {!serialOk ? (
+      {!writeLinkOk ? (
         <Alert color="yellow">
           {getRadioSerialUnsupportedMessage()}
           {linkChoice.visible && linkChoice.bluetooth.enabled

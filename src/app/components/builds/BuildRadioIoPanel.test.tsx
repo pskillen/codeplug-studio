@@ -952,11 +952,12 @@ describe('BuildRadioIoPanel without a cable', () => {
     vi.mocked(radioIoSession.isRadioBleSupported).mockReturnValue(false);
   });
 
-  it('points a Mini at Bluetooth for Back up and Read into library; a D890 gets no such line', () => {
+  it('lets a Mini write over Bluetooth with no alert; a D890 still gets the serial alert', () => {
     vi.mocked(radioIoSession.isRadioSerialSupported).mockReturnValue(false);
     vi.mocked(radioIoSession.isRadioBleSupported).mockReturnValue(true);
     const { unmount } = renderPanel('radio-io-uv5r-mini');
-    expect(screen.getByText(/Back up and Read into library work over Bluetooth/)).toBeTruthy();
+    expect(screen.queryByText('Web Serial not supported.')).toBeNull();
+    expect(screen.queryByText(/work over Bluetooth/)).toBeNull();
     unmount();
     renderPanel('radio-io-at-d890uv');
     expect(screen.queryByText(/work over Bluetooth/)).toBeNull();
