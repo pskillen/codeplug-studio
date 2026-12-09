@@ -86,14 +86,32 @@ also checked before the first frame (handshake included), so a refused address s
 it; a refusal throws `Uv5rMiniWriteRefusedError`. Each rule has a test (`writeInterlock.test.ts`); the exact Write and
 Restore plans are pinned in `writePlan.test.ts`.
 
-- **Allowed:** 64-byte blocks, 64-aligned, inside `0x0000–0x803F`, `0x9000–0x903F` or `0xA000–0xA1BF` (521 blocks).
+- **Allowed (cable):** 64-byte blocks, 64-aligned, inside `0x0000–0x803F`, `0x9000–0x903F` or `0xA000–0xA1BF` (521 blocks).
 - **Always refused, whatever the profile:** `0xE000` and above (the top 4 KiB sector, `0xF000–0xFFFF`, is RF
   calibration and a `W` there erases the whole sector), `0xB000–0xBFFF` and `0xD000–0xDFFF` (firmware logs),
   `0x8040–0x8FFF` and `0x9040–0x9FFF` (gaps). `0xC000–0xCFFF` is refused on `stock`; the `mm9pdy` profile alone
   also allows 64-byte blocks, 64-aligned, in it (the zone table, [mm9pdy-data.md](mm9pdy-data.md)).
 - A Restore whose region selection names anything but the three layout spans is refused before the first frame.
-- The context carries `profile` (`stock`, or `mm9pdy` once that target sets it) and `operation` (`write`, `restore`).
-  Other family layouts (UV-17Pro, UV-21Pro V2) have no interlock.
+- The context carries `profile` (`stock`, or `mm9pdy` once that target sets it), `operation` (`write`, `restore`),
+  `frameBytes` and `link` (`serial`, `ble`), and optionally the frame's plain `payload`. Other family layouts
+  (UV-17Pro, UV-21Pro V2) have no interlock.
+
+The frame size comes from the link (cable: 0x40 payload; stock-family Bluetooth on `FFE0`: 0x80), never from a guess,
+and no flag (developer mode, settings, build environment, the link's prod switch) reads any of the rules. The link
+rules, checked in this order with the ones above:
+
+- **L1:** the frame size is 0x40 or 0x80.
+- **L2:** no 0x80 frame on the cable (it reads 0x44 bytes and takes the rest as the next command).
+- **L3:** the length equals the frame size, and a given payload is that long.
+- **L4:** the address is aligned to the frame size.
+- **L5:** at 0x80 the frame lies wholly inside an allowed span, except the overhang frames `0x8000`, `0x9000` and
+  `0xA180` (`UV5R_MINI_OVERHANG_FRAMES`), whose first 64 bytes must be inside (the radio keeps only those). At 0x40
+  the span check above is unchanged.
+- **L6:** with a payload, an overhang frame carries `FF` in bytes 64–127.
+- **L8:** no 0x40 frame on Bluetooth for the `stock` and `mm9pdy` profiles (the stock Bluetooth handler waits for a
+  132-byte frame; a 68-byte `W` gets no ACK and the radio reboots).
+- **W1:** with a payload on Bluetooth, the settings frame at `0x9000` keeps byte `0x22` (Menu › Wireless Cps,
+  `UV5R_MINI_WIRELESS_CPS_BYTE`) at 1, so a Bluetooth Write cannot turn Bluetooth programming off.
 
 ## XOR crypt (summary)
 
