@@ -10,6 +10,7 @@ import { RadioProtocolError } from '../../kit/errors.ts';
 import { createMemoryMap } from '../../kit/memoryMap.ts';
 import { uv17ProBackupMemSpans, type Uv17ProBackupMemSpan } from './backupRestoreRoles.ts';
 import type { Uv17ProLayout } from './layout.ts';
+import { listWriteFrames, type Uv17ProWriteFrame } from './writeFrames.ts';
 
 export type Uv17ProRestoreArchive = {
   manifest: RadioBackupManifestV1;
@@ -81,4 +82,27 @@ export function listUv17ProRestoreWriteAddresses(
     throw new RadioProtocolError('UV-17Pro restore has no restorable MEM spans to write');
   }
   return addrs;
+}
+
+/**
+ * `W` frames covering the selected restorable MEM spans at `frameBytes` (the link's frame size). At
+ * `layout.blockSize` these are {@link listUv17ProRestoreWriteAddresses}, each fully in span.
+ */
+export function listUv17ProRestoreWriteFrames(
+  layout: Uv17ProLayout,
+  archive: Uv17ProRestoreArchive,
+  regionIds: readonly string[],
+  frameBytes: number,
+): Uv17ProWriteFrame[] {
+  const selected = new Set(regionIds);
+  const spans = uv17ProBackupMemSpans(layout).filter((span) => {
+    if (!selected.has(span.id)) return false;
+    const region = archive.manifest.regions.find((r) => r.id === span.id);
+    return region !== undefined && region.restoreRole === 'restorable';
+  });
+  const frames = listWriteFrames(frameBytes, spans);
+  if (frames.length === 0) {
+    throw new RadioProtocolError('UV-17Pro restore has no restorable MEM spans to write');
+  }
+  return frames;
 }
