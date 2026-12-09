@@ -203,8 +203,9 @@ Facts from firmware decompilation and the NeonPlug and CHIRP sources. Items mark
 - **Studio's Bluetooth Write** sends `0x80` frames read from the link spec (`writeFrameBytes`): 262 frames for the
   clone, `FF` tails at the three overhang frames, each ACK awaited at least the spec's `ackTimeoutMs` (1500 ms), and
   Check write staging only the in-span bytes ([Write](#write)). The frame size, ACK floor and chunk pacing are fields
-  of `UV5R_MINI_FFE0_LINK`, so a bench result is a one-line change there. The MM9PDY zone table is not written over
-  Bluetooth yet: a Bluetooth Write with zones is refused before any frame. _Unconfirmed until the bench gate._
+  of `UV5R_MINI_FFE0_LINK`, so a bench result is a one-line change there. The MM9PDY zone table follows the clone in
+  `0x80` frames, header first ([mm9pdy-data.md](mm9pdy-data.md)), and every Bluetooth Write keeps Wireless Cps on
+  ([settings.md](settings.md)). _Unconfirmed until the bench gate._
 - **Session end.** The clone session ends about 2 s after the last byte (each Bluetooth write restarts that timer). After a write session the radio restarts and the link drops.
 - **MM9PDY firmware report.** The report at `0xEFC0` is not served over Bluetooth until a firmware update adds it.
 - **Open-UV5R-Mini firmware** uses a different service (Nordic UART) with passkey pairing. Studio does not support it over Bluetooth yet.
