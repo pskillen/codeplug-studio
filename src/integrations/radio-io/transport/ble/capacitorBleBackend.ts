@@ -121,7 +121,19 @@ export function capacitorGattBackend(client?: BleClientLike): GattBackend {
         dropped = true;
         disconnectCb?.();
       });
-      const services = (await c.getServices(deviceId)).map((s) => s.uuid.toLowerCase());
+      let services: string[];
+      try {
+        services = (await c.getServices(deviceId)).map((s) => s.uuid.toLowerCase());
+      } catch (err) {
+        try {
+          await c.disconnect(deviceId);
+        } catch {
+          /* already gone */
+        }
+        throw new RadioClosedError("Could not read the radio's Bluetooth services.", {
+          cause: err,
+        });
+      }
       const spec = specs.find((s) => services.includes(s.serviceUuid.toLowerCase()));
       if (!spec) {
         try {

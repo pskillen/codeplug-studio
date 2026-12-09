@@ -34,8 +34,8 @@ export class RadioIoError extends Error {
   /** What the radio may hold after this error. */
   sent?: RadioSentState;
 
-  constructor(code: RadioIoErrorCode, message: string) {
-    super(message);
+  constructor(code: RadioIoErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'RadioIoError';
     this.code = code;
   }
@@ -59,8 +59,8 @@ export class RadioTimeoutError extends RadioIoError {
 }
 
 export class RadioClosedError extends RadioIoError {
-  constructor(message = 'Serial pipe closed unexpectedly.') {
-    super('closed', message);
+  constructor(message = 'Serial pipe closed unexpectedly.', options?: ErrorOptions) {
+    super('closed', message, options);
     this.name = 'RadioClosedError';
   }
 }
@@ -73,8 +73,11 @@ export class RadioNoResponseError extends RadioIoError {
 }
 
 export class RadioWrongIdentError extends RadioIoError {
-  constructor(message = 'Radio identity did not match the selected model.') {
-    super('wrongIdent', message);
+  constructor(
+    message = 'Radio identity did not match the selected model.',
+    options?: ErrorOptions,
+  ) {
+    super('wrongIdent', message, options);
     this.name = 'RadioWrongIdentError';
   }
 }
