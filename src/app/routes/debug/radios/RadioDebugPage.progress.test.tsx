@@ -7,6 +7,7 @@ import type { ProgressFn } from '@integrations/radio-io/types.ts';
 const hoisted = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock('@app/services/uv5rMiniDebugRead.ts', () => ({
   grantUv5rMiniDebugPort: vi.fn(async () => ({})),
+  uv5rMiniDebugCapturedVia: () => 'web-serial',
   runUv5rMiniDebugFullRead: hoisted.run,
 }));
 
