@@ -10,15 +10,17 @@ import { openRadioSessionForEgress } from '../../services/radioIoSession.ts';
 import { ProjectContext, type ProjectContextValue } from '../../state/ProjectContext.ts';
 import StartFromRadioPage from './StartFromRadioPage.tsx';
 
-const { read, serialSupported, flashOffered } = vi.hoisted(() => ({
+const { read, serialSupported, bleSupported, flashOffered } = vi.hoisted(() => ({
   read: vi.fn(),
   serialSupported: vi.fn(() => true),
+  bleSupported: vi.fn(() => false),
   flashOffered: vi.fn(() => true),
 }));
 
 vi.mock('../../services/radioIoSession.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/radioIoSession.ts')>()),
   isRadioSerialSupported: serialSupported,
+  isRadioBleSupported: bleSupported,
   openRadioSessionForEgress: vi.fn(async () => ({
     session: {},
     descriptor: { label: 'Baofeng UV-5R Mini', readIntoLibrary: { read } },
@@ -107,6 +109,8 @@ describe('StartFromRadioPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     serialSupported.mockReturnValue(true);
+    bleSupported.mockReturnValue(false);
+    localStorage.clear();
     flashOffered.mockReturnValue(true);
     read.mockResolvedValue(radioRead);
   });
@@ -181,6 +185,26 @@ describe('StartFromRadioPage', () => {
     renderPage();
     goToRead();
     expect(screen.getByRole('button', { name: 'Connect and read' })).toBeDisabled();
-    expect(screen.getByText(/Chrome or Edge/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Neither a cable nor Bluetooth works on this device.'),
+    ).toBeInTheDocument();
+  });
+
+  it('offers Bluetooth, swaps the cable steps for the hint and reads over it', async () => {
+    bleSupported.mockReturnValue(true);
+    renderPage();
+    goToRead();
+    expect(screen.getByText(/Plug the programming cable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    expect(screen.queryByText(/Plug the programming cable/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('radio-link-hint')).toBeInTheDocument();
+    vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini'));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
+    await waitFor(() =>
+      expect(openRadioSessionForEgress).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ link: 'ble' }),
+      ),
+    );
   });
 });

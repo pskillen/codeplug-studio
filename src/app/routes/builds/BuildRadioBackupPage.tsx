@@ -51,6 +51,8 @@ import RadioRestoreDialog from '../../components/builds/RadioRestoreDialog/Radio
 import { useRadioRestoreFlow } from '../../components/builds/RadioRestoreDialog/useRadioRestoreFlow.ts';
 import { ErrorPanel } from '../../components/egress/index.ts';
 import { Button, Checkbox } from '../../components/v2/index.ts';
+import RadioLinkChoice from '../../components/radio-io/RadioLinkChoice.tsx';
+import { useRadioLinkChoice } from '../../components/radio-io/useRadioLinkChoice.ts';
 import {
   backupAtD890Vital,
   openAtD890VitalZip,
@@ -124,6 +126,7 @@ export default function BuildRadioBackupPage() {
   const backupsThisSession = useBackupsThisSession(build.id);
   const descriptor = radioEgress ? descriptorsForEgress(radioEgress)[0] : undefined;
   const profileId = radioEgress?.profileId ?? '';
+  const linkChoice = useRadioLinkChoice(descriptor);
 
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -177,6 +180,8 @@ export default function BuildRadioBackupPage() {
 
   const descriptors = descriptorsForEgress(radioEgress);
   const serialOk = isRadioSerialSupported();
+  // Back up and Read into library follow the chosen link; Restore, Vital and Safety stay on the cable.
+  const readLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
   const supportsReadIntoLibrary =
     descriptor != null && descriptorSupportsReadIntoLibrary(descriptor);
   const restoreProdHidden = isRestoreHiddenForProfile(descriptor, radioEgress.profileId);
@@ -194,6 +199,7 @@ export default function BuildRadioBackupPage() {
       radioLabel: descriptor?.label ?? 'radio',
       profileId,
       stage: progress?.stage,
+      link: linkChoice.link,
       build: { version: __BUILD_VERSION__, env: __BUILD_ENV__ },
     };
   }
@@ -247,7 +253,7 @@ export default function BuildRadioBackupPage() {
 
   async function handleReadIntoLibrary() {
     const hook = descriptor?.readIntoLibrary;
-    if (busy || !serialOk || !readProjectId || !hook || !radioEgress) return;
+    if (busy || !readLinkOk || !readProjectId || !hook || !radioEgress) return;
     setReadOutcome(null);
     beginBusy('library-read');
     const { signal } = abortRef.current!;
@@ -255,6 +261,7 @@ export default function BuildRadioBackupPage() {
       const { session } = await openRadioSessionForEgress(radioEgress, {
         forcePortSelection: true,
         purpose: 'read',
+        link: linkChoice.link,
         signal,
       });
       sessionRef.current = session;
@@ -276,7 +283,13 @@ export default function BuildRadioBackupPage() {
     } catch (err) {
       await releaseSession().catch(() => undefined);
       if (!signal.aborted) {
-        setReadOutcome({ ok: false, message: err instanceof Error ? err.message : String(err) });
+        const message =
+          linkChoice.link === 'ble'
+            ? classifyWriteError(err, readErrorContext()).message
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        setReadOutcome({ ok: false, message });
       }
       handleProgressClose();
     }
@@ -289,6 +302,7 @@ export default function BuildRadioBackupPage() {
       const { session } = await openRadioSessionForEgress(radioEgress!, {
         forcePortSelection: true,
         purpose: 'read',
+        link: linkChoice.link,
         captureFactorySector: true,
       });
       sessionRef.current = session;
@@ -497,10 +511,18 @@ export default function BuildRadioBackupPage() {
           />
         ) : null}
 
+        <RadioLinkChoice choice={linkChoice} disabled={busy}>
+          {linkChoice.spec?.readNote ? (
+            <Text size="sm" c="dimmed" data-testid="radio-link-read-note">
+              {linkChoice.spec.readNote}
+            </Text>
+          ) : null}
+        </RadioLinkChoice>
+
         {supportsReadIntoLibrary ? (
           <ReadIntoLibraryPanel
             busy={busy}
-            serialOk={serialOk && Boolean(readProjectId)}
+            serialOk={readLinkOk && Boolean(readProjectId)}
             outcome={readOutcome}
             onRead={() => void handleReadIntoLibrary()}
             onClear={() => setReadOutcome(null)}
@@ -518,7 +540,7 @@ export default function BuildRadioBackupPage() {
             <Group gap="sm" mt="sm">
               <Button
                 size="sm"
-                disabled={busy || !serialOk || descriptors.length === 0}
+                disabled={busy || !readLinkOk || descriptors.length === 0}
                 onClick={() => void handleBackupRadio()}
               >
                 Backup radio
@@ -535,9 +557,12 @@ export default function BuildRadioBackupPage() {
                 )}
               </FileButton>
             </Group>
-            {!serialOk ? (
+            {!readLinkOk ? (
               <Text size="sm" mt="sm">
-                {getRadioSerialUnsupportedMessage()} You can still open a backup file offline.
+                {linkChoice.visible
+                  ? 'Neither a cable nor Bluetooth works on this device.'
+                  : getRadioSerialUnsupportedMessage()}{' '}
+                You can still open a backup file offline.
               </Text>
             ) : (
               <Text size="sm" mt="sm">
