@@ -329,6 +329,22 @@ export class Uv17ProProtocol implements CloneImageRadio {
     return null;
   }
 
+  /**
+   * The packed clone a Write or Restore actually sends, from the caller's image (Write) or the Restore's intended
+   * image. Called once per plan before payloads and the plan check, so staging and Check write follow the result.
+   * Only frames already in the plan are sent: changing bytes outside them sends nothing. Never mutate `image`:
+   * return a copy when changing a byte. The default returns `image`.
+   */
+  protected adjustWriteImage(
+    image: MemoryMap,
+    pipe: BytePipe,
+    operation: Uv17ProWriteContext['operation'],
+  ): MemoryMap {
+    void pipe;
+    void operation;
+    return image;
+  }
+
   /** Read arbitrary 64-byte blocks by radio address (write verify of frames outside the clone). */
   async readBlocks(
     addresses: readonly number[],
@@ -493,7 +509,7 @@ export class Uv17ProProtocol implements CloneImageRadio {
     const frameBytes = writeFrameBytesFor(this.layout, pipe);
     const frames = this.planFrames(
       listWriteFrames(frameBytes, uv17ProCloneSpans(this.layout)),
-      image,
+      this.adjustWriteImage(image, pipe, 'write'),
       frameBytes,
     );
     const extra = this.extraUploadFrames(frameBytes);
@@ -558,7 +574,11 @@ export class Uv17ProProtocol implements CloneImageRadio {
       ? []
       : this.planFrames(
           listUv17ProRestoreWriteFrames(this.layout, archive, cloneIds, frameBytes),
-          intendedUv17ProRestoreImage(this.layout, archive, cloneIds),
+          this.adjustWriteImage(
+            intendedUv17ProRestoreImage(this.layout, archive, cloneIds),
+            pipe,
+            'restore',
+          ),
           frameBytes,
         );
     const all = [...frames, ...extraFrames];
