@@ -48,8 +48,10 @@ import {
   type UsbDeviceLike,
   isCapacitorSerialSupported,
   isRadioSerialSupported,
+  isRadioBleSupported,
   isWebSerialSupported,
   getRadioSerialUnsupportedMessage,
+  getRadioBleUnsupportedMessage,
   getWebSerialUnsupportedMessage,
 } from '@integrations/radio-io/index.ts';
 import type { PlannedStage, RadioPlanContext } from '@integrations/radio-io/types.ts';
@@ -159,8 +161,10 @@ type RadioFoundryWritePrepared = Omit<RadioFoundryWriteSource, 'warnings'>;
 
 export {
   isRadioSerialSupported,
+  isRadioBleSupported,
   isWebSerialSupported,
   getRadioSerialUnsupportedMessage,
+  getRadioBleUnsupportedMessage,
   getWebSerialUnsupportedMessage,
 };
 

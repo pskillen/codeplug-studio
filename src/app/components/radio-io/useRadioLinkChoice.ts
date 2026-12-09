@@ -1,18 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
-import {
-  getRadioBleUnsupportedMessage,
-  getRadioSerialUnsupportedMessage,
-  isRadioBleSupported,
-  isRadioSerialSupported,
-  type BleLinkSpec,
-  type RadioDescriptor,
-} from '@integrations/radio-io/index.ts';
+import type { BleLinkSpec, RadioDescriptor } from '@integrations/radio-io/index.ts';
 import {
   loadRadioLinkPreference,
   saveRadioLinkPreference,
 } from '@integrations/preferences/index.ts';
 import { resolveRadioBleChoiceGate } from '../../services/radioLinkGate.ts';
-import type { RadioLinkKind } from '../../services/radioIoSession.ts';
+import {
+  getRadioBleUnsupportedMessage,
+  getRadioSerialUnsupportedMessage,
+  isRadioBleSupported,
+  isRadioSerialSupported,
+  type RadioLinkKind,
+} from '../../services/radioIoSession.ts';
 import { useDeveloperMode } from '../../hooks/useDeveloperMode.ts';
 
 export interface RadioLinkOption {

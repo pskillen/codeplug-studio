@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as radioIo from '@integrations/radio-io/index.ts';
+import * as session from '../../services/radioIoSession.ts';
 import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import { AT_D890UV_DESCRIPTOR } from '@integrations/radio-io/radios/at-d890uv/descriptor.ts';
 import { RADIO_LINK_KEY } from '@integrations/preferences/index.ts';
@@ -21,13 +21,21 @@ function Harness({ descriptor }: { descriptor: RadioDescriptor }) {
 }
 
 function platform(serial: boolean, ble: boolean) {
-  vi.spyOn(radioIo, 'isRadioSerialSupported').mockReturnValue(serial);
-  vi.spyOn(radioIo, 'isRadioBleSupported').mockReturnValue(ble);
+  detect.serial.mockReturnValue(serial);
+  detect.ble.mockReturnValue(ble);
 }
 
 function setEnv(env: string) {
   vi.stubGlobal('__BUILD_ENV__', env);
 }
+
+const detect = vi.hoisted(() => ({ serial: vi.fn(() => true), ble: vi.fn(() => true) }));
+
+vi.mock('../../services/radioIoSession.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/radioIoSession.ts')>()),
+  isRadioSerialSupported: detect.serial,
+  isRadioBleSupported: detect.ble,
+}));
 
 describe('RadioLinkChoice', () => {
   beforeEach(() => {
@@ -66,7 +74,7 @@ describe('RadioLinkChoice', () => {
     platform(true, false);
     render(<Harness descriptor={UV5R_MINI_DESCRIPTOR} />);
     expect(screen.getByRole('button', { name: 'Bluetooth' })).toBeDisabled();
-    expect(screen.getByText(radioIo.getRadioBleUnsupportedMessage())).toBeTruthy();
+    expect(screen.getByText(session.getRadioBleUnsupportedMessage())).toBeTruthy();
     expect(screen.getByTestId('link').textContent).toBe('serial');
   });
 
