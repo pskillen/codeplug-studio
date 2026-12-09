@@ -43,3 +43,32 @@ export function assertRadioSerialSupported(): void {
 export function assertWebSerialSupported(): void {
   assertRadioSerialSupported();
 }
+
+/** True when `navigator.bluetooth.requestDevice` exists (Chrome / Edge, desktop or Android). */
+export function isWebBluetoothSupported(): boolean {
+  return (
+    typeof navigator !== 'undefined' && typeof navigator.bluetooth?.requestDevice === 'function'
+  );
+}
+
+/** True in the Codeplug Studio Android app (native BLE). */
+export function isCapacitorBleSupported(): boolean {
+  return (
+    typeof Capacitor !== 'undefined' &&
+    Capacitor.isNativePlatform() &&
+    Capacitor.getPlatform() === 'android'
+  );
+}
+
+/** True when either Web Bluetooth or native Android BLE is available. */
+export function isRadioBleSupported(): boolean {
+  return isWebBluetoothSupported() || isCapacitorBleSupported();
+}
+
+/** Message for app chrome when Bluetooth is unavailable here. */
+export function getRadioBleUnsupportedMessage(): string {
+  return 'Bluetooth needs Chrome or Edge on a computer or Android phone, or the Codeplug Studio Android app.';
+}
+
+/** Shown when the device's Bluetooth radio is switched off. */
+export const BLUETOOTH_OFF_MESSAGE = 'Bluetooth is off on this device. Turn it on and try again.';

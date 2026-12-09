@@ -14,7 +14,8 @@ export type RadioIoErrorCode =
   | 'interlock'
   | 'alreadyInstalled'
   | 'nothingInstalled'
-  | 'needsConfirm';
+  | 'needsConfirm'
+  | 'linkAuth';
 
 /** What helps after this error. Set by the module that throws; the shell defaults it when unset. */
 export type RadioRetryAdvice = 'reconnect' | 'rewrite' | 'none';
@@ -33,8 +34,8 @@ export class RadioIoError extends Error {
   /** What the radio may hold after this error. */
   sent?: RadioSentState;
 
-  constructor(code: RadioIoErrorCode, message: string) {
-    super(message);
+  constructor(code: RadioIoErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'RadioIoError';
     this.code = code;
   }
@@ -58,8 +59,8 @@ export class RadioTimeoutError extends RadioIoError {
 }
 
 export class RadioClosedError extends RadioIoError {
-  constructor(message = 'Serial pipe closed unexpectedly.') {
-    super('closed', message);
+  constructor(message = 'Serial pipe closed unexpectedly.', options?: ErrorOptions) {
+    super('closed', message, options);
     this.name = 'RadioClosedError';
   }
 }
@@ -72,8 +73,11 @@ export class RadioNoResponseError extends RadioIoError {
 }
 
 export class RadioWrongIdentError extends RadioIoError {
-  constructor(message = 'Radio identity did not match the selected model.') {
-    super('wrongIdent', message);
+  constructor(
+    message = 'Radio identity did not match the selected model.',
+    options?: ErrorOptions,
+  ) {
+    super('wrongIdent', message, options);
     this.name = 'RadioWrongIdentError';
   }
 }
@@ -148,5 +152,16 @@ export class RadioInterlockError extends RadioIoError {
     super('interlock', message);
     this.name = 'RadioInterlockError';
     this.interlockKey = interlockKey;
+  }
+}
+
+/**
+ * A Bluetooth link refused a write because the radio wants the devices paired (authentication or encryption)
+ * first. Nothing was accepted by the radio. The operator pairs in the system Bluetooth settings and retries.
+ */
+export class RadioLinkAuthError extends RadioIoError {
+  constructor(message = 'The radio wants pairing first.') {
+    super('linkAuth', message);
+    this.name = 'RadioLinkAuthError';
   }
 }

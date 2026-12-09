@@ -15,6 +15,7 @@ import {
 import { createMemoryMap, memoryMapFromBytes } from '../../kit/memoryMap.ts';
 import {
   RadioClosedError,
+  RadioLinkAuthError,
   RadioProtocolError,
   RadioTimeoutError,
   RadioWrongIdentError,
@@ -181,13 +182,15 @@ async function handshake(
     await sendIdent(pipe, layout.ident, layout.identTimeoutMs);
   } catch (err) {
     // A closed port is not a wrong ident: leave it unwrapped so the baud fallback does not reopen and send it again.
-    if (err instanceof RadioClosedError) {
+    if (err instanceof RadioClosedError || err instanceof RadioLinkAuthError) {
       throw err;
     }
+    // The cause is kept so the app can tell "the radio never answered" from a real wrong ident.
     throw new RadioWrongIdentError(
       err instanceof Error
         ? `${layout.protocolLabel} ident failed: ${err.message}`
         : `${layout.protocolLabel} ident failed`,
+      { cause: err },
     );
   }
   await runMagics(layout, pipe, mode, signal);

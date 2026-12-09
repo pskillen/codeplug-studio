@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
+import { RadioClosedError } from '@integrations/radio-io/kit/errors.ts';
 import type { RadioLibraryRead } from '@integrations/radio-io/readIntoLibrary.ts';
 import { DesignSystemV2Provider } from '../../components/v2/index.ts';
 import {
@@ -14,9 +15,10 @@ import { ProjectContext } from '../../state/ProjectContext.ts';
 import { BuildLayoutProvider } from './BuildLayoutContext.tsx';
 import BuildRadioBackupPage from './BuildRadioBackupPage.tsx';
 
-const { read, serialSupported, session } = vi.hoisted(() => ({
+const { read, serialSupported, bleSupported, session } = vi.hoisted(() => ({
   read: vi.fn(),
   serialSupported: vi.fn(),
+  bleSupported: vi.fn(),
   session: { radio: {}, descriptor: {} },
 }));
 
@@ -25,6 +27,7 @@ vi.mock('../../services/radioIoSession.ts', async (importOriginal) => {
   return {
     ...actual,
     isRadioSerialSupported: serialSupported,
+    isRadioBleSupported: bleSupported,
     descriptorsForEgress: (egress: Parameters<typeof actual.descriptorsForEgress>[0]) =>
       actual
         .descriptorsForEgress(egress)
@@ -118,6 +121,8 @@ const readButton = () => screen.getByRole('button', { name: 'Read into library' 
 beforeEach(() => {
   vi.clearAllMocks();
   serialSupported.mockReturnValue(true);
+  bleSupported.mockReturnValue(false);
+  localStorage.clear();
   read.mockResolvedValue(radioRead);
   vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcome);
 });
@@ -155,6 +160,7 @@ describe('Backup / Restore Read into library', () => {
     expect(openRadioSessionForEgress).toHaveBeenCalledWith(egress, {
       forcePortSelection: true,
       purpose: 'read',
+      link: 'serial',
       signal: expect.any(AbortSignal),
     });
     expect(read).toHaveBeenCalledWith(session, {
@@ -217,5 +223,65 @@ describe('Backup / Restore Read into library', () => {
     expect(await screen.findByText(/Could not apply the radio read\./)).toBeInTheDocument();
     expect(screen.queryByText('Library and build changes are saved.')).not.toBeInTheDocument();
     expect(readButton()).toBeEnabled();
+  });
+});
+
+describe('Backup tab link choice', () => {
+  beforeEach(() => bleSupported.mockReturnValue(true));
+
+  it('offers Cable / Bluetooth for the Mini and not for a D890', () => {
+    renderPage();
+    expect(screen.getByTestId('radio-link-choice')).toBeInTheDocument();
+    cleanup();
+    renderPage('radio-io-at-d890uv');
+    expect(screen.queryByTestId('radio-link-choice')).not.toBeInTheDocument();
+  });
+
+  it('Read into library over Bluetooth passes link ble and shows the read note', async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    expect(screen.getByTestId('radio-link-read-note')).toBeInTheDocument();
+    fireEvent.click(readButton());
+    expect(await screen.findByText('Library and build changes are saved.')).toBeInTheDocument();
+    expect(openRadioSessionForEgress).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ link: 'ble', purpose: 'read' }),
+    );
+  });
+
+  it('cancel during the Bluetooth open closes what the open returns and shows no TypeError', async () => {
+    let finishOpen!: () => void;
+    let seenSignal: AbortSignal | undefined;
+    vi.mocked(openRadioSessionForEgress).mockImplementationOnce(
+      (_egress, opts) =>
+        new Promise((resolve) => {
+          seenSignal = opts?.signal;
+          finishOpen = () => resolve({ session, descriptor: {} } as never);
+        }),
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    const backup = screen.getByRole('button', { name: 'Backup radio' });
+    fireEvent.click(backup);
+    fireEvent.click(backup);
+    expect(openRadioSessionForEgress).toHaveBeenCalledTimes(1);
+    expect(seenSignal).toBeInstanceOf(AbortSignal);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    finishOpen();
+    await waitFor(() => expect(closeRadioSession).toHaveBeenCalledWith(session));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Backup radio' })).toBeEnabled());
+    expect(screen.queryByText(/TypeError|Cannot read/)).not.toBeInTheDocument();
+  });
+
+  it('Backup radio over Bluetooth passes link ble and uses the Bluetooth wording on a drop', async () => {
+    vi.mocked(openRadioSessionForEgress).mockRejectedValueOnce(new RadioClosedError());
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Backup radio' }));
+    expect((await screen.findAllByText(/The Bluetooth link dropped/)).length).toBeGreaterThan(0);
+    expect(openRadioSessionForEgress).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ link: 'ble' }),
+    );
   });
 });

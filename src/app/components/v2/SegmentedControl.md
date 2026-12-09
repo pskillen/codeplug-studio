@@ -8,13 +8,13 @@ DMR timeslot (TS1/TS2) and similar compact exclusive choices.
 
 ## Props
 
-| Prop         | Type                 | Notes                                |
-| ------------ | -------------------- | ------------------------------------ |
-| `options`    | `{ value, label }[]` | Segment options                      |
-| `value`      | `string`             | Active value                         |
-| `onChange`   | `(value) => void`    | Selection handler                    |
-| `size`       | `'sm' \| 'md'`       | Default `sm`                         |
-| `aria-label` | `string`             | Optional name for the `role="group"` |
+| Prop         | Type                            | Notes                                     |
+| ------------ | ------------------------------- | ----------------------------------------- |
+| `options`    | `{ value, label, disabled? }[]` | Segment options; `disabled` turns one off |
+| `value`      | `string`                        | Active value                              |
+| `onChange`   | `(value) => void`               | Selection handler                         |
+| `size`       | `'sm' \| 'md'`                  | Default `sm`                              |
+| `aria-label` | `string`                        | Optional name for the `role="group"`      |
 
 ## Usage
 

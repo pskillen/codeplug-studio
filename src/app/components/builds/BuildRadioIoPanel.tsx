@@ -3,6 +3,7 @@
  * for egress pathways with a registered radio adapter. Write runs in the Write stepper (#1393).
  */
 
+import { useRadioLinkChoice } from '../radio-io/useRadioLinkChoice.ts';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Alert, Anchor, Button, Stack, Text } from '@mantine/core';
@@ -72,6 +73,7 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
 
   const serialOk = isRadioSerialSupported();
   const descriptor = descriptors[0];
+  const linkChoice = useRadioLinkChoice(descriptor);
   const writeGate = resolveRadioWriteGate(descriptor, undefined, egress.profileId);
   const writeHidden = writeGate === 'hidden';
   const hydration = getRadioCloneHydration(egress);
@@ -157,7 +159,14 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
         disabled={!serialOk || writeDialog.busy}
         onWrite={openWriteRadio}
       />
-      {!serialOk ? <Alert color="yellow">{getRadioSerialUnsupportedMessage()}</Alert> : null}
+      {!serialOk ? (
+        <Alert color="yellow">
+          {getRadioSerialUnsupportedMessage()}
+          {linkChoice.visible && linkChoice.bluetooth.enabled
+            ? ' Back up and Read into library work over Bluetooth on this device.'
+            : ''}
+        </Alert>
+      ) : null}
       <BeforeYouWriteRows
         radioLabel={descriptor?.label ?? 'radio'}
         outOfRangeChannels={facts?.outOfRangeChannels ?? []}

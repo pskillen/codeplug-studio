@@ -24,6 +24,7 @@ import {
   type RadioBackupManifestV1,
 } from '@integrations/radio-io/backup/index.ts';
 import { getRadioDescriptor } from '@integrations/radio-io/index.ts';
+import { capturedViaForPipe, hydrationCapturedViaForPipe } from './radioIoSession.ts';
 import type {
   CloneImageRadio,
   MemoryMap,
@@ -125,6 +126,8 @@ export function packLiveRadioBackup(input: {
   sidecars?: Record<string, Uint8Array>;
   /** Operator's radio name, label and description; descriptive only. */
   labels?: RadioBackupLabels;
+  /** How the image reached Studio. Default `web-serial`. */
+  capturedVia?: RadioBackupManifestV1['capturedVia'];
 }): { manifest: RadioBackupManifestV1; zipBytes: Uint8Array } {
   const capturedAt = input.capturedAt ?? new Date().toISOString();
   const modelId = input.descriptor.modelIds[0] ?? 'radio';
@@ -145,7 +148,7 @@ export function packLiveRadioBackup(input: {
     format: RADIO_BACKUP_FORMAT,
     version: RADIO_BACKUP_VERSION,
     capturedAt,
-    capturedVia: 'web-serial',
+    capturedVia: input.capturedVia ?? 'web-serial',
     app: { buildEnv: __BUILD_ENV__, buildVersion: __BUILD_VERSION__ },
     radioModelId: modelId,
     descriptorLabel: input.descriptor.label,
@@ -212,6 +215,7 @@ function packAtD890BackupFromImage(
     sourceFileName: `web-serial:${modelId}`,
     protocol: hydrationProtocol,
     capturedAt: capturedAt ?? new Date().toISOString(),
+    capturedVia: hydrationCapturedViaForPipe(session.pipe),
   });
   const { manifest, zipBytes } = packLiveRadioBackup({
     descriptor: session.descriptor,
@@ -220,6 +224,7 @@ function packAtD890BackupFromImage(
     firmware: firmware ?? inspectBag.retain.firmware,
     capturedAt: inspectBag.capturedAt,
     labels,
+    capturedVia: capturedViaForPipe(session.pipe),
   });
   return { source: 'live-read', manifest, image, inspectBag, zipBytes };
 }
@@ -263,6 +268,7 @@ export async function backupLiveRadioSession(
     sourceFileName: `web-serial:${modelId}`,
     protocol: session.radio,
     capturedAt: new Date().toISOString(),
+    capturedVia: hydrationCapturedViaForPipe(session.pipe),
   });
   let extraRegions:
     { region: RadioBackupManifestV1['regions'][number]; bytes: Uint8Array }[] | undefined;
@@ -330,6 +336,7 @@ export async function backupLiveRadioSession(
     extraRegions,
     sidecars,
     labels: opts?.labels,
+    capturedVia: capturedViaForPipe(session.pipe),
   });
   if (opts?.download !== false) downloadRadioBackupZip(zipBytes, manifest);
   return {
@@ -354,6 +361,7 @@ export function inspectBagFromBackupImage(
     return descriptor.hydration.extractHydration(image, {
       sourceFileName: `radio-backup:${manifest.radioModelId}`,
       capturedAt: manifest.capturedAt,
+      capturedVia: 'import',
     });
   } catch {
     return undefined;

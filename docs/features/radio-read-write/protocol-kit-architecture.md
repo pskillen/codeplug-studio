@@ -23,7 +23,7 @@ flowchart TB
   svc["thin app services / hooks"]
   registry["integrations/radio-io — descriptor registry"]
   kit["integrations/radio-io/kit — session, codecs, MemoryMap"]
-  transport["integrations/radio-io/transport — WebSerial, optional BLE"]
+  transport["integrations/radio-io/transport — Web Serial, Bluetooth LE"]
   radios["integrations/radio-io/radios/uv5r-mini — handshake, layout, encode"]
   coreLib["src/core — library + assemble only"]
   tier3["docs/reference/radios/baofeng/uv-5r-mini/ — wire protocol"]
@@ -36,15 +36,15 @@ flowchart TB
   radios -.-> tier3
 ```
 
-| Layer                                    | Owns                                                                                                                                | Must not own                       |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `src/integrations/radio-io/transport/`   | Web Serial port request, baud, buffered `readExact` / `write`, timeout; optional BLE GATT adapter with the same byte-stream surface | Radio handshake, memory layout     |
-| `src/integrations/radio-io/kit/`         | Session lifecycle + progress (`AbortSignal`), pluggable codecs, `MemoryMap`, ACK helpers, typed radio errors                        | DOM APIs; library Channel CRUD     |
-| `src/integrations/radio-io/radios/<id>/` | Descriptor, ident/handshake, memory regions, image ↔ channel decode, firmware string parse, write ranges                            | React; importing library mutations |
-| `src/integrations/radio-io/` registry    | Descriptor list → factory, capabilities, picker metadata                                                                            | Per-radio framing details          |
-| `src/app/`                               | Operator connect / read / write chrome, progress, in-flow attribution                                                               | Frame bytes, CPS column names      |
-| `src/core/`                              | Library + build `assemble` feeding write payloads                                                                                   | Web Serial, binary protocol        |
-| `docs/reference/<family>/`               | Tier-3 protocol / memory tables                                                                                                     | Product workflow prose             |
+| Layer                                    | Owns                                                                                                                                                | Must not own                       |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `src/integrations/radio-io/transport/`   | Web Serial port request, baud, buffered `readExact` / `write`, timeout; Bluetooth LE GATT pipe (`transport/ble/`) with the same byte-stream surface | Radio handshake, memory layout     |
+| `src/integrations/radio-io/kit/`         | Session lifecycle + progress (`AbortSignal`), pluggable codecs, `MemoryMap`, ACK helpers, typed radio errors                                        | DOM APIs; library Channel CRUD     |
+| `src/integrations/radio-io/radios/<id>/` | Descriptor, ident/handshake, memory regions, image ↔ channel decode, firmware string parse, write ranges                                            | React; importing library mutations |
+| `src/integrations/radio-io/` registry    | Descriptor list → factory, capabilities, picker metadata                                                                                            | Per-radio framing details          |
+| `src/app/`                               | Operator connect / read / write chrome, progress, in-flow attribution                                                                               | Frame bytes, CPS column names      |
+| `src/core/`                              | Library + build `assemble` feeding write payloads                                                                                                   | Web Serial, binary protocol        |
+| `docs/reference/<family>/`               | Tier-3 protocol / memory tables                                                                                                                     | Product workflow prose             |
 
 **Dependency direction (unchanged):** `app` → `core`; `integrations` → `core`. Never `core` → `app` or `core` → `integrations`. Radio-io may call `assemble` results via **app services** that pull from core — protocol modules receive already-assembled channel lists / images, not React stores.
 
@@ -57,7 +57,7 @@ flowchart TB
 Names match the shipped modules under `src/integrations/radio-io/`.
 
 ```ts
-/** Browser-agnostic byte pipe — Web Serial and BLE both implement this. */
+/** Browser-agnostic byte pipe — Web Serial and Bluetooth LE both implement this. `link` says which. */
 interface BytePipe {
   readonly baudRate?: number;
   write(data: Uint8Array): Promise<void>;
@@ -98,7 +98,6 @@ interface RadioCapabilities {
   supportsZones: boolean;
   supportsScanLists: boolean;
   analogOnly: boolean;
-  supportsBle?: boolean;
   supportsBulkRead?: boolean;
   // …extend with flags; UI gates on these, never instanceof concrete radios
 }
@@ -107,7 +106,7 @@ interface RadioDescriptor {
   modelIds: readonly string[];
   label: string;
   group?: string; // e.g. "Baofeng", "Yaesu"
-  supportsBle: boolean;
+  bleLinks?: readonly BleLinkSpec[]; // Bluetooth links, in the order to try; unset = cable only
   protocolFactory: () => CloneImageRadio;
   capabilities: RadioCapabilities;
   attributionIds: readonly string[]; // keys into Studio attributions lib
@@ -224,7 +223,7 @@ MVP **Read** hydrates the FormatBuild only — it does **not** import channels i
 | Framing            | PROGRAM + R/W; optional payload XOR crypt                                                                                         |
 | Image size         | `MEM_TOTAL = 0x8240`; multi-region `MEM_STARTS` / `MEM_SIZES`                                                                     |
 | Channels           | Up to 999 (CHIRP)                                                                                                                 |
-| BLE                | Optional later — same framing, larger upload block (`BLE_UP_BLOCK_SIZE = 0x80`)                                                   |
+| Bluetooth          | Read only so far: `UV5R_MINI_FFE0_LINK` in `radios/uv5r-mini/bleLinks.ts`; see [Links](#links)                                    |
 | Tier-3 stub        | [docs/reference/radios/baofeng/uv-5r-mini/](../../reference/radios/baofeng/uv-5r-mini/README.md)                                  |
 
 **Ground-truth files:**
@@ -285,6 +284,10 @@ From NeonPlug lessons and CHIRP scale:
 
 ---
 
+## Links
+
+A **link** is the way a pipe reaches the radio: the cable (`serial`) or Bluetooth (`ble`). Radio facts for Bluetooth travel as a `BleLinkSpec` value (chooser filters, GATT service and characteristic UUIDs, write mode, chunk size, gap between chunks, settle wait after subscribing, largest single write, pairing, protocol hints, prod flags). The spec lives in the radio's folder and is listed in `RadioDescriptor.bleLinks`; `transport/ble/` imports nothing from `radios/`. `openBleLink` takes the specs, the pipe picks the first one whose service it finds, and protocols read hints through `pipe.link`. A Bluetooth link opens once: there is no baud fallback.
+
 ## 10. Recommended module tree (implementation tickets)
 
 ```text
@@ -294,7 +297,7 @@ src/integrations/radio-io/
     webSerialPipe.ts      # requestPort, baud, BytePipe  — shipped #615
     capacitorSerialPipe.ts # Android (Capacitor USB-serial plugin): same BytePipe, rate via setParameters
     featureDetect.ts
-    blePipe.ts            # optional; same BytePipe — deferred
+    ble/                  # Bluetooth LE: BleLinkSpec, BlePipe, Web Bluetooth + Capacitor backends, openBleLink
   kit/
     memoryMap.ts          # shipped #616
     session.ts

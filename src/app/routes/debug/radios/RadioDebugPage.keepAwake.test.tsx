@@ -14,6 +14,7 @@ vi.mock('@integrations/platform/keepAwake.ts', () => ({
 }));
 vi.mock('@app/services/uv5rMiniDebugRead.ts', () => ({
   grantUv5rMiniDebugPort: vi.fn(async () => ({})),
+  uv5rMiniDebugCapturedVia: () => 'web-serial',
   runUv5rMiniDebugFullRead: hoisted.run,
 }));
 

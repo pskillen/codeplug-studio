@@ -2,8 +2,10 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   Code,
   Group,
+  NumberInput,
   Progress,
   Select,
   Stack,
@@ -13,9 +15,16 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Page, PageHeader, PageSection } from '@app/components/ui/index.ts';
+import RadioLinkChoice from '@app/components/radio-io/RadioLinkChoice.tsx';
+import { useRadioLinkChoice } from '@app/components/radio-io/useRadioLinkChoice.ts';
+import { useDeveloperMode } from '@app/hooks/useDeveloperMode.ts';
 import {
-  grantUv5rMiniDebugPort,
+  grantUv5rMiniDebugLink,
+  isUv5rMiniBleGrant,
+  probeUv5rMiniBluetoothWrite,
   runUv5rMiniDebugFullRead,
+  uv5rMiniDebugCapturedVia,
+  type Uv5rMiniBluetoothProbeResult,
 } from '@app/services/uv5rMiniDebugRead.ts';
 import { downloadZip, isoTimestampForFilename } from '@integrations/download/browserDownload.ts';
 import {
@@ -27,6 +36,7 @@ import {
   type Uv5rMiniCompareLine,
   type Uv5rMiniChannelDiff,
 } from '@integrations/radio-io/radios/uv5r-mini/debugRead/index.ts';
+import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/index.ts';
 import type { ProgressUpdate } from '@integrations/radio-io/types.ts';
 import { isNativeApp } from '@integrations/platform/isNativeApp.ts';
 
@@ -174,8 +184,114 @@ function ReadCard({ read }: { read: Uv5rMiniDebugRead }) {
 }
 
 /**
+ * Developer mode, Bluetooth chosen: the one-frame write probe. Reads 128 bytes at 0x0080, writes the same bytes back in
+ * one Bluetooth frame through the probe's own allow-list, and reads them again.
+ */
+function BluetoothWriteProbe({
+  gapMs,
+  disabled,
+  onBusy,
+}: {
+  gapMs: number | undefined;
+  disabled: boolean;
+  onBusy: (busy: boolean) => void;
+}) {
+  const [backedUp, setBackedUp] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Uv5rMiniBluetoothProbeResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function probe() {
+    setError(null);
+    setResult(null);
+    let grant;
+    try {
+      grant = await grantUv5rMiniDebugLink('ble');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (!isUv5rMiniBleGrant(grant)) return;
+    setBusy(true);
+    onBusy(true);
+    try {
+      setResult(await probeUv5rMiniBluetoothWrite(grant, { interChunkDelayMs: gapMs }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      onBusy(false);
+    }
+  }
+
+  return (
+    <PageSection
+      title="Probe Bluetooth write"
+      description="Developer mode. A bench check that this radio takes one 128-byte write frame over Bluetooth."
+    >
+      <Stack gap="sm" data-testid="uv5r-mini-ble-probe">
+        <Text size="sm">
+          Reads the 128 bytes at 0x0080, writes exactly those bytes back in one Bluetooth frame,
+          then reads them again and compares. It changes nothing on the radio when it works, and it
+          never goes through the Write path.
+        </Text>
+        <Checkbox
+          label="I have a cable backup of this radio"
+          checked={backedUp}
+          onChange={(e) => setBackedUp(e.currentTarget.checked)}
+          disabled={busy}
+        />
+        <Group>
+          <Button
+            color="orange"
+            onClick={() => void probe()}
+            loading={busy}
+            disabled={!backedUp || busy || disabled}
+          >
+            Probe Bluetooth write
+          </Button>
+        </Group>
+        {result ? (
+          <Stack gap={4} data-testid="uv5r-mini-ble-probe-result">
+            <Text size="sm">
+              ACK after <strong>{result.ackMs} ms</strong>
+            </Text>
+            <Text size="sm">
+              Read-back matches:{' '}
+              <Badge color={result.equal ? 'green' : 'red'}>{result.equal ? 'yes' : 'no'}</Badge>
+            </Text>
+            {result.equal ? null : (
+              <>
+                <Text size="xs" c="dimmed">
+                  Before
+                </Text>
+                <Code block style={{ whiteSpace: 'normal', wordBreak: 'break-all' }}>
+                  {hex(result.before)}
+                </Code>
+                <Text size="xs" c="dimmed">
+                  After
+                </Text>
+                <Code block style={{ whiteSpace: 'normal', wordBreak: 'break-all' }}>
+                  {hex(result.after)}
+                </Code>
+              </>
+            )}
+          </Stack>
+        ) : null}
+        {error ? (
+          <Alert color="red" title="Probe failed">
+            {error}
+          </Alert>
+        ) : null}
+      </Stack>
+    </PageSection>
+  );
+}
+
+/**
  * UV-5R Mini debug page: a read-only full clone read with span hashes, the reads of this tab, and a compare of two
- * reads with the runbook windows. It never writes to the radio and never offers a restore from a read.
+ * reads with the runbook windows. It never offers a restore from a read. Its only write is the developer-mode Bluetooth
+ * probe, which rewrites 128 bytes with the bytes just read from them.
  */
 function Uv5rMiniFullRead() {
   const native = isNativeApp();
@@ -186,6 +302,15 @@ function Uv5rMiniFullRead() {
   const abortRef = useRef<AbortController | null>(null);
   const [leftLabel, setLeftLabel] = useState<string | null>(null);
   const [rightLabel, setRightLabel] = useState<string | null>(null);
+  const [developerMode] = useDeveloperMode();
+  const linkChoice = useRadioLinkChoice(UV5R_MINI_DESCRIPTOR);
+  const bluetooth = linkChoice.visible && linkChoice.link === 'ble';
+  const [gapMs, setGapMs] = useState<number | undefined>(
+    UV5R_MINI_DESCRIPTOR.bleLinks?.[0]?.interChunkDelayMs,
+  );
+  const [probing, setProbing] = useState(false);
+  // The gap field is developer mode only; otherwise the link's own gap applies.
+  const interChunkDelayMs = developerMode ? gapMs : undefined;
 
   useEffect(() => {
     if (!undownloaded) return;
@@ -201,7 +326,7 @@ function Uv5rMiniFullRead() {
     setProgress(null);
     let port;
     try {
-      port = await grantUv5rMiniDebugPort();
+      port = await grantUv5rMiniDebugLink(linkChoice.link);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       return;
@@ -214,8 +339,9 @@ function Uv5rMiniFullRead() {
         port,
         onProgress: setProgress,
         signal: abort.signal,
+        interChunkDelayMs,
       });
-      uv5rMiniDebugReadStore.add(result);
+      uv5rMiniDebugReadStore.add(result, new Date(), uv5rMiniDebugCapturedVia(port));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -259,6 +385,9 @@ function Uv5rMiniFullRead() {
           This page only reads. Its sender allows the clone handshake, 64-byte reads and the end
           frame, and refuses anything else, so it can't write to the radio. It never restores from a
           read: a read carries the radio&apos;s calibration, which must never be written back.{' '}
+          {developerMode && bluetooth
+            ? 'The one exception is the developer-mode Bluetooth write probe below, which has its own allow-list. '
+            : null}
           {native
             ? 'In the Android app it uses the one attached cable that matches the Mini’s (CH340); plug in only that cable.'
             : 'Web Serial needs desktop Chrome or Edge. Close other tabs that use the cable first.'}
@@ -266,11 +395,29 @@ function Uv5rMiniFullRead() {
 
         <PageSection
           title="Read the radio"
-          description="Radio on in normal mode, programming cable plugged in. About 1024 reads of 64 bytes."
+          description={
+            bluetooth
+              ? 'Radio on in normal mode, Bluetooth on. About 1024 reads of 64 bytes; one attempt, no baud fallback.'
+              : 'Radio on in normal mode, programming cable plugged in. About 1024 reads of 64 bytes.'
+          }
         >
           <Stack gap="sm">
+            <RadioLinkChoice choice={linkChoice} disabled={busy || probing} />
+            {developerMode && bluetooth ? (
+              <NumberInput
+                label="Gap between chunks (ms)"
+                description="Developer mode: the wait between Bluetooth writes, for the read and the probe."
+                min={0}
+                max={1000}
+                allowDecimal={false}
+                value={gapMs ?? ''}
+                onChange={(v) => setGapMs(typeof v === 'number' ? v : undefined)}
+                disabled={busy || probing}
+                w={240}
+              />
+            ) : null}
             <Group>
-              <Button onClick={() => void read()} loading={busy} disabled={busy}>
+              <Button onClick={() => void read()} loading={busy} disabled={busy || probing}>
                 Full read
               </Button>
               {busy ? (
@@ -294,6 +441,10 @@ function Uv5rMiniFullRead() {
             ) : null}
           </Stack>
         </PageSection>
+
+        {developerMode && bluetooth ? (
+          <BluetoothWriteProbe gapMs={interChunkDelayMs} disabled={busy} onBusy={setProbing} />
+        ) : null}
 
         <PageSection
           title="Reads in this tab"

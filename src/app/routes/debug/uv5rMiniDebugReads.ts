@@ -7,6 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import { useSyncExternalStore } from 'react';
 import { getDebugReadHistory, type DebugReadHistoryStore } from './radios/debugReadHistory.ts';
 import { archiveUv5rMiniRead } from './radios/uv5rMiniCapture.ts';
+import type { RadioBackupCapturedVia } from '@integrations/radio-io/backup/index.ts';
 import { hashUv5rMiniDebugSpans } from '@integrations/radio-io/radios/uv5r-mini/debugRead/index.ts';
 
 import {
@@ -78,8 +79,12 @@ export class Uv5rMiniDebugReadStore {
       this.snapshot = { reads: [], undownloaded: 0 };
     });
   }
-  add(read: Uv5rMiniFullRead, readAt = new Date()): Uv5rMiniDebugRead {
-    const entry = this.history.add(archiveUv5rMiniRead(read, readAt.toISOString()));
+  add(
+    read: Uv5rMiniFullRead,
+    readAt = new Date(),
+    capturedVia: RadioBackupCapturedVia = 'web-serial',
+  ): Uv5rMiniDebugRead {
+    const entry = this.history.add(archiveUv5rMiniRead(read, readAt.toISOString(), capturedVia));
     return this.toRead(entry);
   }
   private toRead(entry: ReturnType<DebugReadHistoryStore['add']>): Uv5rMiniDebugRead {

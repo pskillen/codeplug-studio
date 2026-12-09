@@ -16,7 +16,11 @@ export const UV5R_MINI_MODEL_ID = UV5R_MINI_LAYOUT.radioModelId;
 
 export function extractUv5rMiniHydration(
   image: MemoryMap,
-  meta?: { sourceFileName?: string; capturedAt?: string },
+  meta?: {
+    sourceFileName?: string;
+    capturedAt?: string;
+    capturedVia?: 'web-serial' | 'ble' | 'import';
+  },
 ): RadioCloneHydrationBag {
   return extractUv17ProHydration(UV5R_MINI_LAYOUT, image, meta);
 }

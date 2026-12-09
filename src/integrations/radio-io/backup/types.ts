@@ -5,7 +5,8 @@
 
 export type RadioBackupRegionRole = 'restorable' | 'inspect-only';
 
-export type RadioBackupCapturedVia = 'web-serial' | 'android-usb-serial' | 'file';
+export type RadioBackupCapturedVia =
+  'web-serial' | 'android-usb-serial' | 'web-bluetooth' | 'android-ble' | 'file';
 
 export type RadioBackupCoverage = 'full-clone' | 'known-map-regions' | 'partial';
 
@@ -82,7 +83,13 @@ export class RadioBackupError extends Error {
 }
 
 const REGION_ROLES = new Set<RadioBackupRegionRole>(['restorable', 'inspect-only']);
-const CAPTURED_VIA = new Set<RadioBackupCapturedVia>(['web-serial', 'android-usb-serial', 'file']);
+const CAPTURED_VIA = new Set<RadioBackupCapturedVia>([
+  'web-serial',
+  'android-usb-serial',
+  'web-bluetooth',
+  'android-ble',
+  'file',
+]);
 const COVERAGES = new Set<RadioBackupCoverage>(['full-clone', 'known-map-regions', 'partial']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -194,7 +201,7 @@ export function validateRadioBackupManifest(value: unknown): RadioBackupManifest
     !CAPTURED_VIA.has(value.capturedVia as RadioBackupCapturedVia)
   ) {
     throw new RadioBackupError(
-      'Radio backup manifest capturedVia must be web-serial, android-usb-serial or file.',
+      'Radio backup manifest capturedVia must be web-serial, android-usb-serial, web-bluetooth, android-ble or file.',
     );
   }
   if (!isRecord(value.app)) {

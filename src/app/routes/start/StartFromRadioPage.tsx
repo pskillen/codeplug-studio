@@ -5,6 +5,7 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { listDescriptorsForProfile } from '@integrations/radio-io/index.ts';
 import type { ProgressUpdate, RadioSession } from '@integrations/radio-io/types.ts';
 import { readNextSteps, type ReadNextStepId } from '@core/services/radioRead/readNextSteps.ts';
 import {
@@ -20,6 +21,9 @@ import {
 import RadioIoProgressModal, {
   type RadioIoProgressPhase,
 } from '../../components/builds/RadioIoProgressModal.tsx';
+import RadioLinkChoice from '../../components/radio-io/RadioLinkChoice.tsx';
+import { useRadioLinkChoice } from '../../components/radio-io/useRadioLinkChoice.ts';
+import { classifyWriteError } from '../../services/egress/writeErrorOutcome.ts';
 import { useUnsavedNavigationGuard } from '../../hooks/useUnsavedNavigationGuard.ts';
 import { createProgressCoalescer, type ProgressCoalescer } from '../../lib/progressCoalescer.ts';
 import {
@@ -78,6 +82,15 @@ export default function StartFromRadioPage() {
   const abortRef = useRef<AbortController | null>(null);
   const coalescerRef = useRef<ProgressCoalescer | null>(null);
   const serialOk = isRadioSerialSupported();
+  const radioDescriptor = useMemo(
+    () =>
+      radio
+        ? listDescriptorsForProfile(radio.egress.formatId, radio.egress.profileId)[0]
+        : undefined,
+    [radio],
+  );
+  const linkChoice = useRadioLinkChoice(radioDescriptor);
+  const readLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
 
   const { modalOpen: leaveAttempted, stay } = useUnsavedNavigationGuard(busy);
   useEffect(() => {
@@ -141,7 +154,7 @@ export default function StartFromRadioPage() {
   }
 
   async function handleConnectAndRead() {
-    if (!radio || busy || !serialOk || !projectName.trim()) return;
+    if (!radio || busy || !readLinkOk || !projectName.trim()) return;
     setError(null);
     setSummary(null);
     setBusy(true);
@@ -156,6 +169,7 @@ export default function StartFromRadioPage() {
       const { session, descriptor } = await openRadioSessionForEgress(radio.egress, {
         forcePortSelection: true,
         purpose: 'read',
+        link: linkChoice.link,
         signal,
       });
       sessionRef.current = session;
@@ -178,7 +192,22 @@ export default function StartFromRadioPage() {
       }
     } catch (err) {
       await releaseSession().catch(() => undefined);
-      if (!signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      if (!signal.aborted) {
+        if (linkChoice.link === 'ble') {
+          setError(
+            classifyWriteError(err, {
+              phase: 'read',
+              transmitStarted: false,
+              userCancelled: false,
+              radioLabel: radio.label,
+              profileId: radio.egress.profileId,
+              link: 'ble',
+            }).message,
+          );
+        } else {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      }
       closeProgress();
     }
   }
@@ -192,6 +221,10 @@ export default function StartFromRadioPage() {
     if (summary) setStep('next');
   }
 
+  const checkHint =
+    linkChoice.link === 'ble'
+      ? 'Check that the radio is on, its Bluetooth is on and it is close, then try again.'
+      : 'Check the cable and that the radio is on, then try again.';
   let body;
   if (step === 'radio') {
     body = <RadioStep radios={radios} radioId={radioId} onSelect={setRadioId} />;
@@ -222,33 +255,40 @@ export default function StartFromRadioPage() {
     body = (
       <Panel title="Connect your radio" sub={radio?.label}>
         <div className={classes.stack}>
-          <ul className={classes.list}>
-            <li>Plug the programming cable into your computer and the radio.</li>
-            <li>Switch the radio on.</li>
-            <li>
-              Click <strong>Connect and read</strong>, then choose the cable’s port when your
-              browser asks.
-            </li>
-          </ul>
-          {serialOk ? (
+          <RadioLinkChoice choice={linkChoice} disabled={busy} />
+          {linkChoice.link === 'ble' ? null : (
+            <ul className={classes.list}>
+              <li>Plug the programming cable into your computer and the radio.</li>
+              <li>Switch the radio on.</li>
+              <li>
+                Click <strong>Connect and read</strong>, then choose the cable’s port when your
+                browser asks.
+              </li>
+            </ul>
+          )}
+          {readLinkOk ? (
             <StatusBanner tone="info">
               Nothing is sent to the radio. Reading only copies what’s on it into your project.
             </StatusBanner>
           ) : (
-            <StatusBanner tone="warning">{getRadioSerialUnsupportedMessage()}</StatusBanner>
+            <StatusBanner tone="warning">
+              {linkChoice.visible
+                ? 'Neither a cable nor Bluetooth works on this device.'
+                : getRadioSerialUnsupportedMessage()}
+            </StatusBanner>
           )}
           {error ? (
             <StatusBanner tone="warning">
               Couldn’t read the radio: {error}{' '}
               {projectId
-                ? 'Check the cable and that the radio is on, then try again. Your project was kept, so trying again won’t make a copy.'
-                : 'Check the cable and that the radio is on, then try again.'}
+                ? `${checkHint} Your project was kept, so trying again won’t make a copy.`
+                : checkHint}
             </StatusBanner>
           ) : null}
           <div className={classes.row}>
             <Button
               onClick={() => void handleConnectAndRead()}
-              disabled={busy || !serialOk || !radio}
+              disabled={busy || !readLinkOk || !radio}
             >
               {error ? 'Try again' : 'Connect and read'}
             </Button>
