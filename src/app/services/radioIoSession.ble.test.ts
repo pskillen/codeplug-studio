@@ -162,13 +162,24 @@ describe('openRadioSessionAfterRestart', () => {
 
   it('gives up after the wait and throws the last error', async () => {
     vi.useFakeTimers();
-    stubOpen(async () => {
+    const openSpy = stubOpen(async () => {
       throw new RadioTimeoutError('still down');
     });
+    const started = Date.now();
     const p = openRadioSessionAfterRestart(egress, grant, { purpose: 'read' });
-    const settled = expect(p).rejects.toThrow('still down');
+    let gaveUpAt = 0;
+    const settled = expect(
+      p.catch((err: unknown) => {
+        gaveUpAt = Date.now();
+        throw err;
+      }),
+    ).rejects.toThrow('still down');
     await vi.advanceTimersByTimeAsync(BLE_RESTART_WAIT_MS + BLE_RESTART_RETRY_MS);
     await settled;
+    // It kept retrying until the wait ran out (to BLE_RESTART_WAIT_MS on the fake clock), not once.
+    expect(openSpy.mock.calls.length).toBeGreaterThan(1);
+    expect(gaveUpAt - started).toBeGreaterThanOrEqual(BLE_RESTART_WAIT_MS - BLE_RESTART_RETRY_MS);
+    expect(gaveUpAt - started).toBeLessThanOrEqual(BLE_RESTART_WAIT_MS);
   });
 
   it('does not retry an error that is not a restart symptom, and abort stops the wait', async () => {
