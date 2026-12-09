@@ -54,7 +54,7 @@ Most new operators arrive with a radio that is already programmed. They want to 
 
 1. **Radio** — one card per radio model whose cable read can fill a library. The list is derived from the radio catalog and the radio adapters, so a radio appears once its adapter supports [Read into library](../radio-read-write/read-into-library.md).
 2. **Name** — the project name, prefilled from the radio ("My UV-5R Mini").
-3. **Read** — a short get-ready list and **Connect and read**. The port picker opens first; the project is created only once a radio is connected, then the read runs through the same pipeline as a build's **Read into library**. If the read fails, the project is kept and **Try again** reuses it rather than making a copy. Browsers without Web Serial see why the button is disabled.
+3. **Read** — a short get-ready list and **Connect and read**. The port picker opens first; the project is created only once a radio is connected, then the read runs through the same pipeline as a build's **Read into library**. If the read fails, the project is kept and **Try again** reuses it rather than making a copy. When the read can't tell which firmware the radio runs, it asks before saving ([details](../radio-read-write/read-into-library.md#when-studio-cant-tell-the-firmware)). Browsers without Web Serial see why the button is disabled.
 4. **Next steps** — counts for channels, zones and firmware, then a list of next steps chosen for the radio that was read. A collapsed **Read details** panel holds the full read summary.
 
 ### Next steps

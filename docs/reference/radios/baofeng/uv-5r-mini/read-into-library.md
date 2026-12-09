@@ -2,24 +2,38 @@
 
 This page describes how a Read of this radio is decoded for the library; product behaviour is in `docs/features/radio-read-write/read-into-library.md`.
 
-The adapter hook is available to the read workflow; the library and UI integration is still pending.
-
 ## Firmware detection
 
 | Signal            | Address  | Meaning                                                 |
 | ----------------- | -------- | ------------------------------------------------------- |
 | Radio report      | `0xEFC0` | `MM9R`, format 2; stock answers with erased `FF` bytes. |
 | Zone table header | `0xC000` | `MMZ1`, version 1; erased on stock.                     |
+| Bluetooth link    | -        | The Nordic UART service is Open-UV5R-Mini's link.       |
 
-A valid report identifies MM9PDY firmware. An MM9PDY build from before the report frame is recognised by the zone table header. With neither signal the radio is treated as stock. A report with an unknown format or layout, or an invalid report, is refused rather than treated as stock.
+Detection reads only the two frames at `0xC000` and `0xEFC0`; it never writes. It runs in the same session straight after the clone read, because the radio ends the session about two seconds after the last byte. These probes are covered by fakes only and have not yet been confirmed on a radio.
 
-Detection reads only the two frames at `0xC000` and `0xEFC0`; it never writes. It runs in the same session straight after the clone read, because the radio ends the session about two seconds after the last byte. These probes are covered by fakes only and have not yet been confirmed on a stock radio.
+A report with an unknown format or layout, or an invalid report, is refused on every link rather than guessed at. Otherwise the link and the two signals decide, in this order:
 
-Open-UV5R-Mini answers `R` with `FF` at `0xC000` and `0xEFC0` (as at every address outside the ranges it keeps in place), so neither signal is present and it is treated as stock. Studio has no separate target for it ([channel-record.md](channel-record.md#open-uv5r-mini)). Source: fork commit `89a21f5`, `src/app/program.c`.
+| Link                      | Evidence          | Result                                   | Asks? |
+| ------------------------- | ----------------- | ---------------------------------------- | ----- |
+| Bluetooth, Nordic UART    | the service       | Open-UV5R-Mini                           | No    |
+| Cable or Bluetooth `FFE0` | valid report      | MM9PDY                                   | No    |
+| Bluetooth `FFE0`          | zone table header | MM9PDY                                   | No    |
+| Bluetooth `FFE0`          | neither           | stock or MM9PDY (stock ticked)           | Yes   |
+| Cable                     | zone table header | MM9PDY or Open-UV5R-Mini (MM9PDY ticked) | Yes   |
+| Cable                     | neither           | stock or Open-UV5R-Mini (stock ticked)   | Yes   |
+
+Open-UV5R-Mini answers `R` with `FF` at `0xEFC0` and, as far as Studio knows, keeps its own zone table at `0xC000`, so over the cable it looks like stock (no table) or like MM9PDY (table): the cable cannot tell it from them. Source: fork commit `89a21f5`, `src/app/program.c`.
+
+## The firmware question
+
+When the evidence cannot decide, the read finishes, the radio session closes, and Studio asks "Studio can't tell which firmware this radio runs over the cable (or over Bluetooth). Which is it?" before saving anything. The answer picks the build's target (stock, MM9PDY or Open-UV5R-Mini). **Cancel** saves nothing. Read into library on a build's Backup tab and Start from my radio ask the same question; Write never asks (the build's target decides, and over Bluetooth the write interlock refuses a mismatch).
+
+The zone table is read whenever the detection saw a header, whatever the answer, so zones never depend on it.
 
 ## Reading zones
 
-After detecting MM9PDY firmware, the zone table sector `0xC000`–`0xCFFF` can be read in 64 frames. Zone list order follows the table. Valid MMZO data (firmware 1.1.0 and later) supplies each zone's member order; otherwise members are in ascending channel number. Valid MMZS data supplies each zone's scan set; without it no scan set is read. A table rejected by the radio's reader is treated as no zones, not an error. A valid table can have an empty zone list.
+After detecting a zone table (MM9PDY, Open-UV5R-Mini over Bluetooth, or an ambiguous cable read), the zone table sector `0xC000`–`0xCFFF` can be read in 64 frames. Zone list order follows the table. Valid MMZO data (firmware 1.1.0 and later) supplies each zone's member order; otherwise members are in ascending channel number. Valid MMZS data supplies each zone's scan set; without it no scan set is read. A table rejected by the radio's reader is treated as no zones, not an error. A valid table can have an empty zone list.
 
 ## What a read carries and drops
 

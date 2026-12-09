@@ -38,7 +38,7 @@ Handheld analogue FM/AM radio (UV-17Pro lineage). Studio targets it via CHIRP CS
 | [backup-restore.md](backup-restore.md)       | Zip MEM regions; Restore clone upload vs stash Write ([#1143](https://github.com/pskillen/codeplug-studio/issues/1143)) |
 | [fixtures.md](fixtures.md)                   | How to capture dumps for tests without committing personal codeplugs                                                    |
 | [firmware.md](firmware.md)                   | Stock `.ufw` pin, release patch format and what Studio checks                                                           |
-| [read-into-library.md](read-into-library.md) | Read into library: firmware detection, zones, what a read drops                                                         |
+| [read-into-library.md](read-into-library.md) | Read into library: firmware detection (stock, MM9PDY, Open-UV5R-Mini), the firmware question, zones, what a read drops  |
 | [mm9pdy-data.md](mm9pdy-data.md)             | MM9PDY zones and scan sets: where they live, write rules, code                                                          |
 | [open-uv5r-mini.md](open-uv5r-mini.md)       | Open-UV5R-Mini target: profile id, traits, prod gate, byte `0x22`                                                       |
 

@@ -146,6 +146,59 @@ describe('StartFromRadioPage', () => {
     expect(screen.queryByRole('button', { name: /Write/ })).not.toBeInTheDocument();
   });
 
+  describe('firmware choice', () => {
+    const withChoice: RadioLibraryRead = {
+      ...radioRead,
+      firmwareChoice: {
+        prompt: "Studio can't tell which firmware this radio runs over the cable. Which is it?",
+        options: [
+          { profileId: 'radio-io-uv5r-mini', firmwareLabel: 'Stock firmware' },
+          { profileId: 'radio-io-uv5r-mini-open', firmwareLabel: 'Open-UV5R-Mini firmware' },
+        ],
+        recommendedProfileId: 'radio-io-uv5r-mini',
+      },
+    };
+
+    it('asks before saving and saves under the chosen firmware', async () => {
+      read.mockResolvedValueOnce(withChoice);
+      vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini-open'));
+      renderPage();
+      goToRead();
+      fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
+      expect(await screen.findByTestId('radio-firmware-picker')).toBeInTheDocument();
+      expect(screen.getByLabelText('Stock firmware')).toBeChecked();
+      expect(applyRadioReadToLibrary).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByLabelText('Open-UV5R-Mini firmware'));
+      fireEvent.click(screen.getByRole('button', { name: 'Use this firmware' }));
+      await waitFor(() => expect(applyRadioReadToLibrary).toHaveBeenCalled());
+      const saved = vi.mocked(applyRadioReadToLibrary).mock.calls[0]![0].read;
+      expect(saved.profileId).toBe('radio-io-uv5r-mini-open');
+      expect(saved.firmwareLabel).toBe('Open-UV5R-Mini firmware');
+      expect(saved.firmwareChoice).toBeUndefined();
+    });
+
+    it('Cancel saves nothing', async () => {
+      read.mockResolvedValueOnce(withChoice);
+      renderPage();
+      goToRead();
+      fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
+      await screen.findByTestId('radio-firmware-picker');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText(/Nothing was saved\./)).toBeInTheDocument();
+      expect(applyRadioReadToLibrary).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('radio-firmware-picker')).not.toBeInTheDocument();
+    });
+
+    it('shows no picker without a choice', async () => {
+      vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini'));
+      renderPage();
+      goToRead();
+      fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
+      await waitFor(() => expect(applyRadioReadToLibrary).toHaveBeenCalled());
+      expect(screen.queryByTestId('radio-firmware-picker')).not.toBeInTheDocument();
+    });
+  });
+
   it('leads with zones when the radio runs firmware with zones', async () => {
     vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini-mm9pdy', 6));
     renderPage();

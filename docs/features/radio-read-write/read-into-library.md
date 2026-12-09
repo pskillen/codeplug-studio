@@ -18,11 +18,15 @@ Nothing is sent to the radio. The raw image is held in memory. Use **Backup radi
 
 ## Which radios
 
-The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock and MM9PDY firmware, and for the QYT KT-WP12 / Anysecu WP-9900 on stock firmware. Zone import is available on MM9PDY when the radio provides a readable zone table.
+The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock, MM9PDY and Open-UV5R-Mini firmware, and for the QYT KT-WP12 / Anysecu WP-9900 on stock firmware. Zone import is available on MM9PDY when the radio provides a readable zone table.
 
 ## Over Bluetooth
 
-On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | Bluetooth** and Read into library follows the choice. Over Bluetooth, MM9PDY firmware is recognised only by its zone table, because its firmware report is cable-only for now. Studio shows a note saying so.
+On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | Bluetooth** and Read into library follows the choice. Over Bluetooth, MM9PDY firmware is recognised only by its zone table, because its firmware report is cable-only for now; Open-UV5R-Mini is recognised by its Bluetooth link.
+
+## When Studio can't tell the firmware
+
+Some reads cannot say which firmware the radio runs. Studio then finishes the read, closes the connection to the radio, and asks which firmware it is before saving anything. The answer picks the build's target. **Cancel** saves nothing. A read that can tell never asks. Only Read into library asks: Write follows the build's target. The wire evidence is in the radio's reference page ([UV-5R Mini](../../reference/radios/baofeng/uv-5r-mini/read-into-library.md#the-firmware-question)).
 
 ## Field mapping
 

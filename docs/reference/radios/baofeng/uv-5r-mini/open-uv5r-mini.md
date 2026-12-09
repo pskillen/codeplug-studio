@@ -65,6 +65,12 @@ Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the st
 BT CHIRP app (Apps menu) and keep it open while Studio works; press 5 in BT CHIRP to pair, and type the KEY the radio
 shows when the computer or phone asks. Details: [protocol.md — Open-UV5R-Mini (Nordic UART)](protocol.md#open-uv5r-mini-nordic-uart).
 
+## Read into library
+
+Over Bluetooth the Nordic UART service says the radio runs Open-UV5R-Mini, so a read sets the build's target to this one
+without asking. By cable nothing separates Open from stock or MM9PDY, so Studio asks which firmware it is, after the
+session has closed ([read-into-library.md](read-into-library.md#the-firmware-question)).
+
 ## Settings byte `0x22` (Wireless CPS)
 
 Studio keeps byte `0x22` as it reads it. Open-UV5R-Mini never reads that byte, and Studio has no settings editor for this
