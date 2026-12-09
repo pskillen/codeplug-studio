@@ -162,9 +162,19 @@ What Studio does:
 
 Upload stages **plaintext** 64-byte blocks at each radio `MEM_*` address. **Verify write** reconnects without a reboot wait, downloads and decrypts the full packed image, and compares staged payloads via packed-offset mapping. Regions follow `uv17pro-family/writeRole.ts`. Feature: [write-verify.md](../../../../features/radio-read-write/write-verify.md).
 
-## BLE (follow-up)
+## Bluetooth LE
 
-NeonPlug supports BLE (`FFE0` / `FFE1`, name filter `walkie-talkie`) with the same framing; CHIRP uses a larger BLE upload block (`0x80`) when BLE is active. **Out of scope** for this docs ticket and for closing adapter [#617](https://github.com/pskillen/codeplug-studio/issues/617) — note only.
+Facts from firmware decompilation and the NeonPlug and CHIRP sources. Items marked _unconfirmed_ have not been seen on a radio until the bench gate.
+
+- **Service.** Stock and MM9PDY firmware expose GATT service `FFE0` with characteristic `FFE1` for write (with or without response) and notify. No pairing. The radio advertises as `walkie-talkie` with `FFE0` in the advert. On the radio, Menu › Wireless Cps must be On (settings byte `0x22`, address `0x9022`). _Unconfirmed._
+- **Subscribe first.** The radio drops replies while notifications are off. It counts bytes, so a write may be split anywhere; the 16-byte ident fits one 20-byte chunk. It buffers at most 144 bytes and clears the buffer silently on overflow, so keep one frame in flight.
+- **`R` is unchanged.** 4-byte request, 68-byte reply, which arrives as several notifications at the default MTU.
+- **`W` takes only a `0x80` payload** over Bluetooth (132-byte frame). A 64-byte `W` gets no ACK and the radio restarts at its idle end; if another frame follows, it writes mixed bytes. At `0x8000` and `0x9000` (RAM views) the radio keeps only the first 64 bytes of a frame. A `W` at a 4 KiB-aligned address erases that sector first. CHIRP pads Bluetooth upload tails with `FF`. Studio's Bluetooth Write is a later change; today Studio reads over Bluetooth. _Unconfirmed._
+- **Session end.** The clone session ends about 2 s after the last byte (each Bluetooth write restarts that timer). After a write session the radio restarts and the link drops.
+- **MM9PDY firmware report.** The report at `0xEFC0` is not served over Bluetooth until a firmware update adds it.
+- **Open-UV5R-Mini firmware** uses a different service (Nordic UART) with passkey pairing. Studio does not support it over Bluetooth yet.
+
+Studio module: `src/integrations/radio-io/radios/uv5r-mini/bleLinks.ts`.
 
 ## Related
 

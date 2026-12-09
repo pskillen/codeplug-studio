@@ -20,6 +20,10 @@ Nothing is sent to the radio. The raw image is held in memory. Use **Backup radi
 
 The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock and MM9PDY firmware, and for the QYT KT-WP12 / Anysecu WP-9900 on stock firmware. Zone import is available on MM9PDY when the radio provides a readable zone table.
 
+## Over Bluetooth
+
+On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | Bluetooth** and Read into library follows the choice. Over Bluetooth, MM9PDY firmware is recognised only by its zone table, because its firmware report is cable-only for now. Studio shows a note saying so.
+
 ## Field mapping
 
 | Library field     | Set from the read                                      | Set on create      | Changed on update                           |
