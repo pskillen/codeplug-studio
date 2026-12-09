@@ -178,7 +178,18 @@ export function encodeUv5rMiniZoneTable(input: Uv5rMiniZoneTableInput): Uv5rMini
   return { frames, crc, generation, sector };
 }
 
-/** The protocol and progress plan both use this entry point: every table Write carries scan sets. */
-export function encodeUv5rMiniZoneWrite(input: Uv5rMiniZoneTableInput): Uv5rMiniZoneTableEncoded {
-  return encodeUv5rMiniZoneTable({ ...input, writeScanSets: true, writeOrder: true });
+/**
+ * The protocol and progress plan both use this entry point: every table Write carries scan sets. `memberOrder`
+ * (default on) adds the MMZO member-order block; Open-UV5R-Mini does not read it, so its Write leaves it off and the
+ * members follow slot order.
+ */
+export function encodeUv5rMiniZoneWrite(
+  input: Uv5rMiniZoneTableInput,
+  opts: { memberOrder?: boolean } = {},
+): Uv5rMiniZoneTableEncoded {
+  return encodeUv5rMiniZoneTable({
+    ...input,
+    writeScanSets: true,
+    writeOrder: opts.memberOrder ?? true,
+  });
 }

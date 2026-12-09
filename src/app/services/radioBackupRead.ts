@@ -57,6 +57,7 @@ import { Uv5rMiniProtocol } from '@integrations/radio-io/radios/uv5r-mini/protoc
 import {
   uv5rMiniArchiveImageWithZoneTable,
   uv5rMiniBackupRestoreProfile,
+  uv5rMiniProfileCarriesZoneTable,
   uv5rMiniZoneBackupRegion,
 } from '@integrations/radio-io/radios/uv5r-mini/zoneBackup.ts';
 
@@ -234,7 +235,7 @@ export async function backupLiveRadioSession(
   opts?: {
     onProgress?: ProgressFn;
     signal?: AbortSignal;
-    /** The build's Web Serial profile. The UV-5R Mini MM9PDY profile also backs up the zone table. */
+    /** The build's Web Serial profile. The UV-5R Mini MM9PDY and Open profiles also back up the zone table. */
     profileId?: string;
     download?: boolean;
     /** Stage label stamped on the clone download progress events. */
@@ -297,13 +298,13 @@ export async function backupLiveRadioSession(
   let archiveImage = image;
   if (
     session.radio instanceof Uv5rMiniProtocol &&
-    session.radio.getBackupRestoreProfile() === 'mm9pdy'
+    uv5rMiniProfileCarriesZoneTable(session.radio.getBackupRestoreProfile())
   ) {
     const sector = await session.radio.downloadZoneTable({
       onProgress: opts?.onProgress,
       signal: opts?.signal,
     });
-    extraRegions = [uv5rMiniZoneBackupRegion(sector)];
+    extraRegions = [uv5rMiniZoneBackupRegion(sector, session.radio.getBackupRestoreProfile())];
     archiveImage = uv5rMiniArchiveImageWithZoneTable(image, sector);
   }
   const dm32ConfigWindow =

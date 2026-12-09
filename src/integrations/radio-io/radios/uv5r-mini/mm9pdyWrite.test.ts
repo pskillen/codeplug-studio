@@ -340,7 +340,7 @@ describe('UV-5R Mini MM9PDY write safety', () => {
         { manifest, image },
         { regionIds: ['mem-0', 'mem-1', 'mem-2', 'zones'] },
       ),
-    ).rejects.toThrow(/MM9PDY target only/);
+    ).rejects.toThrow(/MM9PDY and Open-UV5R-Mini targets only/);
     expect(pipe.writes).toHaveLength(0);
     expect(proto.getWriteProfile()).toBe('stock');
     await proto.restoreFromBackup({ manifest, image }, { regionIds: ['mem-0', 'mem-1', 'mem-2'] });
@@ -552,7 +552,7 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
     });
     expect(pipe.rAddresses()).toEqual(uv5rMiniZoneTableFrameAddresses());
     expect(pipe.wAddresses()).toEqual([]);
-    await expect(proto.downloadZoneTable()).rejects.toThrow(/MM9PDY target only/);
+    await expect(proto.downloadZoneTable()).rejects.toThrow(/MM9PDY and Open-UV5R-Mini targets only/);
   });
 
   it('returns no zones from blank flash', async () => {
@@ -565,7 +565,7 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
     expect(proto.getBackupRestoreProfile()).toBe('stock');
     await proto.download();
     expect(pipe.rAddresses()).toEqual(STOCK_PLAN);
-    await expect(proto.downloadZoneTable()).rejects.toThrow(/MM9PDY target only/);
+    await expect(proto.downloadZoneTable()).rejects.toThrow(/MM9PDY and Open-UV5R-Mini targets only/);
     expect(pipe.rAddresses()).toEqual(STOCK_PLAN);
   });
 
@@ -659,7 +659,7 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
     });
     for (const regionIds of [['zones'], ['mem-0', 'mem-1', 'mem-2', 'zones']]) {
       await expect(proto.restoreFromBackup({ manifest, image }, { regionIds })).rejects.toThrow(
-        /MM9PDY target only/,
+        /MM9PDY and Open-UV5R-Mini targets only/,
       );
       expect(pipe.writes).toHaveLength(0);
     }

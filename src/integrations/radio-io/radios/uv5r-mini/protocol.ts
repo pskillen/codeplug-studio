@@ -32,8 +32,11 @@ import {
   UV5R_MINI_ZONES_REGION_ID,
   uv5rMiniZoneRestoreFrames,
   uv5rMiniZoneTableFrameAddresses,
+  uv5rMiniFirmwareProfile,
+  uv5rMiniProfileCarriesZoneTable,
   type Uv5rMiniBackupRestoreProfile,
 } from './zoneBackup.ts';
+import type { Uv5rMiniWriteProfile } from './writeInterlock.ts';
 
 export type Uv5rMiniConnectOptions = Uv17ProConnectOptions;
 
@@ -50,7 +53,9 @@ const SETTINGS_REGION_ID = uv17ProBackupMemSpans(UV5R_MINI_LAYOUT).find(
 
 export class Uv5rMiniProtocol extends Uv17ProProtocol {
   private zoneIntent: Uv5rMiniZoneTableInput | null = null;
-  /** The build's target for Backup and Restore: `mm9pdy` carries the zone table. Write ignores it. */
+  /** The firmware family of the next Write, set by {@link seedWrite}. */
+  private writeFirmware: Uv5rMiniWriteProfile = 'stock';
+  /** The build's target for Backup and Restore: `mm9pdy` and `open` carry the zone table. Write ignores it. */
   private backupRestoreProfile: Uv5rMiniBackupRestoreProfile = 'stock';
   /** The region ids of the Restore in progress, for {@link adjustWriteImage}. */
   private restoreRegionIds: readonly string[] = [];
@@ -60,12 +65,24 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   }
 
   /**
-   * The MM9PDY zone table for the next Write, or `null` for a stock Write. Also sets the write profile:
-   * `mm9pdy` (the interlock adds 0xC000-0xCFFF) only while an intent is set.
+   * Seed the next Write. With a `profileId` (the build's Web Serial profile) the write profile follows the target:
+   * Open-UV5R-Mini → `open`, MM9PDY → `mm9pdy`, anything else → `stock`. Without one, `mm9pdy` while a zone intent
+   * is set, else `stock`. `intent` is the zone table to write after the clone, or `null` for none.
    */
+  seedWrite(opts: { profileId?: string; intent: Uv5rMiniZoneTableInput | null }): void {
+    this.zoneIntent = opts.intent;
+    this.writeFirmware =
+      opts.profileId !== undefined
+        ? uv5rMiniFirmwareProfile(opts.profileId)
+        : opts.intent
+          ? 'mm9pdy'
+          : 'stock';
+    this.setWriteProfile(this.writeFirmware);
+  }
+
+  /** The zone table for the next Write, or `null`: {@link seedWrite} without a profile id. */
   setZoneIntent(intent: Uv5rMiniZoneTableInput | null): void {
-    this.zoneIntent = intent;
-    this.setWriteProfile(intent ? 'mm9pdy' : 'stock');
+    this.seedWrite({ intent });
   }
 
   getZoneIntent(): Uv5rMiniZoneTableInput | null {
@@ -91,14 +108,16 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   }
 
   /**
-   * MM9PDY Backup: read the table sector 0xC000-0xCFFF (64 frames). Refused on the stock profile, which never
-   * reads the range.
+   * MM9PDY or Open-UV5R-Mini Backup: read the table sector 0xC000-0xCFFF (64 frames). Refused on the stock profile,
+   * which never reads the range.
    */
   async downloadZoneTable(
     opts: { onProgress?: ProgressFn; signal?: AbortSignal } = {},
   ): Promise<Uint8Array> {
-    if (this.backupRestoreProfile !== 'mm9pdy') {
-      throw new RadioProtocolError('UV-5R Mini: the zone table is read on the MM9PDY target only');
+    if (!uv5rMiniProfileCarriesZoneTable(this.backupRestoreProfile)) {
+      throw new RadioProtocolError(
+        'UV-5R Mini: the zone table is read on the MM9PDY and Open-UV5R-Mini targets only',
+      );
     }
     return this.readZoneTable(opts);
   }
@@ -167,7 +186,7 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   }
 
   /**
-   * The zone table region: header first, then the frames that are not all `FF`. MM9PDY profile only; a stock
+   * The zone table region: header first, then the frames that are not all `FF`. MM9PDY and Open profiles; a stock
    * Restore that names the region is refused before any frame. At the Restore's frame size, regrouped over the
    * backup's sector (header frame first).
    */
@@ -177,9 +196,9 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     frameBytes: number,
   ): (Uv17ProExtraUploadFrames & { regionIds: readonly string[] }) | null {
     if (!regionIds.includes(UV5R_MINI_ZONES_REGION_ID)) return null;
-    if (this.backupRestoreProfile !== 'mm9pdy') {
+    if (!uv5rMiniProfileCarriesZoneTable(this.backupRestoreProfile)) {
       throw new RadioProtocolError(
-        'UV-5R Mini restore refused: the zone table restores on the MM9PDY target only. Nothing was written.',
+        'UV-5R Mini restore refused: the zone table restores on the MM9PDY and Open-UV5R-Mini targets only. Nothing was written.',
       );
     }
     const frames = uv5rMiniZoneRestoreFrames(archive.manifest, archive.image);
@@ -191,10 +210,15 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     };
   }
 
-  /** The MM9PDY zone table after the clone, at the upload's frame size (regrouped over the encoded sector). */
+  /**
+   * The zone table after the clone, at the upload's frame size (regrouped over the encoded sector). On `open` the
+   * MMZO member-order block is left out: Open does not read it.
+   */
   protected override extraUploadFrames(frameBytes: number): Uv17ProExtraUploadFrames | null {
     if (!this.zoneIntent) return null;
-    const { frames, sector } = encodeUv5rMiniZoneWrite(this.zoneIntent);
+    const { frames, sector } = encodeUv5rMiniZoneWrite(this.zoneIntent, {
+      memberOrder: this.writeFirmware !== 'open',
+    });
     return {
       stage: UV5R_MINI_ZONE_TABLE_STAGE,
       frames: regroupUv5rMiniZoneFrames(frames, sector, frameBytes),

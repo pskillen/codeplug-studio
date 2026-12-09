@@ -60,10 +60,14 @@ export const UV5R_MINI_DESCRIPTOR: RadioDescriptor = {
   hydration: {
     extractHydration: extractUv5rMiniHydration,
     mergeChannelsIntoHydration: mergeChannelsIntoUv5rMiniHydration,
-    // Every Write re-seeds: a stock projection clears the intent and the write profile goes back to stock.
-    seedProtocolForUpload(protocol, _bag, organisation) {
+    // Every Write re-seeds: the write profile follows the build's target (stock, MM9PDY or Open), and a projection
+    // without zones clears the intent.
+    seedProtocolForUpload(protocol, _bag, organisation, _channels, profileId) {
       if (protocol instanceof Uv5rMiniProtocol) {
-        protocol.setZoneIntent(uv5rMiniZoneIntentFromOrganisation(organisation));
+        protocol.seedWrite({
+          profileId,
+          intent: uv5rMiniZoneIntentFromOrganisation(organisation),
+        });
       }
     },
   },

@@ -133,7 +133,7 @@ describe('UV-5R Mini Restore by profile', () => {
         profileId: STOCK,
         buildEnv: 'prod',
       }),
-    ).rejects.toThrow(/MM9PDY target only/);
+    ).rejects.toThrow(/MM9PDY and Open-UV5R-Mini targets only/);
     expect(target.wAddresses()).toEqual([]);
 
     await restoreRadioBackup(await sessionOn(target), archive, {

@@ -1030,6 +1030,7 @@ export async function writeBuildToRadio(
     hydration ?? undefined,
     prepared.organisation,
     prepared.channels,
+    egress.profileId,
   );
   const image = await resolveRadioWriteImageForUpload(session, egress, prepared, opts);
   setCachedImage(session, image);
@@ -1287,6 +1288,7 @@ export async function uploadPreparedRadioWrite(
         ...(rt95Overrides.length > 0 ? { rt95SettingsOverrides: rt95Overrides } : {}),
       },
       opts?.channels,
+      egress.profileId,
     );
     const hooked = await prepareWriteImageFromHook(
       session,
@@ -1429,6 +1431,7 @@ export async function uploadPreparedRadioWrite(
           hydration ?? undefined,
           chosen,
           opts?.channels,
+          egress.profileId,
         );
       }
     }
@@ -1443,6 +1446,7 @@ export async function uploadPreparedRadioWrite(
             : {}),
         },
         opts?.channels,
+        egress.profileId,
       );
     }
     declareAtD890ContactUnitsForWrite(session, contactWrite);

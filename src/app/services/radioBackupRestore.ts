@@ -14,6 +14,7 @@ import { Uv5rMiniProtocol } from '@integrations/radio-io/radios/uv5r-mini/protoc
 import {
   UV5R_MINI_ZONES_REGION_ID,
   uv5rMiniBackupRestoreProfile,
+  uv5rMiniProfileCarriesZoneTable,
 } from '@integrations/radio-io/radios/uv5r-mini/zoneBackup.ts';
 import { UV5R_MINI_MODEL_ID } from '@integrations/radio-io/radios/uv5r-mini/hydration.ts';
 import {
@@ -99,9 +100,9 @@ export function restoreRegionUnavailableReason(
   if (
     manifest.radioModelId === UV5R_MINI_MODEL_ID &&
     region.id === UV5R_MINI_ZONES_REGION_ID &&
-    uv5rMiniBackupRestoreProfile(profileId) !== 'mm9pdy'
+    !uv5rMiniProfileCarriesZoneTable(uv5rMiniBackupRestoreProfile(profileId))
   ) {
-    return 'Restores from the UV-5R Mini (MM9PDY) target only';
+    return 'Restores from the UV-5R Mini (MM9PDY) or UV-5R Mini (Open-UV5R-Mini) target only';
   }
   return null;
 }

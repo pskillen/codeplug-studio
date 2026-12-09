@@ -206,6 +206,8 @@ export interface RadioHydrationHooks {
     organisation?: import('./radioWriteProjection.ts').RadioWriteOrganisation,
     /** Slot-aligned Write projection channels (AT-D890UV channel location table). */
     channels?: readonly import('./radioChannelDto.ts').RadioChannelDto[],
+    /** The build's Web Serial profile id (UV-5R Mini: picks the write profile). */
+    profileId?: string,
   ): void;
 }
 

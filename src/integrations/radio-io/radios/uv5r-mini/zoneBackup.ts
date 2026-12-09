@@ -1,11 +1,12 @@
 /**
- * UV-5R Mini MM9PDY: the zone table (MMZ1, external SPI 0xC000-0xCFFF) as a fourth Backup region, and the frames a
- * Restore of it writes. MM9PDY profile only; the stock profile never reads or writes the range.
+ * UV-5R Mini zone table (MMZ1, external SPI 0xC000-0xCFFF) as a fourth Backup region, and the frames a Restore of it
+ * writes. MM9PDY and Open-UV5R-Mini profiles only; the stock profile never reads or writes the range.
  */
 
 import type { RadioBackupManifestV1, RadioBackupRegionV1 } from '../../backup/types.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import { createMemoryMap } from '../../kit/memoryMap.ts';
+import type { Uv5rMiniWriteProfile } from './writeInterlock.ts';
 import type { MemoryMap } from '../../types.ts';
 import {
   decodeUv5rMiniZoneTable,
@@ -19,17 +20,29 @@ import {
 /** Backup region id of the zone table. */
 export const UV5R_MINI_ZONES_REGION_ID = 'zones';
 
-/** The Web Serial profile whose Backup and Restore carry the zone table. */
-/** The write profile for a radio running Open-UV5R-Mini (its Bluetooth link is Nordic UART). */
+/** The Web Serial profile for a radio running Open-UV5R-Mini (its Bluetooth link is Nordic UART). */
 export const UV5R_MINI_OPEN_PROFILE_ID = 'radio-io-uv5r-mini-open';
+/** The Web Serial profile for a radio running MM9PDY firmware. */
 export const UV5R_MINI_MM9PDY_PROFILE_ID = 'radio-io-uv5r-mini-mm9pdy';
 
-export type Uv5rMiniBackupRestoreProfile = 'stock' | 'mm9pdy';
+/** The firmware family a build's Web Serial profile targets: Open, MM9PDY, or stock for any other id. */
+export function uv5rMiniFirmwareProfile(profileId?: string): Uv5rMiniWriteProfile {
+  if (profileId === UV5R_MINI_OPEN_PROFILE_ID) return 'open';
+  if (profileId === UV5R_MINI_MM9PDY_PROFILE_ID) return 'mm9pdy';
+  return 'stock';
+}
+
+export type Uv5rMiniBackupRestoreProfile = Uv5rMiniWriteProfile;
 
 export function uv5rMiniBackupRestoreProfile(
   profileId: string | undefined,
 ): Uv5rMiniBackupRestoreProfile {
-  return profileId === UV5R_MINI_MM9PDY_PROFILE_ID ? 'mm9pdy' : 'stock';
+  return uv5rMiniFirmwareProfile(profileId);
+}
+
+/** Whether Backup and Restore on this profile carry the zone table (MM9PDY and Open; never stock). */
+export function uv5rMiniProfileCarriesZoneTable(profile: Uv5rMiniWriteProfile): boolean {
+  return profile === 'mm9pdy' || profile === 'open';
 }
 
 /** The 64 frame addresses of the table sector, in order (0xC000-0xCFC0). */
@@ -48,7 +61,10 @@ export function summariseUv5rMiniZoneSector(sector: Uint8Array): string {
 }
 
 /** The backup region for a sector read from the radio. Its address is the radio address, 0xC000. */
-export function uv5rMiniZoneBackupRegion(sector: Uint8Array): {
+export function uv5rMiniZoneBackupRegion(
+  sector: Uint8Array,
+  profile: Uv5rMiniWriteProfile = 'mm9pdy',
+): {
   region: RadioBackupRegionV1;
   bytes: Uint8Array;
 } {
@@ -60,7 +76,7 @@ export function uv5rMiniZoneBackupRegion(sector: Uint8Array): {
   return {
     region: {
       id: UV5R_MINI_ZONES_REGION_ID,
-      label: `Zone table, MM9PDY (${summariseUv5rMiniZoneSector(sector)})`,
+      label: `Zone table, ${profile === 'open' ? 'Open-UV5R-Mini' : 'MM9PDY'} (${summariseUv5rMiniZoneSector(sector)})`,
       address: MMZ1_BASE,
       byteLength: MMZ1_SECTOR_BYTES,
       path: `regions/${UV5R_MINI_ZONES_REGION_ID}.bin`,
