@@ -145,6 +145,17 @@ describe('blePipe', () => {
     expect(await pipe.drain!()).toEqual(new Uint8Array(0));
   });
 
+  it('a non-auth write failure becomes RadioClosedError (cause kept) and closes the pipe', async () => {
+    const { fake, pipe } = await open();
+    fake.writeError = new Error('GATT write failed');
+    const w = pipe.write(new Uint8Array(1)).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    const err = await w;
+    expect(err).toBeInstanceOf(RadioClosedError);
+    expect(err.cause).toBe(fake.writeError);
+    await expect(pipe.readExact(1, 10)).rejects.toBeInstanceOf(RadioClosedError);
+  });
+
   it('maps auth refusal to RadioLinkAuthError', async () => {
     const { fake, pipe } = await open();
     fake.authRefuse = true;
