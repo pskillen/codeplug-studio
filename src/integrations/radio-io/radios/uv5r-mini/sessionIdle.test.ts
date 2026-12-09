@@ -16,7 +16,11 @@ import { createMemoryMap } from '../../kit/memoryMap.ts';
 import { reviewNeedsReconnect } from '../../programHold.ts';
 import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
 import { UV21_PRO_V2_LAYOUT, UV5R_MINI_LAYOUT as layout } from '../uv17pro-family/layout.ts';
+import { FAKE_DEVICE } from '../../transport/ble/__fixtures__/fakeGattBackend.ts';
+import { openBlePipe } from '../../transport/ble/blePipe.ts';
+import { createFakeMiniGatt } from './__fixtures__/fakeMiniGatt.ts';
 import { FakeMiniRadio } from './__fixtures__/fakeMiniRadio.ts';
+import { UV5R_MINI_FFE0_LINK } from './bleLinks.ts';
 import { UV5R_MINI_DESCRIPTOR } from './descriptor.ts';
 import { Uv5rMiniProtocol } from './protocol.ts';
 
@@ -144,6 +148,28 @@ describe('UV-5R Mini Write after the radio dropped the session', () => {
       RadioWrongIdentError,
     );
     expect(other.wAddresses()).toEqual([]);
+  });
+});
+
+describe('UV-5R Mini Write over Bluetooth after the radio dropped the session', () => {
+  it('re-handshakes after a 5 s Review, then writes the clone in 0x80 frames', async () => {
+    const radio = sessionRadio();
+    const opening = openBlePipe(createFakeMiniGatt(radio), FAKE_DEVICE, [UV5R_MINI_FFE0_LINK], {
+      interChunkDelayMs: 0,
+    });
+    await vi.advanceTimersByTimeAsync(UV5R_MINI_FFE0_LINK.notifySettleMs);
+    const pipe = await opening;
+    const proto = new Uv5rMiniProtocol();
+    await proto.connect(pipe, { settleScale: 0 });
+    await proto.download();
+    radio.writes.length = 0;
+    vi.advanceTimersByTime(5000);
+    const image = createMemoryMap(layout.memTotal);
+    image.bytes[0x8040 + 0x22] = 1; // Wireless Cps on, or W1 refuses a Bluetooth Write
+    await proto.upload(image, {});
+    expect(beforeFirstW(radio)).toEqual(['ident', 'magic', 'magic', 'magic']);
+    expect(radio.wAddresses()).toHaveLength(262);
+    expect(radio.writes.filter((w) => w[0] === 0x57).every((w) => w.length === 132)).toBe(true);
   });
 });
 
