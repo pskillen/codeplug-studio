@@ -61,11 +61,24 @@ export const webBluetoothGattBackend: GattBackend = {
       } catch {
         continue;
       }
-      const writeChar = await service.getCharacteristic(spec.writeCharacteristicUuid);
-      const notifyChar =
-        spec.notifyCharacteristicUuid === spec.writeCharacteristicUuid
-          ? writeChar
-          : await service.getCharacteristic(spec.notifyCharacteristicUuid);
+      let writeChar: BluetoothRemoteGATTCharacteristic;
+      let notifyChar: BluetoothRemoteGATTCharacteristic;
+      let missing = spec.writeCharacteristicUuid;
+      try {
+        writeChar = await service.getCharacteristic(spec.writeCharacteristicUuid);
+        if (spec.notifyCharacteristicUuid === spec.writeCharacteristicUuid) {
+          notifyChar = writeChar;
+        } else {
+          missing = spec.notifyCharacteristicUuid;
+          notifyChar = await service.getCharacteristic(spec.notifyCharacteristicUuid);
+        }
+      } catch (err) {
+        if (server.connected) server.disconnect();
+        throw new RadioClosedError(
+          `The radio's Bluetooth service has no characteristic ${missing}.`,
+          { cause: err },
+        );
+      }
       return {
         spec,
         async write(chunk, withResponse) {

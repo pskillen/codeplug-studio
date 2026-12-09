@@ -167,6 +167,18 @@ describe('capacitorGattBackend', () => {
     expect(s.client.disconnect).toHaveBeenCalledWith('dev1');
   });
 
+  it('a failed service listing disconnects and throws RadioClosedError', async () => {
+    const s = stub({
+      getServices: vi.fn(async () => {
+        throw new Error('boom');
+      }),
+    });
+    await expect(capacitorGattBackend(s.client).connect(device, [spec])).rejects.toBeInstanceOf(
+      RadioClosedError,
+    );
+    expect(s.client.disconnect).toHaveBeenCalledWith('dev1');
+  });
+
   it('bonds first for a passkey spec when the plugin offers it', async () => {
     const createBond = vi.fn(async () => undefined);
     const s = stub({ createBond });
