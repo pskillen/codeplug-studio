@@ -30,11 +30,14 @@ import {
   intendedUv17ProRestoreImage,
   listUv17ProRestoreWriteAddresses,
 } from './restoreFromBackup.ts';
+import { packedOffsetForRadioAddr } from './writeFrames.ts';
 import {
   decodeChannelsFromImage,
   encodeChannelsIntoImage,
   readFirmwareFromImage,
 } from './channelCodec.ts';
+
+export { packedOffsetForRadioAddr };
 
 type HandshakeMode = 'read' | 'upload';
 
@@ -80,19 +83,6 @@ async function flushPipe(pipe: BytePipe): Promise<void> {
   if (pipe.flush) {
     await pipe.flush();
   }
-}
-
-export function packedOffsetForRadioAddr(layout: Uv17ProLayout, radioAddr: number): number {
-  let packed = 0;
-  for (let i = 0; i < layout.memStarts.length; i++) {
-    const start = layout.memStarts[i]!;
-    const size = layout.memSizes[i]!;
-    if (radioAddr >= start && radioAddr < start + size) {
-      return packed + (radioAddr - start);
-    }
-    packed += size;
-  }
-  throw new RangeError(`Radio address 0x${radioAddr.toString(16)} not in MEM_* regions`);
 }
 
 function listRadioBlockAddresses(layout: Uv17ProLayout): number[] {
