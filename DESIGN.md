@@ -8,7 +8,7 @@ Living product and architecture reference for **Codeplug Studio**. Agents and co
 
 ## What this is
 
-**Codeplug Studio** is a browser-based designer for amateur radio codeplug layouts. Operators design a **library** of channels, talk groups, and contacts, assemble **format-specific builds** for each radio workflow, and export CPS-ready files (and, where implemented, write radios directly over Web Serial). Studio does **not** replace vendor CPS as the only programming path — file export and third-party tools (e.g. CHIRP, NeonPlug) remain first-class.
+**Codeplug Studio** is a browser-based designer for amateur radio codeplug layouts. Operators design a **library** of channels, talk groups, and contacts, assemble **format-specific builds** for each radio workflow, and export CPS-ready files (and, where implemented, write radios directly over Web Serial or Bluetooth). Studio does **not** replace vendor CPS as the only programming path — file export and third-party tools (e.g. CHIRP, NeonPlug) remain first-class.
 
 This document may change as we learn.
 
@@ -456,6 +456,7 @@ Aligned with [Epic #1](https://github.com/pskillen/codeplug-studio/issues/1):
 
 | Date       | Change                                                                                                                                                                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-09 | Bluetooth LE as a radio link (UV-5R Mini read)                                                                                                                                                                                                             |
 | 2026-11-18 | Firmware flashing rule 4: an image may be as long as the radio's flash takes, not only stock length (DM-32UV: up to the 1 MiB app-area bound)                                                                                                              |
 | 2026-11-15 | Build capability traits: **Zone scan set** for zones over a flat channel list on the RT95 and UV-5R Mini MM9PDY targets ([#1755](https://github.com/pskillen/codeplug-studio/issues/1755))                                                                 |
 | 2026-11-14 | Firmware flashing rule 8: the DM-32UV, the AT-D890UV and the RT95 front panel join the UV-5R Mini in the Android app while developer mode is on; the RT95 main board stays hidden there ([#1674](https://github.com/pskillen/codeplug-studio/issues/1674)) |
