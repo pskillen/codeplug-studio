@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RadioLinkAuthError } from '../../kit/errors.ts';
+import { RadioClosedError, RadioLinkAuthError } from '../../kit/errors.ts';
 import { BLUETOOTH_OFF_MESSAGE } from '../featureDetect.ts';
 import { bleUuid16, type BleLinkSpec } from './bleLinkSpec.ts';
 import { requestWebBluetoothDevice, webBluetoothGattBackend } from './webBluetoothBackend.ts';
@@ -63,7 +63,7 @@ describe('requestWebBluetoothDevice', () => {
 });
 
 describe('webBluetoothGattBackend', () => {
-  function fakeDevice(opts: { hasService?: string; writeError?: Error } = {}) {
+  function fakeDevice(opts: { hasService?: string; writeError?: Error; failChar?: string } = {}) {
     const calls: string[] = [];
     const listeners: Record<string, (ev: unknown) => void> = {};
     const mkChar = (name: string) => ({
@@ -96,6 +96,7 @@ describe('webBluetoothGattBackend', () => {
         return {
           getCharacteristic: async (c: string) => {
             calls.push(`char ${c}`);
+            if (c === opts.failChar) throw new Error('no such characteristic');
             return c === base.writeCharacteristicUuid ? w : n;
           },
         };
@@ -133,6 +134,18 @@ describe('webBluetoothGattBackend', () => {
     await conn.write(Uint8Array.of(1), true);
     await conn.write(Uint8Array.of(1), false);
     expect(f.calls.slice(-2)).toEqual(['w.withResponse', 'w.withoutResponse']);
+  });
+
+  it('a missing characteristic disconnects and throws RadioClosedError naming it', async () => {
+    for (const failChar of [base.writeCharacteristicUuid, base.notifyCharacteristicUuid]) {
+      const f = fakeDevice({ hasService: base.serviceUuid, failChar });
+      const err = await webBluetoothGattBackend
+        .connect({ backend: 'web-bluetooth', device: f.device }, [base])
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(RadioClosedError);
+      expect(err.message).toContain(failChar);
+      expect(f.server.disconnect).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('maps an authentication NotAllowedError to RadioLinkAuthError', async () => {
