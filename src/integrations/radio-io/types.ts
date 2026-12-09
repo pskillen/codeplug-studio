@@ -73,6 +73,13 @@ export interface ProgressUpdate {
    * and keeps it out of the rate and the time-left estimate.
    */
   waiting?: boolean;
+  /**
+   * Whether a write-class frame has been handed to the pipe. A protocol that knows sets `false` on its
+   * handshake event and `true` on the event emitted just before the first `W`; the shell then counts the
+   * transmit from that, not from the first stage event. Unset (every other event, and radios that do not say):
+   * a stage event of the write phase counts as data sent.
+   */
+  dataSent?: boolean;
 }
 
 export type ProgressFn = (p: ProgressUpdate) => void;

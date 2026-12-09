@@ -467,6 +467,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const readStartRef = useRef(0);
   const readPlanRef = useRef<PlannedStage[]>([]);
   const transmitStartedRef = useRef(false);
+  const uploadFinishedRef = useRef(false);
   const userCancelledRef = useRef(false);
   const lastStageRef = useRef<string | undefined>(undefined);
   const stepRef = useRef(step);
@@ -499,6 +500,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     return {
       phase,
       transmitStarted: transmitStartedRef.current,
+      uploadFinished: uploadFinishedRef.current,
       userCancelled: userCancelledRef.current,
       radioLabel: descriptor?.label ?? 'radio',
       profileId: egress.profileId,
@@ -591,7 +593,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         readLabelsRef.current.add(stage);
         readTrackRef.current = trackWithEvent(readTrackRef.current, p);
       } else {
-        if (phaseRef.current === 'write') transmitStartedRef.current = true;
+        // Data is sent from the first W (`dataSent`); a radio that does not say counts from its first stage event.
+        if (phaseRef.current === 'write' && p.dataSent !== false) transmitStartedRef.current = true;
         // The read's stages are not part of the write list (DM-32 re-emits 'Discover memory map').
         if (!readLabelsRef.current.has(stage)) {
           writeTrackRef.current = trackWithEvent(writeTrackRef.current, p);
@@ -664,6 +667,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     factsRef.current = { ...EMPTY_FACTS };
     readLabelsRef.current = new Set();
     transmitStartedRef.current = false;
+    uploadFinishedRef.current = false;
     userCancelledRef.current = false;
     lastStageRef.current = undefined;
     autoProceedRef.current = false;
@@ -1177,6 +1181,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             return decision;
           },
         });
+        uploadFinishedRef.current = true;
         factsRef.current = {
           ...factsRef.current,
           codeplugWritten: p.codeplug,
@@ -1207,6 +1212,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             return decision;
           },
         });
+        uploadFinishedRef.current = true;
         factsRef.current = {
           ...factsRef.current,
           settingsChanged: settingsAppliedRef.current,
@@ -1402,6 +1408,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       })();
     if (!pending) return;
     userCancelledRef.current = false;
+    // A pending check exists only because an upload finished (this run's, or one stored before a reload).
+    uploadFinishedRef.current = true;
     setNotice(null);
     setErrorOutcome(null);
     setRetryLabel(null);

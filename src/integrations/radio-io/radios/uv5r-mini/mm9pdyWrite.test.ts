@@ -78,6 +78,20 @@ async function writeZones(intent: Uv5rMiniZoneTableInput | null, pipe = new Fake
   return { pipe, proto, events };
 }
 
+describe('UV-5R Mini data-sent signal', () => {
+  it('announces the first W once, before any W is on the pipe; the handshake event says none sent', async () => {
+    const pipe = new FakeRadio();
+    const { proto } = await connected(new Uv5rMiniProtocol(), pipe);
+    const seen: { dataSent: boolean | undefined; wSent: number }[] = [];
+    await proto.upload(createMemoryMap(layout.memTotal), {
+      onProgress: (p) => seen.push({ dataSent: p.dataSent, wSent: pipe.wAddresses().length }),
+    });
+    expect(seen[0]).toEqual({ dataSent: false, wSent: 0 });
+    const announced = seen.filter((s) => s.dataSent === true);
+    expect(announced).toEqual([{ dataSent: true, wSent: 0 }]);
+  });
+});
+
 describe('UV-5R Mini MM9PDY Write frame plan', () => {
   it.each([0, 1, 24])(
     '%i zones: the stock blocks unchanged, then the table in codec order',

@@ -165,6 +165,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   const abortRef = useRef<AbortController | null>(null);
   const coalescerRef = useRef<ReturnType<typeof createProgressCoalescer> | null>(null);
   const transmitStartedRef = useRef(false);
+  const uploadFinishedRef = useRef(false);
   const userCancelledRef = useRef(false);
   const lastPhaseRef = useRef<WriteErrorPhase>('connect');
   const reviewDecisionRef = useRef<{ resolve: () => void; reject: (err: Error) => void } | null>(
@@ -191,6 +192,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     return {
       phase,
       transmitStarted: transmitStartedRef.current,
+      uploadFinished: uploadFinishedRef.current,
       userCancelled: userCancelledRef.current,
       radioLabel: descriptor?.label ?? 'radio',
       profileId,
@@ -216,6 +218,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     setRestoreStartedAt(null);
     setRestoreTrack(newTrack());
     transmitStartedRef.current = false;
+    uploadFinishedRef.current = false;
     userCancelledRef.current = false;
     restartCountdown.clear();
     coalescerRef.current?.cancel();
@@ -227,7 +230,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     coalescerRef.current ??= createProgressCoalescer(setProgress);
     coalescerRef.current.push(p);
     if (p.stage) {
-      transmitStartedRef.current = true;
+      if (p.dataSent !== false) transmitStartedRef.current = true;
       setRestoreTrack((t) => trackWithEvent(t, p));
     }
   }
@@ -344,6 +347,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
           profileId,
         },
       );
+      uploadFinishedRef.current = true;
       coalescerRef.current?.flush();
       await releaseSession();
       setBusy(false);

@@ -200,6 +200,8 @@ async function handshake(
 export class Uv17ProProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
   private lastUploadStaging: WriteVerifyStagingSnapshot | undefined;
+  /** Set once the first W of the current Write or Restore has been announced on the progress stream. */
+  private firstWriteAnnounced = false;
   /** Live packed image from the most recent {@link download} in this session. */
   private priorImage: MemoryMap | null = null;
   /** True after ident + read magics this session. Upload then skips a second handshake. */
@@ -451,6 +453,21 @@ export class Uv17ProProtocol implements CloneImageRadio {
     let done = run.done;
     for (const frame of frames) {
       throwIfAborted(run.signal);
+      if (!this.firstWriteAnnounced) {
+        // The stepper counts "data sent" from this event: the next thing out is the first W.
+        this.firstWriteAnnounced = true;
+        reportProgress(
+          run.onProgress,
+          {
+            cur: done,
+            max: run.max,
+            msg: `${run.verb} 0x${frame.address.toString(16)}`,
+            stage: run.stage,
+            dataSent: true,
+          },
+          run.signal,
+        );
+      }
       await this.writeBlock(pipe, frame.address, frame.payload, run.operation, run.frameBytes);
       staging.push(...stagingChunksForFrame(frame, frame.payload, this.layout.blockSize));
       done += 1;
@@ -517,9 +534,10 @@ export class Uv17ProProtocol implements CloneImageRadio {
     this.assertPlanAllowed([...frames, ...extraFrames], 'write', frameBytes);
     reportProgress(
       opts.onProgress,
-      { cur: 0, max: frames.length, msg: 'Upload handshake', stage: 'Upload' },
+      { cur: 0, max: frames.length, msg: 'Upload handshake', stage: 'Upload', dataSent: false },
       opts.signal,
     );
+    this.firstWriteAnnounced = false;
     await this.ensureWriteSession(pipe, opts.signal);
     const stagingChunks: { address: number; data: Uint8Array }[] = [];
     const common = { operation: 'write' as const, frameBytes, verb: 'Writing', ...opts };
@@ -585,9 +603,10 @@ export class Uv17ProProtocol implements CloneImageRadio {
     this.assertPlanAllowed(all, 'restore', frameBytes);
     reportProgress(
       opts.onProgress,
-      { cur: 0, max: all.length, msg: 'Restore handshake', stage: 'Restore' },
+      { cur: 0, max: all.length, msg: 'Restore handshake', stage: 'Restore', dataSent: false },
       opts.signal,
     );
+    this.firstWriteAnnounced = false;
     await this.ensureWriteSession(pipe, opts.signal);
     const stagingChunks: { address: number; data: Uint8Array }[] = [];
     await this.sendFrames(pipe, all, stagingChunks, {
