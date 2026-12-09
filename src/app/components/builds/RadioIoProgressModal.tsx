@@ -4,7 +4,9 @@
 
 import { useState } from 'react';
 import { Alert, Text } from '@mantine/core';
+import type { RadioFirmwareChoice } from '@integrations/radio-io/readIntoLibrary.ts';
 import type { PlannedStage, ProgressUpdate } from '@integrations/radio-io/types.ts';
+import RadioFirmwarePicker from '../radio-io/RadioFirmwarePicker.tsx';
 import RadioIoStageList, { type StageRow } from './RadioIoStageList.tsx';
 import {
   START_CURSOR,
@@ -22,7 +24,7 @@ import { Button, ProgressModal, type ProgressModalStep } from '../v2/index.ts';
 export type RadioIoOperation = 'read' | 'library-read' | 'vital-read' | 'safety-read';
 
 export type RadioIoProgressPhase =
-  'connecting' | 'preparing' | 'transfer' | 'saving' | 'verifying' | 'done';
+  'connecting' | 'preparing' | 'transfer' | 'choose-firmware' | 'saving' | 'verifying' | 'done';
 
 export interface RadioIoProgressModalProps {
   opened: boolean;
@@ -38,6 +40,12 @@ export interface RadioIoProgressModalProps {
    */
   plan?: readonly PlannedStage[];
   navigationBlocked?: boolean;
+  /** With phase `'choose-firmware'`: the question a library read could not answer. */
+  firmwareChoice?: {
+    choice: RadioFirmwareChoice;
+    onConfirm: (profileId: string) => void;
+    onCancel: () => void;
+  };
   onCancel: () => void;
   onClose?: () => void;
   /** Reserved for radios that need an extra sentence after a read (unused on backup reads today). */
@@ -93,6 +101,9 @@ function buildSteps(
     ...(transferStages.length > 0
       ? stageSteps()
       : [{ id: 'transfer', label: 'Download clone image' }]),
+    ...(phase === 'choose-firmware'
+      ? [{ id: 'choose-firmware', label: 'Choose the radio firmware' }]
+      : []),
     {
       id: 'saving',
       label:
@@ -116,6 +127,7 @@ function activeStepId(
   if (phase === 'connecting') return 'connecting';
   if (phase === 'preparing') return 'preparing';
   if (phase === 'saving') return 'saving';
+  if (phase === 'choose-firmware') return 'choose-firmware';
   if (phase === 'done') return 'done';
   if (cursor) {
     // Planned: the cursor only moves forward; before the first event the first stage is current.
@@ -156,6 +168,7 @@ export default function RadioIoProgressModal({
   transferStages: grownStages = [],
   plan,
   navigationBlocked = false,
+  firmwareChoice,
   onCancel,
   onClose,
   successNote,
@@ -234,7 +247,14 @@ export default function RadioIoProgressModal({
         : {}),
     };
   });
-  const stageListBody = planned ? (
+  const choosingFirmware = phase === 'choose-firmware' && firmwareChoice != null;
+  const stageListBody = choosingFirmware ? (
+    <RadioFirmwarePicker
+      choice={firmwareChoice.choice}
+      onConfirm={firmwareChoice.onConfirm}
+      onCancel={firmwareChoice.onCancel}
+    />
+  ) : planned ? (
     <RadioIoStageList rows={stageRows} progress={progress} />
   ) : undefined;
 
@@ -274,13 +294,13 @@ export default function RadioIoProgressModal({
         Close
       </Button>
     </>
-  ) : savingLibrary ? undefined : (
+  ) : savingLibrary || choosingFirmware ? undefined : (
     <Button variant="secondary" size="sm" onClick={onCancel}>
       Cancel
     </Button>
   );
 
-  const runningNote = !complete ? (
+  const runningNote = choosingFirmware ? undefined : !complete ? (
     <>
       <Text size="sm">
         {savingLibrary

@@ -7,6 +7,10 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Alert, FileButton, Group, Stack, Table, Text } from '@mantine/core';
 import type { PlannedStage, ProgressUpdate, RadioSession } from '@integrations/radio-io/types.ts';
+import {
+  withFirmwareChoice,
+  type RadioFirmwareChoice,
+} from '@integrations/radio-io/readIntoLibrary.ts';
 import { planForOperation } from '@integrations/radio-io/plannedStages.ts';
 import { FormPage, FormSection } from '../../components/ui/index.ts';
 import BackupLabelFields from '../../components/builds/BackupLabelFields.tsx';
@@ -143,6 +147,8 @@ export default function BuildRadioBackupPage() {
   const [plan, setPlan] = useState<PlannedStage[] | undefined>(undefined);
   const [readError, setReadError] = useState<WriteErrorOutcome | null>(null);
   const [readOutcome, setReadOutcome] = useState<RadioReadOutcome | null>(null);
+  const [firmwareChoice, setFirmwareChoice] = useState<RadioFirmwareChoice | null>(null);
+  const firmwareAnswerRef = useRef<((profileId: string | null) => void) | null>(null);
   const [backup, setBackup] = useState<RadioBackupSession | null>(null);
   /** Optional descriptive fields typed before a backup; stored in the manifest. */
   const [labels, setLabels] = useState<RadioBackupLabels>({});
@@ -260,6 +266,22 @@ export default function BuildRadioBackupPage() {
     if (session) await closeRadioSession(session);
   }
 
+  /** Show the firmware picker in the progress modal and wait for the answer: a profile id, or null for Cancel. */
+  function askFirmware(choice: RadioFirmwareChoice): Promise<string | null> {
+    return new Promise((resolve) => {
+      firmwareAnswerRef.current = resolve;
+      setFirmwareChoice(choice);
+      setPhase('choose-firmware');
+    });
+  }
+
+  function answerFirmware(profileId: string | null): void {
+    const resolve = firmwareAnswerRef.current;
+    firmwareAnswerRef.current = null;
+    setFirmwareChoice(null);
+    resolve?.(profileId);
+  }
+
   async function handleReadIntoLibrary() {
     const hook = descriptor?.readIntoLibrary;
     if (busy || !readLinkOk || !readProjectId || !hook || !radioEgress) return;
@@ -276,9 +298,19 @@ export default function BuildRadioBackupPage() {
       sessionRef.current = session;
       signal.throwIfAborted();
       setPhase('transfer');
-      const read = await hook.read(session, { onProgress, signal });
+      let read = await hook.read(session, { onProgress, signal });
       await releaseSession();
       signal.throwIfAborted();
+      if (read.firmwareChoice) {
+        const chosen = await askFirmware(read.firmwareChoice);
+        signal.throwIfAborted();
+        if (!chosen) {
+          setReadOutcome({ ok: false, message: 'Nothing was saved.' });
+          handleProgressClose();
+          return;
+        }
+        read = withFirmwareChoice(read, chosen);
+      }
       setPhase('saving');
       const outcome = await applyRadioReadToLibrary({
         persistence,
@@ -421,6 +453,10 @@ export default function BuildRadioBackupPage() {
   }
 
   function handleCancel(): void {
+    if (firmwareAnswerRef.current) {
+      answerFirmware(null);
+      return;
+    }
     abortRef.current?.abort();
     if (operation === 'library-read') return;
     abortRef.current = null;
@@ -812,6 +848,15 @@ export default function BuildRadioBackupPage() {
           transferStages={transferStages}
           plan={plan}
           navigationBlocked={leaveAttempted}
+          firmwareChoice={
+            firmwareChoice
+              ? {
+                  choice: firmwareChoice,
+                  onConfirm: (id) => answerFirmware(id),
+                  onCancel: () => answerFirmware(null),
+                }
+              : undefined
+          }
           onCancel={handleCancel}
           onClose={handleProgressClose}
         />

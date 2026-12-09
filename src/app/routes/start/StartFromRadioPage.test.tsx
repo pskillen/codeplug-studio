@@ -119,7 +119,7 @@ describe('StartFromRadioPage', () => {
     renderPage();
     const radios = within(screen.getByRole('radiogroup', { name: 'Radio' })).getAllByRole('radio');
     expect(radios.map((r) => r.textContent)).toEqual([
-      'Baofeng UV-5R MiniStock or MM9PDY or Open-UV5R-Mini firmware',
+      'Baofeng UV-5R MiniStock, MM9PDY or Open-UV5R-Mini firmware',
       'QYT KT-WP12 / Anysecu WP-9900Stock firmware',
     ]);
   });

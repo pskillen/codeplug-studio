@@ -25,6 +25,12 @@ export interface ReadableRadio {
   egress: { formatId: string; profileId: string };
 }
 
+/** "Stock", "Stock or MM9PDY", "Stock, MM9PDY or Open-UV5R-Mini". */
+export function joinFirmwareLabels(labels: readonly string[]): string {
+  if (labels.length < 2) return labels.join('');
+  return `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`;
+}
+
 /** Radio models whose cable read can fill a library, in catalog order. */
 export function listReadableRadios(): ReadableRadio[] {
   const targets = listRadioTargets();

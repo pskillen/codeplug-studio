@@ -6,6 +6,10 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listDescriptorsForProfile } from '@integrations/radio-io/index.ts';
+import {
+  withFirmwareChoice,
+  type RadioFirmwareChoice,
+} from '@integrations/radio-io/readIntoLibrary.ts';
 import type { ProgressUpdate, RadioSession } from '@integrations/radio-io/types.ts';
 import { readNextSteps, type ReadNextStepId } from '@core/services/radioRead/readNextSteps.ts';
 import {
@@ -38,6 +42,7 @@ import {
 } from '../../services/radioReadIntoLibrary.ts';
 import {
   firmwareFlashOfferedForTarget,
+  joinFirmwareLabels,
   listReadableRadios,
   modFirmwareLabelForTarget,
   suggestedProjectName,
@@ -78,6 +83,8 @@ export default function StartFromRadioPage() {
   const [phase, setPhase] = useState<RadioIoProgressPhase>('connecting');
   const [progress, setProgress] = useState<ProgressUpdate | null>(null);
   const [transferStages, setTransferStages] = useState<string[]>([]);
+  const [firmwareChoice, setFirmwareChoice] = useState<RadioFirmwareChoice | null>(null);
+  const firmwareAnswerRef = useRef<((profileId: string | null) => void) | null>(null);
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const coalescerRef = useRef<ProgressCoalescer | null>(null);
@@ -178,9 +185,19 @@ export default function StartFromRadioPage() {
       signal.throwIfAborted();
       const id = await ensureProject();
       setPhase('transfer');
-      const read = await hook.read(session, { onProgress, signal });
+      let read = await hook.read(session, { onProgress, signal });
       await releaseSession();
       signal.throwIfAborted();
+      if (read.firmwareChoice) {
+        const chosen = await askFirmware(read.firmwareChoice);
+        signal.throwIfAborted();
+        if (!chosen) {
+          setError('Nothing was saved.');
+          closeProgress();
+          return;
+        }
+        read = withFirmwareChoice(read, chosen);
+      }
       setPhase('saving');
       const outcome = await applyRadioReadToLibrary({ persistence, projectId: id, read });
       if (outcome.ok) {
@@ -212,7 +229,27 @@ export default function StartFromRadioPage() {
     }
   }
 
+  /** Show the firmware picker in the progress modal and wait for the answer: a profile id, or null for Cancel. */
+  function askFirmware(choice: RadioFirmwareChoice): Promise<string | null> {
+    return new Promise((resolve) => {
+      firmwareAnswerRef.current = resolve;
+      setFirmwareChoice(choice);
+      setPhase('choose-firmware');
+    });
+  }
+
+  function answerFirmware(profileId: string | null): void {
+    const resolve = firmwareAnswerRef.current;
+    firmwareAnswerRef.current = null;
+    setFirmwareChoice(null);
+    resolve?.(profileId);
+  }
+
   function handleCancel(): void {
+    if (firmwareAnswerRef.current) {
+      answerFirmware(null);
+      return;
+    }
     abortRef.current?.abort();
   }
 
@@ -347,6 +384,15 @@ export default function StartFromRadioPage() {
         progress={progress}
         transferStages={transferStages}
         navigationBlocked={leaveAttempted}
+        firmwareChoice={
+          firmwareChoice
+            ? {
+                choice: firmwareChoice,
+                onConfirm: (id) => answerFirmware(id),
+                onCancel: () => answerFirmware(null),
+              }
+            : undefined
+        }
         onCancel={handleCancel}
         onClose={finish}
         finishAction={{ label: 'See next steps', onClick: finish }}
@@ -380,7 +426,9 @@ function RadioStep({
                 onClick={() => onSelect(r.modelId)}
               >
                 <span className={classes.cardTitle}>{r.label}</span>
-                <span className={classes.cardMeta}>{r.firmwareLabels.join(' or ')} firmware</span>
+                <span className={classes.cardMeta}>
+                  {joinFirmwareLabels(r.firmwareLabels)} firmware
+                </span>
               </button>
             );
           })}
