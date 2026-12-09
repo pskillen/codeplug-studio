@@ -156,6 +156,13 @@ describe('blePipe', () => {
     await expect(pipe.readExact(1, 10)).rejects.toBeInstanceOf(RadioClosedError);
   });
 
+  it('flush and drain after close throw RadioClosedError', async () => {
+    const { pipe } = await open();
+    await pipe.close();
+    await expect(pipe.flush!()).rejects.toBeInstanceOf(RadioClosedError);
+    await expect(pipe.drain!()).rejects.toBeInstanceOf(RadioClosedError);
+  });
+
   it('maps auth refusal to RadioLinkAuthError', async () => {
     const { fake, pipe } = await open();
     fake.authRefuse = true;
