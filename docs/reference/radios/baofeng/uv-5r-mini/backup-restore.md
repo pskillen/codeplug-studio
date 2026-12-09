@@ -35,12 +35,21 @@ The build's Web Serial profile decides whether Backup and Restore carry the MM9P
   refused.
 - The MM9PDY target's Restore follows its Write and is available on every site, production included.
 - A Restore of a stock backup on the MM9PDY profile writes the clone only; the radio's table stays as it was.
+- Over Bluetooth the table goes in 128-byte frames regrouped from the backup's sector, header frame first
+  ([mm9pdy-data.md](mm9pdy-data.md)); the radio ends with the same sector.
+
+## Restore over Bluetooth
+
+A Restore over the stock Bluetooth link sends 128-byte frames and writes settings byte `0x22` (Menu › Wireless Cps)
+as 1 whatever the backup holds, so the Restore cannot turn Bluetooth programming off; Review says so. A Restore that
+leaves out the settings region (`mem-1`) sends no `0x9000` frame and changes nothing there. Over the cable the byte
+restores as backed up. See [settings.md](settings.md).
 
 ## Restore path
 
 1. App identity: model match; no serial in this layout — confirm firmware / label. Serial mismatch is a hard refuse when a zip has a serial.
 2. `Uv17ProProtocol.restoreFromBackup` — connect purpose `restore` (handshake `none`); restore runs the **upload** magics itself.
-3. Copy selected restorable MEM bins onto a packed `0x8240` map; program only those radio addresses (`0x40` blocks). Unselected MEM spans are not written. On the MM9PDY profile a selected `zones` region follows, header first.
+3. Copy selected restorable MEM bins onto a packed `0x8240` map; program only those radio addresses (`0x40` blocks by cable, `0x80` frames over Bluetooth). Unselected MEM spans are not written. On the MM9PDY profile a selected `zones` region follows, header first.
 4. Never LocalInfo. Never a separate calibration write (none in this layout).
 5. Progress copy is **Restore**, not “Writing codeplug.” Write `upload` is unchanged (stash / in-session hydration still required).
 

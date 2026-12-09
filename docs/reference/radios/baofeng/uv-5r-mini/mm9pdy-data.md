@@ -21,7 +21,7 @@ records `0xC200 + 16 i`, member bitmaps `0xC400 + 128 i` (channel 1 is slot 0, o
 | Integrity   | The table CRC-16/XMODEM covers the header, names and bitmaps; a bad table shows no zones. The scan-set block has its own CRC and carries the table generation; if the block fails, zones still load without sets               |
 | Generation  | Derived from the CRC, so an identical rewrite keeps the radio's saved state                                                                                                                                                    |
 | Empty table | Zero zones is valid and retires an older table                                                                                                                                                                                 |
-| Write rules | The `mm9pdy` profile of the Mini write interlock adds 64-byte frames at 64-aligned `0xC000`-`0xCFC0`. Stock is unchanged. `0xB000`-`0xBFFF` and `0xD000` upward are refused on every profile                                   |
+| Write rules | The `mm9pdy` profile of the Mini write interlock adds `0xC000`-`0xCFFF`: 64-byte frames by cable, 128-byte frames over Bluetooth. Stock is unchanged. `0xB000`-`0xBFFF` and `0xD000` upward are refused on every profile       |
 
 ## The MM9PDY target
 
@@ -33,6 +33,10 @@ zones to show: a stock radio ignores the zone table and behaves as stock.
   anything. Then the stock clone blocks exactly as the stock target writes them, then the table frames in the codec's
   order: the header at `0xC000` first (that write erases the sector), the name frames, then each zone's two bitmap
   frames, then the scan-set and zone-order stream frames (`0xC040`–`0xC1FF`, then `0xC380`–`0xC3FF`). The progress window shows the table as its own **Zone table** stage.
+  Over Bluetooth the radio takes only 128-byte frames, so Studio regroups the same frames into the aligned 128-byte
+  frames that hold them, with bytes from the final sector image, each kept at its first use: the header frame
+  (`0xC000`-`0xC07F`, which also carries the start of the stream) still goes first, and the table is at most 32
+  frames. The cable keeps the 64-byte frames above.
 - **Checks before any write.** The model reply check refuses a radio that does not answer as a Mini, and the write
   interlock checks the whole plan (stock blocks and table frames) before the handshake. On this target the interlock
   adds `0xC000`-`0xCFC0` to the stock spans and nothing else; a Restore on it is held to the same spans.

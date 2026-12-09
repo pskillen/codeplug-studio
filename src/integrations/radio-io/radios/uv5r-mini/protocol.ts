@@ -7,7 +7,8 @@ import { UV5RMINI_RADIO_REPORT_ADDRESS } from '@core/radios/baofeng/uv-5r-mini/r
 import type { RadioBackupManifestV1 } from '../../backup/types.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
-import type { CloneImageRadio, MemoryMap, ProgressFn } from '../../types.ts';
+import type { BytePipe, CloneImageRadio, MemoryMap, ProgressFn } from '../../types.ts';
+import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
 import { UV5R_MINI_LAYOUT } from '../uv17pro-family/layout.ts';
 import {
   Uv17ProProtocol,
@@ -25,6 +26,7 @@ import {
   MMZ1_SECTOR_BYTES,
   type Uv5rMiniZoneTableInput,
 } from './modData/index.ts';
+import { uv5rMiniKeepsWirelessCpsOn, withUv5rMiniWirelessCpsOn } from './wirelessCps.ts';
 import { regroupUv5rMiniZoneFrames } from './zoneFrameRegroup.ts';
 import {
   UV5R_MINI_ZONES_REGION_ID,
@@ -38,10 +40,20 @@ export type Uv5rMiniConnectOptions = Uv17ProConnectOptions;
 /** Progress stage and plan label for the MM9PDY zone table frames. */
 export const UV5R_MINI_ZONE_TABLE_STAGE = 'Zone table';
 
+/** Radio address of the settings frame (holds Wireless Cps). */
+const SETTINGS_RADIO_ADDR = 0x9000;
+
+/** Backup region id of the clone span at 0x9000 (the settings). */
+const SETTINGS_REGION_ID = uv17ProBackupMemSpans(UV5R_MINI_LAYOUT).find(
+  (s) => s.radioAddr === SETTINGS_RADIO_ADDR,
+)!.id;
+
 export class Uv5rMiniProtocol extends Uv17ProProtocol {
   private zoneIntent: Uv5rMiniZoneTableInput | null = null;
   /** The build's target for Backup and Restore: `mm9pdy` carries the zone table. Write ignores it. */
   private backupRestoreProfile: Uv5rMiniBackupRestoreProfile = 'stock';
+  /** The region ids of the Restore in progress, for {@link adjustWriteImage}. */
+  private restoreRegionIds: readonly string[] = [];
 
   constructor() {
     super(UV5R_MINI_LAYOUT);
@@ -129,7 +141,29 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     opts: { regionIds: readonly string[]; onProgress?: ProgressFn; signal?: AbortSignal },
   ): Promise<void> {
     this.setWriteProfile(this.backupRestoreProfile);
-    await super.restoreFromBackup(archive, opts);
+    this.restoreRegionIds = opts.regionIds;
+    try {
+      await super.restoreFromBackup(archive, opts);
+    } finally {
+      this.restoreRegionIds = [];
+    }
+  }
+
+  /**
+   * Over the stock Bluetooth link a Write, or a Restore that includes the settings region, sends Wireless Cps as 1
+   * (a copy; the caller's image is untouched), so it can never turn Bluetooth programming off. The cable and any
+   * other link send the byte as read or backed up.
+   */
+  protected override adjustWriteImage(
+    image: MemoryMap,
+    pipe: BytePipe,
+    operation: 'write' | 'restore',
+  ): MemoryMap {
+    if (!uv5rMiniKeepsWirelessCpsOn(pipe.link)) return image;
+    if (operation === 'restore' && !this.restoreRegionIds.includes(SETTINGS_REGION_ID)) {
+      return image;
+    }
+    return withUv5rMiniWirelessCpsOn(image);
   }
 
   /**
