@@ -7,7 +7,7 @@ import { UV5RMINI_RADIO_REPORT_ADDRESS } from '@core/radios/baofeng/uv-5r-mini/r
 import type { RadioBackupManifestV1 } from '../../backup/types.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
-import type { BytePipe, CloneImageRadio, MemoryMap, ProgressFn } from '../../types.ts';
+import type { BytePipe, CloneImageRadio, MemoryMap, ProgressFn, RadioLink } from '../../types.ts';
 import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
 import { UV5R_MINI_LAYOUT } from '../uv17pro-family/layout.ts';
 import {
@@ -99,11 +99,14 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   }
 
   /** Read both detection frames in the open session straight after download(), before the radio times out. */
-  async detectFirmware(opts: { signal?: AbortSignal } = {}): Promise<Uv5rMiniFirmwareDetection> {
+  async detectFirmware(
+    opts: { signal?: AbortSignal; link?: RadioLink } = {},
+  ): Promise<Uv5rMiniFirmwareDetection> {
     const blocks = await this.readBlocks([MMZ1_HEADER_ADDR, UV5RMINI_RADIO_REPORT_ADDRESS], opts);
     return classifyUv5rMiniFirmware({
       header: blocks.get(MMZ1_HEADER_ADDR)!.slice(0, 64),
       report: blocks.get(UV5RMINI_RADIO_REPORT_ADDRESS)!.slice(0, 64),
+      link: opts.link,
     });
   }
 

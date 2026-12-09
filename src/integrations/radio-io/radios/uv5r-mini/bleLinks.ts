@@ -33,8 +33,6 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   doneNote:
     "Wireless Cps is still on. Anyone nearby can program the radio while it's on; turn it off in the radio's menu when you're done.",
   restoreReviewNote: 'Wireless Cps is kept on, so you can reach this radio over Bluetooth again.',
-  readNote:
-    "Over Bluetooth, Studio can't see the MM9PDY firmware report yet, so it recognises MM9PDY only by its zone table. If this radio runs MM9PDY with no zones, change the build's target after reading.",
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,
 };

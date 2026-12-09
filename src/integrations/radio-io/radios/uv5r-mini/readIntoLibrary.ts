@@ -1,7 +1,14 @@
 import { UV5R_MINI_LIMITS } from '@core/radios/baofeng/uv-5r-mini/limits.ts';
-import type { RadioLibraryRead } from '../../readIntoLibrary.ts';
+import type { RadioFirmwareChoice, RadioLibraryRead } from '../../readIntoLibrary.ts';
 import type { ProgressFn, RadioSession } from '../../types.ts';
-import { uv5rMiniProfileIdForDetection } from './firmwareDetect.ts';
+import {
+  uv5rMiniDetectionHasZoneTable,
+  uv5rMiniFirmwareLabel,
+  uv5rMiniLinkKind,
+  uv5rMiniProfileIdForFirmware,
+  type Uv5rMiniFirmwareDetection,
+  type Uv5rMiniFirmwareKind,
+} from './firmwareDetect.ts';
 import { Uv5rMiniProtocol } from './protocol.ts';
 
 export const UV5R_MINI_READ_DROPPED_FIELDS = [
@@ -27,11 +34,16 @@ export async function readUv5rMiniIntoLibrary(
   const radio = session.radio;
   if (!(radio instanceof Uv5rMiniProtocol)) throw new Error('Expected a UV-5R Mini protocol');
   const image = await radio.download(opts);
-  const detection = await radio.detectFirmware({ signal: opts.signal });
+  const detection = await radio.detectFirmware({
+    signal: opts.signal,
+    link: session.pipe.link,
+  });
   if (detection.kind === 'unsupported') throw new Error(detection.reason);
-  const zoneRead = detection.kind === 'mm9pdy' ? await radio.readZones(opts) : undefined;
+  const zoneRead = uv5rMiniDetectionHasZoneTable(detection)
+    ? await radio.readZones(opts)
+    : undefined;
   const notes: string[] = [];
-  if (zoneRead?.kind === 'none') {
+  if (zoneRead?.kind === 'none' && detection.kind === 'mm9pdy') {
     notes.push(
       'The radio reports MM9PDY firmware but has no readable zone table: no zones were read.',
     );
@@ -45,10 +57,16 @@ export async function readUv5rMiniIntoLibrary(
         "This firmware does not report per-zone scan sets, so the build's zone scan settings were left as they were.",
       );
   }
+  const kind = firmwareKindOf(detection);
+  const choice =
+    detection.kind === 'ambiguous'
+      ? firmwareChoiceFor(detection, uv5rMiniLinkKind(session.pipe.link))
+      : undefined;
   return {
     modelLabel: session.descriptor.label,
-    profileId: uv5rMiniProfileIdForDetection(detection)!,
-    firmwareLabel: detection.kind === 'mm9pdy' ? 'MM9PDY modded firmware' : 'Stock firmware',
+    profileId: uv5rMiniProfileIdForFirmware(kind),
+    firmwareLabel: uv5rMiniFirmwareLabel(kind),
+    ...(choice ? { firmwareChoice: choice } : {}),
     channels: radio
       .decodeChannels(image)
       .filter((c) => !c.empty)
@@ -56,5 +74,25 @@ export async function readUv5rMiniIntoLibrary(
     zones: zoneRead?.kind === 'zones' ? zoneRead.zones : [],
     droppedFields: UV5R_MINI_READ_DROPPED_FIELDS,
     notes,
+  };
+}
+
+function firmwareKindOf(
+  detection: Exclude<Uv5rMiniFirmwareDetection, { kind: 'unsupported' }>,
+): Uv5rMiniFirmwareKind {
+  return detection.kind === 'ambiguous' ? detection.likely : detection.kind;
+}
+
+function firmwareChoiceFor(
+  detection: Extract<Uv5rMiniFirmwareDetection, { kind: 'ambiguous' }>,
+  linkKind: 'cable' | 'ffe0' | 'nus',
+): RadioFirmwareChoice {
+  return {
+    prompt: `Studio can't tell which firmware this radio runs over ${linkKind === 'cable' ? 'the cable' : 'Bluetooth'}. Which is it?`,
+    options: detection.candidates.map((k) => ({
+      profileId: uv5rMiniProfileIdForFirmware(k),
+      firmwareLabel: uv5rMiniFirmwareLabel(k),
+    })),
+    recommendedProfileId: uv5rMiniProfileIdForFirmware(detection.likely),
   };
 }
