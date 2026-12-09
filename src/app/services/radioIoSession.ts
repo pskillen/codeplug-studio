@@ -126,7 +126,9 @@ import {
   type Rt95ChipGuardResult,
 } from '@integrations/radio-io/radios/rt95/modData/index.ts';
 import {
+  RadioClosedError,
   RadioIoError,
+  RadioTimeoutError,
   type RadioRetryAdvice,
   type RadioSentState,
 } from '@integrations/radio-io/kit/errors.ts';
@@ -404,6 +406,69 @@ export async function openRadioSessionForEgress(
     mapError: withBaudsTriedMessage,
   });
   return result;
+}
+
+/** How long a Bluetooth reopen waits for the radio to restart after a Write, and how often it retries. */
+export const BLE_RESTART_WAIT_MS = 20_000;
+export const BLE_RESTART_RETRY_MS = 2_000;
+
+function isRestartRetryable(err: unknown): boolean {
+  if (err instanceof RadioClosedError || err instanceof RadioTimeoutError) return true;
+  return (
+    typeof DOMException !== 'undefined' &&
+    err instanceof DOMException &&
+    err.name === 'NetworkError'
+  );
+}
+
+/**
+ * Open a session on a link granted earlier, after the radio restarted (Check write). A serial grant opens as today.
+ * A Bluetooth grant retries until the radio is back or {@link BLE_RESTART_WAIT_MS} runs out, then throws the last
+ * error. Abort stops it.
+ */
+export async function openRadioSessionAfterRestart(
+  egress: RadioEgressProfile,
+  grant: GrantedRadioLink,
+  opts: { purpose?: 'read' | 'write' | 'restore'; onProgress?: ProgressFn; signal?: AbortSignal },
+): Promise<OpenRadioSessionResult> {
+  const open = () =>
+    openRadioSessionForEgress(egress, {
+      grantedPort: grant,
+      purpose: opts.purpose,
+      signal: opts.signal,
+    });
+  if (grant.transport !== 'ble') return open();
+  const started = Date.now();
+  const maxSeconds = BLE_RESTART_WAIT_MS / 1000;
+  for (;;) {
+    opts.signal?.throwIfAborted();
+    try {
+      return await open();
+    } catch (err) {
+      opts.signal?.throwIfAborted();
+      const elapsed = Date.now() - started;
+      if (!isRestartRetryable(err) || elapsed + BLE_RESTART_RETRY_MS > BLE_RESTART_WAIT_MS) {
+        throw err;
+      }
+      opts.onProgress?.({
+        waiting: true,
+        cur: Math.min(maxSeconds, Math.round(elapsed / 1000)),
+        max: maxSeconds,
+        msg: 'Waiting for the radio to restart…',
+      });
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          opts.signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, BLE_RESTART_RETRY_MS);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(opts.signal!.reason);
+        };
+        opts.signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    }
+  }
 }
 
 /** @deprecated Prefer {@link openRadioSessionForEgress}. */
@@ -1147,6 +1212,23 @@ export async function uploadPreparedRadioWrite(
   /** AT-D890UV: the `[d890-write-timing]` console line (#1406), for the Done step's copy button. */
   timings?: string;
 }> {
+  // Defence behind the hidden UI: a Bluetooth link whose spec hides Write on prod refuses here.
+  if (
+    session.pipe.link?.kind === 'ble' &&
+    resolveRadioWriteGate(
+      session.descriptor,
+      undefined,
+      egress.profileId,
+      undefined,
+      session.pipe.link.spec,
+    ) === 'hidden'
+  ) {
+    throw new RadioWriteBlockedError(
+      resolveRadioWriteProdDisabledMessage(egress.profileId),
+      undefined,
+      { retry: 'none', sent: 'nothing-sent' },
+    );
+  }
   // Per-stage timings with frame counts; the Review pause is excluded (#1406).
   const timing = startAtD890WriteTiming(session, opts?.onProgress);
   const onProgress = timing ? timing.timeline.onProgress : opts?.onProgress;
