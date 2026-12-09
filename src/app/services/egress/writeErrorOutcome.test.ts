@@ -245,3 +245,80 @@ describe('classifyWriteError, Bluetooth Write', () => {
     expect(serial.message).toBe('Serial pipe closed unexpectedly.');
   });
 });
+
+describe('classifyWriteError, after the upload finished', () => {
+  const finished = (partial: Partial<WriteErrorContext> = {}) =>
+    ctx({ phase: 'check', link: 'ble', transmitStarted: true, uploadFinished: true, ...partial });
+
+  it('a Check write drop says the write finished, with the reason, not a partial codeplug', () => {
+    const outcome = classifyWriteError(new RadioClosedError('Link closed.'), finished());
+    expect(outcome.kind).toBe('error');
+    expect(outcome.sent).toBe('write-complete');
+    expect(outcome.message).toBe(
+      "The write finished. Studio couldn't reconnect to check it: Link closed. Press Check write to try again, or read the radio to check it.",
+    );
+    expect(outcome.message).not.toMatch(/part of|Write again/);
+    expect(sentStateLabel(outcome.sent)).toBe('Write finished');
+  });
+
+  it('serial uses the same rule, and a reloaded check (no transmit flag) too', () => {
+    const outcome = classifyWriteError(
+      new RadioTimeoutError('No answer'),
+      ctx({ phase: 'check', transmitStarted: false, uploadFinished: true }),
+    );
+    expect(outcome.sent).toBe('write-complete');
+    expect(outcome.message).toContain("couldn't reconnect to check it: No answer.");
+  });
+
+  it('Cancel during the restart wait says the write had finished', () => {
+    const outcome = classifyWriteError(
+      new Error('aborted'),
+      finished({ userCancelled: true, stage: undefined }),
+    );
+    expect(outcome.message).toBe('Check write cancelled. The write had finished.');
+    expect(outcome.sent).toBe('write-complete');
+  });
+
+  it('Cancel after the first W but before the upload finished keeps the partial copy', () => {
+    const outcome = classifyWriteError(
+      new Error('aborted'),
+      ctx({ phase: 'write', link: 'ble', transmitStarted: true, userCancelled: true }),
+    );
+    expect(outcome.message).toBe(
+      'Write stopped by Cancel after data was sent. The radio may hold part of the write.',
+    );
+  });
+
+  it('Cancel before the first W says nothing was written', () => {
+    const write = classifyWriteError(
+      new Error('aborted'),
+      ctx({ phase: 'write', link: 'ble', userCancelled: true }),
+    );
+    expect(write.kind).toBe('cancelled');
+    expect(write.message).toBe('Write cancelled. Nothing was written.');
+    const restore = classifyWriteError(
+      new Error('aborted'),
+      ctx({ phase: 'restore', link: 'ble', userCancelled: true }),
+    );
+    expect(restore.message).toBe('Restore cancelled. Nothing was written.');
+  });
+
+  it('a drop before the first W keeps the nothing-written copy', () => {
+    const outcome = classifyWriteError(
+      new RadioClosedError(),
+      ctx({ phase: 'write', link: 'ble', transmitStarted: false }),
+    );
+    expect(outcome.message).toContain('Nothing was written');
+    expect(outcome.sent).toBe('nothing-sent');
+  });
+
+  it('Restore partial copy says Restore again, and the retry label follows', () => {
+    const outcome = classifyWriteError(
+      new RadioClosedError(),
+      ctx({ phase: 'restore', link: 'ble', transmitStarted: true }),
+    );
+    expect(outcome.message).toContain('press Restore again: a new Restore rewrites every block');
+    expect(outcome.message).not.toContain('Write again');
+    expect(retryLabelFor(outcome, 'restore')).toBe('Restore again');
+  });
+});

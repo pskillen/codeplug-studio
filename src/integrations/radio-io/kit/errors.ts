@@ -19,8 +19,11 @@ export type RadioIoErrorCode =
 
 /** What helps after this error. Set by the module that throws; the shell defaults it when unset. */
 export type RadioRetryAdvice = 'reconnect' | 'rewrite' | 'none';
-/** What the radio may hold. 'nothing-saved': frames were sent but the module knows none was kept. */
-export type RadioSentState = 'nothing-sent' | 'nothing-saved' | 'may-hold-part';
+/**
+ * What the radio may hold. 'nothing-saved': frames were sent but the module knows none was kept.
+ * 'write-complete': every frame was acknowledged; a later step (the Check write) failed.
+ */
+export type RadioSentState = 'nothing-sent' | 'nothing-saved' | 'may-hold-part' | 'write-complete';
 
 export class RadioIoError extends Error {
   readonly code: RadioIoErrorCode;
