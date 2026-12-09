@@ -101,10 +101,20 @@ describe('the clone write interlock around the report', () => {
     for (const profile of ['stock', 'mm9pdy'] as const) {
       for (const address of [0xe000, UV5RMINI_RADIO_REPORT_ADDRESS, 0xefc0 - 0x40, 0xf000]) {
         expect(() =>
-          assertUv5rMiniWriteAllowed(address, 64, { profile, operation: 'write' }),
+          assertUv5rMiniWriteAllowed(address, 64, {
+            profile,
+            operation: 'write',
+            frameBytes: 0x40,
+            link: 'serial',
+          }),
         ).toThrow(Uv5rMiniWriteRefusedError);
         expect(() =>
-          assertUv5rMiniWriteAllowed(address, 64, { profile, operation: 'restore' }),
+          assertUv5rMiniWriteAllowed(address, 64, {
+            profile,
+            operation: 'restore',
+            frameBytes: 0x40,
+            link: 'serial',
+          }),
         ).toThrow(/at or above 0xE000/);
       }
     }

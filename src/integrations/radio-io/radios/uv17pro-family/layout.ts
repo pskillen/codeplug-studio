@@ -83,6 +83,11 @@ export interface Uv17ProLayout {
 export interface Uv17ProWriteContext {
   profile: 'stock' | 'mm9pdy';
   operation: 'write' | 'restore';
+  /** W payload bytes on this link: 0x40 (cable) or 0x80 (stock-family Bluetooth). From the link, never a guess. */
+  frameBytes: number;
+  link: 'serial' | 'ble';
+  /** Plain (unciphered) payload of this one frame. Optional so a caller without bytes can still check addresses. */
+  payload?: Uint8Array;
 }
 
 const BLOCK_SIZE = 0x40;
