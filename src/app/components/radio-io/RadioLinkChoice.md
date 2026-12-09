@@ -8,11 +8,11 @@ Renders nothing for a radio without `bleLinks`, and on the prod build until deve
 
 ## Props
 
-| Prop       | Type                   | Description                                                        |
-| ---------- | ---------------------- | ------------------------------------------------------------------ |
-| `choice`   | `RadioLinkChoiceState` | From `useRadioLinkChoice(descriptor)`                              |
-| `disabled` | `boolean`              | Optional. Locks both options (a read is running)                   |
-| `children` | `ReactNode`            | Optional. Extra lines under the Bluetooth hint, e.g. the read note |
+| Prop       | Type                   | Description                                      |
+| ---------- | ---------------------- | ------------------------------------------------ |
+| `choice`   | `RadioLinkChoiceState` | From `useRadioLinkChoice(descriptor)`            |
+| `disabled` | `boolean`              | Optional. Locks both options (a read is running) |
+| `children` | `ReactNode`            | Optional. Extra lines under the Bluetooth hint   |
 
 ## `useRadioLinkChoice(descriptor, opts?)` (`useRadioLinkChoice.ts`)
 
@@ -34,7 +34,7 @@ cable-only. Shown on the Backup tab, Start from radio and the Write dialog (abov
 
 ```tsx
 const choice = useRadioLinkChoice(descriptor);
-<RadioLinkChoice choice={choice}>{choice.spec?.readNote}</RadioLinkChoice>;
+<RadioLinkChoice choice={choice}>{extraNote}</RadioLinkChoice>;
 await openRadioSessionForEgress(egress, { link: choice.link });
 ```
 

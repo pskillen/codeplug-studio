@@ -566,13 +566,7 @@ export default function BuildRadioBackupPage() {
           />
         ) : null}
 
-        <RadioLinkChoice choice={linkChoice} disabled={busy}>
-          {linkChoice.spec?.readNote ? (
-            <Text size="sm" c="dimmed" data-testid="radio-link-read-note">
-              {linkChoice.spec.readNote}
-            </Text>
-          ) : null}
-        </RadioLinkChoice>
+        <RadioLinkChoice choice={linkChoice} disabled={busy} />
 
         {supportsReadIntoLibrary ? (
           <ReadIntoLibraryPanel

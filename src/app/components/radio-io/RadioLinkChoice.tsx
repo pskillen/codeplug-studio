@@ -7,7 +7,7 @@ export interface RadioLinkChoiceProps {
   /** State from {@link useRadioLinkChoice}. */
   choice: RadioLinkChoiceState;
   disabled?: boolean;
-  /** Shown under Bluetooth after the spec's hint, e.g. a read note. */
+  /** Shown under Bluetooth after the spec's hint (a link's `readNote`, when it has one). */
   children?: React.ReactNode;
 }
 

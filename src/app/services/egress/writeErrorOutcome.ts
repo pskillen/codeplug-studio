@@ -47,6 +47,8 @@ type ErrShape = Error & {
   sent?: RadioSentState;
   debugText?: string;
   code?: string;
+  /** From the Bluetooth link in use: what to check when the ident got no answer. */
+  linkHint?: string;
 };
 
 function errShape(err: unknown): ErrShape | null {
@@ -107,8 +109,7 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
         'The Bluetooth link dropped. Nothing was written. Move closer to the radio, keep this screen on, and try again.';
     } else if (e?.name === 'RadioWrongIdentError' && e.cause instanceof RadioTimeoutError) {
       // The ident went out and nothing answered: the handshake wraps the timeout and keeps it as the cause.
-      message =
-        "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.";
+      message = `The radio didn't answer over Bluetooth. ${e.linkHint ?? 'Check that the radio is on and close, and try again.'} Nothing was written.`;
     } else if (e?.name === 'RadioLinkAuthError') {
       // The error carries the radio's own pairing copy (the spec's `pairingHint`).
       message = e.message?.trim() ? e.message : 'The radio wants pairing first.';

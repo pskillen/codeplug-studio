@@ -119,16 +119,22 @@ describe('classifyWriteError', () => {
     expect(outcome.sent).toBe('may-hold-part');
   });
 
-  it('a Bluetooth ident timeout gets the Wireless Cps copy; serial keeps its message', () => {
+  it('a Bluetooth ident timeout gets the link copy; serial keeps its message', () => {
     const err = new RadioWrongIdentError('UV-5R Mini ident failed: Timeout', {
       cause: new RadioTimeoutError('Timeout'),
     });
+    err.linkHint =
+      "Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again.";
     const ble = classifyWriteError(err, ctx({ link: 'ble', phase: 'connect' }));
     expect(ble.message).toBe(
       "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.",
     );
     expect(classifyWriteError(err, ctx({ phase: 'connect' })).message).toBe(
       'UV-5R Mini ident failed: Timeout',
+    );
+    const noHint = new RadioWrongIdentError('x', { cause: new RadioTimeoutError('Timeout') });
+    expect(classifyWriteError(noHint, ctx({ link: 'ble', phase: 'connect' })).message).toBe(
+      "The radio didn't answer over Bluetooth. Check that the radio is on and close, and try again. Nothing was written.",
     );
     const plain = new RadioWrongIdentError('UV-5R Mini ident failed: nope');
     expect(classifyWriteError(plain, ctx({ link: 'ble' })).message).toBe(plain.message);

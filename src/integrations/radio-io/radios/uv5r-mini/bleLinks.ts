@@ -30,6 +30,8 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   nominalBytesPerSecond: 500,
   connectHint:
     'On the radio: Menu › Wireless Cps › On. Your browser then lists nearby radios; a UV-5R Mini shows as walkie-talkie.',
+  identTimeoutHint:
+    "Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again.",
   doneNote:
     "Wireless Cps is still on. Anyone nearby can program the radio while it's on; turn it off in the radio's menu when you're done.",
   restoreReviewNote: 'Wireless Cps is kept on, so you can reach this radio over Bluetooth again.',
@@ -67,6 +69,8 @@ export const UV5R_MINI_NUS_LINK: BleLinkSpec = {
   nominalBytesPerSecond: 400,
   connectHint:
     "Open-UV5R-Mini: open BT CHIRP from the radio's Apps. First time on this phone or computer: press 5 on the radio, choose the radio, and type the KEY it shows.",
+  identTimeoutHint:
+    'Check that BT CHIRP is open on the radio (Apps › BT CHIRP) and the radio is paired, keep it close, and try again.',
   pairingHint: 'In BT CHIRP press 5 on the radio, then try again and type the KEY it shows.',
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,

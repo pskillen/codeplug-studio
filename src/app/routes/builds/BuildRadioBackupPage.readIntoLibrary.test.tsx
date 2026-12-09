@@ -186,6 +186,73 @@ describe('Backup / Restore Read into library', () => {
     expect(screen.queryByRole('heading', { name: 'Read complete' })).not.toBeInTheDocument();
   });
 
+  describe('firmware choice', () => {
+    const withChoice: RadioLibraryRead = {
+      ...radioRead,
+      firmwareChoice: {
+        prompt: "Studio can't tell which firmware this radio runs over the cable. Which is it?",
+        options: [
+          { profileId: 'radio-io-uv5r-mini', firmwareLabel: 'Stock firmware' },
+          { profileId: 'radio-io-uv5r-mini-open', firmwareLabel: 'Open-UV5R-Mini firmware' },
+        ],
+        recommendedProfileId: 'radio-io-uv5r-mini',
+      },
+    };
+
+    it('asks after the session closes, and saves under the chosen firmware', async () => {
+      read.mockResolvedValueOnce(withChoice);
+      renderPage();
+      fireEvent.click(readButton());
+      expect(await screen.findByTestId('radio-firmware-picker')).toBeInTheDocument();
+      expect(screen.getByText(withChoice.firmwareChoice!.prompt)).toBeInTheDocument();
+      expect(screen.getByLabelText('Stock firmware')).toBeChecked();
+      expect(closeRadioSession).toHaveBeenCalledWith(session);
+      expect(applyRadioReadToLibrary).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByLabelText('Open-UV5R-Mini firmware'));
+      fireEvent.click(screen.getByRole('button', { name: 'Use this firmware' }));
+      expect(await screen.findByText('Library and build changes are saved.')).toBeInTheDocument();
+      const { firmwareChoice: _dropped, ...rest } = withChoice;
+      expect(applyRadioReadToLibrary).toHaveBeenCalledWith(
+        expect.objectContaining({
+          read: {
+            ...rest,
+            profileId: 'radio-io-uv5r-mini-open',
+            firmwareLabel: 'Open-UV5R-Mini firmware',
+          },
+        }),
+      );
+    });
+
+    it('saves the recommended option when it is left ticked', async () => {
+      read.mockResolvedValueOnce(withChoice);
+      renderPage();
+      fireEvent.click(readButton());
+      fireEvent.click(await screen.findByRole('button', { name: 'Use this firmware' }));
+      await waitFor(() => expect(applyRadioReadToLibrary).toHaveBeenCalled());
+      expect(vi.mocked(applyRadioReadToLibrary).mock.calls[0]![0].read.profileId).toBe(
+        'radio-io-uv5r-mini',
+      );
+    });
+
+    it('Cancel saves nothing and says so', async () => {
+      read.mockResolvedValueOnce(withChoice);
+      renderPage();
+      fireEvent.click(readButton());
+      await screen.findByTestId('radio-firmware-picker');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText(/Nothing was saved\./)).toBeInTheDocument();
+      expect(applyRadioReadToLibrary).not.toHaveBeenCalled();
+      expect(readButton()).toBeEnabled();
+    });
+
+    it('shows no picker when the read has no choice', async () => {
+      renderPage();
+      fireEvent.click(readButton());
+      expect(await screen.findByText('Library and build changes are saved.')).toBeInTheDocument();
+      expect(screen.queryByTestId('radio-firmware-picker')).not.toBeInTheDocument();
+    });
+  });
+
   it('shows a thrown read error and allows a retry', async () => {
     read.mockRejectedValueOnce(new Error('The radio disconnected.'));
     renderPage();
@@ -237,10 +304,10 @@ describe('Backup tab link choice', () => {
     expect(screen.queryByTestId('radio-link-choice')).not.toBeInTheDocument();
   });
 
-  it('Read into library over Bluetooth passes link ble and shows the read note', async () => {
+  it('Read into library over Bluetooth passes link ble', async () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
-    expect(screen.getByTestId('radio-link-read-note')).toBeInTheDocument();
+    expect(screen.queryByTestId('radio-link-read-note')).not.toBeInTheDocument();
     fireEvent.click(readButton());
     expect(await screen.findByText('Library and build changes are saved.')).toBeInTheDocument();
     expect(openRadioSessionForEgress).toHaveBeenCalledWith(

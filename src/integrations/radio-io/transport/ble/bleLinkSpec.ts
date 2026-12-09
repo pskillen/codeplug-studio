@@ -48,6 +48,8 @@ export interface BleLinkSpec {
   readonly pairingHint?: string;
   /** UI copy: what a Bluetooth read cannot see. Carried by the radio. */
   readonly readNote?: string;
+  /** UI copy: what to check when the radio does not answer the first handshake over this link. Carried by the radio. */
+  readonly identTimeoutHint?: string;
   /** UI copy: what the Done step says after a Write over this link (e.g. a mode the radio was left in). Carried by the radio. */
   readonly doneNote?: string;
   /** UI copy: what the Restore Review step says about this link. Carried by the radio. */

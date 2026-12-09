@@ -76,6 +76,8 @@ export class RadioNoResponseError extends RadioIoError {
 }
 
 export class RadioWrongIdentError extends RadioIoError {
+  /** UI copy from the Bluetooth link in use (its `identTimeoutHint`): what to check when the ident got no answer. */
+  linkHint?: string;
   constructor(
     message = 'Radio identity did not match the selected model.',
     options?: ErrorOptions,

@@ -231,7 +231,9 @@ describe('DebugUv5rMiniPage Bluetooth write probe', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
     const gap = screen.getByLabelText('Gap between chunks (ms)') as HTMLInputElement;
-    expect(gap.value).toBe('30');
+    // Empty: the granted link's own gap applies; the placeholder shows the first link's.
+    expect(gap.value).toBe('');
+    expect(gap.placeholder).toBe('30');
     const button = screen.getByRole('button', { name: 'Probe Bluetooth write' });
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByLabelText('I have a cable backup of this radio'));
@@ -250,7 +252,7 @@ describe('DebugUv5rMiniPage Bluetooth write probe', () => {
     fireEvent.click(button);
     await screen.findByTestId('uv5r-mini-ble-probe-result');
     expect(grantLink).toHaveBeenCalledWith('ble');
-    expect(probeWrite).toHaveBeenCalledWith(grant, { interChunkDelayMs: 30 });
+    expect(probeWrite).toHaveBeenCalledWith(grant, { interChunkDelayMs: undefined });
     expect(screen.getByText('42 ms')).toBeTruthy();
     expect(screen.getByText('no')).toBeTruthy();
     expect(screen.getByText('Before')).toBeTruthy();

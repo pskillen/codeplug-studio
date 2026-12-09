@@ -305,9 +305,8 @@ function Uv5rMiniFullRead() {
   const [developerMode] = useDeveloperMode();
   const linkChoice = useRadioLinkChoice(UV5R_MINI_DESCRIPTOR);
   const bluetooth = linkChoice.visible && linkChoice.link === 'ble';
-  const [gapMs, setGapMs] = useState<number | undefined>(
-    UV5R_MINI_DESCRIPTOR.bleLinks?.[0]?.interChunkDelayMs,
-  );
+  // Undefined until the developer types a gap: the link that is granted then applies its own.
+  const [gapMs, setGapMs] = useState<number | undefined>(undefined);
   const [probing, setProbing] = useState(false);
   // The gap field is developer mode only; otherwise the link's own gap applies.
   const interChunkDelayMs = developerMode ? gapMs : undefined;
@@ -406,11 +405,12 @@ function Uv5rMiniFullRead() {
             {developerMode && bluetooth ? (
               <NumberInput
                 label="Gap between chunks (ms)"
-                description="Developer mode: the wait between Bluetooth writes, for the read and the probe."
+                description="Developer mode: the wait between Bluetooth writes, for the read and the probe. Empty: the granted link's own."
                 min={0}
                 max={1000}
                 allowDecimal={false}
                 value={gapMs ?? ''}
+                placeholder={String(linkChoice.specs[0]?.interChunkDelayMs ?? '')}
                 onChange={(v) => setGapMs(typeof v === 'number' ? v : undefined)}
                 disabled={busy || probing}
                 w={240}

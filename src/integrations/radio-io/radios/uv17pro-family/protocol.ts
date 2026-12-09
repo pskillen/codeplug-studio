@@ -187,12 +187,14 @@ async function handshake(
       throw err;
     }
     // The cause is kept so the app can tell "the radio never answered" from a real wrong ident.
-    throw new RadioWrongIdentError(
+    const wrong = new RadioWrongIdentError(
       err instanceof Error
         ? `${layout.protocolLabel} ident failed: ${err.message}`
         : `${layout.protocolLabel} ident failed`,
       { cause: err },
     );
+    if (pipe.link?.kind === 'ble') wrong.linkHint = pipe.link.spec.identTimeoutHint;
+    throw wrong;
   }
   await runMagics(layout, pipe, mode, signal);
 }

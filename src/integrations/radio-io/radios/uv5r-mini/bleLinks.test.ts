@@ -25,6 +25,13 @@ describe('UV-5R Mini Bluetooth links', () => {
     expect(UV5R_MINI_FFE0_LINK.writeFrameBytes).toBe(0x80);
   });
 
+  it('carries the ident-timeout copy of each link', () => {
+    expect(UV5R_MINI_FFE0_LINK.identTimeoutHint).toContain('Wireless Cps');
+    expect(UV5R_MINI_NUS_LINK.identTimeoutHint).toContain('BT CHIRP');
+    expect(UV5R_MINI_NUS_LINK.identTimeoutHint).not.toContain('Wireless Cps');
+    expect(UV5R_MINI_FFE0_LINK.readNote).toBeUndefined();
+  });
+
   it('lists FFE0 first, then NUS', () => {
     expect(UV5R_MINI_DESCRIPTOR.bleLinks).toEqual([UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK]);
   });
