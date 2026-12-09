@@ -10,8 +10,14 @@ import RadioLinkChoice from './RadioLinkChoice.tsx';
 import { useRadioLinkChoice } from './useRadioLinkChoice.ts';
 import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 
-function Harness({ descriptor }: { descriptor: RadioDescriptor }) {
-  const choice = useRadioLinkChoice(descriptor);
+function Harness({
+  descriptor,
+  purpose,
+}: {
+  descriptor: RadioDescriptor;
+  purpose?: 'read' | 'write';
+}) {
+  const choice = useRadioLinkChoice(descriptor, { purpose });
   return (
     <DesignSystemV2Provider>
       <span data-testid="link">{choice.link}</span>
@@ -118,5 +124,29 @@ describe('RadioLinkChoice', () => {
     render(<Harness descriptor={AT_D890UV_DESCRIPTOR} />);
     expect(screen.queryByTestId('radio-link-choice')).toBeNull();
     expect(screen.getByTestId('link').textContent).toBe('serial');
+  });
+
+  it('write purpose: a link with prodWriteDisabled is hidden on prod, shown with developer mode and elsewhere', () => {
+    platform(true, true);
+    const readable = {
+      ...UV5R_MINI_DESCRIPTOR,
+      bleLinks: [{ ...UV5R_MINI_DESCRIPTOR.bleLinks![0]!, prodDisabled: false }],
+    } as RadioDescriptor;
+    setEnv('prod');
+    const read = render(<Harness descriptor={readable} purpose="read" />);
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+    read.unmount();
+    const write = render(<Harness descriptor={readable} purpose="write" />);
+    expect(screen.queryByTestId('radio-link-choice')).toBeNull();
+    expect(screen.getByTestId('link').textContent).toBe('serial');
+    write.unmount();
+    localStorage.setItem(DEVELOPER_MODE_KEY, 'on');
+    const dev = render(<Harness descriptor={readable} purpose="write" />);
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+    dev.unmount();
+    localStorage.clear();
+    setEnv('staging');
+    render(<Harness descriptor={readable} purpose="write" />);
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
   });
 });

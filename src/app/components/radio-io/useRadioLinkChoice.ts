@@ -5,6 +5,7 @@ import {
   saveRadioLinkPreference,
 } from '@integrations/preferences/index.ts';
 import { resolveRadioBleChoiceGate } from '../../services/radioLinkGate.ts';
+import { resolveRadioWriteGate } from '../../services/radioWriteEnvGate.ts';
 import {
   getRadioBleUnsupportedMessage,
   getRadioSerialUnsupportedMessage,
@@ -40,10 +41,30 @@ export interface RadioLinkChoiceState {
  */
 export function useRadioLinkChoice(
   descriptor: Pick<RadioDescriptor, 'bleLinks'> | undefined,
+  opts?: {
+    /**
+     * `write` also needs the Bluetooth link's Write gate to allow it (`prodWriteDisabled` hides the choice on prod
+     * without developer mode, so the Write dialog is cable-only there). Default `read`.
+     */
+    purpose?: 'read' | 'write';
+  },
 ): RadioLinkChoiceState {
   const [developerMode] = useDeveloperMode();
   const [picked, setPicked] = useState<RadioLinkKind | null>(null);
-  const visible = resolveRadioBleChoiceGate(descriptor, { developerMode }) === 'allowed';
+  const writeAllowed =
+    opts?.purpose !== 'write' ||
+    (descriptor?.bleLinks ?? []).some(
+      (spec) =>
+        resolveRadioWriteGate(
+          descriptor as Pick<RadioDescriptor, 'prodWriteDisabled'>,
+          undefined,
+          undefined,
+          developerMode,
+          spec,
+        ) === 'allowed',
+    );
+  const visible =
+    resolveRadioBleChoiceGate(descriptor, { developerMode }) === 'allowed' && writeAllowed;
   const serialOk = isRadioSerialSupported();
   const bleOk = isRadioBleSupported();
 
