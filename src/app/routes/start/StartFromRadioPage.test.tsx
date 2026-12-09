@@ -197,7 +197,7 @@ describe('StartFromRadioPage', () => {
     expect(screen.getByText(/Plug the programming cable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
     expect(screen.queryByText(/Plug the programming cable/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('radio-link-hint')).toBeInTheDocument();
+    expect(screen.getAllByTestId('radio-link-hint')).toHaveLength(2);
     vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini'));
     fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
     await waitFor(() =>
