@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BytePipe } from '../../types.ts';
 import { RadioClosedError, RadioLinkAuthError, RadioTimeoutError } from '../../kit/errors.ts';
 import { openBlePipe } from './blePipe.ts';
-import { bleUuid16, type BleLinkSpec } from './bleLinkSpec.ts';
+import { bleLinkAuthMessage, bleUuid16, type BleLinkSpec } from './bleLinkSpec.ts';
 import { FAKE_DEVICE, fakeGattBackend } from './__fixtures__/fakeGattBackend.ts';
 
 const SPEC: BleLinkSpec = {
@@ -169,6 +169,45 @@ describe('blePipe', () => {
     const w = expect(pipe.write(new Uint8Array(1))).rejects.toBeInstanceOf(RadioLinkAuthError);
     await vi.advanceTimersByTimeAsync(0);
     await w;
+  });
+
+  it('an auth refusal carries the spec pairing hint, on write and on starting notifications', async () => {
+    const hinted: BleLinkSpec = { ...SPEC, pairingHint: 'Press 5 and type the KEY.' };
+    const msg = 'The radio wants pairing first. Press 5 and type the KEY.';
+    expect(bleLinkAuthMessage(hinted)).toBe(msg);
+    expect(bleLinkAuthMessage(SPEC)).toBe('The radio wants pairing first.');
+    const { fake, pipe } = await open(hinted);
+    fake.authRefuse = true;
+    const w = pipe.write(new Uint8Array(1)).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    const err = await w;
+    expect(err).toBeInstanceOf(RadioLinkAuthError);
+    expect(err.message).toBe(msg);
+
+    const refusing = fakeGattBackend([hinted.serviceUuid]);
+    refusing.notifyAuthRefuse = true;
+    const opened = openBlePipe(refusing, FAKE_DEVICE, [hinted]).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(hinted.notifySettleMs);
+    const err2 = await opened;
+    expect(err2).toBeInstanceOf(RadioLinkAuthError);
+    expect(err2.message).toBe(msg);
+  });
+
+  it('a spec without a pairing hint keeps the bare message', async () => {
+    const { fake, pipe } = await open();
+    fake.authRefuse = true;
+    const w = pipe.write(new Uint8Array(1)).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await w).message).toBe('The radio wants pairing first.');
+  });
+
+  it('keeps the first spec whose service the device has (a NUS-only device skips FFE0)', async () => {
+    const nus = { ...SPEC, id: 'nus', serviceUuid: '6e400001-b5a3-f393-e0a9-e50e24dcca9e' };
+    const fake = fakeGattBackend([nus.serviceUuid]);
+    const p = openBlePipe(fake, FAKE_DEVICE, [SPEC, nus]);
+    await vi.advanceTimersByTimeAsync(nus.notifySettleMs);
+    const pipe = await p;
+    expect(pipe.link.kind === 'ble' && pipe.link.spec.id).toBe('nus');
   });
 
   it('throws RadioClosedError when no spec service is found', async () => {

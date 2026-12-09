@@ -44,6 +44,8 @@ export interface BleLinkSpec {
   readonly nominalBytesPerSecond?: number;
   /** UI copy: how to put the radio in Bluetooth mode and what the chooser shows. Carried by the radio. */
   readonly connectHint?: string;
+  /** UI copy: what to do when the radio wants pairing (appended to the pairing-refused message). Carried by the radio. */
+  readonly pairingHint?: string;
   /** UI copy: what a Bluetooth read cannot see. Carried by the radio. */
   readonly readNote?: string;
   /** UI copy: what the Done step says after a Write over this link (e.g. a mode the radio was left in). Carried by the radio. */
@@ -54,6 +56,12 @@ export interface BleLinkSpec {
   readonly prodDisabled?: boolean;
   /** App: hide Write/Restore over this link on prod. */
   readonly prodWriteDisabled?: boolean;
+}
+
+/** The message for a pairing refusal on `spec`'s link: the generic line plus the radio's own `pairingHint`. */
+export function bleLinkAuthMessage(spec?: BleLinkSpec): string {
+  const base = 'The radio wants pairing first.';
+  return spec?.pairingHint ? `${base} ${spec.pairingHint}` : base;
 }
 
 /** A device the operator granted, by the backend that will drive it. */

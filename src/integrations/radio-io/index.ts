@@ -4,6 +4,8 @@
  * Architecture: docs/features/radio-read-write/protocol-kit-architecture.md
  */
 
+export { bleLinksForProfile } from './types.ts';
+
 export type {
   BlockCodec,
   BytePipe,

@@ -5,7 +5,7 @@
 
 import { RadioClosedError, RadioLinkAuthError, RadioTimeoutError } from '../../kit/errors.ts';
 import type { BytePipe, RadioLink } from '../../types.ts';
-import type { BleLinkSpec, GrantedBleDevice } from './bleLinkSpec.ts';
+import { bleLinkAuthMessage, type BleLinkSpec, type GrantedBleDevice } from './bleLinkSpec.ts';
 
 /** A live GATT connection on the spec whose service was found. */
 export interface GattBackendConnection {
@@ -52,14 +52,22 @@ export class BlePipe implements BytePipe {
   /** @internal Called by {@link openBlePipe}. */
   async start(): Promise<void> {
     this.conn.onDisconnect(() => this.markClosed());
-    await this.conn.startNotifications((bytes) => {
-      if (this.closed) return;
-      const next = new Uint8Array(this.buf.length + bytes.length);
-      next.set(this.buf);
-      next.set(bytes, this.buf.length);
-      this.buf = next;
-      this.wake();
-    });
+    try {
+      await this.conn.startNotifications((bytes) => {
+        if (this.closed) return;
+        const next = new Uint8Array(this.buf.length + bytes.length);
+        next.set(this.buf);
+        next.set(bytes, this.buf.length);
+        this.buf = next;
+        this.wake();
+      });
+    } catch (err) {
+      // A radio that wants pairing refuses the notify switch the same way it refuses a write.
+      if (err instanceof RadioLinkAuthError) {
+        throw new RadioLinkAuthError(bleLinkAuthMessage(this.conn.spec));
+      }
+      throw err;
+    }
     await sleep(this.conn.spec.notifySettleMs);
     if (this.closed) throw new RadioClosedError('Bluetooth link closed while opening.');
   }
@@ -92,7 +100,9 @@ export class BlePipe implements BytePipe {
         try {
           await this.conn.write(chunk, withResponse);
         } catch (err) {
-          if (err instanceof RadioLinkAuthError) throw err;
+          if (err instanceof RadioLinkAuthError) {
+            throw new RadioLinkAuthError(bleLinkAuthMessage(spec));
+          }
           // Any other GATT write failure means the link is gone: say so, and close the pipe.
           this.markClosed();
           throw new RadioClosedError('The Bluetooth link failed while writing.', { cause: err });

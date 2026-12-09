@@ -249,6 +249,10 @@ export interface RadioDescriptor {
   group?: string;
   /** The Bluetooth links this radio can use, in the order to try. Unset: cable only. */
   bleLinks?: readonly BleLinkSpec[];
+  /**
+   * The links a build for this profile writes over (a subset of {@link bleLinks}). Unset: every link in `bleLinks`.
+   */
+  bleLinksForProfile?(profileId?: string): readonly BleLinkSpec[];
   protocolFactory: () => CloneImageRadio;
   capabilities: RadioCapabilities;
   /** Keys into Studio attributions lib (#597). */
@@ -326,6 +330,15 @@ export interface RadioDescriptor {
   ): Promise<RadioPreflightResult>;
   /** Satellite keps limits, preview and exclusions; write fn is registered in app. */
   satelliteKeps?: import('./satelliteKepsCapability.ts').SatelliteKepsCapability;
+}
+
+/** The Bluetooth links a build for `profileId` writes over: the descriptor's `bleLinksForProfile`, else every `bleLinks`. */
+export function bleLinksForProfile(
+  descriptor: Pick<RadioDescriptor, 'bleLinks' | 'bleLinksForProfile'> | undefined,
+  profileId?: string,
+): readonly BleLinkSpec[] {
+  if (descriptor?.bleLinksForProfile) return descriptor.bleLinksForProfile(profileId);
+  return descriptor?.bleLinks ?? [];
 }
 
 /**

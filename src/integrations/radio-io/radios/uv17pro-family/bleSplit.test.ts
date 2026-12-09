@@ -15,7 +15,8 @@ import { openBlePipe } from '../../transport/ble/blePipe.ts';
 import { FAKE_DEVICE } from '../../transport/ble/__fixtures__/fakeGattBackend.ts';
 import { FakeMiniRadio } from '../uv5r-mini/__fixtures__/fakeMiniRadio.ts';
 import { createFakeMiniGatt } from '../uv5r-mini/__fixtures__/fakeMiniGatt.ts';
-import { UV5R_MINI_FFE0_LINK } from '../uv5r-mini/bleLinks.ts';
+import { UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK } from '../uv5r-mini/bleLinks.ts';
+import { createFakeOpenGatt } from '../uv5r-mini/__fixtures__/fakeOpenGatt.ts';
 import { UV5R_MINI_DESCRIPTOR } from '../uv5r-mini/descriptor.ts';
 import { Uv5rMiniProtocol } from '../uv5r-mini/protocol.ts';
 import { createMemoryMap } from '../../kit/memoryMap.ts';
@@ -175,5 +176,52 @@ describe('UV-5R Mini Write over a fake Bluetooth link', () => {
     await expect(pipe.readExact(1, 50)).rejects.toBeInstanceOf(RadioTimeoutError);
     expect(radio.writes).toHaveLength(0);
     await pipe.close();
+  });
+});
+
+describe('UV-5R Mini read over a fake Open-UV5R-Mini Nordic UART link', () => {
+  const SPECS = [UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK];
+
+  it('reads the whole clone once paired, and the pipe names the NUS link', async () => {
+    const radio = new FakeMiniRadio();
+    for (let i = 0; i < radio.flash.length; i++) radio.flash[i] = (i * 17 + (i >> 8)) & 0xff;
+    const backend = createFakeOpenGatt(radio, { paired: true });
+    const pipe = await openBlePipe(backend, FAKE_DEVICE, SPECS, { interChunkDelayMs: 0 });
+    expect(pipe.link.kind === 'ble' && pipe.link.spec.id).toBe('uv5r-mini-nus');
+    const protocol = new Uv17ProProtocol(UV5R_MINI_LAYOUT);
+    await protocol.connect(pipe, { settleScale: 0 });
+    const image = await protocol.download({});
+    const addrs = radio.rAddresses();
+    expect(addrs).toHaveLength(UV5R_MINI_LAYOUT.cloneBlockCount);
+    for (const addr of addrs) {
+      const packed = packedOffsetForRadioAddr(UV5R_MINI_LAYOUT, addr);
+      expect(image.bytes.slice(packed, packed + UV5R_MINI_LAYOUT.blockSize)).toEqual(
+        radio.flash.slice(addr, addr + UV5R_MINI_LAYOUT.blockSize),
+      );
+    }
+    for (const w of backend.writes) expect(w.chunk.length).toBeLessThanOrEqual(20);
+    await pipe.close();
+  });
+
+  it('unpaired: Open refuses the notify switch with the NUS pairing copy and no frame reaches the radio', async () => {
+    const radio = new FakeMiniRadio();
+    const backend = createFakeOpenGatt(radio, { paired: false });
+    const err = await openBlePipe(backend, FAKE_DEVICE, SPECS, { interChunkDelayMs: 0 }).catch(
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(RadioLinkAuthError);
+    expect(err.message).toBe(`The radio wants pairing first. ${UV5R_MINI_NUS_LINK.pairingHint}`);
+    expect(radio.writes).toHaveLength(0);
+  });
+
+  it('unpaired writes are refused too (notify allowed), and nothing is accepted', async () => {
+    const radio = new FakeMiniRadio();
+    const backend = createFakeOpenGatt(radio, { paired: false });
+    backend.notifyAuthRefuse = false;
+    const pipe = await openBlePipe(backend, FAKE_DEVICE, SPECS, { interChunkDelayMs: 0 });
+    await expect(
+      new Uv17ProProtocol(UV5R_MINI_LAYOUT).connect(pipe, { settleScale: 0 }),
+    ).rejects.toBeInstanceOf(RadioLinkAuthError);
+    expect(radio.writes).toHaveLength(0);
   });
 });

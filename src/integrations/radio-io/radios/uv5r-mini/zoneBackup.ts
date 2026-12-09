@@ -20,6 +20,8 @@ import {
 export const UV5R_MINI_ZONES_REGION_ID = 'zones';
 
 /** The Web Serial profile whose Backup and Restore carry the zone table. */
+/** The write profile for a radio running Open-UV5R-Mini (its Bluetooth link is Nordic UART). */
+export const UV5R_MINI_OPEN_PROFILE_ID = 'radio-io-uv5r-mini-open';
 export const UV5R_MINI_MM9PDY_PROFILE_ID = 'radio-io-uv5r-mini-mm9pdy';
 
 export type Uv5rMiniBackupRestoreProfile = 'stock' | 'mm9pdy';

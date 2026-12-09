@@ -4,7 +4,7 @@ import {
   listDescriptorsForProfile,
   listRadioDescriptors,
 } from '../../registry.ts';
-import { UV5R_MINI_FFE0_LINK } from './bleLinks.ts';
+import { UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK } from './bleLinks.ts';
 import { UV5R_MINI_MODEL_ID } from './descriptor.ts';
 import { createUv5rMiniProtocol } from './protocol.ts';
 
@@ -35,8 +35,11 @@ describe('UV-5R Mini descriptor / registry', () => {
     expect(listDescriptorsForProfile('opengd77', 'opengd77-1701')).toHaveLength(0);
   });
 
-  it('has the FFE0 Bluetooth link, and no other descriptor has any', () => {
-    expect(getRadioDescriptor(UV5R_MINI_MODEL_ID)?.bleLinks).toEqual([UV5R_MINI_FFE0_LINK]);
+  it('has the FFE0 then NUS Bluetooth links, and no other descriptor has any', () => {
+    expect(getRadioDescriptor(UV5R_MINI_MODEL_ID)?.bleLinks).toEqual([
+      UV5R_MINI_FFE0_LINK,
+      UV5R_MINI_NUS_LINK,
+    ]);
     const others = listRadioDescriptors().filter((d) => !d.modelIds.includes(UV5R_MINI_MODEL_ID));
     expect(others.length).toBeGreaterThan(0);
     expect(others.filter((d) => d.bleLinks !== undefined)).toEqual([]);

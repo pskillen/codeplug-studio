@@ -3,7 +3,12 @@
 import { RadioClosedError, RadioLinkAuthError, RadioUnsupportedError } from '../../kit/errors.ts';
 import { BLUETOOTH_OFF_MESSAGE } from '../featureDetect.ts';
 import type { GattBackend, GattBackendConnection } from './blePipe.ts';
-import type { BleLinkSpec, BleRequestFilter, GrantedBleDevice } from './bleLinkSpec.ts';
+import {
+  bleLinkAuthMessage,
+  type BleLinkSpec,
+  type BleRequestFilter,
+  type GrantedBleDevice,
+} from './bleLinkSpec.ts';
 
 /** The subset of the plugin's `BleClient` this backend calls. Tests pass a stub. */
 export interface BleClientLike {
@@ -110,9 +115,6 @@ export function capacitorGattBackend(client?: BleClientLike): GattBackend {
       const c = client ?? (await realClient());
       await ready(c);
       const { deviceId } = granted;
-      if (specs.some((s) => s.pairing === 'passkey') && c.createBond) {
-        await c.createBond(deviceId);
-      }
       let disconnectCb: (() => void) | undefined;
       let dropped = false;
       await c.connect(deviceId, () => {
@@ -141,6 +143,19 @@ export function capacitorGattBackend(client?: BleClientLike): GattBackend {
         }
         throw new RadioClosedError('The radio does not offer the expected Bluetooth service.');
       }
+      // Bond only once the service lookup matched a passkey spec: a pairing: 'none' radio is never bonded.
+      if (spec.pairing === 'passkey' && c.createBond) {
+        try {
+          await c.createBond(deviceId);
+        } catch {
+          try {
+            await c.disconnect(deviceId);
+          } catch {
+            /* already gone */
+          }
+          throw new RadioLinkAuthError(bleLinkAuthMessage(spec));
+        }
+      }
       return {
         spec,
         async write(chunk, withResponse) {
@@ -154,18 +169,23 @@ export function capacitorGattBackend(client?: BleClientLike): GattBackend {
               toView(chunk),
             );
           } catch (err) {
-            if (isAuthFailure(err)) throw new RadioLinkAuthError();
+            if (isAuthFailure(err)) throw new RadioLinkAuthError(bleLinkAuthMessage(spec));
             throw err;
           }
         },
         async startNotifications(onNotify) {
-          await c.startNotifications(
-            deviceId,
-            spec.serviceUuid,
-            spec.notifyCharacteristicUuid,
-            (v) =>
-              onNotify(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))),
-          );
+          try {
+            await c.startNotifications(
+              deviceId,
+              spec.serviceUuid,
+              spec.notifyCharacteristicUuid,
+              (v) =>
+                onNotify(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))),
+            );
+          } catch (err) {
+            if (isAuthFailure(err)) throw new RadioLinkAuthError(bleLinkAuthMessage(spec));
+            throw err;
+          }
         },
         onDisconnect(cb) {
           disconnectCb = cb;

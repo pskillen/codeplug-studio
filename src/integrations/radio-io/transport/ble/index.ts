@@ -3,7 +3,7 @@ import type { BleLinkSpec, GrantedBleDevice } from './bleLinkSpec.ts';
 import { capacitorGattBackend } from './capacitorBleBackend.ts';
 import { webBluetoothGattBackend } from './webBluetoothBackend.ts';
 
-export { bleUuid16 } from './bleLinkSpec.ts';
+export { bleLinkAuthMessage, bleUuid16 } from './bleLinkSpec.ts';
 export type { BleLinkSpec, BleRequestFilter, BleUuid, GrantedBleDevice } from './bleLinkSpec.ts';
 export {
   BlePipe,

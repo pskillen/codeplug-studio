@@ -208,11 +208,42 @@ describe('capacitorGattBackend', () => {
     expect(s.client.disconnect).toHaveBeenCalledWith('dev1');
   });
 
-  it('bonds first for a passkey spec when the plugin offers it', async () => {
+  it('bonds after a passkey spec matched the service, never before', async () => {
     const createBond = vi.fn(async () => undefined);
     const s = stub({ createBond });
     await capacitorGattBackend(s.client).connect(device, [{ ...spec, pairing: 'passkey' }]);
     expect(createBond).toHaveBeenCalledWith('dev1');
+    expect(s.client.getServices.mock.invocationCallOrder[0]).toBeLessThan(
+      createBond.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('never bonds a pairing: none device, nor one that matched no spec', async () => {
+    const createBond = vi.fn(async () => undefined);
+    const s = stub({ createBond });
+    await capacitorGattBackend(s.client).connect(device, [spec]);
+    expect(createBond).not.toHaveBeenCalled();
+    const other = stub({ createBond });
+    await expect(
+      capacitorGattBackend(other.client).connect(device, [
+        { ...spec, serviceUuid: bleUuid16(0x1234), pairing: 'passkey' },
+      ]),
+    ).rejects.toBeInstanceOf(RadioClosedError);
+    expect(createBond).not.toHaveBeenCalled();
+  });
+
+  it('a refused bond is a RadioLinkAuthError carrying the spec pairing hint', async () => {
+    const s = stub({
+      createBond: vi.fn(async () => {
+        throw new Error('bond failed');
+      }),
+    });
+    const err = await capacitorGattBackend(s.client)
+      .connect(device, [{ ...spec, pairing: 'passkey', pairingHint: 'Press 5.' }])
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RadioLinkAuthError);
+    expect(err.message).toBe('The radio wants pairing first. Press 5.');
+    expect(s.client.disconnect).toHaveBeenCalledWith('dev1');
   });
 
   it('rejects a Web Bluetooth device', async () => {

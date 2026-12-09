@@ -3,7 +3,12 @@
 import { RadioClosedError, RadioLinkAuthError, RadioUnsupportedError } from '../../kit/errors.ts';
 import { BLUETOOTH_OFF_MESSAGE, getRadioBleUnsupportedMessage } from '../featureDetect.ts';
 import type { GattBackend, GattBackendConnection } from './blePipe.ts';
-import type { BleLinkSpec, BleRequestFilter, GrantedBleDevice } from './bleLinkSpec.ts';
+import {
+  bleLinkAuthMessage,
+  type BleLinkSpec,
+  type BleRequestFilter,
+  type GrantedBleDevice,
+} from './bleLinkSpec.ts';
 
 /**
  * Ask the operator to pick a device. Must run inside a user gesture. Filters are the union of the specs' filters,
@@ -87,7 +92,7 @@ export const webBluetoothGattBackend: GattBackend = {
               await writeChar.writeValueWithResponse(chunk as Uint8Array<ArrayBuffer>);
             else await writeChar.writeValueWithoutResponse(chunk as Uint8Array<ArrayBuffer>);
           } catch (err) {
-            if (isAuthFailure(err)) throw new RadioLinkAuthError();
+            if (isAuthFailure(err)) throw new RadioLinkAuthError(bleLinkAuthMessage(spec));
             throw err;
           }
         },
@@ -97,7 +102,12 @@ export const webBluetoothGattBackend: GattBackend = {
             if (v)
               onNotify(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)));
           });
-          await notifyChar.startNotifications();
+          try {
+            await notifyChar.startNotifications();
+          } catch (err) {
+            if (isAuthFailure(err)) throw new RadioLinkAuthError(bleLinkAuthMessage(spec));
+            throw err;
+          }
         },
         onDisconnect(cb) {
           device.addEventListener('gattserverdisconnected', () => cb());

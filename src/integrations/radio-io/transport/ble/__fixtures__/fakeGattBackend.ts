@@ -1,6 +1,6 @@
 import { RadioClosedError, RadioLinkAuthError } from '../../../kit/errors.ts';
 import type { GattBackend, GattBackendConnection } from '../blePipe.ts';
-import type { BleLinkSpec, GrantedBleDevice } from '../bleLinkSpec.ts';
+import { bleLinkAuthMessage, type BleLinkSpec, type GrantedBleDevice } from '../bleLinkSpec.ts';
 
 /** A fake GATT backend for tests: scripted services, a write log, and pushed notifications. */
 export class FakeGattBackend implements GattBackend, GattBackendConnection {
@@ -12,6 +12,8 @@ export class FakeGattBackend implements GattBackend, GattBackendConnection {
   onWrite?: (chunk: Uint8Array) => void;
   /** When true, writes reject as an authentication failure. */
   authRefuse = false;
+  /** When true, starting notifications rejects as an authentication failure. */
+  notifyAuthRefuse = false;
   /** When set, writes reject with this error (after the auth check). */
   writeError?: Error;
   spec!: BleLinkSpec;
@@ -36,13 +38,14 @@ export class FakeGattBackend implements GattBackend, GattBackendConnection {
   }
 
   async write(chunk: Uint8Array, withResponse: boolean): Promise<void> {
-    if (this.authRefuse) throw new RadioLinkAuthError();
+    if (this.authRefuse) throw new RadioLinkAuthError(bleLinkAuthMessage(this.spec));
     if (this.writeError) throw this.writeError;
     this.writes.push({ chunk: chunk.slice(), withResponse });
     this.onWrite?.(chunk);
   }
 
   async startNotifications(onNotify: (b: Uint8Array) => void): Promise<void> {
+    if (this.notifyAuthRefuse) throw new RadioLinkAuthError(bleLinkAuthMessage(this.spec));
     this.onNotify = onNotify;
     this.notifyStarted = true;
   }
