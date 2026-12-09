@@ -162,6 +162,7 @@ What this doesn't do yet. Delete a line when its gap is fixed.
 ### Bluetooth LE
 
 - Bluetooth is a second link beside the cable, for the Baofeng UV-5R Mini only. Back up, Read into library, Start from radio, Write and Restore use it (the Backup tab, Start from radio and the Write dialog offer a **Connect with: Cable | Bluetooth** choice). Write and Restore leave the radio's Wireless Cps on, so Bluetooth still reaches it afterwards; the Done step says so. **Check write** reuses the radio chosen for the Write (no second chooser) and waits up to 20 seconds for it to restart.
+- Open-UV5R-Mini firmware uses its own Bluetooth link: BT CHIRP must be open on the radio, and the computer or phone pairs with it once (press 5 on the radio and type the KEY it shows). A build's target picks which link its hints and notes follow.
 - Bluetooth is hidden on the prod site until it has been bench-tested, and Bluetooth Write and Restore are hidden there separately until they have been too; [developer mode](../developer-mode/README.md) shows it there.
 - Not on iOS: WebKit has no Web Bluetooth and there is no iOS app. Firefox has no Web Bluetooth either. Desktop Linux Chrome may need a browser flag (to be confirmed on the bench).
 - The radio's own setting (Wireless Cps) must be On. Radio facts and protocol: [UV-5R Mini protocol](../../reference/radios/baofeng/uv-5r-mini/protocol.md#bluetooth-le).

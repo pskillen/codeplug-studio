@@ -208,9 +208,19 @@ Facts from firmware decompilation and the NeonPlug and CHIRP sources. Items mark
   ([settings.md](settings.md)). _Unconfirmed until the bench gate._
 - **Session end.** The clone session ends about 2 s after the last byte (each Bluetooth write restarts that timer). After a write session the radio restarts and the link drops.
 - **MM9PDY firmware report.** The report at `0xEFC0` is not served over Bluetooth until a firmware update adds it.
-- **Open-UV5R-Mini firmware** uses a different service (Nordic UART) with passkey pairing. Studio does not support it over Bluetooth yet.
+- **Open-UV5R-Mini firmware** uses a different service (Nordic UART) with passkey pairing: see below.
 
-Studio module: `src/integrations/radio-io/radios/uv5r-mini/bleLinks.ts`.
+### Open-UV5R-Mini (Nordic UART)
+
+Facts from the Open-UV5R-Mini source (`src/bt/gatt.h`, `src/app/program.c`, fork `c1be427`). _Unconfirmed until bench gate B._
+
+- **Service.** Nordic UART Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`: write on `6e400002-…`, notify on `6e400003-…` (same suffix). The radio puts the service only in its scan response and shows no name in the idle advert, so Studio's chooser filters on the service. If gate B shows the filter never matches, the spec switches to accept-all (a one-line change).
+- **BT CHIRP must be open.** Programming works only while the radio's installable BT CHIRP app is open (Apps menu). It closes the link after about 3 s idle, and stays in BT CHIRP after a write rather than restarting.
+- **Passkey pairing.** The radio refuses the notify switch and every write with "insufficient authentication" until the computer or phone has paired. Pressing 5 in BT CHIRP starts pairing and shows a KEY to type. Studio reports the refusal with that instruction.
+- **Smaller frames.** The ATT MTU is fixed at 23 (20-byte chunks) and the frame buffer is 4 + `0x80` bytes. `W` frames carry `0x40` bytes: the radio refuses `0x80` at `0x8000` and `0x9000`. Writes go with response, because only that returns the auth refusal.
+- **Chooser.** Open's link is listed with stock's; a build for the Open-UV5R-Mini profile writes over it and any other build over FFE0. The prod site hides it until gate B.
+
+Studio module: `src/integrations/radio-io/radios/uv5r-mini/bleLinks.ts` (`UV5R_MINI_FFE0_LINK`, `UV5R_MINI_NUS_LINK`).
 
 ## Related
 

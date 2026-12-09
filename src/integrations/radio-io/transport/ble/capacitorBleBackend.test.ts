@@ -209,13 +209,20 @@ describe('capacitorGattBackend', () => {
   });
 
   it('bonds after a passkey spec matched the service, never before', async () => {
-    const createBond = vi.fn(async () => undefined);
-    const s = stub({ createBond });
+    const order: string[] = [];
+    const createBond = vi.fn(async () => {
+      order.push('createBond');
+    });
+    const s = stub({
+      createBond,
+      getServices: vi.fn(async () => {
+        order.push('getServices');
+        return [{ uuid: spec.serviceUuid }];
+      }),
+    });
     await capacitorGattBackend(s.client).connect(device, [{ ...spec, pairing: 'passkey' }]);
     expect(createBond).toHaveBeenCalledWith('dev1');
-    expect(s.client.getServices.mock.invocationCallOrder[0]).toBeLessThan(
-      createBond.mock.invocationCallOrder[0]!,
-    );
+    expect(order).toEqual(['getServices', 'createBond']);
   });
 
   it('never bonds a pairing: none device, nor one that matched no spec', async () => {
