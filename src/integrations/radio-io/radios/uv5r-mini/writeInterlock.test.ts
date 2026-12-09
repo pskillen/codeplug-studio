@@ -1,8 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { RADIO_IO_UV5R_MINI_OPEN_PROFILE } from '@core/import-export/formats/radio-io/profiles.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
+import { UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK } from './bleLinks.ts';
+import { UV5R_MINI_OPEN_PROFILE_ID } from './zoneBackup.ts';
 import {
   assertUv5rMiniWriteAllowed,
+  UV5R_MINI_BLE_LINK_FAMILIES,
+  UV5R_MINI_OPEN_LINK_REFUSAL,
+  UV5R_MINI_OPEN_WRITE_SPANS,
+  UV5R_MINI_STOCK_LINK_REFUSAL,
+  Uv5rMiniLinkMismatchError,
   UV5R_MINI_OVERHANG_FRAMES,
   UV5R_MINI_WIRELESS_CPS_BYTE,
   Uv5rMiniWriteRefusedError,
@@ -136,6 +144,7 @@ describe('assertUv5rMiniWriteAllowed', () => {
       operation: 'write',
       frameBytes: 0x80,
       link: 'ble',
+      linkSpecId: 'uv5r-mini-ffe0',
       ...(payload ? { payload } : {}),
     });
     const ok = (address: number, length: number, c: Uv5rMiniWriteContext) =>
@@ -198,7 +207,18 @@ describe('assertUv5rMiniWriteAllowed', () => {
 
     it('L8 refuses 0x40 frames on Bluetooth for stock and mm9pdy; the cable passes', () => {
       for (const profile of ['stock', 'mm9pdy'] as const) {
-        rule(0x0000, 0x40, { profile, operation: 'write', frameBytes: 0x40, link: 'ble' }, /L8/);
+        rule(
+          0x0000,
+          0x40,
+          {
+            profile,
+            operation: 'write',
+            frameBytes: 0x40,
+            link: 'ble',
+            linkSpecId: 'uv5r-mini-ffe0',
+          },
+          /L8/,
+        );
         ok(0x0000, 0x40, { profile, operation: 'write', frameBytes: 0x40, link: 'serial' });
       }
     });
@@ -235,6 +255,136 @@ describe('assertUv5rMiniWriteAllowed', () => {
 
     it('allows every 0xC000-0xCF80 frame at 0x80 on mm9pdy', () => {
       for (let a = 0xc000; a < 0xd000; a += 0x80) ok(a, 0x80, ble80('mm9pdy', frame80(a)));
+    });
+  });
+
+  describe('the open profile', () => {
+    const open = (over: Partial<Uv5rMiniWriteContext> = {}): Uv5rMiniWriteContext => ({
+      profile: 'open',
+      operation: 'write',
+      frameBytes: 0x40,
+      link: 'serial',
+      ...over,
+    });
+    const nus = (over: Partial<Uv5rMiniWriteContext> = {}) =>
+      open({ link: 'ble', linkSpecId: 'uv5r-mini-nus', ...over });
+    const ok = (address: number, c: Uv5rMiniWriteContext, length = 0x40) =>
+      expect(() => assertUv5rMiniWriteAllowed(address, length, c)).not.toThrow();
+    const rule = (address: number, c: Uv5rMiniWriteContext, re: RegExp, length = 0x40) =>
+      expect(() => assertUv5rMiniWriteAllowed(address, length, c)).toThrow(re);
+
+    it('pins its own allow-list', () => {
+      expect(UV5R_MINI_OPEN_WRITE_SPANS).toEqual([
+        [0x0000, 0x8040],
+        [0x9000, 0x9040],
+        [0xa000, 0xa1c0],
+        [0xc000, 0xd000],
+      ]);
+    });
+
+    it('pins the Bluetooth link families to the link spec ids', () => {
+      expect(UV5R_MINI_BLE_LINK_FAMILIES).toEqual({
+        [UV5R_MINI_FFE0_LINK.id]: 'stock-family',
+        [UV5R_MINI_NUS_LINK.id]: 'open',
+      });
+      expect(UV5R_MINI_FFE0_LINK.id).toBe('uv5r-mini-ffe0');
+      expect(UV5R_MINI_NUS_LINK.id).toBe('uv5r-mini-nus');
+    });
+
+    it("pins the integrations Open profile id to core's", () => {
+      expect(UV5R_MINI_OPEN_PROFILE_ID).toBe(RADIO_IO_UV5R_MINI_OPEN_PROFILE.id);
+    });
+
+    it('O1 allows the zone sector and refuses everything outside the list', () => {
+      for (const c of [open(), nus(), open({ operation: 'restore' })]) {
+        for (const a of [0x0000, 0x8000, 0x9000, 0xa000, 0xa180, 0xc000, 0xcfc0]) ok(a, c);
+        rule(0xa1c0, c, /O1/);
+        rule(0xa800, c, /O1/);
+        rule(0xb000, c, /log sector 0xB000/);
+        rule(0xd000, c, /log sector 0xD000/);
+        rule(0xefc0, c, /0xE000/);
+        rule(0x8040, c, /gap 0x8040/);
+      }
+    });
+
+    it('O2 refuses 0x80 frames on any link', () => {
+      rule(0x0000, open({ frameBytes: 0x80 }), /L2/, 0x80);
+      rule(0x0000, nus({ frameBytes: 0x80 }), /O2/, 0x80);
+      rule(0xc000, nus({ frameBytes: 0x80 }), /O2/, 0x80);
+    });
+
+    it('keeps byte 0x22 as given over Bluetooth (no W1) and takes 0x40 frames there (no L8)', () => {
+      const p = new Uint8Array(0x40);
+      p[UV5R_MINI_WIRELESS_CPS_BYTE] = 0;
+      ok(0x9000, nus({ payload: p }));
+    });
+
+    describe('L7', () => {
+      const mismatch = (c: Uv5rMiniWriteContext, copy: string, length = 0x40) => {
+        let caught: unknown;
+        try {
+          assertUv5rMiniWriteAllowed(0x0000, length, c);
+        } catch (e) {
+          caught = e;
+        }
+        expect(caught).toBeInstanceOf(Uv5rMiniLinkMismatchError);
+        expect(caught).toBeInstanceOf(Uv5rMiniWriteRefusedError);
+        const err = caught as Uv5rMiniLinkMismatchError;
+        expect(err.message).toBe(copy);
+        expect(err.retry).toBe('none');
+        expect(err.sent).toBe('nothing-sent');
+      };
+
+      it('refuses stock and mm9pdy on the Open link with the Open copy', () => {
+        for (const profile of ['stock', 'mm9pdy'] as const) {
+          for (const frameBytes of [0x40, 0x80]) {
+            mismatch(nus({ profile, frameBytes }), UV5R_MINI_OPEN_LINK_REFUSAL, frameBytes);
+          }
+        }
+      });
+
+      it('refuses open on the stock-family link with the stock copy', () => {
+        for (const frameBytes of [0x40, 0x80]) {
+          mismatch(
+            nus({ linkSpecId: 'uv5r-mini-ffe0', frameBytes }),
+            UV5R_MINI_STOCK_LINK_REFUSAL,
+            frameBytes,
+          );
+        }
+      });
+
+      it('runs before every other rule', () => {
+        // Bad size, length and address would each fail a later rule; L7's copy wins.
+        mismatch(nus({ profile: 'stock', frameBytes: 0x60 }), UV5R_MINI_OPEN_LINK_REFUSAL, 0x10);
+      });
+
+      it('refuses a missing or unknown link spec id on Bluetooth, on every profile', () => {
+        for (const profile of ['stock', 'mm9pdy', 'open'] as const) {
+          for (const linkSpecId of [undefined, 'something-else', 'toString']) {
+            let caught: unknown;
+            try {
+              assertUv5rMiniWriteAllowed(0x0000, 0x40, nus({ profile, linkSpecId }));
+            } catch (e) {
+              caught = e;
+            }
+            expect(caught).toBeInstanceOf(Uv5rMiniWriteRefusedError);
+            const err = caught as Uv5rMiniWriteRefusedError;
+            expect(err.message).toMatch(/L7/);
+            expect(err.retry).toBe('none');
+            expect(err.sent).toBe('nothing-sent');
+          }
+        }
+      });
+
+      it('ignores the link spec id on the cable', () => {
+        ok(0x0000, open({ linkSpecId: 'uv5r-mini-ffe0' }));
+        ok(0x0000, { ...ctx, linkSpecId: 'uv5r-mini-nus' });
+      });
+    });
+
+    it('stock and mm9pdy are unchanged by the open list (no 0xC000 on stock)', () => {
+      refused(0xc000);
+      ok(0xc000, open());
     });
   });
 

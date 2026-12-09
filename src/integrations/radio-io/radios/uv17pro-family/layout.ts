@@ -81,11 +81,13 @@ export interface Uv17ProLayout {
 }
 
 export interface Uv17ProWriteContext {
-  profile: 'stock' | 'mm9pdy';
+  profile: 'stock' | 'mm9pdy' | 'open';
   operation: 'write' | 'restore';
   /** W payload bytes on this link: 0x40 (cable) or 0x80 (stock-family Bluetooth). From the link, never a guess. */
   frameBytes: number;
   link: 'serial' | 'ble';
+  /** On `ble`: the open link's spec id, so a radio's interlock can match the link to the profile. */
+  linkSpecId?: string;
   /** Plain (unciphered) payload of this one frame. Optional so a caller without bytes can still check addresses. */
   payload?: Uint8Array;
 }

@@ -372,13 +372,16 @@ export class Uv17ProProtocol implements CloneImageRadio {
   ): void {
     const guard = this.layout.assertWriteAllowed;
     if (!guard) return;
-    const link = this.requirePipe().link?.kind ?? 'serial';
+    const pipe = this.requirePipe();
+    const link = pipe.link?.kind ?? 'serial';
+    const linkSpecId = pipe.link?.kind === 'ble' ? pipe.link.spec.id : undefined;
     for (const { address, payload } of frames) {
       guard(address, payload.length, {
         profile: this.writeProfile,
         operation,
         frameBytes,
         link,
+        linkSpecId,
         payload,
       });
     }
@@ -421,6 +424,7 @@ export class Uv17ProProtocol implements CloneImageRadio {
       operation,
       frameBytes,
       link: pipe.link?.kind ?? 'serial',
+      linkSpecId: pipe.link?.kind === 'ble' ? pipe.link.spec.id : undefined,
       payload,
     });
     if (payload.length !== frameBytes) {
