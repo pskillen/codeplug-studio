@@ -10,6 +10,7 @@ import type {
   RadioDescriptor,
   RadioSession,
 } from '@integrations/radio-io/types.ts';
+import { bleLinksForProfile } from '@integrations/radio-io/types.ts';
 import { planForOperation } from '@integrations/radio-io/plannedStages.ts';
 import { AtD890uvProtocol } from '@integrations/radio-io/radios/at-d890uv/protocol.ts';
 import {
@@ -141,7 +142,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     [egress, descriptor],
   );
   const restartWaitSeconds = shellOptions.restartAfterEndSeconds;
-  const bleSpec = descriptor?.bleLinks?.[0];
+  const bleSpec = bleLinksForProfile(descriptor, profileId)[0];
 
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<RestoreStep>('connect');

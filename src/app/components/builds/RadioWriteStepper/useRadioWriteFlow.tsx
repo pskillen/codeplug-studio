@@ -20,6 +20,7 @@ import { channelDisplayLabel } from '@core/domain/channelNaming.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { Satellite } from '@core/models/satellite.ts';
+import { bleLinksForProfile } from '@integrations/radio-io/types.ts';
 import type { RadioChannelDto } from '@integrations/radio-io/radioChannelDto.ts';
 import {
   classifyWriteError,
@@ -758,7 +759,14 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       : null;
     // A Bluetooth read rate says nothing about its write speed: use the link's own nominal rate and no measurement.
     const bleHeld = grantedPortRef.current;
-    const bleSpec = bleHeld?.transport === 'ble' ? bleHeld.specs[0] : undefined;
+    const bleSpec =
+      bleHeld?.transport === 'ble'
+        ? ((sessionRef.current?.pipe.link?.kind === 'ble'
+            ? sessionRef.current.pipe.link.spec
+            : undefined) ??
+          bleLinksForProfile(descriptor, egress.profileId).find((s) => bleHeld.specs.includes(s)) ??
+          bleHeld.specs[0])
+        : undefined;
     const estimateSeconds = ctx.identityOnly
       ? null
       : bleSpec

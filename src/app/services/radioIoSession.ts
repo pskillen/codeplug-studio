@@ -3,6 +3,7 @@
  * No PROGRAM frame bytes here — integrations/radio-io owns protocol.
  */
 
+import { visibleBleLinks } from './radioLinkGate.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -235,8 +236,10 @@ export async function grantRadioLink(
   opts?: { forcePortSelection?: boolean },
 ): Promise<GrantedRadioLink> {
   if (kind === 'serial') return grantRadioSerialPortForEgress(opts);
-  const specs = descriptor.bleLinks;
-  if (!specs || specs.length === 0) {
+  // Only the visible links (prod hides Open's before its bench gate). A Write grant offers every visible link, not
+  // only the build's: the write interlock refuses a mismatch with copy that says what to do.
+  const specs = visibleBleLinks(descriptor);
+  if (specs.length === 0) {
     throw new Error(`${descriptor.label} has no Bluetooth link.`);
   }
   const device = isCapacitorBleSupported()

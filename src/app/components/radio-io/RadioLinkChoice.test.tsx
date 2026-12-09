@@ -2,6 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as session from '../../services/radioIoSession.ts';
 import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
+import {
+  UV5R_MINI_FFE0_LINK,
+  UV5R_MINI_NUS_LINK,
+} from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
 import { AT_D890UV_DESCRIPTOR } from '@integrations/radio-io/radios/at-d890uv/descriptor.ts';
 import { RADIO_LINK_KEY } from '@integrations/preferences/index.ts';
 import { DEVELOPER_MODE_KEY } from '@integrations/preferences/developerMode.ts';
@@ -13,11 +17,13 @@ import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 function Harness({
   descriptor,
   purpose,
+  profileId,
 }: {
   descriptor: RadioDescriptor;
   purpose?: 'read' | 'write';
+  profileId?: string;
 }) {
-  const choice = useRadioLinkChoice(descriptor, { purpose });
+  const choice = useRadioLinkChoice(descriptor, { purpose, profileId });
   return (
     <DesignSystemV2Provider>
       <span data-testid="link">{choice.link}</span>
@@ -67,7 +73,11 @@ describe('RadioLinkChoice', () => {
     expect(screen.getByTestId('link').textContent).toBe('ble');
     expect(screen.getByRole('button', { name: 'Cable' })).toBeDisabled();
     expect(screen.getByText('Cable needs a computer, or the Android app')).toBeTruthy();
-    expect(screen.getByTestId('radio-link-hint').textContent).toContain('Wireless Cps');
+    const hints = screen.getAllByTestId('radio-link-hint').map((h) => h.textContent);
+    // No profile (a read): both links' hints.
+    expect(hints).toHaveLength(2);
+    expect(hints[0]).toContain('Wireless Cps');
+    expect(hints[1]).toBe(UV5R_MINI_NUS_LINK.connectHint);
   });
 
   it('app: both on', () => {
@@ -147,6 +157,54 @@ describe('RadioLinkChoice', () => {
     localStorage.clear();
     setEnv('staging');
     render(<Harness descriptor={readable} purpose="write" />);
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+  });
+
+  it('a profile narrows the hints to its own link', () => {
+    platform(true, true);
+    localStorage.setItem(RADIO_LINK_KEY, 'ble');
+    const open = render(
+      <Harness descriptor={UV5R_MINI_DESCRIPTOR} profileId="radio-io-uv5r-mini-open" />,
+    );
+    expect(screen.getAllByTestId('radio-link-hint').map((h) => h.textContent)).toEqual([
+      UV5R_MINI_NUS_LINK.connectHint,
+    ]);
+    open.unmount();
+    render(<Harness descriptor={UV5R_MINI_DESCRIPTOR} profileId="radio-io-uv5r-mini-mm9pdy" />);
+    expect(screen.getAllByTestId('radio-link-hint').map((h) => h.textContent)).toEqual([
+      UV5R_MINI_FFE0_LINK.connectHint,
+    ]);
+  });
+
+  it('write purpose on prod: the Open profile Bluetooth Write is hidden, shown with developer mode and on dev', () => {
+    platform(true, true);
+    const d = {
+      ...UV5R_MINI_DESCRIPTOR,
+      bleLinks: [
+        { ...UV5R_MINI_FFE0_LINK, prodDisabled: false },
+        { ...UV5R_MINI_NUS_LINK, prodDisabled: false },
+      ],
+      bleLinksForProfile: (p?: string) =>
+        p === 'radio-io-uv5r-mini-open'
+          ? [{ ...UV5R_MINI_NUS_LINK, prodDisabled: false }]
+          : [{ ...UV5R_MINI_FFE0_LINK, prodDisabled: false }],
+    } as RadioDescriptor;
+    const props = {
+      descriptor: d,
+      purpose: 'write' as const,
+      profileId: 'radio-io-uv5r-mini-open',
+    };
+    setEnv('prod');
+    const prod = render(<Harness {...props} />);
+    expect(screen.queryByTestId('radio-link-choice')).toBeNull();
+    prod.unmount();
+    localStorage.setItem(DEVELOPER_MODE_KEY, 'on');
+    const dev = render(<Harness {...props} />);
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+    dev.unmount();
+    localStorage.clear();
+    setEnv('dev');
+    render(<Harness {...props} />);
     expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
   });
 });

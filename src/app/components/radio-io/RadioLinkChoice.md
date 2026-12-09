@@ -16,10 +16,15 @@ Renders nothing for a radio without `bleLinks`, and on the prod build until deve
 
 ## `useRadioLinkChoice(descriptor, opts?)` (`useRadioLinkChoice.ts`)
 
-Returns `{ visible, link, setLink, cable, bluetooth, spec, linkSupported }`. Availability is feature detection
+Returns `{ visible, link, setLink, cable, bluetooth, specs, hints, spec, linkSupported }`. Availability is feature detection
 (`isRadioSerialSupported`, `isRadioBleSupported`), never the user agent. The default is the saved choice if it works
 here, else Cable if it works, else Bluetooth. When `visible` is false, `link` is `serial`. A pick is saved under
 `codeplug-studio:radioLink`.
+
+`opts.profileId` is the build's write profile. `specs` are the visible Bluetooth links (a link marked `prodDisabled` is
+hidden on prod), narrowed to the profile's links (`bleLinksForProfile`) when a profile is given; `hints` are their
+`connectHint`s; `spec` is the first of `specs`, for the notes that follow the target. Read callers (Read into library,
+Start from radio) pass no profile and get every link's hint; the Write dialog and the Backup tab pass the build's.
 
 `opts.purpose` is `read` (default) or `write`. For `write`, `visible` also needs the Write gate (`resolveRadioWriteGate`
 with the link's spec, so `prodWriteDisabled`) to allow it; on prod without developer mode the Write dialog is
@@ -36,7 +41,7 @@ await openRadioSessionForEgress(egress, { link: choice.link });
 ## Behaviour
 
 - A disabled option shows its reason below the control.
-- Under Bluetooth: the spec's `connectHint` (UI copy carried by the radio) and "Keep this screen on and the radio
+- Under Bluetooth: each link's `connectHint` (UI copy carried by the radio; one per link in play) and "Keep this screen on and the radio
   close until it finishes."
 
 ## Related

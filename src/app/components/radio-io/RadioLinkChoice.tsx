@@ -40,11 +40,11 @@ export default function RadioLinkChoice({ choice, disabled, children }: RadioLin
       ))}
       {choice.link === 'ble' ? (
         <>
-          {choice.spec?.connectHint ? (
-            <Text size="sm" data-testid="radio-link-hint">
-              {choice.spec.connectHint}
+          {choice.hints.map((hint) => (
+            <Text key={hint} size="sm" data-testid="radio-link-hint">
+              {hint}
             </Text>
-          ) : null}
+          ))}
           <Text size="sm">Keep this screen on and the radio close until it finishes.</Text>
           {children}
         </>

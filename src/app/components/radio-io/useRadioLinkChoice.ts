@@ -1,10 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { BleLinkSpec, RadioDescriptor } from '@integrations/radio-io/index.ts';
+import {
+  bleLinksForProfile,
+  type BleLinkSpec,
+  type RadioDescriptor,
+} from '@integrations/radio-io/index.ts';
 import {
   loadRadioLinkPreference,
   saveRadioLinkPreference,
 } from '@integrations/preferences/index.ts';
-import { resolveRadioBleChoiceGate } from '../../services/radioLinkGate.ts';
+import { visibleBleLinks } from '../../services/radioLinkGate.ts';
 import { resolveRadioWriteGate } from '../../services/radioWriteEnvGate.ts';
 import {
   getRadioBleUnsupportedMessage,
@@ -29,7 +33,17 @@ export interface RadioLinkChoiceState {
   setLink: (kind: RadioLinkKind) => void;
   cable: RadioLinkOption;
   bluetooth: RadioLinkOption;
-  /** The Bluetooth link spec in play, for its hint and read note; set only while `link` is `ble`. */
+  /**
+   * The Bluetooth links in play: the visible ones, narrowed to the build's profile when `profileId` is given. Empty
+   * unless `visible`.
+   */
+  specs: readonly BleLinkSpec[];
+  /** Each of `specs`' `connectHint`, in order. */
+  hints: readonly string[];
+  /**
+   * The first of `specs`, for the notes that follow the build's target (read note, Done note, estimate); set only
+   * while `link` is `ble`. Once a session is open its `pipe.link.spec` is the truth.
+   */
   spec?: BleLinkSpec;
   /** True when the chosen link can be used on this device. */
   linkSupported: boolean;
@@ -40,31 +54,42 @@ export interface RadioLinkChoiceState {
  * Default: the saved choice if it works here, else Cable if it works, else Bluetooth.
  */
 export function useRadioLinkChoice(
-  descriptor: Pick<RadioDescriptor, 'bleLinks'> | undefined,
+  descriptor: Pick<RadioDescriptor, 'bleLinks' | 'bleLinksForProfile'> | undefined,
   opts?: {
     /**
      * `write` also needs the Bluetooth link's Write gate to allow it (`prodWriteDisabled` hides the choice on prod
      * without developer mode, so the Write dialog is cable-only there). Default `read`.
      */
     purpose?: 'read' | 'write';
+    /** The build's write profile: narrows the hints and notes to its links. Read callers pass none (every link). */
+    profileId?: string;
   },
 ): RadioLinkChoiceState {
   const [developerMode] = useDeveloperMode();
   const [picked, setPicked] = useState<RadioLinkKind | null>(null);
+  const visibleSpecs = useMemo(
+    () => visibleBleLinks(descriptor, { developerMode }),
+    [descriptor, developerMode],
+  );
+  const profileId = opts?.profileId;
+  const profileSpecs = useMemo(() => {
+    if (profileId === undefined) return visibleSpecs;
+    const mine = new Set(bleLinksForProfile(descriptor, profileId).map((s) => s.id));
+    return visibleSpecs.filter((s) => mine.has(s.id));
+  }, [descriptor, profileId, visibleSpecs]);
   const writeAllowed =
     opts?.purpose !== 'write' ||
-    (descriptor?.bleLinks ?? []).some(
+    profileSpecs.some(
       (spec) =>
         resolveRadioWriteGate(
           descriptor as Pick<RadioDescriptor, 'prodWriteDisabled'>,
           undefined,
-          undefined,
+          profileId,
           developerMode,
           spec,
         ) === 'allowed',
     );
-  const visible =
-    resolveRadioBleChoiceGate(descriptor, { developerMode }) === 'allowed' && writeAllowed;
+  const visible = visibleSpecs.length > 0 && writeAllowed;
   const serialOk = isRadioSerialSupported();
   const bleOk = isRadioBleSupported();
 
@@ -106,7 +131,11 @@ export function useRadioLinkChoice(
     setLink,
     cable,
     bluetooth,
-    spec: visible && link === 'ble' ? descriptor?.bleLinks?.[0] : undefined,
+    specs: visible ? profileSpecs : [],
+    hints: visible
+      ? profileSpecs.map((s) => s.connectHint).filter((h): h is string => Boolean(h))
+      : [],
+    spec: visible && link === 'ble' ? profileSpecs[0] : undefined,
     linkSupported: link === 'ble' ? bluetooth.enabled : cable.enabled,
   };
 }

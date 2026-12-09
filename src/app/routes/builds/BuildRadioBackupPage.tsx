@@ -126,7 +126,7 @@ export default function BuildRadioBackupPage() {
   const backupsThisSession = useBackupsThisSession(build.id);
   const descriptor = radioEgress ? descriptorsForEgress(radioEgress)[0] : undefined;
   const profileId = radioEgress?.profileId ?? '';
-  const linkChoice = useRadioLinkChoice(descriptor);
+  const linkChoice = useRadioLinkChoice(descriptor, { profileId: radioEgress?.profileId });
 
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);

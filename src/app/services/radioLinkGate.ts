@@ -4,6 +4,7 @@
  * mode. No native-app exemption.
  */
 
+import type { BleLinkSpec } from '@integrations/radio-io/transport/ble/bleLinkSpec.ts';
 import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 import {
   resolveProdFeatureGate,
@@ -11,14 +12,19 @@ import {
   type ProdFeatureGateOptions,
 } from './prodFeatureGate.ts';
 
+/** The descriptor's Bluetooth links this build and developer-mode setting may show: those whose `prodDisabled` passes the gate. */
+export function visibleBleLinks(
+  descriptor: Pick<RadioDescriptor, 'bleLinks'> | undefined,
+  options: ProdFeatureGateOptions = {},
+): readonly BleLinkSpec[] {
+  return (descriptor?.bleLinks ?? []).filter(
+    (l) => resolveProdFeatureGate(l.prodDisabled === true, options) === 'allowed',
+  );
+}
+
 export function resolveRadioBleChoiceGate(
   descriptor: Pick<RadioDescriptor, 'bleLinks'> | undefined,
   options: ProdFeatureGateOptions = {},
 ): ProdFeatureGate {
-  const links = descriptor?.bleLinks;
-  if (!links || links.length === 0) return 'hidden';
-  return resolveProdFeatureGate(
-    links.every((l) => l.prodDisabled === true),
-    options,
-  );
+  return visibleBleLinks(descriptor, options).length > 0 ? 'allowed' : 'hidden';
 }

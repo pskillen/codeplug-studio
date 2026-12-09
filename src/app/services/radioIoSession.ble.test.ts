@@ -3,7 +3,10 @@ import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import * as radioIo from '@integrations/radio-io/index.ts';
 import { RadioClosedError, RadioTimeoutError } from '@integrations/radio-io/kit/errors.ts';
 import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
-import { UV5R_MINI_FFE0_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
+import {
+  UV5R_MINI_FFE0_LINK,
+  UV5R_MINI_NUS_LINK,
+} from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
 import { FAKE_DEVICE } from '@integrations/radio-io/transport/ble/__fixtures__/fakeGattBackend.ts';
 import {
   capturedViaForPipe,
@@ -14,9 +17,10 @@ import {
   BLE_RESTART_RETRY_MS,
   BLE_RESTART_WAIT_MS,
 } from './radioIoSession.ts';
-import { resolveRadioBleChoiceGate } from './radioLinkGate.ts';
+import { resolveRadioBleChoiceGate, visibleBleLinks } from './radioLinkGate.ts';
 
-const SPECS = [UV5R_MINI_FFE0_LINK];
+// Off prod every link shows; the grant hands the chooser the visible ones.
+const SPECS = [UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK];
 
 function fakePipe() {
   return {
@@ -118,6 +122,35 @@ describe('resolveRadioBleChoiceGate', () => {
         { buildEnv: 'prod', developerMode: false },
       ),
     ).toBe('allowed');
+  });
+});
+
+describe('visibleBleLinks', () => {
+  const readable = {
+    bleLinks: [{ ...UV5R_MINI_FFE0_LINK, prodDisabled: false }, UV5R_MINI_NUS_LINK],
+  };
+  it('prod: only links that are not prodDisabled; developer mode and other builds: all', () => {
+    expect(visibleBleLinks(readable, { buildEnv: 'prod', developerMode: false })).toEqual([
+      readable.bleLinks[0],
+    ]);
+    expect(
+      visibleBleLinks(UV5R_MINI_DESCRIPTOR, { buildEnv: 'prod', developerMode: false }),
+    ).toEqual([]);
+    expect(visibleBleLinks(readable, { buildEnv: 'prod', developerMode: true })).toEqual(
+      readable.bleLinks,
+    );
+    expect(visibleBleLinks(readable, { buildEnv: 'dev' })).toEqual(readable.bleLinks);
+    expect(visibleBleLinks(undefined)).toEqual([]);
+  });
+
+  it('a grant hands the chooser only the visible links', async () => {
+    vi.stubGlobal('__BUILD_ENV__', 'prod');
+    localStorage.clear();
+    const spy = vi.spyOn(radioIo, 'requestWebBluetoothDevice').mockResolvedValue(FAKE_DEVICE);
+    await grantRadioLink('ble', { label: 'X', ...readable });
+    expect(spy).toHaveBeenCalledWith([readable.bleLinks[0]]);
+    spy.mockRestore();
+    vi.unstubAllGlobals();
   });
 });
 

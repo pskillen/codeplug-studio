@@ -110,7 +110,8 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
       message =
         "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.";
     } else if (e?.name === 'RadioLinkAuthError') {
-      message = 'The radio wants pairing first.';
+      // The error carries the radio's own pairing copy (the spec's `pairingHint`).
+      message = e.message?.trim() ? e.message : 'The radio wants pairing first.';
     }
   }
 

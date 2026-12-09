@@ -67,7 +67,10 @@ export function useRadioWriteDialog(args: {
   const { activeProjectId, activeProject } = useProjects();
   const descriptors = descriptorsForEgress(egress);
   const descriptor = descriptors[0];
-  const linkChoice = useRadioLinkChoice(descriptor, { purpose: 'write' });
+  const linkChoice = useRadioLinkChoice(descriptor, {
+    purpose: 'write',
+    profileId: egress.profileId,
+  });
   const linkOk = linkChoice.visible ? linkChoice.linkSupported : isRadioSerialSupported();
   const writeGate = resolveRadioWriteGate(
     descriptor,

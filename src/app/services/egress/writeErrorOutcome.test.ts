@@ -6,6 +6,7 @@ import {
   adviseRadioError,
 } from '@integrations/radio-io/kit/errors.ts';
 import { RadioClosedError, RadioLinkAuthError } from '@integrations/radio-io/kit/errors.ts';
+import { UV5R_MINI_NUS_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
 import { OpenGd77WriteNackError } from '@integrations/radio-io/radios/opengd77/writeErrors.ts';
 import {
   classifyWriteError,
@@ -209,6 +210,13 @@ describe('classifyWriteError over Bluetooth', () => {
     );
     const serial = classifyWriteError(new RadioClosedError(), ctx());
     expect(serial.message).toBe('Serial pipe closed unexpectedly.');
+  });
+
+  it('a pairing refusal shows the radio own pairing copy', () => {
+    const msg = `The radio wants pairing first. ${UV5R_MINI_NUS_LINK.pairingHint}`;
+    const outcome = classifyWriteError(new RadioLinkAuthError(msg), ctx({ link: 'ble' }));
+    expect(outcome).toMatchObject({ kind: 'error', retry: 'reconnect', sent: 'nothing-sent' });
+    expect(outcome.message).toBe(msg);
   });
 
   it('a pairing refusal says the radio wants pairing first', () => {
