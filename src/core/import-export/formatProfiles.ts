@@ -39,8 +39,10 @@ import {
   isMm9pdyUv5rMiniProfileId,
   isRt95RadioIoProfileId,
   isFlatMemoryStockRadioIoProfileId,
+  isOpenUv5rMiniProfileId,
   isUv5rMiniRadioIoProfileId,
   radioIoChannelDescriptionLimit,
+  uv5rMiniProfileWritesZoneTable,
   isRadioIoAtD890uvProfile,
   isRadioIoDm32uvProfile,
   isRadioIoRadioFoundryProfile,
@@ -286,10 +288,12 @@ export {
   isMm9pdyDm32RadioIoProfileId,
   isMm9pdyRt95RadioIoProfileId,
   isMm9pdyUv5rMiniProfileId,
+  isOpenUv5rMiniProfileId,
   isRt95RadioIoProfileId,
   isFlatMemoryStockRadioIoProfileId,
   isUv5rMiniRadioIoProfileId,
   radioIoChannelDescriptionLimit,
   resolveChirpExportProfileId,
+  uv5rMiniProfileWritesZoneTable,
 };
 export { rt95Mm9pdyChannelDescription, toRt95Ascii } from './formats/radio-io/rt95Mm9pdyText.ts';

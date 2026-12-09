@@ -50,6 +50,19 @@ const UV5R_MINI_MM9PDY: RadioRfCapabilities = {
   radioTargetId: 'baofeng-uv5r-mini-mm9pdy',
 };
 
+/** Open-UV5R-Mini's own ranges: same values as stock today, but they may move with the open firmware. */
+const UV5R_MINI_OPEN: RadioRfCapabilities = {
+  radioTargetId: 'baofeng-uv5r-mini-open',
+  supportedModes: ['fm', 'am'],
+  frequencyRanges: [
+    range(108, 135.999999, ['am']),
+    range(136, 174, ['fm']),
+    range(350, 390, ['fm'], false),
+    range(400, 480, ['fm']),
+    range(480, 520, ['fm'], false),
+  ],
+};
+
 const UV21: RadioRfCapabilities = {
   radioTargetId: 'baofeng-uv21',
   supportedModes: ['fm', 'am'],
@@ -178,6 +191,7 @@ const AT_D890UV_MM9PDY: RadioRfCapabilities = {
 export const RADIO_RF_CAPABILITIES: Record<string, RadioRfCapabilities> = {
   'baofeng-uv5r-mini': UV5R_MINI,
   'baofeng-uv5r-mini-mm9pdy': UV5R_MINI_MM9PDY,
+  'baofeng-uv5r-mini-open': UV5R_MINI_OPEN,
   'baofeng-uv21': UV21,
   'retevis-rt84-radiofoundry': RT84_RADIOFOUNDRY,
   'retevis-rt90-radiofoundry': RT90_RADIOFOUNDRY,

@@ -108,6 +108,19 @@ export const RADIO_TARGETS: Record<string, RadioTarget> = {
     ],
     compatibleEgress: [egress('radio-io', 'radio-io-uv5r-mini-mm9pdy', 'Web Serial')],
   },
+  'baofeng-uv5r-mini-open': {
+    id: 'baofeng-uv5r-mini-open',
+    label: 'Baofeng UV-5R Mini (Open-UV5R-Mini)',
+    modelId: 'baofeng-uv5r-mini',
+    firmwareId: 'open-uv5r-mini',
+    traits: [
+      BuildCapabilityTrait.ZoneGrouping,
+      BuildCapabilityTrait.ZoneAsScanList,
+      BuildCapabilityTrait.PerChannelScanFlag,
+      BuildCapabilityTrait.ZoneScanSet,
+    ],
+    compatibleEgress: [egress('radio-io', 'radio-io-uv5r-mini-open', 'Web Serial')],
+  },
   'baofeng-uv21': {
     id: 'baofeng-uv21',
     label: 'Baofeng UV-21Pro V2',

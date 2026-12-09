@@ -25,8 +25,9 @@ import {
   radioFoundryPowerLadder,
 } from '../radiofoundry/profiles.ts';
 
-/** UV-5R Mini Web Serial: stock firmware, or the MM9PDY modded firmware (zones in the MMZ1 table). */
-export type Uv5rMiniRadioIoProfileId = 'radio-io-uv5r-mini' | 'radio-io-uv5r-mini-mm9pdy';
+/** UV-5R Mini Web Serial: stock firmware, the MM9PDY modded firmware, or Open-UV5R-Mini (both with MMZ1 zones). */
+export type Uv5rMiniRadioIoProfileId =
+  'radio-io-uv5r-mini' | 'radio-io-uv5r-mini-mm9pdy' | 'radio-io-uv5r-mini-open';
 
 export interface RadioIoUv5rMiniProfile {
   id: Uv5rMiniRadioIoProfileId;
@@ -36,7 +37,7 @@ export interface RadioIoUv5rMiniProfile {
   /** Name bytes in channel record (Mini codec truncates to 12). */
   nameLimit: number;
   powerLadder: readonly PowerLadderEntry[];
-  /** MM9PDY modded firmware only: zone table caps. */
+  /** Zone-table firmwares only (MM9PDY, Open-UV5R-Mini): zone table caps. */
   maxZones?: number;
   zoneNameLimit?: number;
 }
@@ -210,14 +211,28 @@ export function isMm9pdyRt95RadioIoProfileId(profileId: string): boolean {
   return profileId === 'radio-io-rt95-mm9pdy';
 }
 
-/** Stock and MM9PDY UV-5R Mini Web Serial profiles share one channel codec. */
+/** Stock, MM9PDY and Open-UV5R-Mini Web Serial profiles share one channel codec. */
 export function isUv5rMiniRadioIoProfileId(profileId: string): boolean {
-  return profileId === 'radio-io-uv5r-mini' || profileId === 'radio-io-uv5r-mini-mm9pdy';
+  return (
+    profileId === 'radio-io-uv5r-mini' ||
+    profileId === 'radio-io-uv5r-mini-mm9pdy' ||
+    profileId === 'radio-io-uv5r-mini-open'
+  );
 }
 
 /** MM9PDY modded firmware: zones in the MMZ1 table at external SPI 0xC000. */
 export function isMm9pdyUv5rMiniProfileId(profileId: string): boolean {
   return profileId === 'radio-io-uv5r-mini-mm9pdy';
+}
+
+/** Open-UV5R-Mini: the open firmware, with its own MMZ1 zone table. */
+export function isOpenUv5rMiniProfileId(profileId: string): boolean {
+  return profileId === 'radio-io-uv5r-mini-open';
+}
+
+/** Firmwares that keep zones in the MMZ1 table (SPI 0xC000) and number channels in zone order: MM9PDY, Open. */
+export function uv5rMiniProfileWritesZoneTable(profileId: string): boolean {
+  return isMm9pdyUv5rMiniProfileId(profileId) || isOpenUv5rMiniProfileId(profileId);
 }
 
 /** Stock and MM9PDY DM-32UV Web Serial profiles share one codec. */
@@ -332,6 +347,16 @@ export const RADIO_IO_UV5R_MINI_MM9PDY_PROFILE: RadioIoUv5rMiniProfile = {
   ...RADIO_IO_UV5R_MINI_PROFILE,
   id: 'radio-io-uv5r-mini-mm9pdy',
   label: 'Baofeng UV-5R Mini (MM9PDY modded firmware)',
+  maxZones: UV5R_MINI_LIMITS.ZONE_MAX,
+  zoneNameLimit: UV5R_MINI_LIMITS.ZONE_NAME_LENGTH,
+};
+
+export const RADIO_IO_UV5R_MINI_OPEN_PROFILE: RadioIoUv5rMiniProfile = {
+  id: 'radio-io-uv5r-mini-open',
+  label: 'Baofeng UV-5R Mini (Open-UV5R-Mini)',
+  maxMemorySlots: 999,
+  nameLimit: 12,
+  powerLadder: UV5R_MINI_POWER_LADDER,
   maxZones: UV5R_MINI_LIMITS.ZONE_MAX,
   zoneNameLimit: UV5R_MINI_LIMITS.ZONE_NAME_LENGTH,
 };
@@ -517,6 +542,7 @@ export const RADIO_IO_OPENGD77_MD9600_PROFILE: RadioIoOpenGd77Md9600Profile = {
 export const RADIO_IO_PROFILES: readonly RadioIoRadioProfile[] = [
   RADIO_IO_UV5R_MINI_PROFILE,
   RADIO_IO_UV5R_MINI_MM9PDY_PROFILE,
+  RADIO_IO_UV5R_MINI_OPEN_PROFILE,
   RADIO_IO_UV21_PROFILE,
   RADIO_IO_RT95_PROFILE,
   RADIO_IO_RT95_MM9PDY_PROFILE,

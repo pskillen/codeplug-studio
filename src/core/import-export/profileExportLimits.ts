@@ -22,7 +22,7 @@ import { getRadioFoundryProfile } from './formats/radiofoundry/profiles.ts';
 import {
   getRadioIoProfile,
   isMm9pdyRt95RadioIoProfileId,
-  isMm9pdyUv5rMiniProfileId,
+  uv5rMiniProfileWritesZoneTable,
   isRadioIoAtD890uvProfile,
   type RadioIoRt95Profile,
   type RadioIoUv5rMiniProfile,
@@ -465,7 +465,7 @@ export function getProfileExportLimits(
           siblingLadders: [],
         };
       }
-      if (isMm9pdyUv5rMiniProfileId(profile.id)) {
+      if (uv5rMiniProfileWritesZoneTable(profile.id)) {
         const mini = profile as RadioIoUv5rMiniProfile;
         return {
           formatId,

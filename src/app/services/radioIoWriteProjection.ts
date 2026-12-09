@@ -42,7 +42,7 @@ import {
 import {
   isFlatMemoryStockRadioIoProfileId,
   isMm9pdyRt95RadioIoProfileId,
-  isMm9pdyUv5rMiniProfileId,
+  uv5rMiniProfileWritesZoneTable,
   isRt95RadioIoProfileId,
 } from '@core/import-export/formatProfiles.ts';
 import {
@@ -2011,7 +2011,7 @@ export function buildRadioWriteProjection(
     ? buildAtD890DmrBankAssembled(assembled, build, egress, warnings, nxdnOn)
     : isMm9pdyRt95RadioIoProfileId(egress.profileId)
       ? rt95Mm9pdyZoneOrderedAssembled(assembled)
-      : isMm9pdyUv5rMiniProfileId(egress.profileId)
+      : uv5rMiniProfileWritesZoneTable(egress.profileId)
         ? uv5rMiniMm9pdyZoneOrderedAssembled(assembled)
         : assembled;
 
@@ -2194,7 +2194,7 @@ export function buildRadioWriteProjection(
         ? { rt95ZoneKey: build.exportSettings.rt95ZoneKey }
         : {}),
     };
-  } else if (isMm9pdyUv5rMiniProfileId(egress.profileId)) {
+  } else if (uv5rMiniProfileWritesZoneTable(egress.profileId)) {
     // Channels are numbered in zone order above (projectionAssembled); zones point at those numbers.
     channels = stampUv17ProFlatMemoryChannelBehaviour(
       dtos,

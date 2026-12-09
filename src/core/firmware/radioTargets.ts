@@ -9,7 +9,7 @@ const RADIO_TARGET_IDS: Readonly<Record<FirmwareRadioId, readonly string[]>> = {
   'anytone-at-d890uv': ['anytone-at-d890uv', 'anytone-at-d890uv-mm9pdy'],
   'retevis-rt95-head': ['retevis-rt95'],
   'retevis-rt95-main': ['retevis-rt95'],
-  'baofeng-uv5rmini': ['baofeng-uv5r-mini', 'baofeng-uv5r-mini-mm9pdy'],
+  'baofeng-uv5rmini': ['baofeng-uv5r-mini', 'baofeng-uv5r-mini-mm9pdy', 'baofeng-uv5r-mini-open'],
 };
 
 export function radioTargetIdsForFirmwareRadio(radioId: FirmwareRadioId): readonly string[] {

@@ -39,6 +39,11 @@ export interface RadioModel {
 
 const STOCK: FirmwareVariant = { id: 'stock', label: 'Stock', kind: 'stock' };
 const MM9PDY: FirmwareVariant = { id: 'mm9pdy', label: 'MM9PDY', kind: 'mod' };
+const OPEN_UV5R_MINI: FirmwareVariant = {
+  id: 'open-uv5r-mini',
+  label: 'Open-UV5R-Mini',
+  kind: 'open',
+};
 const RADIOFOUNDRY: FirmwareVariant = { id: 'radiofoundry', label: 'RadioFoundry', kind: 'open' };
 const OPENGD77: FirmwareVariant = { id: 'opengd77', label: 'OpenGD77', kind: 'open' };
 
@@ -74,7 +79,7 @@ export const RADIO_MODELS: Record<string, RadioModel> = {
     label: 'UV-5R Mini',
     formFactor: 'handheld',
     radioClass: 'fm',
-    firmware: [STOCK, MM9PDY],
+    firmware: [STOCK, MM9PDY, OPEN_UV5R_MINI],
   },
   'baofeng-uv21': {
     id: 'baofeng-uv21',

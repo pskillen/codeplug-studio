@@ -42,6 +42,8 @@ export const UV5R_MINI_DESCRIPTOR: RadioDescriptor = {
   compatibleProfiles: [
     { formatId: 'radio-io', profileId: 'radio-io-uv5r-mini' },
     { formatId: 'radio-io', profileId: 'radio-io-uv5r-mini-mm9pdy' },
+    // Hidden on prod until bench gate B: nobody has programmed Open-UV5R-Mini with Studio yet.
+    { formatId: 'radio-io', profileId: 'radio-io-uv5r-mini-open', prodWriteDisabled: true },
   ],
   writeStrategy: 'full-image',
   baudRate: UV5R_MINI_BAUD_RATE,
