@@ -25,6 +25,7 @@ import {
   MMZ1_SECTOR_BYTES,
   type Uv5rMiniZoneTableInput,
 } from './modData/index.ts';
+import { regroupUv5rMiniZoneFrames } from './zoneFrameRegroup.ts';
 import {
   UV5R_MINI_ZONES_REGION_ID,
   uv5rMiniZoneRestoreFrames,
@@ -36,18 +37,6 @@ export type Uv5rMiniConnectOptions = Uv17ProConnectOptions;
 
 /** Progress stage and plan label for the MM9PDY zone table frames. */
 export const UV5R_MINI_ZONE_TABLE_STAGE = 'Zone table';
-
-/**
- * The zone table frames are cable-sized (`layout.blockSize`). At any other frame size (the Bluetooth link) refuse
- * before any frame until the regroup for that size exists.
- */
-function assertZoneTableFrameSize(frameBytes: number): void {
-  if (frameBytes !== UV5R_MINI_LAYOUT.blockSize) {
-    throw new RadioProtocolError(
-      'UV-5R Mini: the zone table is not written over Bluetooth yet. Nothing was written.',
-    );
-  }
-}
 
 export class Uv5rMiniProtocol extends Uv17ProProtocol {
   private zoneIntent: Uv5rMiniZoneTableInput | null = null;
@@ -145,7 +134,8 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
 
   /**
    * The zone table region: header first, then the frames that are not all `FF`. MM9PDY profile only; a stock
-   * Restore that names the region is refused before any frame. Cable-sized frames only for now.
+   * Restore that names the region is refused before any frame. At the Restore's frame size, regrouped over the
+   * backup's sector (header frame first).
    */
   protected override restoreExtraFrames(
     archive: { manifest: RadioBackupManifestV1; image: MemoryMap },
@@ -158,20 +148,23 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
         'UV-5R Mini restore refused: the zone table restores on the MM9PDY target only. Nothing was written.',
       );
     }
-    assertZoneTableFrameSize(frameBytes);
+    const frames = uv5rMiniZoneRestoreFrames(archive.manifest, archive.image);
+    const sector = archive.image.get(MMZ1_BASE, MMZ1_SECTOR_BYTES);
     return {
       stage: UV5R_MINI_ZONE_TABLE_STAGE,
-      frames: uv5rMiniZoneRestoreFrames(archive.manifest, archive.image),
+      frames: regroupUv5rMiniZoneFrames(frames, sector, frameBytes),
       regionIds: [UV5R_MINI_ZONES_REGION_ID],
     };
   }
 
-  /** The MM9PDY zone table after the clone, in cable-sized frames only for now. */
+  /** The MM9PDY zone table after the clone, at the upload's frame size (regrouped over the encoded sector). */
   protected override extraUploadFrames(frameBytes: number): Uv17ProExtraUploadFrames | null {
     if (!this.zoneIntent) return null;
-    assertZoneTableFrameSize(frameBytes);
-    const { frames } = encodeUv5rMiniZoneWrite(this.zoneIntent);
-    return { stage: UV5R_MINI_ZONE_TABLE_STAGE, frames };
+    const { frames, sector } = encodeUv5rMiniZoneWrite(this.zoneIntent);
+    return {
+      stage: UV5R_MINI_ZONE_TABLE_STAGE,
+      frames: regroupUv5rMiniZoneFrames(frames, sector, frameBytes),
+    };
   }
 }
 

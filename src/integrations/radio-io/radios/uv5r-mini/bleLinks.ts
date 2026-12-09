@@ -22,7 +22,7 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   notifySettleMs: 200,
   maxWriteBytes: 144,
   pairing: 'none',
-  writeFrameBytes: 0x80, // read by the write path in a later PR, not yet
+  writeFrameBytes: 0x80, // W payload size for Write and Restore (clone and zone table)
   ackTimeoutMs: 1500,
   connectHint:
     'On the radio: Menu › Wireless Cps › On. Your browser then lists nearby radios; a UV-5R Mini shows as walkie-talkie.',

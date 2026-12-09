@@ -266,13 +266,17 @@ describe('UV-5R Mini write plan over the Bluetooth link', () => {
     expect(pipe.writes).toHaveLength(0);
   });
 
-  it("the Mini's zone table refuses a Bluetooth Write before any frame", async () => {
+  it("the Mini's zone table follows the clone in 0x80 frames, header first", async () => {
     const proto = new Uv5rMiniProtocol();
     proto.setZoneIntent({ zones: [{ name: 'Zone', slotIndexes: [0] }] });
-    const { pipe } = await connected(BLE, proto);
-    await expect(proto.upload(bleImage(), {})).rejects.toThrow(
-      'UV-5R Mini: the zone table is not written over Bluetooth yet. Nothing was written.',
-    );
-    expect(pipe.writes).toHaveLength(0);
+    const { pipe, proto: p } = await connected(BLE, proto);
+    await p.upload(bleImage(), {});
+    const addrs = pipe.wAddresses();
+    const table = addrs.slice(262);
+    expect(addrs.slice(0, 262)).toEqual([...MEM0_80, ...MEM1_80, ...MEM2_80]);
+    expect(table[0]).toBe(0xc000);
+    expect(table.every((a) => a >= 0xc000 && a < 0xd000 && a % 0x80 === 0)).toBe(true);
+    expect(new Set(table).size).toBe(table.length);
+    expect(pipe.wFrames().every((w) => w.length === 132)).toBe(true);
   });
 });
