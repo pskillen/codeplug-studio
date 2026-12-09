@@ -94,6 +94,11 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
             </Text>
           ) : null}
           <Text size="sm">Regions to restore: {regionSummary(view)}</Text>
+          {view.linkReviewNote ? (
+            <Text size="sm" data-testid="restore-link-review-note">
+              {view.linkReviewNote}
+            </Text>
+          ) : null}
           <Text size="xs" c="dimmed">
             {options.restartAfterEndSeconds > 0
               ? `Nothing has been written yet. Cancel writes nothing, but the radio restarts (about ${options.restartAfterEndSeconds} s).`
@@ -164,6 +169,11 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
           <Alert color="green" title="Restore complete">
             <Text size="sm">The selected regions are on the radio.</Text>
           </Alert>
+          {view.linkDoneNote ? (
+            <Text size="sm" data-testid="restore-link-done-note">
+              {view.linkDoneNote}
+            </Text>
+          ) : null}
           {view.successNote ? (
             <Text size="sm" data-testid="restore-success-note">
               {view.successNote}

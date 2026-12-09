@@ -38,10 +38,12 @@ when the page opened so a running flash is never cut off. On prod, turning it of
 | Firmware flashing per radio | `prodFlashDisabled` on the radio's `FirmwareUpdaterDescriptor`      | `resolveFirmwareFlashGate`  |
 | Codeplug Write and Restore  | `prodWriteDisabled` on a radio-io descriptor or compatible profile  | `resolveRadioWriteGate`     |
 | Bluetooth radio links       | `prodDisabled` on every `BleLinkSpec` of the radio                  | `resolveRadioBleChoiceGate` |
+| Bluetooth Write and Restore | `prodWriteDisabled` on the radio's `BleLinkSpec`                    | `resolveRadioWriteGate`     |
 
 Bluetooth radio links (the Cable / Bluetooth choice on Backup and Start from my radio) are prod-hidden until each
 radio's link has been bench-tested; developer mode shows them on prod, and the other builds (next, dev, staging) show
-them already. There is no native-app exemption.
+them already. Writing and restoring over Bluetooth is hidden on prod separately, until it has been bench-tested too; developer mode
+shows it. There is no native-app exemption for either.
 
 Nothing else changes for anyone who never taps.
 
