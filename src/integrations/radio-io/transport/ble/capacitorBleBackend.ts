@@ -49,8 +49,10 @@ async function ready(client: BleClientLike): Promise<void> {
 }
 
 /**
- * The plugin takes one filter set, not a list. One spec filter passes through whole; several filters that all name
- * services pass the union of those services; anything else scans unfiltered (the operator still picks from a list).
+ * The plugin takes one filter set, not a list. When any spec filter names services, scan with the union of those
+ * services (name-only filters are dropped: a scan by service still finds a radio that matches by name, and a scan
+ * by name alone could miss one whose service is the real identity). With no services anywhere, the first filter's
+ * name / namePrefix is used; accept-all scans unfiltered (the operator still picks from a list).
  */
 function scanFilter(specs: readonly BleLinkSpec[]): {
   services?: string[];
@@ -59,18 +61,14 @@ function scanFilter(specs: readonly BleLinkSpec[]): {
 } {
   if (specs.some((s) => s.requestFilters === 'accept-all')) return {};
   const filters = specs.flatMap((s) => s.requestFilters as readonly BleRequestFilter[]);
-  if (filters.length === 1) {
-    const f = filters[0]!;
-    return {
-      ...(f.name !== undefined ? { name: f.name } : {}),
-      ...(f.namePrefix !== undefined ? { namePrefix: f.namePrefix } : {}),
-      ...(f.services?.length ? { services: [...f.services] } : {}),
-    };
-  }
-  if (filters.length > 1 && filters.every((f) => f.services?.length)) {
-    return { services: [...new Set(filters.flatMap((f) => f.services!))] };
-  }
-  return {};
+  const services = [...new Set(filters.flatMap((f) => f.services ?? []))];
+  if (services.length > 0) return { services };
+  const f = filters[0];
+  if (!f) return {};
+  return {
+    ...(f.name !== undefined ? { name: f.name } : {}),
+    ...(f.namePrefix !== undefined ? { namePrefix: f.namePrefix } : {}),
+  };
 }
 
 /** Ask the operator to pick a device. Must run inside a user gesture. */
