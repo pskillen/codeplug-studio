@@ -217,3 +217,31 @@ describe('classifyWriteError over Bluetooth', () => {
     expect(outcome.code).toBe('linkAuth');
   });
 });
+
+describe('classifyWriteError, Bluetooth Write', () => {
+  it('a chooser cancel while connecting says to press Read & write again', () => {
+    const err = new Error('cancelled');
+    err.name = 'NotFoundError';
+    const outcome = classifyWriteError(err, ctx({ phase: 'connect', link: 'ble' }));
+    expect(outcome.kind).toBe('cancelled');
+    expect(outcome.message).toBe(
+      'No radio chosen, so nothing happened. Press Read & write to choose again.',
+    );
+  });
+
+  it('a drop after transmit may hold part of the write and advises Write again', () => {
+    const outcome = classifyWriteError(
+      new RadioClosedError(),
+      ctx({ phase: 'write', link: 'ble', transmitStarted: true }),
+    );
+    expect(outcome.kind).toBe('error');
+    expect(outcome.retry).toBe('rewrite');
+    expect(outcome.sent).toBe('may-hold-part');
+    expect(outcome.message).toContain('The Bluetooth link dropped during the write');
+    const serial = classifyWriteError(
+      new RadioClosedError(),
+      ctx({ phase: 'write', transmitStarted: true }),
+    );
+    expect(serial.message).toBe('Serial pipe closed unexpectedly.');
+  });
+});

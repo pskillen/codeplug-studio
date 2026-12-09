@@ -55,7 +55,9 @@ function errShape(err: unknown): ErrShape | null {
 
 function cancelledMessage(ctx: WriteErrorContext, err: ErrShape | null): string {
   if (ctx.link === 'ble' && err?.name === 'NotFoundError') {
-    return 'No radio chosen, so nothing happened.';
+    return ctx.phase === 'connect'
+      ? 'No radio chosen, so nothing happened. Press Read & write to choose again.'
+      : 'No radio chosen, so nothing happened.';
   }
   if (ctx.phase === 'connect' && err?.name === 'NotFoundError') {
     return 'No port chosen, so nothing happened. Press Read & write to choose again.';
@@ -103,6 +105,23 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
     } else if (e?.name === 'RadioLinkAuthError') {
       message = 'The radio wants pairing first.';
     }
+  }
+
+  if (
+    ctx.link === 'ble' &&
+    ctx.transmitStarted &&
+    !ctx.userCancelled &&
+    e?.name === 'RadioClosedError'
+  ) {
+    return {
+      kind: 'error',
+      retry: 'rewrite',
+      sent: 'may-hold-part',
+      message:
+        'The Bluetooth link dropped during the write. The radio holds part of the new codeplug and restarts in a few seconds. Move closer and press Write again: a new Write rewrites every block. Or restore your backup.',
+      debugText: e?.debugText?.trim() ? e.debugText : fallbackDebugText(err, ctx, message),
+      code: e?.code ?? e?.name ?? 'unknown',
+    };
   }
 
   if (ctx.userCancelled && ctx.transmitStarted) {

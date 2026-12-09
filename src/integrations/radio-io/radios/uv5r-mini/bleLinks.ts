@@ -24,8 +24,13 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   pairing: 'none',
   writeFrameBytes: 0x80, // W payload size for Write and Restore (clone and zone table)
   ackTimeoutMs: 1500,
+  // An estimate (262 frames of 132 bytes, 20-byte chunks, 30 ms apart); gate A2 measures it.
+  nominalBytesPerSecond: 500,
   connectHint:
     'On the radio: Menu › Wireless Cps › On. Your browser then lists nearby radios; a UV-5R Mini shows as walkie-talkie.',
+  doneNote:
+    "Wireless Cps is still on. Anyone nearby can program the radio while it's on; turn it off in the radio's menu when you're done.",
+  restoreReviewNote: 'Wireless Cps is kept on, so you can reach this radio over Bluetooth again.',
   readNote:
     "Over Bluetooth, Studio can't see the MM9PDY firmware report yet, so it recognises MM9PDY only by its zone table. If this radio runs MM9PDY with no zones, change the build's target after reading.",
   prodDisabled: true, // cleared after the owner's bench gates

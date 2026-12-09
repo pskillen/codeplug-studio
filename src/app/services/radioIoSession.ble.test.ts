@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import * as radioIo from '@integrations/radio-io/index.ts';
-import { RadioTimeoutError } from '@integrations/radio-io/kit/errors.ts';
+import { RadioClosedError, RadioTimeoutError } from '@integrations/radio-io/kit/errors.ts';
 import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import { UV5R_MINI_FFE0_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
 import { FAKE_DEVICE } from '@integrations/radio-io/transport/ble/__fixtures__/fakeGattBackend.ts';
@@ -9,7 +9,10 @@ import {
   capturedViaForPipe,
   grantRadioLink,
   hydrationCapturedViaForPipe,
+  openRadioSessionAfterRestart,
   openRadioSessionForEgress,
+  BLE_RESTART_RETRY_MS,
+  BLE_RESTART_WAIT_MS,
 } from './radioIoSession.ts';
 import { resolveRadioBleChoiceGate } from './radioLinkGate.ts';
 
@@ -115,5 +118,90 @@ describe('resolveRadioBleChoiceGate', () => {
         { buildEnv: 'prod', developerMode: false },
       ),
     ).toBe('allowed');
+  });
+});
+
+describe('openRadioSessionAfterRestart', () => {
+  const grant = { transport: 'ble' as const, device: FAKE_DEVICE, specs: SPECS };
+  const { egress } = newRadioBuildForProfile('p1', 'radio-io-uv5r-mini');
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function stubOpen(connect: () => Promise<void>) {
+    const openSpy = vi
+      .spyOn(radioIo, 'openBleLink')
+      .mockImplementation(async () => fakePipe() as never);
+    vi.spyOn(radioIo, 'listDescriptorsForProfile').mockReturnValue([
+      { ...UV5R_MINI_DESCRIPTOR, protocolFactory: () => ({ connect }) as never },
+    ]);
+    return openSpy;
+  }
+
+  it('retries while the radio restarts, reports the wait, then succeeds', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const openSpy = stubOpen(async () => {
+      calls += 1;
+      if (calls < 3) throw new RadioClosedError();
+    });
+    const onProgress = vi.fn();
+    const result = await (async () => {
+      const p = openRadioSessionAfterRestart(egress, grant, { purpose: 'read', onProgress });
+      await vi.advanceTimersByTimeAsync(BLE_RESTART_RETRY_MS * 2);
+      return p;
+    })();
+    expect(result.session).toBeTruthy();
+    expect(openSpy).toHaveBeenCalledTimes(3);
+    expect(onProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ waiting: true, max: 20, msg: 'Waiting for the radio to restart…' }),
+    );
+  });
+
+  it('gives up after the wait and throws the last error', async () => {
+    vi.useFakeTimers();
+    stubOpen(async () => {
+      throw new RadioTimeoutError('still down');
+    });
+    const p = openRadioSessionAfterRestart(egress, grant, { purpose: 'read' });
+    const settled = expect(p).rejects.toThrow('still down');
+    await vi.advanceTimersByTimeAsync(BLE_RESTART_WAIT_MS + BLE_RESTART_RETRY_MS);
+    await settled;
+  });
+
+  it('does not retry an error that is not a restart symptom, and abort stops the wait', async () => {
+    const openSpy = stubOpen(async () => {
+      throw new Error('bad');
+    });
+    await expect(openRadioSessionAfterRestart(egress, grant, {})).rejects.toThrow('bad');
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    stubOpen(async () => {
+      throw new RadioClosedError();
+    });
+    const ac = new AbortController();
+    const p = openRadioSessionAfterRestart(egress, grant, { signal: ac.signal });
+    const settled = expect(p).rejects.toBeDefined();
+    await vi.advanceTimersByTimeAsync(10);
+    ac.abort();
+    await settled;
+  });
+
+  it('a serial grant opens once through the normal path', async () => {
+    const connect = vi.fn(async () => undefined);
+    vi.spyOn(radioIo, 'listDescriptorsForProfile').mockReturnValue([
+      { ...UV5R_MINI_DESCRIPTOR, protocolFactory: () => ({ connect }) as never },
+    ]);
+    const openSerial = vi
+      .spyOn(radioIo, 'openWebSerialPipe')
+      .mockResolvedValue(fakePipe() as never);
+    await openRadioSessionAfterRestart(
+      egress,
+      { transport: 'web', port: {} as never },
+      { purpose: 'read' },
+    );
+    expect(openSerial).toHaveBeenCalledTimes(1);
   });
 });

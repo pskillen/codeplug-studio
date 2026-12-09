@@ -134,3 +134,36 @@ describe('radioWriteEnvGate', () => {
     expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toMatch(/file export/i);
   });
 });
+
+describe('Bluetooth Write gate', () => {
+  const spec = { prodWriteDisabled: true as const };
+
+  it('hides Bluetooth Write on prod, allows it with developer mode and on other builds', () => {
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, false, spec)).toBe(
+      'hidden',
+    );
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, true, spec)).toBe(
+      'allowed',
+    );
+    for (const env of ['next', 'dev', 'staging', 'local']) {
+      expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, env, undefined, false, spec)).toBe(
+        'allowed',
+      );
+    }
+  });
+
+  it('is unchanged with no spec and has no native-app exemption', () => {
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, false)).toBe('allowed');
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, false, spec)).toBe(
+      'hidden',
+    );
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(false);
+  });
+
+  it('the prod message does not say serial', () => {
+    expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toBe(
+      'Direct Write to this radio is disabled on the production site. Use the radio target file export route instead.',
+    );
+  });
+});

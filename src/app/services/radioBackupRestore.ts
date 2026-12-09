@@ -26,6 +26,7 @@ import {
   type RadioSentState,
 } from '@integrations/radio-io/kit/errors.ts';
 import { readAtD890ConnectedRadioIdentity } from './radioIoSession.ts';
+import type { BleLinkSpec } from '@integrations/radio-io/transport/ble/bleLinkSpec.ts';
 import { resolveRadioWriteGate } from './radioWriteEnvGate.ts';
 export * from './radioBackupRead.ts';
 
@@ -113,8 +114,9 @@ export function isRestoreHiddenForProfile(
   descriptor: RadioDescriptor | undefined,
   profileId: string | undefined,
   buildEnv?: string,
+  linkSpec?: Pick<BleLinkSpec, 'prodWriteDisabled'>,
 ): boolean {
-  return resolveRadioWriteGate(descriptor, buildEnv, profileId) === 'hidden';
+  return resolveRadioWriteGate(descriptor, buildEnv, profileId, undefined, linkSpec) === 'hidden';
 }
 
 /**
@@ -226,8 +228,22 @@ export async function restoreRadioBackup(
     );
   }
   if (
-    opts?.profileId !== undefined &&
-    isRestoreHiddenForProfile(session.descriptor, opts.profileId, opts.buildEnv)
+    (opts?.profileId !== undefined &&
+      isRestoreHiddenForProfile(
+        session.descriptor,
+        opts.profileId,
+        opts.buildEnv,
+        session.pipe.link?.kind === 'ble' ? session.pipe.link.spec : undefined,
+      )) ||
+    // Defence behind the hidden UI: a Bluetooth link whose spec hides Write hides Restore too.
+    (session.pipe.link?.kind === 'ble' &&
+      resolveRadioWriteGate(
+        session.descriptor,
+        opts?.buildEnv,
+        undefined,
+        undefined,
+        session.pipe.link.spec,
+      ) === 'hidden')
   ) {
     throw new RadioRestoreError('prod-disabled', RADIO_RESTORE_PROD_DISABLED_MESSAGE);
   }
