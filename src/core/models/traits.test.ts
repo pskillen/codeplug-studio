@@ -154,6 +154,17 @@ describe('trait profiles', () => {
     expect(profile?.traits).not.toContain(BuildCapabilityTrait.FlatMemoryList);
   });
 
+  it('registers radio-io-uv5r-mini-open with its own zone traits, not a flat list', () => {
+    const profile = traitProfileFor('radio-io-uv5r-mini-open');
+    expect(profile?.traits).toEqual([
+      BuildCapabilityTrait.ZoneGrouping,
+      BuildCapabilityTrait.ZoneAsScanList,
+      BuildCapabilityTrait.PerChannelScanFlag,
+      BuildCapabilityTrait.ZoneScanSet,
+    ]);
+    expect(profile?.traits).not.toContain(BuildCapabilityTrait.FlatMemoryList);
+  });
+
   it('registers radio-io-at-d890uv-mm9pdy without m×n or dedicated scan lists', () => {
     const profile = traitProfileFor('radio-io-at-d890uv-mm9pdy');
     expect(profile?.formatId).toBe('radio-io');
@@ -268,6 +279,7 @@ describe('trait profiles', () => {
       'radio-io-uv21',
       'radio-io-uv5r-mini',
       'radio-io-uv5r-mini-mm9pdy',
+      'radio-io-uv5r-mini-open',
       'radiofoundry-dm1701',
       'radiofoundry-dm32uv',
       'radiofoundry-md9600',

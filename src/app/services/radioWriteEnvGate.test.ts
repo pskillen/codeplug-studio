@@ -86,6 +86,18 @@ describe('radioWriteEnvGate', () => {
     }
   });
 
+  it('hides UV-5R Mini Open Write on prod until bench-tested; allowed elsewhere or with developer mode', () => {
+    const open = 'radio-io-uv5r-mini-open';
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', open)).toBe('hidden');
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', open, true)).toBe('allowed');
+    for (const env of ['next', 'dev', 'staging', 'local']) {
+      expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, env, open)).toBe('allowed');
+    }
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', 'radio-io-uv5r-mini-mm9pdy')).toBe(
+      'allowed',
+    );
+  });
+
   it('allows write on native platforms even in prod', () => {
     vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
     const gated = { prodWriteDisabled: true as const };

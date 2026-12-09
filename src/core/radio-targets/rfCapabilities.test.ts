@@ -13,6 +13,15 @@ describe('getRadioRfCapabilities', () => {
     });
   });
 
+  it('gives Open-UV5R-Mini its own copy of the stock Mini ranges', () => {
+    const open = getRadioRfCapabilities('baofeng-uv5r-mini-open');
+    const stock = getRadioRfCapabilities('baofeng-uv5r-mini');
+    expect(open?.radioTargetId).toBe('baofeng-uv5r-mini-open');
+    expect(open?.supportedModes).toEqual(['fm', 'am']);
+    expect(open?.frequencyRanges).toEqual(stock?.frequencyRanges);
+    expect(open?.frequencyRanges).not.toBe(stock?.frequencyRanges);
+  });
+
   it('keeps the DM-32UV RadioFoundry RF row', () => {
     expect(getRadioRfCapabilities('baofeng-dm32uv-radiofoundry')).toEqual({
       radioTargetId: 'baofeng-dm32uv-radiofoundry',

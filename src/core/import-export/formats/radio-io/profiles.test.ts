@@ -3,6 +3,7 @@ import { getProfileExportLimits } from '../../profileExportLimits.ts';
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { DM32UV_LIMITS } from '@core/radios/baofeng/dm-32uv/limits.ts';
 import { DM32UV_RADIOFOUNDRY_LIMITS } from '@core/radios/baofeng/dm-32uv-radiofoundry/limits.ts';
+import { UV5R_MINI_LIMITS } from '@core/radios/baofeng/uv-5r-mini/limits.ts';
 import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
 import { RT95_LIMITS } from '@core/radios/retevis/rt95/limits.ts';
 import { OPENGD77_FAMILY_LIMITS } from '@core/radios/opengd77/limits.ts';
@@ -13,6 +14,10 @@ import {
   getRadioIoProfile,
   isFlatMemoryStockRadioIoProfileId,
   isMm9pdyRt95RadioIoProfileId,
+  isMm9pdyUv5rMiniProfileId,
+  isOpenUv5rMiniProfileId,
+  isUv5rMiniRadioIoProfileId,
+  uv5rMiniProfileWritesZoneTable,
   isRadioIoAtD890uvProfile,
   isRt95RadioIoProfileId,
   isRadioIoDm32uvProfile,
@@ -21,6 +26,29 @@ import {
 } from './profiles.ts';
 
 describe('radio-io profiles', () => {
+  it.each([
+    ['radio-io-uv5r-mini', false, false, false],
+    ['radio-io-uv5r-mini-mm9pdy', true, false, true],
+    ['radio-io-uv5r-mini-open', false, true, true],
+    ['radio-io-uv21', false, false, false],
+  ])('UV-5R Mini predicates for %s', (id, mm9pdy, open, zones) => {
+    expect(isMm9pdyUv5rMiniProfileId(id)).toBe(mm9pdy);
+    expect(isOpenUv5rMiniProfileId(id)).toBe(open);
+    expect(uv5rMiniProfileWritesZoneTable(id)).toBe(zones);
+  });
+
+  it('declares the Open-UV5R-Mini profile with its own zone caps and no stock spread', () => {
+    const p = getRadioIoProfile('radio-io-uv5r-mini-open');
+    expect(isUv5rMiniRadioIoProfileId(p.id)).toBe(true);
+    expect(p).toMatchObject({
+      maxMemorySlots: 999,
+      nameLimit: 12,
+      maxZones: UV5R_MINI_LIMITS.ZONE_MAX,
+      zoneNameLimit: UV5R_MINI_LIMITS.ZONE_NAME_LENGTH,
+    });
+    expect(p).not.toBe(getRadioIoProfile('radio-io-uv5r-mini-mm9pdy'));
+  });
+
   it.each([
     ['radio-io-uv5r-mini', true],
     ['radio-io-uv21', true],

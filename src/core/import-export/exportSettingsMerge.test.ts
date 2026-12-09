@@ -56,6 +56,13 @@ describe('mergeExportOptions', () => {
     expect(getFormatExportDefaults('radio-io', 'radio-io-at-d890uv').expandRxGroupLists).toBe(true);
   });
 
+  it('getFormatExportDefaults gives Open-UV5R-Mini its own zone-friendly defaults', () => {
+    const defaults = getFormatExportDefaults('radio-io', 'radio-io-uv5r-mini-open');
+    expect(defaults.exportScratchChannels).toBe(false);
+    expect(defaults.exportZoneDerivedScanLists).toBe(false);
+    expect(defaults).not.toBe(getFormatExportDefaults('radio-io', 'radio-io-uv5r-mini-mm9pdy'));
+  });
+
   it('getFormatExportDefaults keeps the RT95 MM9PDY profile flat: no m×n, scratch or zone scans', () => {
     const defaults = getFormatExportDefaults('radio-io', 'radio-io-rt95-mm9pdy');
     expect(defaults.defaultScanInclusion).toBe('scan');

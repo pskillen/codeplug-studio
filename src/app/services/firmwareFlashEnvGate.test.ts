@@ -318,6 +318,11 @@ describe('radioTargetIdsForFirmwareRadio', () => {
       'baofeng-dm32uv',
       'baofeng-dm32uv-mm9pdy',
     ]);
+    expect(radioTargetIdsForFirmwareRadio('baofeng-uv5rmini')).toEqual([
+      'baofeng-uv5r-mini',
+      'baofeng-uv5r-mini-mm9pdy',
+      'baofeng-uv5r-mini-open',
+    ]);
     expect(radioTargetIdsForFirmwareRadio('anytone-at-d890uv')).toContain('anytone-at-d890uv');
   });
 });

@@ -19,6 +19,7 @@ Handheld analogue FM/AM radio (UV-17Pro lineage). Studio targets it via CHIRP CS
 | ---------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web Serial | `radio-io-uv5r-mini`        | Direct radio egress; PROGRAM+R/W ([#617](https://github.com/pskillen/codeplug-studio/issues/617), [#655](https://github.com/pskillen/codeplug-studio/issues/655), [#675](https://github.com/pskillen/codeplug-studio/issues/675)) |
 | Web Serial | `radio-io-uv5r-mini-mm9pdy` | MM9PDY modded firmware: zones ([mm9pdy-data.md](mm9pdy-data.md)); `baofeng-uv5r-mini-mm9pdy` radio target; needs the MM9PDY firmware for zones                                                                                    |
+| Web Serial | `radio-io-uv5r-mini-open`   | Open-UV5R-Mini firmware: zones ([open-uv5r-mini.md](open-uv5r-mini.md)); `baofeng-uv5r-mini-open` radio target; Write hidden on prod until bench-tested                                                                           |
 | CHIRP CSV  | `chirp-uv5r`                | Generic CSV watt strings                                                                                                                                                                                                          |
 | NeonPlug   | `neonplug-uv5rmini`         | Binary / ZIP interchange                                                                                                                                                                                                          |
 
@@ -39,6 +40,7 @@ Handheld analogue FM/AM radio (UV-17Pro lineage). Studio targets it via CHIRP CS
 | [firmware.md](firmware.md)                   | Stock `.ufw` pin, release patch format and what Studio checks                                                           |
 | [read-into-library.md](read-into-library.md) | Read into library: firmware detection, zones, what a read drops                                                         |
 | [mm9pdy-data.md](mm9pdy-data.md)             | MM9PDY zones and scan sets: where they live, write rules, code                                                          |
+| [open-uv5r-mini.md](open-uv5r-mini.md)       | Open-UV5R-Mini target: profile id, traits, prod gate, byte `0x22`                                                       |
 
 ## Adapter wire (files)
 

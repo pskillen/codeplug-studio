@@ -54,6 +54,23 @@ describe('radio target catalog', () => {
     expect(radioTargetIdForProfile('radio-io-uv5r-mini-mm9pdy')).toBe('baofeng-uv5r-mini-mm9pdy');
   });
 
+  it('lists the Open-UV5R-Mini target with zones, Web Serial only', () => {
+    const open = radioTargetFor('baofeng-uv5r-mini-open');
+    expect(open?.label).toBe('Baofeng UV-5R Mini (Open-UV5R-Mini)');
+    expect(open?.modelId).toBe('baofeng-uv5r-mini');
+    expect(open?.firmwareId).toBe('open-uv5r-mini');
+    expect(open?.compatibleEgress.map((e) => e.profileId)).toEqual(['radio-io-uv5r-mini-open']);
+    expect(open?.compatibleEgress.map((e) => e.kind)).toEqual(['web-serial']);
+    expect(traitsForRadioTarget('baofeng-uv5r-mini-open')).toEqual([
+      BuildCapabilityTrait.ZoneGrouping,
+      BuildCapabilityTrait.ZoneAsScanList,
+      BuildCapabilityTrait.PerChannelScanFlag,
+      BuildCapabilityTrait.ZoneScanSet,
+    ]);
+    expect(radioTargetIdForProfile('radio-io-uv5r-mini-open')).toBe('baofeng-uv5r-mini-open');
+    expect(hasZoneScanSet('baofeng-uv5r-mini-open')).toBe(true);
+  });
+
   it('lists UV-5R Mini with Web Serial, NeonPlug, and CHIRP egress', () => {
     const mini = radioTargetFor('baofeng-uv5r-mini');
     expect(mini).toBeDefined();

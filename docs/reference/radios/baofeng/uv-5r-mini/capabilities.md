@@ -38,6 +38,12 @@ The `baofeng-uv5r-mini-mm9pdy` target (profile `radio-io-uv5r-mini-mm9pdy`) keep
 per-channel scan flag and adds **zone grouping** and **zone as scan list**: up to 24 zones of 12 characters, a channel
 in any number of zones. See [mm9pdy-data.md](mm9pdy-data.md).
 
+### Open-UV5R-Mini
+
+The `baofeng-uv5r-mini-open` target (profile `radio-io-uv5r-mini-open`) has its own copy of the same traits: zone grouping,
+zone as scan list, per-channel scan flag and zone scan sets, with channels numbered in zone order. See
+[open-uv5r-mini.md](open-uv5r-mini.md).
+
 ### Web Serial Write — scan bit
 
 Binary Web Serial Write maps **effective** scan inclusion (build override → library `scanInclusion` → `exportSettings.defaultScanInclusion` → radio-io format default) to channel record byte `15` bit 2 (`scan` = participate). Same resolution as CHIRP `Skip` and NeonPlug file `scanAdd` — see [scan-inclusion.md](../../../scan-inclusion.md). Shipped [#696](https://github.com/pskillen/codeplug-studio/issues/696); NeonPlug UV-5R default aligned [#806](https://github.com/pskillen/codeplug-studio/issues/806).

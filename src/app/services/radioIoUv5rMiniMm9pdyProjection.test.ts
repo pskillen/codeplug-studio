@@ -261,8 +261,9 @@ describe('UV-5R Mini MM9PDY projection', () => {
 function writeProjection(
   library: LibrarySlice,
   tweak?: (b: ReturnType<typeof newRadioBuildForProfile>['build']) => void,
+  profileId: string = MM,
 ) {
-  const { build, egress } = newRadioBuildForProfile('p1', MM);
+  const { build, egress } = newRadioBuildForProfile('p1', profileId);
   build.layout = { sections: [seedZoneGroupingFromLibrary(library)] };
   tweak?.(build);
   const assembled = assemble(build, library, {
@@ -278,6 +279,25 @@ function writeProjection(
     texts: projection.warnings.map(formatExportWarning),
   };
 }
+
+describe('UV-5R Mini Open Write projection wiring', () => {
+  it('numbers channels in zone order and writes zones, the same as the MM9PDY target', () => {
+    const library = lib(
+      [ch('a', 'Alpha', 145.5), ch('b', 'Bravo', 145.6), ch('c', 'Charlie', 145.7)],
+      [zone('z1', 'First', ['c', 'a']), zone('z2', 'Second', ['a', 'b'])],
+    );
+    const open = writeProjection(library, undefined, 'radio-io-uv5r-mini-open');
+    const mm = writeProjection(library);
+    expect(open.projection.numbersBySourceChannelId.get('c')).toEqual([1]);
+    expect(open.projection.numbersBySourceChannelId.get('a')).toEqual([2]);
+    expect(open.projection.numbersBySourceChannelId.get('b')).toEqual([3]);
+    expect(open.projection.organisation.writeUv5rMiniZones).toBe(true);
+    expect(open.projection.organisation.zones).toEqual(mm.projection.organisation.zones);
+    expect([...open.projection.numbersBySourceChannelId]).toEqual([
+      ...mm.projection.numbersBySourceChannelId,
+    ]);
+  });
+});
 
 describe('UV-5R Mini MM9PDY Write projection wiring', () => {
   it('numbers channels in zone order, sets the flag, and encodes zones at those numbers', () => {

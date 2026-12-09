@@ -41,6 +41,7 @@ describe('formatProfiles', () => {
     expect(profiles.map((p) => p.profileId)).toEqual([
       'radio-io-uv5r-mini',
       'radio-io-uv5r-mini-mm9pdy',
+      'radio-io-uv5r-mini-open',
       'radio-io-uv21',
       'radio-io-rt95',
       'radio-io-rt95-mm9pdy',
@@ -66,9 +67,11 @@ describe('formatProfiles', () => {
     expect(profiles[1]?.nameLimit).toBe(12);
     expect(profiles[1]?.maxChannels).toBe(999);
     expect(profiles[2]?.nameLimit).toBe(12);
-    expect(profiles[2]?.maxChannels).toBe(1000);
-    expect(profiles[6]?.nameLimit).toBe(16);
-    expect(profiles[6]?.maxChannels).toBe(4000);
+    expect(profiles[2]?.maxChannels).toBe(999);
+    expect(profiles[3]?.nameLimit).toBe(12);
+    expect(profiles[3]?.maxChannels).toBe(1000);
+    expect(profiles[7]?.nameLimit).toBe(16);
+    expect(profiles[7]?.maxChannels).toBe(4000);
   });
 
   it('returns wire hint for OpenGD77 and CHIRP profiles', () => {

@@ -9,7 +9,7 @@ import { UV5R_MINI_MODEL_ID } from './descriptor.ts';
 import { createUv5rMiniProtocol } from './protocol.ts';
 
 describe('UV-5R Mini descriptor / registry', () => {
-  it('registers Mini with the stock and MM9PDY Direct radio profiles only', () => {
+  it('registers Mini with the stock, MM9PDY and Open Direct radio profiles only', () => {
     const list = listRadioDescriptors();
     expect(list.some((d) => d.modelIds.includes(UV5R_MINI_MODEL_ID))).toBe(true);
     const d = getRadioDescriptor(UV5R_MINI_MODEL_ID);
@@ -20,9 +20,12 @@ describe('UV-5R Mini descriptor / registry', () => {
     expect(d?.compatibleProfiles).toEqual([
       { formatId: 'radio-io', profileId: 'radio-io-uv5r-mini' },
       { formatId: 'radio-io', profileId: 'radio-io-uv5r-mini-mm9pdy' },
+      { formatId: 'radio-io', profileId: 'radio-io-uv5r-mini-open', prodWriteDisabled: true },
     ]);
     for (const profile of d?.compatibleProfiles ?? []) {
-      expect(profile.prodWriteDisabled).toBeUndefined();
+      expect(profile.prodWriteDisabled).toBe(
+        profile.profileId === 'radio-io-uv5r-mini-open' ? true : undefined,
+      );
     }
     expect(d?.prodWriteDisabled).toBeUndefined();
     expect(listDescriptorsForProfile('radio-io', 'radio-io-uv5r-mini')).toHaveLength(1);

@@ -39,6 +39,7 @@ describe('radio model catalog', () => {
     expect(firmwareVariantFor('baofeng-dm32uv', 'mm9pdy')?.kind).toBe('mod');
     expect(firmwareVariantFor('baofeng-dm32uv', 'radiofoundry')?.kind).toBe('open');
     expect(firmwareVariantFor('baofeng-dm1701', 'opengd77')?.kind).toBe('open');
+    expect(firmwareVariantFor('baofeng-uv5r-mini', 'open-uv5r-mini')?.kind).toBe('open');
   });
 });
 
@@ -47,6 +48,9 @@ describe('target labels', () => {
     expect(radioTargetDisplayLabel('baofeng-dm32uv')).toBe('Baofeng DM-32UV');
     expect(radioTargetDisplayLabel('baofeng-dm32uv-mm9pdy')).toBe('Baofeng DM-32UV · MM9PDY');
     expect(radioTargetDisplayLabel('baofeng-dm1701')).toBe('Baofeng DM-1701 / RT-84 · OpenGD77');
+    expect(radioTargetDisplayLabel('baofeng-uv5r-mini-open')).toBe(
+      'Baofeng UV-5R Mini · Open-UV5R-Mini',
+    );
     expect(radioTargetDisplayLabel('nope')).toBe('nope');
   });
 
