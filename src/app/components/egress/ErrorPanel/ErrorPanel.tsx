@@ -17,6 +17,7 @@ export interface ErrorPanelProps {
 
 function titleForSent(sent: WriteErrorOutcome['sent']): string {
   if (sent === 'may-hold-part') return 'The write stopped part way';
+  if (sent === 'write-complete') return 'The write finished, but the check did not';
   if (sent === 'nothing-saved') return 'The write stopped; nothing was saved';
   return 'Nothing was written';
 }

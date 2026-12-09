@@ -50,7 +50,7 @@ The app orchestration (post-write prompt, debounced **Verify write** button, pro
 
 1. **Write to radio** completes; if `descriptor.writeVerify` is defined, staging (+ optional kept) snapshots persist to `sessionStorage`.
 2. The Write stepper's step 5 (**Restart & check**) offers **Check write** after `restartAfterEnd.seconds` when the descriptor declares it (D890 and OpenGD77: 20 s), or immediately when the radio does not restart. It is optional: **Skip and finish** clears the pending storage.
-3. Operator clicks **Check write** → new session (a new port prompt on the cable) → read-back compare. Over Bluetooth, Check write reuses the radio chosen for the Write (no second chooser) and waits up to 20 seconds for it to restart before it gives up. The Done step says whether the check passed, failed or was skipped, and **View check report** opens the **Write verify report** modal.
+3. Operator clicks **Check write** → new session (a new port prompt on the cable) → read-back compare. Over Bluetooth, Check write reuses the radio chosen for the Write (no second chooser) and waits up to 20 seconds for it to restart before it gives up. If Check write cannot reconnect (or is cancelled) the error says the write had finished and offers **Check write** again; it never says the codeplug is partial. The Done step says whether the check passed, failed or was skipped, and **View check report** opens the **Write verify report** modal.
 4. Closing the stepper from step 5 clears pending storage.
 
 Radios without `writeVerify` skip the prompt entirely.
