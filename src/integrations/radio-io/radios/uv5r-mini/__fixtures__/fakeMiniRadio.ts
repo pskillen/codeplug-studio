@@ -1,6 +1,6 @@
 /**
- * Fake UV-5R Mini over a 64 KiB external flash, for the MM9PDY Write, Backup and Restore tests. Acks every W and
- * answers R from flash. A W to a 4 KiB-aligned address erases that sector first, as the radio's clone handler does.
+ * Fake UV-5R Mini over a 64 KiB external flash, for the MM9PDY Write, Backup and Restore tests. Acks every W (storing
+ * as many payload bytes as its length byte says) and answers R from flash. A W to a 4 KiB-aligned address erases that sector first, as the radio's clone handler does.
  *
  * With `sessionDropMs` set it also models the clone session on `Date.now()` (use fake timers): the ident opens a
  * session, the radio ends it that long after the last byte it received, and outside a session it answers only an
@@ -64,7 +64,8 @@ export class FakeMiniRadio implements BytePipe {
     const addr = (data[1]! << 8) | data[2]!;
     if (data[0] === 0x57) {
       if (this.wAddresses().length > this.ackLimit) return;
-      const plain = uv17ProCrypt(data.subarray(4, 4 + layout.blockSize), layout.defaultEncrsym);
+      // The frame's length byte says how many payload bytes it carries (64 on the cable, 0x80 over Bluetooth).
+      const plain = uv17ProCrypt(data.subarray(4, 4 + data[3]!), layout.defaultEncrsym);
       if (addr % 0x1000 === 0) this.flash.fill(0xff, addr, addr + 0x1000);
       this.flash.set(plain, addr);
       if (addr === this.corruptAt) this.flash[addr + 5] ^= 0x01;
