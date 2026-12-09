@@ -249,6 +249,30 @@ describe('Backup tab link choice', () => {
     );
   });
 
+  it('cancel during the Bluetooth open closes what the open returns and shows no TypeError', async () => {
+    let finishOpen!: () => void;
+    let seenSignal: AbortSignal | undefined;
+    vi.mocked(openRadioSessionForEgress).mockImplementationOnce(
+      (_egress, opts) =>
+        new Promise((resolve) => {
+          seenSignal = opts?.signal;
+          finishOpen = () => resolve({ session, descriptor: {} } as never);
+        }),
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    const backup = screen.getByRole('button', { name: 'Backup radio' });
+    fireEvent.click(backup);
+    fireEvent.click(backup);
+    expect(openRadioSessionForEgress).toHaveBeenCalledTimes(1);
+    expect(seenSignal).toBeInstanceOf(AbortSignal);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    finishOpen();
+    await waitFor(() => expect(closeRadioSession).toHaveBeenCalledWith(session));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Backup radio' })).toBeEnabled());
+    expect(screen.queryByText(/TypeError|Cannot read/)).not.toBeInTheDocument();
+  });
+
   it('Backup radio over Bluetooth passes link ble and uses the Bluetooth wording on a drop', async () => {
     vi.mocked(openRadioSessionForEgress).mockRejectedValueOnce(new RadioClosedError());
     renderPage();
