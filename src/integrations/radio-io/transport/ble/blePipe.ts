@@ -93,8 +93,9 @@ export class BlePipe implements BytePipe {
           await this.conn.write(chunk, withResponse);
         } catch (err) {
           if (err instanceof RadioLinkAuthError) throw err;
-          if (this.closed) throw new RadioClosedError('Not connected.');
-          throw err;
+          // Any other GATT write failure means the link is gone: say so, and close the pipe.
+          this.markClosed();
+          throw new RadioClosedError('The Bluetooth link failed while writing.', { cause: err });
         }
         this.txBytesWritten += chunk.length;
       }
