@@ -265,7 +265,7 @@ describe('UV-5R Mini MM9PDY write safety', () => {
 
   it('the mm9pdy profile allows the stock spans plus 0xC000-0xCFC0 and nothing else, write and restore', () => {
     for (const operation of ['write', 'restore'] as const) {
-      const ctx = { profile: 'mm9pdy', operation } as const;
+      const ctx = { profile: 'mm9pdy', operation, frameBytes: 0x40, link: 'serial' } as const;
       const got = every64.filter((a) => allowed(a, ctx));
       expect(got).toEqual(every64.filter((a) => inSpans(a, MM9PDY_SPANS)));
       expect(got.filter((a) => a >= 0xc000)).toEqual(range(0xc000, 0x1000));
@@ -274,7 +274,7 @@ describe('UV-5R Mini MM9PDY write safety', () => {
 
   it('the stock profile is unchanged: the stock spans only', () => {
     for (const operation of ['write', 'restore'] as const) {
-      const ctx = { profile: 'stock', operation } as const;
+      const ctx = { profile: 'stock', operation, frameBytes: 0x40, link: 'serial' } as const;
       expect(every64.filter((a) => allowed(a, ctx))).toEqual(
         every64.filter((a) => inSpans(a, STOCK_SPANS)),
       );
@@ -283,10 +283,10 @@ describe('UV-5R Mini MM9PDY write safety', () => {
 
   it('never 0xF000 and up, never 0xE000-0xEFFF, never the log sectors beyond the stock frames', () => {
     const contexts: Uv5rMiniWriteContext[] = [
-      { profile: 'mm9pdy', operation: 'write' },
-      { profile: 'mm9pdy', operation: 'restore' },
-      { profile: 'stock', operation: 'write' },
-      { profile: 'stock', operation: 'restore' },
+      { profile: 'mm9pdy', operation: 'write', frameBytes: 0x40, link: 'serial' },
+      { profile: 'mm9pdy', operation: 'restore', frameBytes: 0x40, link: 'serial' },
+      { profile: 'stock', operation: 'write', frameBytes: 0x40, link: 'serial' },
+      { profile: 'stock', operation: 'restore', frameBytes: 0x40, link: 'serial' },
     ];
     for (const ctx of contexts) {
       for (const a of range(0xe000, 0x4000)) expect(allowed(a, ctx)).toBe(false);
@@ -358,7 +358,12 @@ describe('UV-5R Mini MM9PDY write safety', () => {
   });
 
   it('a Restore outside the spans is refused on the mm9pdy profile', () => {
-    const ctx = { profile: 'mm9pdy', operation: 'restore' } as const;
+    const ctx = {
+      profile: 'mm9pdy',
+      operation: 'restore',
+      frameBytes: 0x40,
+      link: 'serial',
+    } as const;
     for (const a of [0xb000, 0xd000, 0xe000, 0xf000, 0x8040, 0x9040, 0xa1c0, 0xbfc0]) {
       expect(() => assertUv5rMiniWriteAllowed(a, 0x40, ctx)).toThrow(Uv5rMiniWriteRefusedError);
     }
@@ -674,7 +679,12 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
         expect(f.address).toBeGreaterThanOrEqual(0xc000);
         expect(f.address).toBeLessThanOrEqual(0xcfc0);
         expect(f.bytes).toHaveLength(0x40);
-        assertUv5rMiniWriteAllowed(f.address, 0x40, { profile: 'mm9pdy', operation: 'restore' });
+        assertUv5rMiniWriteAllowed(f.address, 0x40, {
+          profile: 'mm9pdy',
+          operation: 'restore',
+          frameBytes: 0x40,
+          link: 'serial',
+        });
       }
     }
   });

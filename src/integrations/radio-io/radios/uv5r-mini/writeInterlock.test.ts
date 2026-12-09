@@ -6,7 +6,12 @@ import {
   type Uv5rMiniWriteContext,
 } from './writeInterlock.ts';
 
-const ctx: Uv5rMiniWriteContext = { profile: 'stock', operation: 'write' };
+const ctx: Uv5rMiniWriteContext = {
+  profile: 'stock',
+  operation: 'write',
+  frameBytes: 0x40,
+  link: 'serial',
+};
 
 function refused(address: number, length = 0x40, c: Uv5rMiniWriteContext = ctx): void {
   expect(() => assertUv5rMiniWriteAllowed(address, length, c)).toThrow(Uv5rMiniWriteRefusedError);
@@ -70,8 +75,13 @@ describe('assertUv5rMiniWriteAllowed', () => {
   });
 
   describe('the MM9PDY zone table sector 0xC000-0xCFFF', () => {
-    const mm = { profile: 'mm9pdy', operation: 'write' } as const;
-    const stockRestore = { profile: 'stock', operation: 'restore' } as const;
+    const mm = { profile: 'mm9pdy', operation: 'write', frameBytes: 0x40, link: 'serial' } as const;
+    const stockRestore = {
+      profile: 'stock',
+      operation: 'restore',
+      frameBytes: 0x40,
+      link: 'serial',
+    } as const;
 
     it('is allowed on mm9pdy at both edges and in between', () => {
       for (const a of [0xc000, 0xc040, 0xc200, 0xc400, 0xcfc0]) {
@@ -101,9 +111,9 @@ describe('assertUv5rMiniWriteAllowed', () => {
 
   it('refuses the same ranges on the mm9pdy profile and for restore', () => {
     for (const c of [
-      { profile: 'mm9pdy', operation: 'write' },
-      { profile: 'stock', operation: 'restore' },
-      { profile: 'mm9pdy', operation: 'restore' },
+      { profile: 'mm9pdy', operation: 'write', frameBytes: 0x40, link: 'serial' },
+      { profile: 'stock', operation: 'restore', frameBytes: 0x40, link: 'serial' },
+      { profile: 'mm9pdy', operation: 'restore', frameBytes: 0x40, link: 'serial' },
     ] as const) {
       refused(0xb000, 0x40, c);
       refused(0xd000, 0x40, c);

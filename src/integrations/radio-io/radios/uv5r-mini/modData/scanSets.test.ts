@@ -47,6 +47,8 @@ describe('MMZS golden vectors', () => {
           assertUv5rMiniWriteAllowed(frame.address, frame.bytes.length, {
             profile: 'mm9pdy',
             operation: 'write',
+            frameBytes: 0x40,
+            link: 'serial',
           }),
         ).not.toThrow();
         expect(frame.address).toBeLessThan(0xd000);
