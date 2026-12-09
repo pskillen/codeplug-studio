@@ -130,6 +130,7 @@ export default function BuildRadioBackupPage() {
 
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const backupOpeningRef = useRef(false);
   const progressCoalescerRef = useRef<ProgressCoalescer | null>(null);
   useEffect(() => () => progressCoalescerRef.current?.cancel(), []);
   const fileResetRef = useRef<() => void>(null);
@@ -296,7 +297,12 @@ export default function BuildRadioBackupPage() {
   }
 
   async function handleBackupRadio() {
+    // A second click while the first open is still in flight (before `busy` re-renders) does nothing.
+    if (busy || backupOpeningRef.current) return;
+    backupOpeningRef.current = true;
     beginBusy();
+    // Captured before any await: a later cancel or finish nulls abortRef.
+    const { signal } = abortRef.current!;
     setPlan(descriptor ? planForOperation(descriptor, 'backup', {}) : undefined);
     try {
       const { session } = await openRadioSessionForEgress(radioEgress!, {
@@ -304,13 +310,17 @@ export default function BuildRadioBackupPage() {
         purpose: 'read',
         link: linkChoice.link,
         captureFactorySector: true,
+        signal,
       });
       sessionRef.current = session;
+      backupOpeningRef.current = false;
+      // Cancelled while opening: the catch below closes the session the open returned.
+      signal.throwIfAborted();
       setPlan(descriptor ? planForOperation(descriptor, 'backup', { session }) : undefined);
       setPhase('transfer');
       const result = await backupLiveRadioSession(session, {
         onProgress,
-        signal: abortRef.current!.signal,
+        signal,
         profileId,
         labels,
       });
@@ -326,6 +336,7 @@ export default function BuildRadioBackupPage() {
       applyBackupSession(result);
       setPhase('done');
     } catch (err) {
+      backupOpeningRef.current = false;
       setReadFailure(err);
       await releaseSession();
       setBusy(false);
