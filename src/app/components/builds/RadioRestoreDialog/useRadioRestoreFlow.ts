@@ -27,7 +27,11 @@ import {
   type WriteErrorPhase,
 } from '../../../services/egress/writeErrorOutcome.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
-import { closeRadioSession, openRadioSessionForEgress } from '../../../services/radioIoSession.ts';
+import {
+  closeRadioSession,
+  openRadioSessionForEgress,
+  type RadioLinkKind,
+} from '../../../services/radioIoSession.ts';
 import { createProgressCoalescer } from '../../../lib/progressCoalescer.ts';
 import { useRestartCountdown } from '../../radio-io/useRestartCountdown.ts';
 import {
@@ -68,6 +72,10 @@ export interface RestoreFlowView {
   restoreRows: WriteStageRow[];
   restartSecondsLeft: number;
   successNote?: string;
+  /** Over Bluetooth: what Review says about the link (the radio's `restoreReviewNote`). */
+  linkReviewNote?: string;
+  /** Over Bluetooth: what Done says about the link (the radio's `doneNote`). */
+  linkDoneNote?: string;
 }
 
 export interface RestoreFlowActions {
@@ -125,7 +133,7 @@ function preflightRowsForIdentity(
 export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   view: RestoreFlowView;
   actions: RestoreFlowActions;
-  open: (backup: RadioBackupSession, regionIds: readonly string[]) => void;
+  open: (backup: RadioBackupSession, regionIds: readonly string[], link?: RadioLinkKind) => void;
 } {
   const { egress, descriptor, profileId } = args;
   const shellOptions = useMemo(
@@ -133,6 +141,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     [egress, descriptor],
   );
   const restartWaitSeconds = shellOptions.restartAfterEndSeconds;
+  const bleSpec = descriptor?.bleLinks?.[0];
 
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<RestoreStep>('connect');
@@ -164,6 +173,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   const connectGenerationRef = useRef(0);
   const rangeMismatchRef = useRef(false);
   const regionIdsRef = useRef<readonly string[]>([]);
+  const linkRef = useRef<RadioLinkKind>('serial');
 
   useEffect(() => {
     rangeMismatchRef.current = rangeMismatch;
@@ -185,6 +195,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       radioLabel: descriptor?.label ?? 'radio',
       profileId,
       stage: progress?.stage,
+      link: linkRef.current,
       build: { version: __BUILD_VERSION__, env: __BUILD_ENV__ },
     };
   }
@@ -234,8 +245,10 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     const archive = backupRef.current;
     if (!archive) return;
     setPreflight({ status: 'checking', rows: [] });
+    // First await in the click: a Bluetooth chooser (granted inside openRadioSessionForEgress) keeps its activation.
     const { session } = await openRadioSessionForEgress(egress, {
       forcePortSelection: true,
+      link: linkRef.current,
       purpose: 'restore',
       signal,
     });
@@ -386,6 +399,10 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     restoreRows,
     restartSecondsLeft,
     successNote: shellOptions.successNote,
+    ...(linkRef.current === 'ble' && bleSpec?.restoreReviewNote
+      ? { linkReviewNote: bleSpec.restoreReviewNote }
+      : {}),
+    ...(linkRef.current === 'ble' && bleSpec?.doneNote ? { linkDoneNote: bleSpec.doneNote } : {}),
   };
 
   const actions: RestoreFlowActions = {
@@ -425,7 +442,12 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   return {
     view,
     actions,
-    open: (nextBackup: RadioBackupSession, initialRegionIds: readonly string[]) => {
+    open: (
+      nextBackup: RadioBackupSession,
+      initialRegionIds: readonly string[],
+      link: RadioLinkKind = 'serial',
+    ) => {
+      linkRef.current = link;
       backupRef.current = nextBackup;
       regionIdsRef.current = initialRegionIds;
       setBackup(nextBackup);

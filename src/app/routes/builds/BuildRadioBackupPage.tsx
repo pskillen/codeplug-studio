@@ -185,7 +185,15 @@ export default function BuildRadioBackupPage() {
   const readLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
   const supportsReadIntoLibrary =
     descriptor != null && descriptorSupportsReadIntoLibrary(descriptor);
-  const restoreProdHidden = isRestoreHiddenForProfile(descriptor, radioEgress.profileId);
+  // Restore follows the page's link choice; Vital and Safety stay on the cable.
+  const restoreLink: 'serial' | 'ble' = linkChoice.visible ? linkChoice.link : 'serial';
+  const restoreLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
+  const restoreProdHidden = isRestoreHiddenForProfile(
+    descriptor,
+    radioEgress.profileId,
+    undefined,
+    restoreLink === 'ble' ? linkChoice.spec : undefined,
+  );
   const restoreAvailable = descriptorSupportsRestore(descriptor) && !restoreProdHidden;
   const dm32Model = (descriptor?.modelIds ?? []).some((id) => /dm-?32/i.test(id));
   const d890Model = (descriptor?.modelIds ?? []).includes('AT-D890UV');
@@ -454,7 +462,7 @@ export default function BuildRadioBackupPage() {
 
   function handleOpenRestoreDialog(): void {
     if (!backup) return;
-    restoreFlow.open(backup, [...selectedRegionIds]);
+    restoreFlow.open(backup, [...selectedRegionIds], restoreLink);
   }
 
   async function handleOpenFile(file: File | null) {
@@ -599,7 +607,7 @@ export default function BuildRadioBackupPage() {
                   busy ||
                   restoreDialogOpen ||
                   restoreFlow.view.busy ||
-                  !serialOk ||
+                  !restoreLinkOk ||
                   !restoreAvailable ||
                   selectedRegionIds.size === 0
                 }

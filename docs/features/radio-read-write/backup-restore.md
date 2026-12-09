@@ -104,8 +104,9 @@ Still **per-build** because that is the only radio I/O door today (egress + desc
 ### Cable or Bluetooth
 
 For a radio with a Bluetooth link (the UV-5R Mini), the Backup tab shows **Connect with: Cable | Bluetooth** above
-**Backup radio** and **Read into library**. A choice that cannot work on this device is disabled with its reason. Only
-those two actions follow the choice; Restore, Vital and Safety backups stay on the cable. Start from my radio offers the
+**Backup radio** and **Read into library**. A choice that cannot work on this device is disabled with its reason. Restore follows the same choice (it
+keeps the radio's Wireless Cps on, so you can reach it over Bluetooth again; see the
+[UV-5R Mini protocol](../../reference/radios/baofeng/uv-5r-mini/protocol.md#bluetooth-le)). Vital and Safety backups stay on the cable. Start from my radio offers the
 same choice before **Connect and read**.
 
 ### Empty page

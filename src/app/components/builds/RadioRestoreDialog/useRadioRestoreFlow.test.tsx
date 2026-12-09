@@ -244,4 +244,49 @@ describe('useRadioRestoreFlow', () => {
     expect(restoreRadioBackup).not.toHaveBeenCalled();
     expect(result.current.view.open).toBe(false);
   });
+
+  it('Restore over Bluetooth opens with link ble, Review and Done carry the radio notes', async () => {
+    const bleDescriptor = {
+      ...DM32UV_DESCRIPTOR,
+      bleLinks: [
+        {
+          doneNote: 'Wireless Cps is still on.',
+          restoreReviewNote: 'Wireless Cps is kept on.',
+        },
+      ],
+    } as unknown as RadioDescriptor;
+    const { result } = renderHook(() =>
+      useRadioRestoreFlow({ egress, descriptor: bleDescriptor, profileId: egress.profileId }),
+    );
+    act(() => result.current.open(backupSession(manifest()), ['channels'], 'ble'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(vi.mocked(openRadioSessionForEgress).mock.calls[0]![1]).toMatchObject({
+      link: 'ble',
+      purpose: 'restore',
+    });
+    expect(result.current.view.step).toBe('review');
+    expect(result.current.view.linkReviewNote).toBe('Wireless Cps is kept on.');
+    act(() => result.current.actions.onRestore());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.view.step).toBe('done');
+    expect(result.current.view.linkDoneNote).toBe('Wireless Cps is still on.');
+  });
+
+  it('over the cable no Bluetooth notes show, and the link is serial', async () => {
+    const { result } = renderHook(() =>
+      useRadioRestoreFlow({ egress, descriptor: DM32UV_DESCRIPTOR, profileId: egress.profileId }),
+    );
+    act(() => result.current.open(backupSession(manifest()), ['channels']));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(vi.mocked(openRadioSessionForEgress).mock.calls[0]![1]).toMatchObject({
+      link: 'serial',
+    });
+    expect(result.current.view.linkReviewNote).toBeUndefined();
+  });
 });

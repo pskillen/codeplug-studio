@@ -14,12 +14,16 @@ Renders nothing for a radio without `bleLinks`, and on the prod build until deve
 | `disabled` | `boolean`              | Optional. Locks both options (a read is running)                   |
 | `children` | `ReactNode`            | Optional. Extra lines under the Bluetooth hint, e.g. the read note |
 
-## `useRadioLinkChoice(descriptor)` (`useRadioLinkChoice.ts`)
+## `useRadioLinkChoice(descriptor, opts?)` (`useRadioLinkChoice.ts`)
 
 Returns `{ visible, link, setLink, cable, bluetooth, spec, linkSupported }`. Availability is feature detection
 (`isRadioSerialSupported`, `isRadioBleSupported`), never the user agent. The default is the saved choice if it works
 here, else Cable if it works, else Bluetooth. When `visible` is false, `link` is `serial`. A pick is saved under
 `codeplug-studio:radioLink`.
+
+`opts.purpose` is `read` (default) or `write`. For `write`, `visible` also needs the Write gate (`resolveRadioWriteGate`
+with the link's spec, so `prodWriteDisabled`) to allow it; on prod without developer mode the Write dialog is
+cable-only. Shown on the Backup tab, Start from radio and the Write dialog (above **Read & write**).
 
 ## Usage
 
