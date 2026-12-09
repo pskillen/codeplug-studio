@@ -152,8 +152,8 @@ describe('UV-5R Mini write plan', () => {
       ...layout,
       memStarts: [0x0000, 0x9000, 0xd000],
       memSizes: [0x8040, 0x40, 0x40],
-      memTotal: 0x8080,
-      cloneBlockCount: 514,
+      memTotal: 0x80c0,
+      cloneBlockCount: 515,
     };
     const proto = new Uv17ProProtocol(bad);
     await proto.connect(pipe, { handshake: 'none' });
