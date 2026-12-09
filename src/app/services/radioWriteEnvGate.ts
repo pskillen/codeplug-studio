@@ -3,6 +3,7 @@
  * A thin wrapper over the one prod gate in `prodFeatureGate.ts` (#1650).
  */
 
+import type { BleLinkSpec } from '@integrations/radio-io/transport/ble/bleLinkSpec.ts';
 import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 import { isCapacitorSerialSupported } from '@integrations/radio-io/transport/featureDetect.ts';
 
@@ -26,6 +27,8 @@ export function resolveRadioWriteGate(
   buildEnv: string = __BUILD_ENV__,
   profileId?: string,
   developerMode?: boolean,
+  /** The Bluetooth link in play: its `prodWriteDisabled` hides Write over it on prod (no native-app exemption). */
+  linkSpec?: Pick<BleLinkSpec, 'prodWriteDisabled'>,
 ): RadioWriteGate {
   // Per-profile flag: no native-platform exemption (for a profile whose firmware is unreleased).
   const profileDisabled =
@@ -35,11 +38,15 @@ export function resolveRadioWriteGate(
     );
   const descriptorDisabled =
     descriptor?.prodWriteDisabled === true && !isCapacitorSerialSupported();
-  return resolveProdFeatureGate(profileDisabled || descriptorDisabled, { buildEnv, developerMode });
+  const linkDisabled = linkSpec?.prodWriteDisabled === true;
+  return resolveProdFeatureGate(profileDisabled || descriptorDisabled || linkDisabled, {
+    buildEnv,
+    developerMode,
+  });
 }
 
 export const RADIO_WRITE_PROD_DISABLED_MESSAGE =
-  'Direct serial Write to this radio is disabled on the production site. Use the radio target file export route instead.';
+  'Direct Write to this radio is disabled on the production site. Use the radio target file export route instead.';
 
 export function resolveRadioWriteProdDisabledMessage(profileId?: string): string {
   void profileId;
