@@ -1,6 +1,6 @@
 # UV-5R Mini full read (`/debug/uv5r-mini`)
 
-A read-only debug page for the Baofeng UV-5R Mini: one full clone read of `0x0000–0xFFFF` with a SHA-256 per span,
+A read-only debug page (one developer-mode exception: the [Bluetooth write probe](#bluetooth-write-probe)) for the Baofeng UV-5R Mini: one full clone read of `0x0000–0xFFFF` with a SHA-256 per span,
 the reads of this tab with a "download all" zip, a compare of two reads with a channel-level diff, a read-only calibration viewer and read-only settings and VFO views. It exists for checks that Backup can't
 make (Backup reads only the clone ranges up to `0xA1BF`): calibration unchanged, a round trip identical, back to stock.
 
@@ -13,7 +13,8 @@ The shared profile at `/debug/radios/uv-5r-mini/stock` also offers guarded captu
 
 ## Read only
 
-The page never writes to the radio and never offers a restore or write from a read. A read carries the radio's
+The page's read never writes to the radio, and the page never offers a restore or write from a read. The only write
+is the developer-mode [Bluetooth write probe](#bluetooth-write-probe), behind its own allow-list. A read carries the radio's
 calibration (`0xF000–0xFFFF`), which must never be written.
 
 This is enforced in code, not by the page's buttons. Every frame of the read goes through `Uv5rMiniReadOnlyPipe`,
@@ -40,6 +41,14 @@ Write through the pipe to show no `W` reaches the radio (`debugRead/fullRead.tes
   attached device matching it is used, through the flasher's seam (`grantFirmwareLinkPort`, `openFirmwareLinkPipe`).
   Raising DTR and RTS is the normal-mode line handling the codeplug Read uses on the Mini's cable without keying the
   radio; nothing in the read can key it, since the sender allows no frame but the clone handshake, `R` and `E`.
+- **Bluetooth:** where the Mini's Bluetooth link is offered (the **Connect with** choice beside **Full read**; on prod
+  only in developer mode, like every Bluetooth choice), the read goes over it instead: on the radio, Menu › Wireless
+  Cps › On; the chooser comes from the codeplug session (`grantRadioLink('ble', …)`) and the link opens once with
+  `openBleLink`, one attempt and no baud fallback. The same read-only pipe guards it. Captures record
+  `capturedVia` as `web-bluetooth` or `android-ble`.
+- **Gap between chunks (ms):** developer mode, Bluetooth chosen: the wait between the 20-byte Bluetooth writes, for the
+  read and the probe. It starts at the link's own gap (30 ms), is kept in the page only, and outside developer mode the
+  link's gap applies.
 - **Session:** the codeplug Read's handshake (`Uv5rMiniProtocol.connect`: settle, ident, `F`, `M` with the model
   check, the read cipher-select frame), then a 64-byte `R` at every address `0x0000–0xFFC0` (1024 reads), then `E`.
 - **Ident:** the `F` (16 bytes) and `M` (15 bytes) answers, shown as hex.
@@ -54,6 +63,33 @@ Write through the pipe to show no `W` reaches the radio (`debugRead/fullRead.tes
 | `0xC000–0xCFFF` | MM9PDY data     |
 | `0xE000–0xEFFF` | Reserved        |
 | `0xF000–0xFFFF` | Calibration     |
+
+## Bluetooth write probe
+
+Developer mode, Bluetooth chosen. A bench check of whether a stock Mini takes one 132-byte `W` frame (`0x80` payload)
+over Bluetooth, which the Bluetooth Write plan depends on. It reads the 128 bytes at `0x0080`, writes exactly those
+bytes back in one frame, times the ACK, reads them again and compares. It needs the box "I have a cable backup of this
+radio" ticked, and shows the ACK time, **Read-back matches** yes or no, and both 128-byte rows in hex when they differ.
+
+`0x0080` is not on a 4 KiB boundary, so the radio erases no sector; identical bytes over programmed flash change
+nothing; the last frame before `E` is an `R`, so the radio does not restart. If anything fails after the `W`, the
+probe does not send `E` and lets the radio end the session on its own.
+
+It never goes through the Write path or the Mini's write interlock (which still refuses anything but 64-byte frames).
+Its own pipe (`bleProbe/probeAllowlist.ts`, `Uv5rMiniBleProbePipe`) refuses, before any byte:
+
+- **P1:** any link but the Mini's FFE0 Bluetooth link (the cable included).
+- **P2:** a `W` that is not `57 00 80 80` with 128 payload bytes.
+- **P3:** a second `W`.
+- **P4:** the `W` before `R 0x0080` and `R 0x00C0` were answered in the session.
+- **P5:** a payload that is not those two replies' payloads, byte for byte.
+- **P6:** any other frame outside the debug read's allowlist (the upload cipher-select frame, `D`, …).
+
+Only `bleProbe/` and the page's service (`uv5rMiniDebugRead.ts`) may reference it (`bleProbeBoundary.test.ts`).
+
+**Reading the result:** an ACK and a matching read-back mean the radio takes 128-byte frames over Bluetooth. No ACK
+(the probe fails waiting for it) or a read-back that differs means it does not; take a cable read and compare it with
+the cable backup before using the radio.
 
 ## Reads in this tab
 
@@ -153,7 +189,8 @@ A **Settings and VFO** section decodes the settings frame (`0x9000-0x903F`) and 
 | Layer        | Module                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Integrations | `src/integrations/radio-io/radios/uv5r-mini/debugRead/` (allowlist, full read, spans, compare, channel diff, calibration layout, settings and VFO frames) |
-| Service      | `src/app/services/uv5rMiniDebugRead.ts` (port through `firmwarePort.ts`, baud fallback, close)                                                            |
+| Integrations | `src/integrations/radio-io/radios/uv5r-mini/bleProbe/` (the Bluetooth write probe and its allow-list; no barrel export)                                   |
+| Service      | `src/app/services/uv5rMiniDebugRead.ts` (port through `firmwarePort.ts`, baud fallback, Bluetooth grant and open, the probe, close)                       |
 | Route        | `src/app/routes/debug/DebugUv5rMiniPage.tsx`, `uv5rMiniDebugReads.ts` (tab history, zip), `Uv5rMiniCalibrationSection.tsx`, `Uv5rMiniSettingsSection.tsx` |
 | Component    | `src/app/components/LineChart/` ([sidecar](../../../src/app/components/LineChart/LineChart.md))                                                           |
 
@@ -178,10 +215,15 @@ a failed or cancelled share leaves the reads marked as not downloaded so **Downl
 
 On a prod build with developer mode off, `/debug/uv5r-mini` goes to the home page.
 
+Over Bluetooth (Chrome with Web Bluetooth, or the Android app), radio in Wireless Cps: choose **Bluetooth**, take a full
+read and compare it with a cable read (identical). With developer mode on and a cable backup taken, run **Probe
+Bluetooth write** and record the ACK time and whether the read-back matches (gate A).
+
 ## Known gaps
 
 - Settings and VFO bytes marked unused (no reader) rest on static analysis; an emulator read-watch would close it. The units of the squelch thresholds (dB) and what PA power index 2 is need a bench.
 - The read and the zip save in the app have not been tried on a phone with a radio.
+- The Bluetooth read and the write probe have not yet run on a radio (gate A, [#2087](https://github.com/pskillen/codeplug-studio/issues/2087)).
 
 ## Related
 
