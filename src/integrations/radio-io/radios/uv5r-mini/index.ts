@@ -40,3 +40,4 @@ export {
   readFirmwareFromImage,
 } from './channelCodec.ts';
 export { UV5R_MINI_BAUD_RATE, UV5R_MINI_CHANNEL_COUNT, UV5R_MINI_MEM_TOTAL } from './constants.ts';
+export { uv5rMiniKeepsWirelessCpsOn, UV5R_MINI_WIRELESS_CPS_PACKED_OFFSET } from './wirelessCps.ts';
