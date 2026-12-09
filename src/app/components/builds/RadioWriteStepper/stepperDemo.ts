@@ -30,7 +30,7 @@ export function demoStepperConfig(overrides: Partial<WriteStepperConfig> = {}): 
   return {
     radioLabel: 'AT-D890UV',
     buildId: 'build-1',
-    serialOk: true,
+    linkOk: true,
     writeHidden: false,
     options: demoShellOptions(),
     ...overrides,

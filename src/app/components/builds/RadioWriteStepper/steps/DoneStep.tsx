@@ -125,6 +125,11 @@ export function DoneBody({ config, view, actions }: StepProps) {
             </Text>
           ))}
           <Text size="sm">{checkLine(summary)}</Text>
+          {config.linkChoice?.link === 'ble' && config.linkChoice.spec?.doneNote ? (
+            <Text size="sm" data-testid="write-stepper-link-done-note">
+              {config.linkChoice.spec.doneNote}
+            </Text>
+          ) : null}
           {config.options.successNote ? (
             <Text size="sm" data-testid="write-stepper-success-note">
               {config.options.successNote}
