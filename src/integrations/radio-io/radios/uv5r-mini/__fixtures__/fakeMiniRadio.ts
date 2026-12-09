@@ -5,6 +5,11 @@
  * With `sessionDropMs` set it also models the clone session on `Date.now()` (use fake timers): the ident opens a
  * session, the radio ends it that long after the last byte it received, and outside a session it answers only an
  * ident and drops everything else without a reply. Inside a session a second ident gets no reply.
+ *
+ * With `firmware: 'open'` it follows Open-UV5R-Mini's write map instead (`src/app/program.c` `in_place()` /
+ * `write_block()`): channels 0x0000-0x7FFF, 0xA000-0xAFFF and the zone sector 0xC000-0xCFFF in place; 0x8000 and
+ * 0x9000 as exactly one 64-byte frame; any other `W` is NAKed (`0x15`) and stores nothing. Only a `W` at 0xC000
+ * erases (the zone sector). An `R` outside the map answers `FF`.
  */
 
 import type { BytePipe } from '../../../types.ts';
@@ -17,6 +22,33 @@ import { MMZ1_BASE, MMZ1_END } from '../modData/index.ts';
 
 /** `W` addresses where the radio stores only the first `blockSize` bytes (VFO 0x8000, settings 0x9000). */
 const KEEPS_FIRST_BLOCK_ONLY: readonly number[] = [0x8000, 0x9000];
+
+/** Open-UV5R-Mini's NAK for a `W` outside its write map. */
+export const OPEN_UV5R_MINI_NAK = 0x15;
+
+/** Whether Open-UV5R-Mini accepts a `W` of `len` payload bytes at `addr`. */
+function openAcceptsWrite(addr: number, len: number): boolean {
+  const end = addr + len;
+  if (end <= 0x8000) return true;
+  if ((addr === 0x8000 || addr === 0x9000) && len === layout.blockSize) return true;
+  return (addr >= 0xa000 && end <= 0xb000) || (addr >= MMZ1_BASE && end <= MMZ1_END);
+}
+
+/** Whether Open-UV5R-Mini answers an `R` at `addr` from flash (else `FF`). */
+function openReadsFromFlash(addr: number): boolean {
+  return (
+    addr < 0x8000 ||
+    addr === 0x8000 ||
+    addr === 0x9000 ||
+    (addr >= 0xa000 && addr < 0xb000) ||
+    (addr >= MMZ1_BASE && addr < MMZ1_END)
+  );
+}
+
+export interface FakeMiniRadioOptions {
+  /** `open`: Open-UV5R-Mini's write map, NAKs and erase rule. Default `stock`. */
+  firmware?: 'stock' | 'open';
+}
 
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -34,10 +66,17 @@ export class FakeMiniRadio implements BytePipe {
   sessionDropMs: number | undefined;
   /** Send `R` replies at this address and above plain, as the radio does from `0xF000`. Unset: XOR every reply. */
   plainFrom: number | undefined;
+  /** Which firmware's write map and erase rule the fake follows. */
+  readonly firmware: 'stock' | 'open';
   private inSession = false;
   private lastRxAt = 0;
 
-  constructor(private readonly modelPrefix: Uint8Array | undefined = layout.modelReplyPrefix) {}
+  constructor(
+    private readonly modelPrefix: Uint8Array | undefined = layout.modelReplyPrefix,
+    opts: FakeMiniRadioOptions = {},
+  ) {
+    this.firmware = opts.firmware ?? 'stock';
+  }
 
   private enqueue(chunk: Uint8Array): void {
     const next = new Uint8Array(this.buf.length + chunk.length);
@@ -69,6 +108,15 @@ export class FakeMiniRadio implements BytePipe {
       if (this.wAddresses().length > this.ackLimit) return;
       // The frame's length byte says how many payload bytes it carries (64 on the cable, 0x80 over Bluetooth).
       const plain = uv17ProCrypt(data.subarray(4, 4 + data[3]!), layout.defaultEncrsym);
+      if (this.firmware === 'open') {
+        if (!openAcceptsWrite(addr, plain.length)) {
+          return this.enqueue(new Uint8Array([OPEN_UV5R_MINI_NAK]));
+        }
+        if (addr === MMZ1_BASE) this.flash.fill(0xff, MMZ1_BASE, MMZ1_END);
+        this.flash.set(plain, addr);
+        if (addr === this.corruptAt) this.flash[addr + 5] ^= 0x01;
+        return this.enqueue(new Uint8Array([PROGRAM_RW_ACK]));
+      }
       if (addr % 0x1000 === 0) this.flash.fill(0xff, addr, addr + 0x1000);
       // At the VFO and settings frames the radio keeps only the first 64 bytes of a longer payload.
       const kept = KEEPS_FIRST_BLOCK_ONLY.includes(addr)
@@ -80,7 +128,10 @@ export class FakeMiniRadio implements BytePipe {
       return;
     }
     if (data[0] === 0x52) {
-      const plain = this.flash.slice(addr, addr + layout.blockSize);
+      const plain =
+        this.firmware === 'open' && !openReadsFromFlash(addr)
+          ? new Uint8Array(layout.blockSize).fill(0xff)
+          : this.flash.slice(addr, addr + layout.blockSize);
       const frame = new Uint8Array(4 + layout.blockSize);
       frame.set([0x52, (addr >> 8) & 0xff, addr & 0xff, layout.blockSize]);
       const plainReply = this.plainFrom !== undefined && addr >= this.plainFrom;

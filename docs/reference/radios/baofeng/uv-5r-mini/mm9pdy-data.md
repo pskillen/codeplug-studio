@@ -25,6 +25,9 @@ records `0xC200 + 16 i`, member bitmaps `0xC400 + 128 i` (channel 1 is slot 0, o
 
 ## The MM9PDY target
 
+The [Open-UV5R-Mini target](open-uv5r-mini.md#write-allow-list) writes the same table without the zone-order (MMZO)
+stream.
+
 Radio target `baofeng-uv5r-mini-mm9pdy`, Web Serial profile `radio-io-uv5r-mini-mm9pdy`, on the stock Mini driver.
 Write (and Restore) is available on every site, production included. The radio needs the MM9PDY firmware for the
 zones to show: a stock radio ignores the zone table and behaves as stock.

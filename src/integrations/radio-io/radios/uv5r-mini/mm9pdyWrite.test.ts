@@ -552,7 +552,9 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
     });
     expect(pipe.rAddresses()).toEqual(uv5rMiniZoneTableFrameAddresses());
     expect(pipe.wAddresses()).toEqual([]);
-    await expect(proto.downloadZoneTable()).rejects.toThrow(/MM9PDY and Open-UV5R-Mini targets only/);
+    await expect(proto.downloadZoneTable()).rejects.toThrow(
+      /MM9PDY and Open-UV5R-Mini targets only/,
+    );
   });
 
   it('returns no zones from blank flash', async () => {
@@ -565,7 +567,9 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
     expect(proto.getBackupRestoreProfile()).toBe('stock');
     await proto.download();
     expect(pipe.rAddresses()).toEqual(STOCK_PLAN);
-    await expect(proto.downloadZoneTable()).rejects.toThrow(/MM9PDY and Open-UV5R-Mini targets only/);
+    await expect(proto.downloadZoneTable()).rejects.toThrow(
+      /MM9PDY and Open-UV5R-Mini targets only/,
+    );
     expect(pipe.rAddresses()).toEqual(STOCK_PLAN);
   });
 

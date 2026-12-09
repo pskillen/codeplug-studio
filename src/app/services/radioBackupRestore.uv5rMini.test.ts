@@ -33,6 +33,7 @@ import {
 
 const STOCK = 'radio-io-uv5r-mini';
 const MM9PDY = 'radio-io-uv5r-mini-mm9pdy';
+const OPEN = 'radio-io-uv5r-mini-open';
 
 function zones(n: number): Uv5rMiniZoneTableInput {
   return {
@@ -119,6 +120,7 @@ describe('UV-5R Mini Restore by profile', () => {
     const zonesRegion = archive.manifest.regions.find((r) => r.id === 'zones')!;
     expect(restoreRegionUnavailableReason(archive.manifest, zonesRegion, STOCK)).toMatch(/MM9PDY/);
     expect(restoreRegionUnavailableReason(archive.manifest, zonesRegion, MM9PDY)).toBeNull();
+    expect(restoreRegionUnavailableReason(archive.manifest, zonesRegion, OPEN)).toBeNull();
     expect(defaultRestorableRegionIds(archive.manifest, STOCK)).toEqual([
       'mem-0',
       'mem-1',

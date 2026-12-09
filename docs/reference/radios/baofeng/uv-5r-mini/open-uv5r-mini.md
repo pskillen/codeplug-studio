@@ -1,7 +1,7 @@
 # Open-UV5R-Mini
 
 Open-UV5R-Mini is an open firmware for the UV-5R Mini: a rewrite, not a patch of stock or of the MM9PDY mod. Studio gives it
-its own radio target because the firmware is expected to diverge from both. Project: [Open-UV5R-Mini](https://github.com/search?q=Open-UV5R-Mini&type=repositories).
+its own radio target because the firmware is expected to diverge from both. Project: [Open-UV5R-Mini](https://github.com/MegaTheLEGEND/Open-UV5R-Mini).
 
 | Item               | Value                                                              |
 | ------------------ | ------------------------------------------------------------------ |
@@ -24,7 +24,46 @@ The target has zone grouping, zone as scan list, a per-channel scan flag and zon
 
 Write on `radio-io-uv5r-mini-open` is hidden on the production site until the target has been tested on a radio (nobody has
 programmed Open-UV5R-Mini with Studio yet). It is available with developer mode on, and on the `next`, `dev` and `staging`
-sites. Until the Open write profile lands, a Write to this target runs as the MM9PDY one.
+sites. A Write, Restore or Check write from this target runs under its own write profile, `open` (below).
+
+## Write allow-list
+
+A Write or Restore from this target runs under the `open` write profile (`uv5rMiniFirmwareProfile` in
+`uv5r-mini/zoneBackup.ts`; interlock in `uv5r-mini/writeInterlock.ts`). Its allow-list is its own literal list,
+`UV5R_MINI_OPEN_WRITE_SPANS`, taken from Open's write map (`src/app/program.c` `in_place()` and `write_block()`,
+fork `c1be427`), which NAKs (`0x15`) any other `W`:
+
+| Span (end exclusive) | What it is                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `0x0000`-`0x8040`    | Channels, written in place, and the VFO frame at `0x8000` (exactly one 64-byte frame)          |
+| `0x9000`-`0x9040`    | Settings (exactly one 64-byte frame)                                                           |
+| `0xA000`-`0xA1C0`    | The `0xA000` region; Studio stops at `0xA1BF`, so Open's radio name record at `0xA800` is kept |
+| `0xC000`-`0xD000`    | The zone table sector; a `W` at `0xC000` blanks the sector, so the header frame goes first     |
+
+- **Still refused** on this profile as on every other: `0xE000` and above, the log sectors `0xB000`-`0xBFFF` and
+  `0xD000`-`0xDFFF`, and the gaps `0x8040`-`0x8FFF` and `0x9040`-`0x9FFF` (rule O1 for the rest of the map).
+- **64-byte frames only** (rule O2), by cable and over Bluetooth: Open refuses a 128-byte `W` at `0x8000` and `0x9000`.
+- **Byte `0x22` is kept as read**: no Wireless Cps rule applies, over either link.
+- **No member-order block.** The zone table is the MM9PDY layout ([mm9pdy-data.md](mm9pdy-data.md)) without the
+  MMZO member-order stream, which Open does not read: a zone's members follow its slot order. Scan sets are written.
+- **Bluetooth family rule** (L7, checked before anything else). Each Bluetooth link names a firmware family: the stock
+  `FFE0` link is the stock family (stock and MM9PDY), the Nordic UART link is Open. A build whose target does not
+  match is refused before any byte, with no retry offered:
+  - a stock or MM9PDY build on an Open radio's link: _"This radio runs Open-UV5R-Mini firmware: its Bluetooth link
+    says so. This build's target is for other firmware, so Studio won't write it over Bluetooth. Write it by cable
+    to keep this target, or change the build's target to Baofeng UV-5R Mini (Open-UV5R-Mini) to write over
+    Bluetooth. Nothing was written."_
+  - an Open build on the stock link: _"This radio's Bluetooth link is the stock firmware's, so it isn't running
+    Open-UV5R-Mini. Change the build's target to the radio's firmware (stock or MM9PDY) and write again. Nothing was
+    written."_
+
+  The MM9PDY target still writes to an Open radio by cable (with the member-order block, which Open ignores).
+
+## Bluetooth
+
+Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the stock `FFE0` service. Open the radio's
+BT CHIRP app (Apps menu) and keep it open while Studio works; press 5 in BT CHIRP to pair, and type the KEY the radio
+shows when the computer or phone asks. Details: [protocol.md — Open-UV5R-Mini (Nordic UART)](protocol.md#open-uv5r-mini-nordic-uart).
 
 ## Settings byte `0x22` (Wireless CPS)
 

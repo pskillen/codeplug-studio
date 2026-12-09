@@ -7,6 +7,10 @@ import {
 } from '@integrations/radio-io/kit/errors.ts';
 import { RadioClosedError, RadioLinkAuthError } from '@integrations/radio-io/kit/errors.ts';
 import { UV5R_MINI_NUS_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
+import {
+  UV5R_MINI_OPEN_LINK_REFUSAL,
+  Uv5rMiniLinkMismatchError,
+} from '@integrations/radio-io/radios/uv5r-mini/writeInterlock.ts';
 import { OpenGd77WriteNackError } from '@integrations/radio-io/radios/opengd77/writeErrors.ts';
 import {
   classifyWriteError,
@@ -85,6 +89,20 @@ describe('classifyWriteError', () => {
     const err = new RadioInterlockError('blocked');
     const outcome = classifyWriteError(err, ctx({ transmitStarted: true }));
     expect(outcome.retry).toBe('none');
+  });
+
+  it('a UV-5R Mini link mismatch before transmit shows its copy verbatim, no retry, nothing sent', () => {
+    const err = new Uv5rMiniLinkMismatchError(0x0000, UV5R_MINI_OPEN_LINK_REFUSAL);
+    for (const link of ['ble', undefined] as const) {
+      const outcome = classifyWriteError(
+        err,
+        ctx({ phase: 'write', link, transmitStarted: false }),
+      );
+      expect(outcome.kind).toBe('error');
+      expect(outcome.message).toBe(UV5R_MINI_OPEN_LINK_REFUSAL);
+      expect(outcome.retry).toBe('none');
+      expect(outcome.sent).toBe('nothing-sent');
+    }
   });
 
   it('before transmit defaults to reconnect and nothing sent', () => {

@@ -1,6 +1,6 @@
 # UV-5R Mini — backup and restore
 
-Operator zip snapshot of the **CHIRP-sized PROGRAM+R/W programming clone** (three named `MEM_*` regions packed to `0x8240`), plus, from a build on the **MM9PDY target**, the zone table as a fourth region. Restore uploads selected restorable MEM bins with the same upload handshake as Write `upload`. Restore is **not** Write-codeplug: it does not call `assemble`, `prepareRadioWriteImage`, or `mergeChannelsIntoHydration`, and it does not persist a radio-clone bag on the project.
+Operator zip snapshot of the **CHIRP-sized PROGRAM+R/W programming clone** (three named `MEM_*` regions packed to `0x8240`), plus, from a build on the **MM9PDY** or **Open-UV5R-Mini** target, the zone table as a fourth region. Restore uploads selected restorable MEM bins with the same upload handshake as Write `upload`. Restore is **not** Write-codeplug: it does not call `assemble`, `prepareRadioWriteImage`, or `mergeChannelsIntoHydration`, and it does not persist a radio-clone bag on the project.
 
 **Hub:** [README.md](README.md) · Product contract: [backup-restore.md](../../../../features/radio-read-write/backup-restore.md) · Tracking: [#1143](https://github.com/pskillen/codeplug-studio/issues/1143)
 
@@ -17,16 +17,20 @@ Code table: `src/integrations/radio-io/radios/uv17pro-family/backupRestoreRoles.
 
 Write-codeplug overlays modelled channels onto an **in-session** radio read. Restore **does not** use a project bag; it replays zip bins only.
 
-## The zone table region (MM9PDY target)
+## The zone table region (MM9PDY and Open-UV5R-Mini targets)
 
 The build's Web Serial profile decides whether Backup and Restore carry the MM9PDY zone table (external SPI
 `0xC000`-`0xCFFF`, see [mm9pdy-data.md](mm9pdy-data.md)). Code: `src/integrations/radio-io/radios/uv5r-mini/zoneBackup.ts`.
 
 | Profile                              | Backup                                                                                                                                                                                    | Restore                                                                                                                                                                                                                                                       |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stock (`radio-io-uv5r-mini`)         | The three clone regions. Nothing at or above `0xC000` is read                                                                                                                             | Clone regions only. A backup's table region shows as _Restores from the UV-5R Mini (MM9PDY) target only_ and is left out; a request that names it is refused before the first frame. The radio's table is untouched                                           |
+| Stock (`radio-io-uv5r-mini`)         | The three clone regions. Nothing at or above `0xC000` is read                                                                                                                             | Clone regions only. A backup's table region shows as _Restores from the UV-5R Mini (MM9PDY) or UV-5R Mini (Open-UV5R-Mini) target only_ and is left out; a request that names it is refused before the first frame. The radio's table is untouched            |
 | MM9PDY (`radio-io-uv5r-mini-mm9pdy`) | The clone, then the table sector read as 64 frames, packed as region `zones` (`regions/zones.bin`, address `0xC000`, 4096 bytes, restorable). Its label says the zone count or "no table" | Clone blocks first, then the header frame at `0xC000` (that write erases the sector), then every later frame that is not all `FF`, in address order, as the backup holds them. A backup with no table restores the header alone: the radio ends with no table |
 
+- The **Open-UV5R-Mini** profile (`radio-io-uv5r-mini-open`) backs up and restores the `zones` region exactly as
+  MM9PDY does (label _Zone table, Open-UV5R-Mini (…)_), in 64-byte frames by cable and over its Nordic UART link,
+  under its own allow-list ([open-uv5r-mini.md](open-uv5r-mini.md#write-allow-list)). Settings byte `0x22` restores as
+  backed up on both links.
 - The `zones` region's address is the radio address, unlike the clone regions' packed offsets. Opening the zip puts
   the table at `0xC000` of the archive image, past the packed clone.
 - Restore runs under the Backup / Restore profile, never a Write's zone intent. The write interlock checks the whole
