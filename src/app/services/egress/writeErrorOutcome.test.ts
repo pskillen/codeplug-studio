@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   RadioInterlockError,
+  RadioTimeoutError,
   RadioWrongIdentError,
   adviseRadioError,
 } from '@integrations/radio-io/kit/errors.ts';
@@ -97,6 +98,21 @@ describe('classifyWriteError', () => {
     const outcome = classifyWriteError(err, ctx({ transmitStarted: true }));
     expect(outcome.retry).toBe('rewrite');
     expect(outcome.sent).toBe('may-hold-part');
+  });
+
+  it('a Bluetooth ident timeout gets the Wireless Cps copy; serial keeps its message', () => {
+    const err = new RadioWrongIdentError('UV-5R Mini ident failed: Timeout', {
+      cause: new RadioTimeoutError('Timeout'),
+    });
+    const ble = classifyWriteError(err, ctx({ link: 'ble', phase: 'connect' }));
+    expect(ble.message).toBe(
+      "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.",
+    );
+    expect(classifyWriteError(err, ctx({ phase: 'connect' })).message).toBe(
+      'UV-5R Mini ident failed: Timeout',
+    );
+    const plain = new RadioWrongIdentError('UV-5R Mini ident failed: nope');
+    expect(classifyWriteError(plain, ctx({ link: 'ble' })).message).toBe(plain.message);
   });
 
   it('module debug text is kept', () => {

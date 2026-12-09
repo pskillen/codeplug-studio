@@ -1,5 +1,6 @@
 import {
   RadioInterlockError,
+  RadioTimeoutError,
   type RadioRetryAdvice,
   type RadioSentState,
 } from '@integrations/radio-io/kit/errors.ts';
@@ -95,6 +96,10 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
     if (e?.name === 'RadioClosedError') {
       message =
         'The Bluetooth link dropped. Nothing was written. Move closer to the radio, keep this screen on, and try again.';
+    } else if (e?.name === 'RadioWrongIdentError' && e.cause instanceof RadioTimeoutError) {
+      // The ident went out and nothing answered: the handshake wraps the timeout and keeps it as the cause.
+      message =
+        "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.";
     } else if (e?.name === 'RadioLinkAuthError') {
       message = 'The radio wants pairing first.';
     }
