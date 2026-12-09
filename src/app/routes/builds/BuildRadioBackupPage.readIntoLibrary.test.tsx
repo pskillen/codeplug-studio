@@ -211,11 +211,12 @@ describe('Backup / Restore Read into library', () => {
       fireEvent.click(screen.getByLabelText('Open-UV5R-Mini firmware'));
       fireEvent.click(screen.getByRole('button', { name: 'Use this firmware' }));
       expect(await screen.findByText('Library and build changes are saved.')).toBeInTheDocument();
-      const { firmwareChoice: _dropped, ...rest } = withChoice;
+      const expected: RadioLibraryRead = { ...withChoice };
+      delete expected.firmwareChoice;
       expect(applyRadioReadToLibrary).toHaveBeenCalledWith(
         expect.objectContaining({
           read: {
-            ...rest,
+            ...expected,
             profileId: 'radio-io-uv5r-mini-open',
             firmwareLabel: 'Open-UV5R-Mini firmware',
           },

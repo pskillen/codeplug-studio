@@ -30,8 +30,13 @@ export interface RadioLibraryRead {
 export function withFirmwareChoice(read: RadioLibraryRead, profileId: string): RadioLibraryRead {
   const option = read.firmwareChoice?.options.find((o) => o.profileId === profileId);
   if (!option) throw new Error(`Firmware option ${profileId} was not offered`);
-  const { firmwareChoice: _choice, ...rest } = read;
-  return { ...rest, profileId: option.profileId, firmwareLabel: option.firmwareLabel };
+  const chosen: RadioLibraryRead = {
+    ...read,
+    profileId: option.profileId,
+    firmwareLabel: option.firmwareLabel,
+  };
+  delete chosen.firmwareChoice;
+  return chosen;
 }
 
 export interface RadioReadIntoLibraryHooks {
