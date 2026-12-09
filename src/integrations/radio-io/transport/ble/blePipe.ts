@@ -136,10 +136,12 @@ export class BlePipe implements BytePipe {
   }
 
   async flush(): Promise<void> {
+    if (this.closed) throw new RadioClosedError('Not connected.');
     this.buf = new Uint8Array(0);
   }
 
   async drain(): Promise<Uint8Array> {
+    if (this.closed) throw new RadioClosedError('Not connected.');
     const pending = this.buf;
     this.buf = new Uint8Array(0);
     return pending;
