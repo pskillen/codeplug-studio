@@ -1,12 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { RadioClosedError, RadioTimeoutError } from '@integrations/radio-io/kit/errors.ts';
 import { isUv5rMiniDebugFrameAllowed } from '@integrations/radio-io/radios/uv5r-mini/debugRead/index.ts';
 import { FakeMiniRadio } from '@integrations/radio-io/radios/uv5r-mini/__fixtures__/fakeMiniRadio.ts';
+import { createFakeMiniGatt } from '@integrations/radio-io/radios/uv5r-mini/__fixtures__/fakeMiniGatt.ts';
+import { UV5R_MINI_FFE0_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
+import { openBlePipe } from '@integrations/radio-io/transport/ble/blePipe.ts';
+import { FAKE_DEVICE } from '@integrations/radio-io/transport/ble/__fixtures__/fakeGattBackend.ts';
 import type { SerialPortLike } from '@integrations/radio-io/transport/index.ts';
 import type { BytePipe } from '@integrations/radio-io/types.ts';
 
-import { runUv5rMiniDebugFullRead } from './uv5rMiniDebugRead.ts';
+import {
+  probeUv5rMiniBluetoothWrite,
+  runUv5rMiniDebugFullRead,
+  uv5rMiniDebugCapturedVia,
+  type Uv5rMiniBleGrant,
+} from './uv5rMiniDebugRead.ts';
 
 /** A cable with no radio answering at this rate. */
 class SilentPipe implements BytePipe {
@@ -127,5 +136,91 @@ describe('runUv5rMiniDebugFullRead on Firefox + CH340', () => {
     expect(written.filter((w) => new TextDecoder().decode(w) === 'PROGRAMCOLORPROU')).toHaveLength(
       1,
     );
+  });
+});
+
+describe('UV-5R Mini debug read over Bluetooth', () => {
+  const grant: Uv5rMiniBleGrant = {
+    transport: 'ble',
+    device: FAKE_DEVICE,
+    specs: [UV5R_MINI_FFE0_LINK],
+  };
+
+  function bleRadio() {
+    const fake = radio();
+    const backend = createFakeMiniGatt(fake);
+    const opens: { interChunkDelayMs?: number }[] = [];
+    let pipe: BytePipe | null = null;
+    let closed = false;
+    const openBle = async (_g: Uv5rMiniBleGrant, opts: { interChunkDelayMs?: number }) => {
+      opens.push(opts);
+      const p = await openBlePipe(backend, FAKE_DEVICE, [UV5R_MINI_FFE0_LINK], {
+        interChunkDelayMs: 0,
+      });
+      const close = p.close.bind(p);
+      p.close = async () => {
+        closed = true;
+        await close();
+      };
+      pipe = p;
+      return p;
+    };
+    return { fake, opens, openBle, pipe: () => pipe, closed: () => closed };
+  }
+
+  it('opens the grant once with the page gap, no baud fallback, reads the whole clone and closes', async () => {
+    const r = bleRadio();
+    const serialOpen = vi.fn();
+    const read = await runUv5rMiniDebugFullRead({
+      port: grant,
+      settleScale: 0,
+      interChunkDelayMs: 45,
+      open: serialOpen,
+      openBle: r.openBle,
+    });
+    expect(r.opens).toEqual([{ interChunkDelayMs: 45 }]);
+    expect(serialOpen).not.toHaveBeenCalled();
+    expect(read.decoded).toEqual(r.fake.flash);
+    expect(r.fake.writes.every(isUv5rMiniDebugFrameAllowed)).toBe(true);
+    expect(r.closed()).toBe(true);
+  });
+
+  it('does not retry when the handshake fails, and closes', async () => {
+    let opens = 0;
+    let closed = false;
+    const err = await runUv5rMiniDebugFullRead({
+      port: grant,
+      settleScale: 0,
+      openBle: async () => {
+        opens++;
+        const silent = new SilentPipe();
+        return Object.assign(silent, {
+          close: async () => {
+            closed = true;
+          },
+        });
+      },
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(opens).toBe(1);
+    expect(closed).toBe(true);
+  });
+
+  it('runs the write probe over the grant and closes', async () => {
+    const r = bleRadio();
+    const result = await probeUv5rMiniBluetoothWrite(grant, {
+      settleScale: 0,
+      interChunkDelayMs: 10,
+      openBle: r.openBle,
+    });
+    expect(result.equal).toBe(true);
+    expect(r.opens).toEqual([{ interChunkDelayMs: 10 }]);
+    expect(r.fake.wAddresses()).toEqual([0x0080]);
+    expect(r.closed()).toBe(true);
+  });
+
+  it('names the capture by its link', () => {
+    expect(uv5rMiniDebugCapturedVia(grant)).toBe('web-bluetooth');
+    expect(uv5rMiniDebugCapturedVia(port)).toBe('web-serial');
   });
 });

@@ -76,6 +76,7 @@ vi.mock('./dm32Capture.ts', async (importOriginal) => ({
 }));
 vi.mock('@app/services/uv5rMiniDebugRead.ts', () => ({
   grantUv5rMiniDebugPort: vi.fn(async () => ({})),
+  uv5rMiniDebugCapturedVia: () => 'web-serial',
   runUv5rMiniDebugFullRead: fake.run,
 }));
 const pathForSlug = (slug: string) =>
