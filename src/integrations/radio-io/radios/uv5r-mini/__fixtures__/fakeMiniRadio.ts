@@ -1,6 +1,6 @@
 /**
  * Fake UV-5R Mini over a 64 KiB external flash, for the MM9PDY Write, Backup and Restore tests. Acks every W (storing
- * as many payload bytes as its length byte says) and answers R from flash. A W to a 4 KiB-aligned address erases that sector first, as the radio's clone handler does.
+ * as many payload bytes as its length byte says, but only the first 64 at 0x8000 and 0x9000) and answers R from flash. A W to a 4 KiB-aligned address erases that sector first, as the radio's clone handler does.
  *
  * With `sessionDropMs` set it also models the clone session on `Date.now()` (use fake timers): the ident opens a
  * session, the radio ends it that long after the last byte it received, and outside a session it answers only an
@@ -14,6 +14,9 @@ import { uv17ProCrypt } from '../../uv17pro-family/crypt.ts';
 import { UV5R_MINI_LAYOUT as layout } from '../../uv17pro-family/layout.ts';
 import { fakeMagicReply } from '../../uv17pro-family/magicReplyTestKit.ts';
 import { MMZ1_BASE, MMZ1_END } from '../modData/index.ts';
+
+/** `W` addresses where the radio stores only the first `blockSize` bytes (VFO 0x8000, settings 0x9000). */
+const KEEPS_FIRST_BLOCK_ONLY: readonly number[] = [0x8000, 0x9000];
 
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -67,7 +70,11 @@ export class FakeMiniRadio implements BytePipe {
       // The frame's length byte says how many payload bytes it carries (64 on the cable, 0x80 over Bluetooth).
       const plain = uv17ProCrypt(data.subarray(4, 4 + data[3]!), layout.defaultEncrsym);
       if (addr % 0x1000 === 0) this.flash.fill(0xff, addr, addr + 0x1000);
-      this.flash.set(plain, addr);
+      // At the VFO and settings frames the radio keeps only the first 64 bytes of a longer payload.
+      const kept = KEEPS_FIRST_BLOCK_ONLY.includes(addr)
+        ? plain.subarray(0, layout.blockSize)
+        : plain;
+      this.flash.set(kept, addr);
       if (addr === this.corruptAt) this.flash[addr + 5] ^= 0x01;
       this.enqueue(new Uint8Array([PROGRAM_RW_ACK]));
       return;
