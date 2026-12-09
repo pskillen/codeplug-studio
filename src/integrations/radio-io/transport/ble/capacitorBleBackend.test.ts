@@ -109,6 +109,35 @@ describe('requestCapacitorBleDevice', () => {
   });
 });
 
+describe('requestCapacitorBleDevice with the Mini filters', () => {
+  it('scans by the FFE0 service, not the name-only filter', async () => {
+    const s = stub();
+    // The Mini's filters (radios/uv5r-mini/bleLinks.ts), inlined: transport tests do not import radios/.
+    const mini = {
+      ...spec,
+      requestFilters: [{ name: 'walkie-talkie' }, { services: [bleUuid16(0xffe0)] }],
+      serviceUuid: bleUuid16(0xffe0),
+    };
+    await requestCapacitorBleDevice([mini], s.client);
+    expect(s.client.requestDevice).toHaveBeenCalledWith({
+      services: [bleUuid16(0xffe0)],
+      optionalServices: [bleUuid16(0xffe0)],
+    });
+  });
+
+  it('with no services anywhere, uses the first filter name', async () => {
+    const s = stub();
+    await requestCapacitorBleDevice(
+      [{ ...spec, requestFilters: [{ name: 'X' }, { namePrefix: 'Y' }] }],
+      s.client,
+    );
+    expect(s.client.requestDevice).toHaveBeenCalledWith({
+      name: 'X',
+      optionalServices: [spec.serviceUuid],
+    });
+  });
+});
+
 describe('capacitorGattBackend', () => {
   it('connect, service lookup, notifications, write in order', async () => {
     const s = stub();
