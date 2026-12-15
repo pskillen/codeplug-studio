@@ -105,8 +105,11 @@ function ResizeFix() {
     const refresh = () => map.invalidateSize();
     const ro = new ResizeObserver(refresh);
     ro.observe(parent);
-    requestAnimationFrame(refresh);
-    return () => ro.disconnect();
+    const frame = requestAnimationFrame(refresh);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   }, [map]);
   return null;
 }
@@ -177,11 +180,12 @@ export default function FieldMap({
 
   if (!ready) return <div style={{ height: '100%' }} />;
 
+  // The phone and desktop shells remount the map on rotation. Leaflet's SVG
+  // renderer has no pending canvas redraw that could fire after teardown.
   return (
     <MapContainer
       center={fitPoints[0] ?? DEFAULT_CENTER}
       zoom={DEFAULT_ZOOM}
-      preferCanvas
       zoomControl={false}
       style={{ height: '100%', width: '100%' }}
     >
