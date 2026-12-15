@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Picker modal for channel import sources — built-in channel sets and external directories — behind one **Add from…** section-nav entry.
+Picker modal for channel import sources — built-in channel sets and external directories — from the **Directory** action on phones or **Add from directory** on desktop. UK repeaters lead the channel sources. Phone rows show an icon, source and subtitle. Wider cards also include descriptions and badges.
 
 ## Props
 
