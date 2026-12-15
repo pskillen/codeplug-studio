@@ -110,16 +110,12 @@ export function loadMaidenheadGridMode(): MaidenheadGridMode {
   } catch {
     // localStorage may be unavailable.
   }
-  return 'off';
+  return '6';
 }
 
 export function saveMaidenheadGridMode(mode: MaidenheadGridMode): void {
   try {
-    if (mode === 'off') {
-      globalThis.localStorage?.removeItem(MAIDENHEAD_GRID_KEY);
-    } else {
-      globalThis.localStorage?.setItem(MAIDENHEAD_GRID_KEY, mode);
-    }
+    globalThis.localStorage?.setItem(MAIDENHEAD_GRID_KEY, mode);
   } catch {
     // Ignore write failures.
   }

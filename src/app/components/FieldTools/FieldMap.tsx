@@ -187,6 +187,12 @@ export default function FieldMap({
     >
       <ResizeFix />
       <ClickHandler onClick={onMapClick} />
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+      {/* Subscribe to map events before FitView sets the initial bounds and zoom. */}
+      <MaidenheadGridLayer mode={maidenheadGrid} />
       <FitView
         fitKey={fitKey}
         points={fitPoints}
@@ -194,11 +200,6 @@ export default function FieldMap({
         insetBottom={fitInsetBottomPx}
         maxZoom={fitMaxZoom}
       />
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      <MaidenheadGridLayer mode={maidenheadGrid} />
       {square ? (
         <Rectangle
           bounds={[

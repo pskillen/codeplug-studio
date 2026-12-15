@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   loadActiveProjectId,
+  loadMaidenheadGridMode,
   loadMapboxToken,
+  MAIDENHEAD_GRID_KEY,
   saveActiveProjectId,
+  saveMaidenheadGridMode,
   saveMapboxToken,
 } from './index.ts';
 
@@ -44,6 +47,27 @@ describe('active project preference', () => {
     saveActiveProjectId('project-123');
     saveActiveProjectId(null);
     expect(loadActiveProjectId()).toBeNull();
+  });
+});
+
+describe('Maidenhead grid preference', () => {
+  it('defaults to six characters without a saved preference', () => {
+    expect(loadMaidenheadGridMode()).toBe('6');
+  });
+
+  it.each(['off', '4', '6'] as const)('retains an explicit %s choice', (mode) => {
+    saveMaidenheadGridMode(mode);
+    expect(loadMaidenheadGridMode()).toBe(mode);
+  });
+
+  it('falls back to six characters when storage is unavailable', () => {
+    vi.stubGlobal('localStorage', undefined);
+    expect(loadMaidenheadGridMode()).toBe('6');
+  });
+
+  it('still treats the old eight-character option as six', () => {
+    localStorage.setItem(MAIDENHEAD_GRID_KEY, '8');
+    expect(loadMaidenheadGridMode()).toBe('6');
   });
 });
 

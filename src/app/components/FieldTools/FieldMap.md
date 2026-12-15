@@ -24,7 +24,7 @@ One map component for the three Field tools. Unlike `MapLocationPicker` it fills
 
 ## Behaviour
 
-- OpenStreetMap tiles plus the user's Maidenhead grid overlay setting (`useMapSettings`).
+- OpenStreetMap tiles plus the user's Maidenhead grid overlay setting (`useMapSettings`, up to six characters by default). The grid listens for map events before the first fit so it uses the initial point's zoom immediately.
 - Re-fitting only on `fitKey` means dragging a pin or clicking the map does not yank the view.
 - Resizes with its container (`ResizeObserver`), so it works inside the desktop column layout and behind a mobile sheet.
 
