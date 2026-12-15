@@ -46,6 +46,8 @@ import CodeplugMap from '../components/CodeplugMap/CodeplugMap.tsx';
 
 ## Behaviour
 
+When map controls are available, more than 12 marker groups trigger a quieter overview below zoom 10. Hover or focus to see an individual label, or choose full labels to show them all.
+
 - **Fixed filters** (not exposed in UI): `useLocation` required, skip `0,0`, merge co-located markers.
 - **Toolbar:** optional [`MapControls`](MapControls.tsx) checkboxes plus **Map settings** link to `/settings` (scrolls to Map section). **Standard mode:** label + Draw zones. **Zone emphasis modes:** Draw this zone / Draw new zone + Draw other zones (muted hulls).
 - **Co-located stacks:** dot diameter scales with stack count; hover tooltip lists `callsign — name` per channel; click popup shows the same plus mode/freq. **Dim styling** (`dimmedChannelIds`) applies to a stack only when every channel in the group is dimmed — mixed membership stacks stay full opacity.

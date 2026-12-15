@@ -3,13 +3,15 @@
   left: 0;
   right: 0;
   bottom: 1rem;
-  z-index: 200;
+  z-index: 1300;
   padding: 0 var(--dsv2-page-padding-x);
   pointer-events: none;
 }
 
 .inner {
   pointer-events: auto;
+  max-height: 70dvh;
+  overflow-y: auto;
   max-width: 48rem;
   margin-inline: auto;
   padding: 14px 16px;

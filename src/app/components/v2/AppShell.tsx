@@ -62,7 +62,11 @@ export default function AppShell({
   const disabled = new Set(disabledTabs);
 
   const logo = (
-    <img src={LOGO_SRC} alt={onBrandClick ? '' : 'Codeplug Studio'} className={classes.logo} />
+    <img
+      src={showTabs ? LOGO_SRC : '/branding/studio-icon.svg'}
+      alt={onBrandClick ? '' : 'Codeplug Studio'}
+      className={classes.logo}
+    />
   );
 
   return (

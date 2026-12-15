@@ -12,13 +12,15 @@ Tier-1 reference for the **embedded channel map** — plotting library channels 
 
 There is **no** top-level Map nav item. Legacy `/map` bookmarks redirect to `/library/channels`.
 
-| List route          | Map behaviour                                                                                                                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/library/channels` | Map plots the same filtered channel set as the list (name, band, mode, duplex, distance). Desktop: table left, sticky viewport-height map right. Mobile: full-screen map under a bottom sheet |
-| `/library/zones`    | Full library map beside the zone DataTable (same desktop / mobile pattern)                                                                                                                    |
-| `/summary`          | Full-library overview map with click-through to channel and zone editors                                                                                                                      |
+| List route          | Map behaviour                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/library/channels` | The map follows the list filters. Desktop offers List, adjustable Split and Map. Phones use a full-width list or map with a controls sheet. |
+| `/library/zones`    | Full library map beside the zone DataTable (same desktop / mobile pattern)                                                                  |
+| `/summary`          | Full-library overview map with click-through to channel and zone editors                                                                    |
 
 Summary and list routes each embed a map — list pages keep contextual maps for their workflow; Summary provides the library-wide overview.
+
+On dense channel maps (more than 12 marker groups), overview zooms below 10 show the points without permanent text. Zoom in, focus a marker, or turn on full labels to identify them. The locator grid has its own precision setting.
 
 ## Layout patterns ([#1498](https://github.com/pskillen/codeplug-studio/issues/1498))
 

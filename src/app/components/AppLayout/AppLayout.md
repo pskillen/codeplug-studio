@@ -21,6 +21,8 @@ None. Rendered as a layout route element; child routes render through `<Outlet /
 
 ## Behaviour
 
+Library and Tools use tighter page gutters and a wider desktop content area. On phones the Library header menu replaces its strip. Field tools use three direct links and a More menu. The Tools catalogue itself needs no second navigation row. The project name and Drive menu stay in the header.
+
 - Chrome region wraps in `DesignSystemV2Provider`; banners, `<Outlet/>`, and footer stay outside (intentional v2-header / v1-content seam).
 - Primary tabs: Summary, Library, Tools (`/reference`), Export for radio, Help. Project-scoped tabs hide when no project is active; Tools and Help remain.
 - Project chip navigates home (`/`) to switch projects. Drive save/check sits in `rightExtra`, after the [DeveloperModeBadge](../DeveloperModeBadge/DeveloperModeBadge.md) while developer mode is on. Settings and Debug live in the avatar overflow menu (Debug with the Debug section's terminal icon, `DEBUG_SECTION_ICON`); Debug is hidden on prod unless developer mode is on (`resolveDebugPagesGate`, see [developer mode](../../../../docs/features/developer-mode/README.md)).

@@ -16,6 +16,8 @@ Compact interchange controls for linked Google Drive projects: **Save to Drive**
 
 ## Behaviour
 
+`compact` groups the three actions under a cloud icon on phones. The normal project, configuration and busy checks apply to both presentations.
+
 | State                | UI                                                          |
 | -------------------- | ----------------------------------------------------------- |
 | Linked Drive + dirty | Save and Review enabled                                     |

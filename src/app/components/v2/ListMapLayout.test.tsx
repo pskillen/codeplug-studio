@@ -126,39 +126,28 @@ describe('ListMapLayout', () => {
     expect(screen.queryByRole('region', { name: 'Results controls' })).not.toBeInTheDocument();
   });
 
-  it('mobile: the toggle and peek strips switch panes', () => {
+  it('mobile: switches full-width panes and keeps inactive controls out of tab order', () => {
     setMobile(true);
     renderLayout();
-    // List is the default pane: the map is covered by its peek button.
-    expect(screen.queryByRole('button', { name: 'Show list' })).not.toBeInTheDocument();
+    expect(screen.getByText('the list').closest('section')).not.toHaveAttribute('inert');
+    expect(screen.getByTestId('map').closest('section')).toHaveAttribute('inert');
     fireEvent.click(screen.getByRole('button', { name: 'Map' }));
-    expect(screen.getByRole('button', { name: 'Show list' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show map' })).not.toBeInTheDocument();
+    expect(screen.getByText('the list').closest('section')).toHaveAttribute('inert');
+    expect(screen.getByTestId('map').closest('section')).not.toHaveAttribute('inert');
     fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
-    expect(screen.getByRole('button', { name: 'Show map' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show map' }));
-    expect(screen.getByRole('button', { name: 'Show list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
   });
-
-  it('mobile: one grab handle button follows the active pane', () => {
-    setMobile(true);
+  it('desktop: adjusts the split and keeps filters accessible in map view', () => {
+    setMobile(false);
     renderLayout();
-    const handle = screen.getByRole('button', { name: 'Show map' });
-    expect(handle.querySelector('[aria-hidden="true"]')).not.toBeNull();
-    expect(screen.getAllByRole('button', { name: /Show (map|list)/ })).toHaveLength(1);
-    fireEvent.click(handle);
-    expect(screen.getAllByRole('button', { name: /Show (map|list)/ })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Show list' })).toBeInTheDocument();
-  });
-
-  it('mobile: an aria-hidden dead zone sits under the handle and swallows clicks', () => {
-    setMobile(true);
-    const { container } = renderLayout();
-    const dead = container.querySelector('[data-swipe-dead]');
-    expect(dead).not.toBeNull();
-    expect(dead).toHaveAttribute('aria-hidden', 'true');
-    expect(dead?.querySelector('button')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show map' }));
-    expect(container.querySelectorAll('[data-swipe-dead]')).toHaveLength(1);
+    const width = screen.getByLabelText('Map width');
+    fireEvent.change(width, { target: { value: '52' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+    expect(screen.getByText('the list')).not.toBeVisible();
+    expect(screen.getByLabelText('Filter')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(screen.getByTestId('map')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
+    expect(screen.getByLabelText('Map width')).toHaveValue('52');
   });
 });

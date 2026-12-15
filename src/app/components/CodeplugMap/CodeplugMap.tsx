@@ -201,6 +201,21 @@ function channelDivIcon(
   });
 }
 
+function OverviewLabels() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const update = () => container.classList.toggle('channel-overview', map.getZoom() < 10);
+    update();
+    map.on('zoomend', update);
+    return () => {
+      map.off('zoomend', update);
+      container.classList.remove('channel-overview');
+    };
+  }, [map]);
+  return null;
+}
+
 function ChannelTooltipLines({ group }: { group: Channel[] }) {
   return (
     <>
@@ -687,6 +702,7 @@ export default function CodeplugMap({
             style={{ height: '100%', width: '100%' }}
           >
             <MapResizeFix />
+            {groups.length > 12 && !showLabels && showControls && <OverviewLabels />}
             {onMapClick ? <MapClickHandler onMapClick={onMapClick} /> : null}
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

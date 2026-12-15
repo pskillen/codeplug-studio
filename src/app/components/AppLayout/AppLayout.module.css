@@ -96,3 +96,108 @@
   display: flex;
   flex-direction: column;
 }
+
+header.phoneHeader {
+  height: 50px;
+  padding-inline: 8px;
+  gap: 4px;
+}
+.phoneHeader > button:first-child {
+  margin: 0;
+  width: 34px;
+  height: 44px;
+  justify-content: center;
+}
+.phoneHeader > div:last-child {
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  justify-content: flex-end;
+}
+.phoneHeader button.mobileProject {
+  margin-right: auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 5px;
+  height: 42px;
+  gap: 5px;
+  border: 0;
+}
+.phoneHeader > div > button:last-child {
+  width: 38px;
+  height: 40px;
+  background: none;
+  border: 0;
+}
+.destinations,
+.fieldNav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--dsv2-text-secondary);
+  font: 600 13px var(--dsv2-font-family);
+  text-decoration: none;
+}
+.phoneHeader .destinations {
+  color: var(--dsv2-accent);
+}
+.fieldNav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--dsv2-border);
+  background: var(--dsv2-bg);
+}
+.fieldNav [aria-current] {
+  color: var(--dsv2-text-primary);
+  box-shadow: inset 0 -2px var(--dsv2-accent);
+}
+div.sectionStrip {
+  min-height: 44px;
+  box-shadow: none;
+  gap: 0;
+  flex-wrap: wrap;
+}
+.sectionStrip button {
+  min-height: 42px;
+  padding-inline: 12px;
+}
+.workspace {
+  padding-block: 0;
+}
+.workspace :global(.dsv2-scope) {
+  --dsv2-page-padding-y: 20px;
+  --dsv2-page-padding-x: clamp(16px, 2.2vw, 36px);
+  --dsv2-row-padding-y: 9px;
+  --dsv2-text-tertiary: var(--dsv2-text-secondary);
+}
+@media (min-width: 62em) {
+  .workspace .pageContent:not(.pageContentFullBleed, .pageContentWide) {
+    width: 100%;
+    max-width: 1380px;
+  }
+}
+@media (max-width: 48em) {
+  .workspace :global(.dsv2-scope) {
+    --dsv2-page-padding-x: 14px;
+    --dsv2-page-padding-y: 14px;
+  }
+  .workspace :is(input, textarea, select):not([type='checkbox'], [type='radio']) {
+    font-size: 16px;
+  }
+  .workspace :global(.mantine-Button-root) {
+    min-height: 40px;
+  }
+  .workspace :global(.mantine-Button-label) {
+    white-space: normal;
+    line-height: 1.25;
+  }
+}
+.workspace .pageContent {
+  isolation: isolate;
+}

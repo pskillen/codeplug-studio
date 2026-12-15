@@ -6,7 +6,7 @@ Design-system primary header: brand logo, top-level tabs, project chip, avatar s
 
 The **top** chrome bar from the Claude Design system — not a sidebar layout. Pair with `ContextualStrip` for Library sub-views and `BottomTabBar` on narrow viewports. Wired into live routes by [#917](https://github.com/pskillen/codeplug-studio/issues/917).
 
-Brand uses the shipped product logo (`public/branding/studio-logo.svg`) rather than the design-kit’s three-line mark + text wordmark, which read as a burger control.
+When tabs are hidden the brand uses the compact studio icon. The desktop brand uses the shipped product logo (`public/branding/studio-logo.svg`) rather than the design-kit’s three-line mark + text wordmark, which read as a burger control.
 
 ## Props
 
