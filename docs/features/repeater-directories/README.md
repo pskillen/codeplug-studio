@@ -178,7 +178,7 @@ Example: `modeCodes: ["A", "D", "M:1", "F", "P", "N"]` → six profiles on impor
 
 1. Create/select a project with an empty library.
 2. Library → _Add from ukrepeater.net_ → search `gb3da`, `io91`, or a town name with band and/or mode filters applied → confirm filtered results and simplex rows. Typing a band token (e.g. `2m`) sets the band filter and prompts for a callsign, locator, or town.
-3. _Use my location_ seeds a locator search.
+3. _Use my location_ seeds a locator search. Typing a more precise locator such as `IO92pp` searches the same four-character square as `IO92` and keeps the full input visible.
 4. Bulk-select results → _Add selected_.
 5. Library → _Add from BrandMeister_ → search `GB7AC` → confirm **Import talk groups and RX group list** (default on) creates channel, talk groups, and RX list; DMR profile linked.
 6. Search a former BrandMeister callsign that returns only a retired stub (zero frequencies + `lastKnownMaster` 9999) → confirm the warning _BrandMeister has no active device for …_ (do not treat API status as the signal — see [BrandMeister reference](../../reference/remote-directories/brandmeister/README.md#retired-devices)).
