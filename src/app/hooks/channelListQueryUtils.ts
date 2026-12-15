@@ -52,9 +52,13 @@ export function defaultChannelVisibleColumns(): string[] {
  */
 export function channelTableHideableColumns(): { key: string; defaultVisible: boolean }[] {
   const result: { key: string; defaultVisible: boolean }[] = [];
+  result.push({ key: 'callsign', defaultVisible: false });
   for (const col of CHANNEL_OPTIONAL_COLUMNS) {
     if (col.key === 'band' || col.key === 'mode') continue;
-    result.push({ key: col.key, defaultVisible: col.defaultVisible });
+    result.push({
+      key: col.key,
+      defaultVisible: col.defaultVisible && !['abbreviation', 'contact', 'rgl'].includes(col.key),
+    });
     if (col.key === 'rxTx') {
       result.push({
         key: CHANNEL_TABLE_TONE_COLUMN.key,

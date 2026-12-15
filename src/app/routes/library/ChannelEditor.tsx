@@ -394,8 +394,7 @@ export default function ChannelEditor({
         <div className={[classes.scrollBody, isMobile ? classes.scrollBodyCompact : ''].join(' ')}>
           {!entity ? (
             <Alert color="blue" variant="light" className={classes.alert}>
-              Know the callsign? Use the lookup buttons below. Don&apos;t know it? Browse{' '}
-              <Link to="/library/channels/add-from-ukrepeater">ukrepeater.net</Link> or{' '}
+              Browse <Link to="/library/channels/add-from-ukrepeater">ukrepeater.net</Link> or{' '}
               <Link to="/library/channels/add-from-brandmeister">BrandMeister</Link>.
             </Alert>
           ) : null}
@@ -411,12 +410,15 @@ export default function ChannelEditor({
                   aria-label="Callsign"
                 />
               </FormField>
-              <ChannelDirectoryVerifyActions
-                channel={liveChannel}
-                onApplyAndSave={handleApplyAndSave}
-                onApplyAndContinue={applyDirectoryPatch}
-                mode={entity ? 'verify' : 'lookup'}
-              />
+              <details>
+                <summary>{entity ? 'Verify with a directory' : 'Look up a callsign'}</summary>
+                <ChannelDirectoryVerifyActions
+                  channel={liveChannel}
+                  onApplyAndSave={handleApplyAndSave}
+                  onApplyAndContinue={applyDirectoryPatch}
+                  mode={entity ? 'verify' : 'lookup'}
+                />
+              </details>
             </div>
             <div className={classes.identityName}>
               <FormField label="Name">

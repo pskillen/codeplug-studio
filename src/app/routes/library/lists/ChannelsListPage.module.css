@@ -305,3 +305,117 @@
   flex: none;
   font-weight: 700;
 }
+
+.channelName {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: var(--dsv2-text-primary);
+  text-decoration: none;
+}
+.channelName strong {
+  color: color-mix(in srgb, var(--dsv2-accent) 70%, var(--dsv2-text-primary));
+  margin-right: 4px;
+}
+.channelName small {
+  float: right;
+  color: var(--dsv2-text-secondary);
+  font-weight: 500;
+}
+a.channelName:hover,
+.compactRow:hover .channelName {
+  text-decoration: underline;
+}
+.compactRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  width: 100%;
+  text-decoration: none;
+  color: var(--dsv2-text-secondary);
+  cursor: pointer;
+}
+.compactRow > svg {
+  flex: none;
+}
+.identity {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  gap: 5px;
+  flex-direction: column;
+}
+.pillRow {
+  align-items: center;
+  gap: 8px;
+  color: var(--dsv2-text-secondary);
+  font-size: 13px;
+}
+.frequency {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsv2-text-primary);
+}
+.joinedModePill {
+  max-width: 100%;
+  flex-wrap: wrap;
+  border-radius: 9px;
+}
+.joinedModeSegment {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+.searchRow {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.search {
+  min-width: 0;
+}
+.mobileListHead {
+  gap: 2px;
+}
+.browseBar,
+.browseBar button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.browseBar button {
+  background: none;
+  border: 0;
+  font: 600 13px var(--dsv2-font-family);
+  color: var(--dsv2-text-secondary);
+  min-height: 40px;
+  gap: 5px;
+  padding: 0;
+  cursor: pointer;
+}
+.browseBar button + button {
+  color: var(--dsv2-accent);
+  min-width: 50px;
+  justify-content: flex-end;
+}
+.cardSelectionToolbar {
+  gap: 7px;
+  margin-bottom: 8px;
+}
+@media (max-width: 48em) {
+  .search {
+    min-height: 44px;
+  }
+  .mobileFilterRow {
+    gap: 8px;
+  }
+  .mobileListHead .searchRow {
+    margin-bottom: 0;
+  }
+  .zoneCardGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .channelName {
+    font-size: 16px;
+  }
+}

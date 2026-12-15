@@ -93,3 +93,72 @@ strong.identityName {
 .identityPills > * {
   flex: none;
 }
+
+.headerRow .title {
+  font-size: clamp(21px, 2vw, 26px);
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+.headerRow .subtitle {
+  margin-top: 4px;
+  color: var(--dsv2-text-secondary);
+  max-width: 72ch;
+}
+.page :global(.libraryListNameLink) {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--dsv2-accent) 72%, var(--dsv2-text-primary));
+}
+@media (max-width: 48em) {
+  .headerRow {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .headerRow .toolbarActions {
+    width: 100%;
+    gap: 6px;
+  }
+  .toolbarActions > button {
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+  .identityLine,
+  .identityPills {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .identityLink,
+  .identityName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.contact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+  font-size: 15px;
+}
+.contactModes,
+.contact > span {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--dsv2-text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 48em) {
+  .page {
+    --dsv2-panel-padding-x: 12px;
+    --dsv2-panel-padding-y: 10px;
+  }
+  .page h2 {
+    margin-top: 8px;
+  }
+  .page input[type='text'],
+  .page input[type='search'] {
+    min-height: 42px;
+  }
+}
