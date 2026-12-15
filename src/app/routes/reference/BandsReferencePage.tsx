@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import { Anchor, Text } from '@mantine/core';
 import BandPlanTable from '../../components/reference/BandPlanTable.tsx';
-import { DesignSystemV2Provider } from '../../components/v2/index.ts';
+import { DesignSystemV2Provider, TextInput } from '../../components/v2/index.ts';
 import classes from './BandsReferencePage.module.css';
 
 const RSGB_BAND_PLAN_URL =
   'https://rsgb.services/public/bandplans/docs/240205_rsgb_band_plan_2024.pdf';
 
 export default function BandsReferencePage() {
+  const [query, setQuery] = useState('');
   return (
     <DesignSystemV2Provider>
       <div className={classes.page}>
@@ -21,7 +23,14 @@ export default function BandsReferencePage() {
         </p>
 
         <div className={classes.tableWrap}>
-          <BandPlanTable bare />
+          <TextInput
+            type="search"
+            aria-label="Search band plan"
+            placeholder="Find a band, range or service"
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+          <BandPlanTable bare query={query} />
         </div>
 
         <Text size="sm" className={classes.disclaimer}>

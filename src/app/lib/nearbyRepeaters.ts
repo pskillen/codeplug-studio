@@ -69,10 +69,13 @@ export interface NearbyItem {
 }
 
 export const NEARBY_BAND_CHOICES: { id: string; label: string }[] = [
+  { id: '10m', label: '10m' },
+  { id: '6m', label: '6m' },
   { id: '4m', label: '4m' },
   { id: '2m', label: '2m' },
   { id: '70cm', label: '70cm' },
   { id: '23cm', label: '23cm' },
+  { id: '13cm', label: '13cm' },
 ];
 
 export const NEARBY_MODE_CHOICES: { id: ChannelMode; label: string }[] = [
@@ -80,6 +83,9 @@ export const NEARBY_MODE_CHOICES: { id: ChannelMode; label: string }[] = [
   { id: 'dmr', label: 'DMR' },
   { id: 'dstar', label: 'D-STAR' },
   { id: 'ysf', label: 'YSF' },
+  { id: 'nxdn', label: 'NXDN' },
+  { id: 'p25', label: 'P25' },
+  { id: 'm17', label: 'M17' },
 ];
 
 export const DEFAULT_NEARBY_RADIUS_KM = 25 * 1.609344;

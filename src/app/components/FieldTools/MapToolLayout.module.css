@@ -139,3 +139,36 @@
   gap: 12px;
   padding: 0 var(--dsv2-page-padding-x, 16px) 20px;
 }
+.desktop {
+  grid-template-columns: clamp(380px, 35vw, 520px) minmax(0, 1fr);
+}
+.title {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.description {
+  color: var(--dsv2-text-secondary);
+}
+.toggle button {
+  min-height: 36px;
+}
+.stackBody {
+  gap: 12px;
+}
+.stackMap {
+  flex: 1 0 230px;
+}
+@media (max-width: 48em) {
+  .title {
+    font-size: 20px;
+  }
+  .stackBody {
+    padding-top: 10px;
+  }
+  .description {
+    font-size: 13px;
+  }
+  .sheetBody {
+    gap: 10px;
+  }
+}

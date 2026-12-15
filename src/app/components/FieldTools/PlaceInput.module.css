@@ -46,3 +46,20 @@
   color: var(--dsv2-destructive, #fa5252);
   padding-left: 2px;
 }
+.caption {
+  color: var(--dsv2-text-secondary);
+  font-size: 12px;
+}
+.field input {
+  font-size: 16px;
+  min-height: 44px;
+}
+@media (max-width: 48em) {
+  .row {
+    gap: 6px;
+  }
+  .actions button {
+    min-width: 34px;
+    min-height: 40px;
+  }
+}

@@ -162,7 +162,14 @@ export default function ObserverLocationSettings() {
     : 'Not set';
 
   return (
-    <Panel title="Observer location" sub="Used to calculate satellite pass times for this project.">
+    <Panel
+      title="Observer location"
+      key={loading ? 'pending' : 'ready'}
+      collapsible
+      defaultCollapsed={!!settings?.location}
+      summary={currentLabel}
+      sub="Used to calculate satellite pass times for this project."
+    >
       <div className={classes.layout}>
         <div className={classes.inputsColumn}>
           <p className={classes.current}>

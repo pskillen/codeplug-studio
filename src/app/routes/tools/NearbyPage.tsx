@@ -20,7 +20,7 @@ import FieldMap, {
 } from '../../components/FieldTools/FieldMap.tsx';
 import MapToolLayout from '../../components/FieldTools/MapToolLayout.tsx';
 import PlaceInput from '../../components/FieldTools/PlaceInput.tsx';
-import { Button, Pill } from '../../components/v2/index.ts';
+import { Button, Checkbox, Pill } from '../../components/v2/index.ts';
 import { useDistanceUnit } from '../../hooks/useDistanceUnit.ts';
 import { useGeolocation } from '../../hooks/useGeolocation.ts';
 import { useMeshtasticNodesNear } from '../../hooks/useMeshtasticNodesNear.ts';
@@ -71,12 +71,7 @@ function modePill(mode: ChannelMode) {
 
 function bandPill(item: NearbyItem) {
   const band = item.rxFrequencyHz != null ? bandFromFrequencyMhz(item.rxFrequencyHz / 1e6) : null;
-  if (!band) return null;
-  return (
-    <Pill key={band.id} tone="semantic" color={band.color} textColor="#fff">
-      {band.id}
-    </Pill>
-  );
+  return band?.id;
 }
 
 /** Nearby repeaters: pick a point, set radius / source / filters, see a nearest-first list. */
@@ -89,11 +84,13 @@ export default function NearbyPage() {
   const { library } = useLibrary();
   const { requestLocation, loading: gpsLoading, error: gpsError } = useGeolocation();
   const [unit, setUnit] = useDistanceUnit();
+  const [newOnly, setNewOnly] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [addMessage, setAddMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(!isMobile);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const rowRefs = useRef(new Map<string, HTMLElement>());
 
   const hasProject = activeProjectId != null;
@@ -135,6 +132,7 @@ export default function NearbyPage() {
     (p: Place) => {
       patch({ lat: formatCoordParam(p.lat), lon: formatCoordParam(p.lon), pl: p.label });
       setSelectedKey(null);
+      setPicked([]);
     },
     [patch],
   );
@@ -158,6 +156,8 @@ export default function NearbyPage() {
   const mesh = useMeshtasticNodesNear(point, radiusM, sources.includes('meshtastic'));
   const loading = uk.loading || mesh.loading;
 
+  const canFilterNew = hasProject && sources.includes('ukrepeater');
+  const onlyNew = canFilterNew && newOnly;
   const ranked = useMemo(() => {
     if (!point) return [];
     const items = applyNearbyFilters(
@@ -169,9 +169,14 @@ export default function NearbyPage() {
       }),
       { bands, modes, operationalOnly },
     );
-    return rankByDistance(items, point, (i) => i.location, radiusM);
+    const visible = onlyNew
+      ? items.filter((item) => item.listing && !item.inLibrary && !added.has(item.key))
+      : items;
+    return rankByDistance(visible, point, (i) => i.location, radiusM);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    onlyNew,
+    added,
     point?.lat,
     point?.lon,
     uk.listings,
@@ -235,6 +240,7 @@ export default function NearbyPage() {
           done.add(item.key);
         }
       }
+      setPicked((prev) => prev.filter((key) => !done.has(key)));
       setAdded((prev) => new Set([...prev, ...done]));
       setAddMessage(
         ok > 0 ? `Added ${ok} channel${ok === 1 ? '' : 's'} to your library.` : 'Nothing to add.',
@@ -249,6 +255,7 @@ export default function NearbyPage() {
     (r) => r.item.listing && !r.item.inLibrary && !added.has(r.item.key),
   );
 
+  const selected = addable.filter(({ item }) => picked.includes(item.key));
   const placeInput = (
     <PlaceInput
       label="Search point"
@@ -305,18 +312,33 @@ export default function NearbyPage() {
         </div>
       </div>
       <div className={classes.chipRow}>
-        <span className={classes.chipLabel}>Filter</span>
-        <div className={classes.chips} role="group" aria-label="Band, mode and status filters">
+        <span className={classes.chipLabel}>Band</span>
+        <div className={classes.chips} role="group" aria-label="Band">
           {NEARBY_BAND_CHOICES.map((b) => (
             <Chip key={b.id} active={bands.includes(b.id)} onClick={() => toggleBand(b.id)}>
               {b.label}
             </Chip>
           ))}
+        </div>
+      </div>
+      <div className={classes.chipRow}>
+        <span className={classes.chipLabel}>Mode</span>
+        <div className={classes.chips} role="group" aria-label="Mode">
           {NEARBY_MODE_CHOICES.map((m) => (
             <Chip key={m.id} active={modes.includes(m.id)} onClick={() => toggleMode(m.id)}>
               {m.label}
             </Chip>
           ))}
+        </div>
+      </div>
+      <div className={classes.chipRow}>
+        <span className={classes.chipLabel}>Status</span>
+        <div className={classes.chips} role="group" aria-label="Status">
+          {canFilterNew && (
+            <Chip active={newOnly} onClick={() => setNewOnly(!newOnly)}>
+              New only
+            </Chip>
+          )}
           <Chip active={operationalOnly} onClick={() => setOperationalOnly(!operationalOnly)}>
             Operational
           </Chip>
@@ -325,6 +347,7 @@ export default function NearbyPage() {
     </div>
   );
 
+  const filterCount = bands.length + modes.length + Number(operationalOnly) + Number(onlyNew);
   const summary = (
     <div className={classes.summary}>
       <span className={classes.summaryTitle}>
@@ -342,14 +365,27 @@ export default function NearbyPage() {
 
   const bulkAdd =
     hasProject && addable.length > 0 ? (
-      <Button
-        variant="secondary"
-        size="sm"
-        loading={adding}
-        onClick={() => void addItems(addable.map((r) => r.item))}
-      >
-        + Add {addable.length} to {activeProject?.name ?? 'project'}
-      </Button>
+      <div className={classes.bulk}>
+        <label>
+          <Checkbox
+            checked={selected.length === addable.length}
+            indeterminate={!!selected.length && selected.length < addable.length}
+            disabled={adding}
+            onCheckedChange={(checked) => setPicked(checked ? addable.map((r) => r.item.key) : [])}
+          />
+          Select all ({addable.length})
+        </label>
+        <Button
+          variant={selected.length ? 'primary' : 'secondary'}
+          disabled={!!picked.length && !selected.length}
+          size="sm"
+          loading={adding}
+          title={`Add to ${activeProject?.name ?? 'project'}`}
+          onClick={() => void addItems((selected.length ? selected : addable).map((r) => r.item))}
+        >
+          {picked.length ? `Add selected (${selected.length})` : `Add all (${addable.length})`}
+        </Button>
+      </div>
     ) : null;
 
   const list = (
@@ -401,17 +437,32 @@ export default function NearbyPage() {
                 .join(' ')}
               onClick={() => selectKey(item.key, false)}
               onKeyDown={(e) => {
+                if (e.currentTarget !== e.target) return;
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   selectKey(item.key, false);
                 }
               }}
             >
-              <span className={classes.rank}>{i + 1}</span>
+              {hasProject && item.listing && !isIn ? (
+                <Checkbox
+                  aria-label={`Select ${item.callsign} ${item.name}`}
+                  disabled={adding}
+                  checked={picked.includes(item.key)}
+                  onClick={(e) => e.stopPropagation()}
+                  onCheckedChange={(checked) =>
+                    setPicked((prev) =>
+                      checked ? [...prev, item.key] : prev.filter((key) => key !== item.key),
+                    )
+                  }
+                />
+              ) : (
+                <span className={classes.rank}>{i + 1}</span>
+              )}
               <span className={classes.rowMain}>
                 <span className={classes.rowTitle}>
-                  <strong>{item.callsign}</strong>
-                  {item.name}
+                  {item.callsign && <strong>{item.callsign}</strong>}
+                  {item.callsign === item.name ? null : item.name}
                 </span>
                 <span className={classes.rowMeta}>
                   {bandPill(item)}
@@ -457,8 +508,8 @@ export default function NearbyPage() {
 
   return (
     <MapToolLayout
-      title="Repeaters near a point"
-      description="What can I hit from here? Your filters are remembered in this browser; repeaters are saved only when you add one to your project."
+      title="Nearby repeaters"
+      description="Filters are saved on this device. Pick a point to see the closest matches."
       mapHint="Click the map or drag the pin to move the point"
       mapOverlay={placeInput}
       desktopLead={
@@ -494,18 +545,12 @@ export default function NearbyPage() {
         />
       }
     >
-      {isMobile ? (
-        <div>
-          <Chip active={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
-            {`${radiusLabel} · ${nearbySourcesSummary(sources, hasProject)}${
-              bands.length + modes.length + (operationalOnly ? 1 : 0) > 0
-                ? ` · ${bands.length + modes.length + (operationalOnly ? 1 : 0)} filters`
-                : ''
-            } ${filtersOpen ? '▴' : '▾'}`}
-          </Chip>
-        </div>
-      ) : null}
-      {filtersOpen || !isMobile ? filters : null}
+      <div>
+        <Chip active={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+          {`${radiusLabel} · ${nearbySourcesSummary(sources, hasProject)} · Filters${filterCount ? ` (${filterCount})` : ''} ${filtersOpen ? '▴' : '▾'}`}
+        </Chip>
+      </div>
+      {filtersOpen ? filters : null}
       {!isMobile ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {summary}

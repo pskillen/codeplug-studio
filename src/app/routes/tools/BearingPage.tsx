@@ -205,10 +205,6 @@ export default function BearingPage() {
           clearable
         />
       </div>
-      <div className={classes.hintText}>
-        Tap the map to move B · drag either pin · each point accepts a locator, address
-        {activeProjectId ? ' or a library channel' : ''}.
-      </div>
       <div className={classes.chipRow}>
         <span className={classes.chipLabel}>Unit</span>
         {unitChips}
@@ -225,8 +221,12 @@ export default function BearingPage() {
           disabled={!nearbyB}
           onClick={() => nearbyB && navigate(nearbyB)}
         >
-          Repeaters near B →
+          Nearby at B →
         </Button>
+      </div>
+      <div className={classes.hintText}>
+        Tap the map to move B · drag either pin · each point accepts a locator, address
+        {activeProjectId ? ' or a library channel' : ''}.
       </div>
     </>
   );
@@ -234,7 +234,7 @@ export default function BearingPage() {
   return (
     <MapToolLayout
       title="Distance & bearing"
-      description="Distance and bearing between two points. Nothing is saved; the link is shareable."
+      description="Share this path by copying the page link."
       mapHint="Click the map to move B · drag either pin"
       sheetHeader={readout}
       desktopLead={<div className={classes.card}>{readout}</div>}
