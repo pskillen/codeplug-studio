@@ -5,6 +5,8 @@ import {
   detectQueryKind,
   fetchIrtsRepeaters,
   fetchOcarcRepeaters,
+  filterListings,
+
   searchBrandmeisterByCallsign,
   searchIrtsCatalogue,
   searchOcarcCatalogue,
@@ -68,14 +70,30 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
   const [locatorFilter, setLocatorFilter] = useState('');
   const [fetchedListings, setFetchedListings] = useState<RepeaterListing[]>([]);
 
+  const [submittedQuery, setSubmittedQuery] = useState('');
   const listings = useMemo(() => {
+    if (source === 'ukrepeater')
+      return filterListings(fetchedListings, {
+        operationalOnly,
+        bands: bandFilter,
+        modes: modeFilter as ChannelMode[],
+        geometry: geometryFilter,
+      });
     if (source !== 'repeaterbook' || !locatorFilter.trim()) {
       return fetchedListings;
     }
     return filterRepeaterBookListings(fetchedListings, {
       locatorPrefix: locatorFilter,
     });
-  }, [fetchedListings, locatorFilter, source]);
+  }, [
+    fetchedListings,
+    locatorFilter,
+    source,
+    operationalOnly,
+    bandFilter,
+    modeFilter,
+    geometryFilter,
+  ]);
 
   const search = useCallback(
     async (queryOverride?: string) => {
@@ -189,21 +207,14 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
 
         const result = await searchUkRepeaters(
           trimmed,
-          {
-            operationalOnly,
-            bands: bandFilter.length ? bandFilter : undefined,
-            geometry: geometryFilter,
-            modes: modeFilter.length ? (modeFilter as ChannelMode[]) : undefined,
-          },
-          {
-            mapboxToken: mapboxToken.trim() || undefined,
-          },
+          {},
+          { mapboxToken: mapboxToken.trim() || undefined },
         );
+        setSubmittedQuery(trimmed);
         setKind(result.kind);
         setFetchedListings(result.listings);
         if (result.listings.length === 0) {
-          const narrow = narrowFilterHint(bandFilter, modeFilter, geometryFilter);
-          setError(`No repeaters matched your search on ukrepeater.net.${narrow}`);
+          setError('No repeaters matched your search on ukrepeater.net.');
         }
       } catch (err) {
         setFetchedListings([]);
@@ -232,6 +243,8 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
 
   return {
     query,
+    submittedQuery,
+    fetchedListings,
     setQuery,
     operationalOnly,
     setOperationalOnly,

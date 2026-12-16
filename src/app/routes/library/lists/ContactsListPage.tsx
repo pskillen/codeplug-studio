@@ -1,7 +1,10 @@
+import { useMediaQuery } from '@mantine/hooks';
+import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../../lib/breakpoints.ts';
+import { sortRowsByColumn } from '../../../components/v2/DataTable.tsx';
 import { contactModes, contactPrimaryId } from '@core/domain/digitalContactModes.ts';
 import { useMemo, useState } from 'react';
 import { IconId, IconPlus } from '@tabler/icons-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { AnalogContact, DigitalContact } from '@core/models/library.ts';
 import { digitalContactAddressLabel } from '@core/domain/m17Contacts.ts';
 import { entityListColumnsKey } from '@integrations/listPrefs/keys.ts';
@@ -51,6 +54,11 @@ function DigitalContactsTable({
   onDeleteAll: () => void;
 }) {
   const navigate = useNavigate();
+  const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
+    getInitialValueInEffect: false,
+  });
+  const [detailed, setDetailed] = useState(false);
+  const compact = mobile && !detailed;
   const { activeProjectId } = useProjects();
   const { nameFilter, nameFilterInput, nameFilterPending, setNameFilter } =
     useListNameQuery('digital-contacts');
@@ -156,14 +164,37 @@ function DigitalContactsTable({
 
   return (
     <>
-      <div className={classes.toolbarActions}>
-        <Button variant="ghost" size="sm" disabled={contacts.length === 0} onClick={onDeleteAll}>
-          Delete all digital contacts
+      {mobile && (
+        <Button
+          style={{ marginBottom: 8 }}
+          size="sm"
+          variant="secondary"
+          onClick={() => setDetailed(!detailed)}
+        >
+          {compact ? 'Table & sorting' : 'Compact view'}
         </Button>
-      </div>
+      )}
       <DataTable
-        columns={columns}
-        rows={filtered}
+        columns={compact ? [] : columns}
+        mobileCard={
+          compact
+            ? (c) => (
+                <div className={classes.contact}>
+                  <Link className="libraryListNameLink" to={`/library/digital-contacts/${c.id}`}>
+                    {c.callsign} {c.name}
+                  </Link>
+                  <EntityListRowDeleteAction kind="digitalContact" entityId={c.id} label={c.name} />
+                  <div className={classes.contactModes}>
+                    {contactModes(c).map((mode) => (
+                      <ModePill key={mode} mode={mode} size="xs" />
+                    ))}
+                  </div>
+                  <span>{digitalContactAddressLabel(c)}</span>
+                </div>
+              )
+            : undefined
+        }
+        rows={compact ? sortRowsByColumn(filtered, columns, v1SortToV2(sort)) : filtered}
         getRowId={(c) => c.id}
         scale="extreme"
         totalRowCount={contacts.length}
@@ -189,6 +220,11 @@ function DigitalContactsTable({
         caption="Your contacts only — not the ID directory."
         onRowActivate={(c) => navigate(`/library/digital-contacts/${c.id}`)}
       />
+      <div className={classes.toolbarActions}>
+        <Button variant="ghost" size="sm" disabled={contacts.length === 0} onClick={onDeleteAll}>
+          Delete all digital contacts
+        </Button>
+      </div>
     </>
   );
 }
@@ -319,20 +355,7 @@ export default function ContactsListPage() {
       <div className={classes.page}>
         <LibraryInventoryHeader title="Contacts" subtitle={countSubtitle} actions={listActions} />
 
-        <p className={classes.subtitle} style={{ marginBottom: 16 }}>
-          Curated contacts you edit and reference from channels. Bulk RadioID.net downloads live in
-          the{' '}
-          <button
-            type="button"
-            className="libraryListNameLink"
-            onClick={() => navigate('/library/contacts/directory')}
-          >
-            ID directory
-          </button>{' '}
-          — add entries here when you want to select or call them.
-        </p>
-
-        <Panel title={`Digital contacts (${digitalCount})`}>
+        <Panel collapsible title={`Digital contacts (${digitalCount})`}>
           <DigitalContactsTable
             contacts={library.digitalContacts}
             library={library}
@@ -340,7 +363,7 @@ export default function ContactsListPage() {
           />
         </Panel>
 
-        <Panel title={`Analog contacts (${analogCount})`}>
+        <Panel collapsible title={`Analog contacts (${analogCount})`}>
           <AnalogContactsTable contacts={library.analogContacts} library={library} />
         </Panel>
 

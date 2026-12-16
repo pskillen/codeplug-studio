@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import classes from './RepeaterDirectorySearch.module.css';
 import { Anchor, MultiSelect } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconSearch } from '@tabler/icons-react';
@@ -24,7 +25,7 @@ import { useMapSettings } from '../../hooks/useMapSettings.ts';
 import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../lib/breakpoints.ts';
 import { isSimplex } from '../../lib/channels.ts';
 import { ICON_SIZE_NAV, ICON_STROKE } from '../../lib/iconSizes.ts';
-import { isOperationalStatus, queryKindHint } from '../../lib/repeaters.ts';
+import { isOperationalStatus } from '../../lib/repeaters.ts';
 import { repeaterSearchCapabilities } from '../../lib/repeaterSearchCapabilities.ts';
 import { REPEATERBOOK_TOKEN_GUIDE } from '../../lib/credentialGuides.tsx';
 import CredentialMissingNotice from '../settings/CredentialMissingNotice.tsx';
@@ -209,11 +210,40 @@ export default function RepeaterDirectorySearch({
     return findChannelByCallsign(library.channels, listing.callsign);
   }
 
-  const rows = useMemo(
+  const [chosenScope, setScope] = useState<'all' | 'new' | 'existing' | null>(null);
+  const scope = chosenScope ?? (library.channels.length ? 'new' : 'all');
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [order, setOrder] = useState('callsign');
+  const matches = useMemo(
     () => buildRepeaterDirectoryRows(search.listings, library.channels, listingKey),
     [search.listings, library.channels],
   );
 
+  const available = (row: (typeof matches)[number]) => !row.existing && !added.has(row.key);
+  const missing = matches.filter(available);
+  const rows = useMemo(() => {
+    if (!isUk) return matches;
+    const visible = matches.filter(
+      (row) => scope === 'all' || (scope === 'new') === (!row.existing && !added.has(row.key)),
+    );
+    const byName = order.startsWith('name');
+    const direction = order.endsWith('-desc') ? -1 : 1;
+    return visible.sort(
+      (a, b) =>
+        direction *
+        ((byName ? a.listing.name : a.listing.callsign) ?? '').localeCompare(
+          (byName ? b.listing.name : b.listing.callsign) ?? '',
+        ),
+    );
+  }, [matches, isUk, scope, added, order]);
+  const selectedRows = useMemo(() => {
+    if (!isUk || !selectedKeys.length) return [];
+    const keys = new Set(selectedKeys);
+    return buildRepeaterDirectoryRows(search.fetchedListings, library.channels, listingKey).filter(
+      (r) => keys.has(r.key) && !r.existing && !added.has(r.key),
+    );
+  }, [selectedKeys, isUk, search.fetchedListings, library.channels, added]);
   const hadResults = useRef(false);
   useEffect(() => {
     if (rows.length > 0 && !hadResults.current) {
@@ -223,15 +253,16 @@ export default function RepeaterDirectorySearch({
   }, [rows.length]);
 
   const mapChannels = useMemo(() => {
-    if (!activeProjectId || search.listings.length === 0) return [];
-    return search.listings
+    if (!activeProjectId) return [];
+    return rows
+      .map((row) => row.listing)
       .filter((listing) => listing.location != null)
       .map((listing) => repeaterListingToChannel(listing, activeProjectId, mapOptions));
-  }, [activeProjectId, search.listings, mapOptions]);
+  }, [activeProjectId, rows, mapOptions]);
 
   const mapSkippedCount = useMemo(
-    () => search.listings.filter((listing) => listing.location == null).length,
-    [search.listings],
+    () => rows.filter(({ listing }) => listing.location == null).length,
+    [rows],
   );
 
   function libraryChannelIdForRow(row: (typeof rows)[number]): string | null {
@@ -391,7 +422,7 @@ export default function RepeaterDirectorySearch({
       const result = await persistence.putChannel(channel, null);
       if (result.ok) {
         recordListingAdded(listingKey(listing), channel.id);
-        setAddMessage(`Added ${listing.callsign}. Open the channel editor from the results row.`);
+        setAddMessage(`Added ${listing.callsign} to Channels.`);
       }
     } finally {
       setAdding(false);
@@ -408,9 +439,9 @@ export default function RepeaterDirectorySearch({
     let workingLibrary = library;
     const selected = new Set(selectedKeys);
     try {
-      for (const row of rows) {
+      for (const row of isUk ? selectedRows : rows) {
         if (!selected.has(row.key)) continue;
-        if (row.existing) {
+        if (!available(row)) {
           skipped++;
           continue;
         }
@@ -456,7 +487,7 @@ export default function RepeaterDirectorySearch({
   }
 
   async function handleUseMyLocation(lat: number, lon: number) {
-    const locator = coordsToLocator(lat, lon, 4);
+    const locator = coordsToLocator(lat, lon, isUk ? 6 : 4);
     if (isRepeaterbook) {
       search.setLocatorFilter(locator);
       setLocationHint(null);
@@ -490,6 +521,8 @@ export default function RepeaterDirectorySearch({
       return;
     }
 
+    setSelectedKeys([]);
+    setAddMessage(null);
     search.setQuery(locator);
     await search.search(locator);
   }
@@ -504,7 +537,7 @@ export default function RepeaterDirectorySearch({
       selectable
       selectedKeys={selectedKeys}
       onSelectionChange={setSelectedKeys}
-      isRowSelectable={(row) => !row.existing}
+      isRowSelectable={available}
       bulkActions={
         <>
           <Button
@@ -524,8 +557,6 @@ export default function RepeaterDirectorySearch({
       }
     />
   );
-
-  const kindHint = isUk ? queryKindHint(search.kind) : null;
 
   const dialogChannel =
     updateChannel && updateListing
@@ -700,8 +731,6 @@ export default function RepeaterDirectorySearch({
         </Button>
       </div>
 
-      {kindHint && !search.error ? <p className={pageClasses.attribution}>{kindHint}</p> : null}
-
       {search.error ? (
         <StatusBanner tone="warning">
           {search.error}{' '}
@@ -748,6 +777,366 @@ export default function RepeaterDirectorySearch({
       </ModalShell>
     </>
   );
+
+  if (isUk) {
+    const searched = search.fetchedListings.length > 0 && !search.error;
+    const bandOptions = [...BAND_OPTIONS];
+    for (const band of [
+      ...search.bandFilter,
+      ...search.fetchedListings.map((l) => l.band.toUpperCase()),
+    ]) {
+      if (band && !bandOptions.some((o) => o.value === band))
+        bandOptions.push({ value: band, label: band.toLowerCase() });
+    }
+    const resetFilters = () => {
+      search.setBandFilter([]);
+      search.setModeFilter([]);
+      search.setGeometryFilter('all');
+      search.setOperationalOnly(false);
+    };
+    const toggle = (key: string, checked: boolean) =>
+      setSelectedKeys((prev) =>
+        checked ? [...new Set([...prev, key])] : prev.filter((k) => k !== key),
+      );
+    const review = (
+      <Button size="sm" disabled={adding || search.loading} onClick={() => setReviewing(true)}>
+        Review ({selectedRows.length})
+      </Button>
+    );
+    const back = (
+      <Button size="sm" variant="secondary" onClick={() => navigate('/library/channels')}>
+        Channels
+      </Button>
+    );
+    const options = (
+      <div className={classes.options}>
+        <label>
+          <Checkbox checked={search.titleCaseNames} onCheckedChange={search.setTitleCaseNames} />
+          Title case names
+        </label>
+        {attribution}
+      </div>
+    );
+    const area =
+      search.kind === 'locator'
+        ? search.submittedQuery.slice(0, 4).toUpperCase()
+        : search.submittedQuery;
+    const filterSummary = [
+      ...search.bandFilter.map(
+        (value) => bandOptions.find((option) => option.value === value)?.label,
+      ),
+      ...search.modeFilter.map(
+        (value) => UK_MODE_FILTER_OPTIONS.find((option) => option.value === value)?.label,
+      ),
+      search.geometryFilter === 'all' ? null : search.geometryFilter,
+      search.operationalOnly ? 'Operational' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const controls = (
+      <div className={classes.controls}>
+        <form
+          className={classes.query}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (search.loading || adding) return;
+            setFiltersExpanded(false);
+            setSelectedKeys([]);
+            setAddMessage(null);
+            void search.search();
+          }}
+        >
+          <TextInput
+            aria-label="Callsign, locator, or town"
+            placeholder="Callsign, locator, or town"
+            value={search.query}
+            onChange={(e) => search.setQuery(e.currentTarget.value)}
+          />
+          <Button type="submit" loading={search.loading} disabled={adding}>
+            Search
+          </Button>
+        </form>
+        {isMobile && searched && (
+          <button
+            type="button"
+            className={classes.filterSummary}
+            aria-expanded={filtersExpanded}
+            onClick={() => setFiltersExpanded(!filtersExpanded)}
+          >
+            <strong>Filters {filtersExpanded ? '▴' : '▾'}</strong>
+            <span>{filterSummary || 'All results'}</span>
+          </button>
+        )}
+        {(!isMobile || !searched || filtersExpanded) && (
+          <>
+            {' '}
+            <div className={classes.settings}>
+              <UseMyLocationButton
+                label="Use GPS"
+                disabled={adding || search.loading}
+                onLocation={(lat, lon) => void handleUseMyLocation(lat, lon)}
+              />
+              <ToggleSwitch
+                label="Operational only"
+                checked={search.operationalOnly}
+                onChange={search.setOperationalOnly}
+              />
+            </div>
+            <div className={classes.pair}>
+              <MultiSelect
+                aria-label="Band filter"
+                placeholder={search.bandFilter.length ? undefined : 'Any band'}
+                data={bandOptions}
+                value={search.bandFilter}
+                onChange={search.setBandFilter}
+                clearable
+              />
+              <MultiSelect
+                aria-label="Mode filter"
+                placeholder={search.modeFilter.length ? undefined : 'Any mode'}
+                data={UK_MODE_FILTER_OPTIONS}
+                value={search.modeFilter}
+                onChange={search.setModeFilter}
+                clearable
+              />
+            </div>
+            <div className={classes.settings}>
+              <SegmentedControl
+                aria-label="Geometry"
+                size="md"
+                options={GEOMETRY_FILTER_OPTIONS}
+                value={search.geometryFilter}
+                onChange={search.setGeometryFilter}
+              />
+              <Button size="sm" variant="secondary" onClick={resetFilters}>
+                Clear filters
+              </Button>
+            </div>
+          </>
+        )}
+        {!isMobile && (
+          <details>
+            <summary>Import options and source</summary>
+            {options}
+          </details>
+        )}
+        {search.error && <StatusBanner tone="warning">{search.error}</StatusBanner>}
+        {addMessage && <div role="status">{addMessage}</div>}
+        {searched && !search.loading && (
+          <>
+            <div className={classes.settings}>
+              <strong>
+                {search.kind === 'locator' ? `Square ${area}` : area} · {matches.length} of{' '}
+                {search.fetchedListings.length}
+              </strong>
+              <select
+                aria-label="Sort results"
+                value={order}
+                onChange={(e) => setOrder(e.target.value)}
+              >
+                <option value="callsign">Callsign ↑</option>
+                <option value="callsign-desc">Callsign ↓</option>
+                <option value="name">Location ↑</option>
+                <option value="name-desc">Location ↓</option>
+              </select>
+            </div>
+            <SegmentedControl
+              className={classes.scopes}
+              aria-label="Library status"
+              size="md"
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: 'new', label: `New ${missing.length}` },
+                { value: 'existing', label: `In library ${matches.length - missing.length}` },
+                { value: 'all', label: `All ${matches.length}` },
+              ]}
+            />
+            <div className={classes.settings}>
+              {missing.length > 0 && scope !== 'existing' ? (
+                <label>
+                  <Checkbox
+                    checked={missing.every((r) => selectedKeys.includes(r.key))}
+                    indeterminate={
+                      missing.some((r) => selectedKeys.includes(r.key)) &&
+                      !missing.every((r) => selectedKeys.includes(r.key))
+                    }
+                    onCheckedChange={(checked) => {
+                      const keys = new Set(missing.map((r) => r.key));
+                      setSelectedKeys((prev) =>
+                        checked
+                          ? [...new Set([...prev, ...keys])]
+                          : prev.filter((k) => !keys.has(k)),
+                      );
+                    }}
+                  />
+                  Select {missing.length} new
+                </label>
+              ) : (
+                <span />
+              )}
+              {selectedRows.length > 0 && (
+                <Button size="sm" variant="secondary" onClick={() => setSelectedKeys([])}>
+                  Clear selection
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+    const listingRow = (row: (typeof rows)[number], reviewOnly = false) => {
+      const { listing: l } = row;
+      const id = libraryChannelIdForRow(row);
+      const name = displayListingName(l, useTitleCaseNames);
+      const identity = (
+        <>
+          <strong>{l.callsign}</strong> {name}
+        </>
+      );
+      const info = (
+        <span className={classes.meta}>
+          <ModePillsForRepeaterListing modes={l.modes} size="xs" />
+          <span>
+            {l.band} · {listingDisplayLocator(l) ?? '—'}
+          </span>
+          {!isOperationalStatus(l.status) && (
+            <strong>{displayListingStatus(l, useTitleCaseNames)}</strong>
+          )}
+          <span>{formatListingFrequencies(l.rxFrequencyHz, l.txFrequencyHz)}</span>
+        </span>
+      );
+      return (
+        <div key={row.key} className={classes.row}>
+          {id ? (
+            <Link className={classes.identity} to={channelViewPath(id)}>
+              <span>
+                {identity}
+                {info}
+              </span>
+            </Link>
+          ) : (
+            <label className={classes.identity}>
+              <Checkbox
+                aria-label={`Select ${l.callsign} ${l.band}`}
+                checked={selectedKeys.includes(row.key)}
+                disabled={adding || !available(row)}
+                onCheckedChange={(checked) => toggle(row.key, checked)}
+              />
+              <span>
+                {identity}
+                {info}
+              </span>
+            </label>
+          )}
+          {!reviewOnly &&
+            (row.existing ? (
+              <Button size="sm" variant="secondary" disabled={adding} onClick={() => openUpdate(l)}>
+                Update
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={adding || !available(row)}
+                onClick={() => void handleAdd(l)}
+              >
+                {id ? 'Added' : 'Add'}
+              </Button>
+            ))}
+        </div>
+      );
+    };
+    const resultList = search.loading ? (
+      <p role="status">Searching…</p>
+    ) : !searched ? (
+      <div className={classes.empty}>
+        <strong>Find UK repeaters</strong>
+        <p>Enter a callsign, town or locator. A full locator searches its four-character square.</p>
+        <p>
+          Choose individual channels or select all new matches. Existing callsigns can be updated
+          separately.
+        </p>
+        {attribution}
+      </div>
+    ) : !rows.length ? (
+      <div className={classes.empty}>
+        {!matches.length
+          ? 'No results match these filters.'
+          : scope === 'new'
+            ? 'All matches are already in your library.'
+            : 'No matching callsigns in your library.'}
+      </div>
+    ) : (
+      <div>{rows.map((r) => listingRow(r))}</div>
+    );
+    const visibleKeys = new Set(rows.map((row) => row.key));
+    const hidden = selectedRows.filter((row) => !visibleKeys.has(row.key)).length;
+    return (
+      <DesignSystemV2Provider>
+        <ListMapLayout
+          desktopClassName={classes.desktop}
+          title="ukrepeater.net"
+          sheetLabel="Directory"
+          head={
+            !isMobile && (
+              <div className={classes.heading}>
+                {back}
+                <h1>ukrepeater.net</h1>
+                {selectedRows.length > 0 && review}
+              </div>
+            )
+          }
+          listHeadControls={controls}
+          controls={isMobile ? options : controls}
+          controlsSummary="Import options"
+          controlsAction={selectedRows.length ? review : back}
+          list={resultList}
+          map={
+            <CodeplugMap
+              channels={mapChannels}
+              zones={[]}
+              allChannels={mapChannels}
+              height="100%"
+            />
+          }
+          mapNote={mapSkippedCount > 0 ? `${mapSkippedCount} without coordinates` : undefined}
+        />
+        <ModalShell
+          open={reviewing}
+          onClose={() => setReviewing(false)}
+          title="Review new channels"
+          dismissible={!adding}
+          footer={
+            <>
+              <Button variant="secondary" disabled={adding} onClick={() => setReviewing(false)}>
+                Back
+              </Button>
+              <Button
+                disabled={!selectedRows.length}
+                loading={adding}
+                onClick={async () => {
+                  await handleAddSelected();
+                  setReviewing(false);
+                }}
+              >
+                Add selected ({selectedRows.length})
+              </Button>
+            </>
+          }
+        >
+          {adding && <p role="status">Saving channels…</p>}
+          {hidden > 0 && (
+            <p>
+              {hidden} selected outside the current view. All selected channels are listed here.
+            </p>
+          )}
+          {selectedRows.map((r) => listingRow(r, true))}
+        </ModalShell>
+        {updateDialogs}
+      </DesignSystemV2Provider>
+    );
+  }
 
   // Mobile: search form in the controls sheet, results as list | map swipe panes (full-bleed route).
   if (swipeMobile) {

@@ -1,0 +1,162 @@
+.controls,
+.options,
+.empty {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--dsv2-text-secondary);
+  padding-block: 4px 12px;
+  min-width: 0;
+}
+.controls {
+  grid-template-columns: minmax(0, 1fr);
+}
+.controls summary {
+  cursor: pointer;
+}
+.query,
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.query input,
+.query button {
+  min-height: 44px;
+  font-size: 16px;
+}
+.settings,
+.heading,
+.row,
+.controls label,
+.options label,
+.identity,
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.settings,
+.row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.settings select {
+  border: 0;
+  background: var(--dsv2-surface);
+  color: var(--dsv2-text-secondary);
+  font: inherit;
+  padding: 8px;
+  border-radius: 6px;
+}
+.settings strong,
+.empty strong {
+  color: var(--dsv2-text-primary);
+}
+.controls button,
+.settings label,
+.options label {
+  min-height: 36px;
+}
+.scopes button {
+  flex: 1 1 auto;
+}
+.heading h1 {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  margin: 0 auto 0 0;
+}
+.heading {
+  flex-wrap: wrap;
+}
+.empty {
+  padding: 18px 12px;
+  line-height: 1.55;
+  background: var(--dsv2-surface);
+  border-radius: 10px;
+}
+.empty p {
+  margin: 0;
+}
+.row {
+  border-top: 1px solid var(--dsv2-border);
+  padding: 11px 0;
+  gap: 6px;
+}
+.row button {
+  min-height: 40px;
+}
+.identity {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  color: var(--dsv2-text-primary);
+  text-decoration: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.identity strong {
+  color: color-mix(in srgb, var(--dsv2-accent) 72%, var(--dsv2-text-primary));
+  margin-right: 5px;
+}
+.identity input {
+  flex-shrink: 0;
+}
+.meta {
+  margin-top: 5px;
+  gap: 4px 9px;
+  flex-wrap: wrap;
+  color: var(--dsv2-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 60em) {
+  .controls {
+    max-width: 800px;
+  }
+  .query,
+  .pair {
+    gap: 14px;
+  }
+  .settings {
+    justify-content: flex-start;
+    gap: 22px;
+  }
+}
+.desktop {
+  padding: 20px clamp(16px, 2.5vw, 36px);
+}
+.controls :global(.mantine-MultiSelect-input) {
+  padding: 4px 8px;
+}
+.controls :global(.mantine-MultiSelect-inputField) {
+  min-width: 2px;
+}
+.controls :global(.mantine-MultiSelect-inputField:placeholder-shown) {
+  min-width: 70px;
+}
+.controls :global(.mantine-MultiSelect-pillsList) {
+  gap: 3px;
+}
+
+.filterSummary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--dsv2-surface);
+  border: 1px solid var(--dsv2-border);
+  padding: 9px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  color: var(--dsv2-text-secondary);
+  text-align: left;
+  font-size: 13px;
+}
+.filterSummary strong {
+  white-space: nowrap;
+  color: var(--dsv2-text-primary);
+}

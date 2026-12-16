@@ -29,10 +29,11 @@ export default function AddFromDataSourceModal({
   return (
     <DesignSystemV2Provider>
       <ModalShell open={opened} onClose={onClose} title="Add from…" size="lg">
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
           {sources.map((source) => (
             <button
               key={source.id}
+              title={source.description}
               type="button"
               className={classes.sourceCard}
               onClick={() => openSource(source.path)}

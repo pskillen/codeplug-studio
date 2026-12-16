@@ -7,12 +7,23 @@ import classes from './BandPlanTable.module.css';
 export interface BandPlanTableProps {
   /** Typography-forward bare tables without Mantine table chrome (mk2 U5). */
   bare?: boolean;
+  query?: string;
 }
 
-export default function BandPlanTable({ bare = false }: BandPlanTableProps) {
+export default function BandPlanTable({ bare = false, query = '' }: BandPlanTableProps) {
+  const needle = query.trim().toLowerCase().replaceAll(' ', '');
+  const sections = BAND_SECTIONS.map((section) => ({
+    ...section,
+    bands: section.bands.filter((band) =>
+      [band.label, band.notes, section.title, formatBandRangeMhz(band.minMhz, band.maxMhz)].some(
+        (value) => value?.toLowerCase().replaceAll(' ', '').includes(needle),
+      ),
+    ),
+  })).filter((section) => section.bands.length);
+  if (!sections.length) return <Text>No bands match this search.</Text>;
   return (
     <Stack gap="lg" className={bare ? classes.bareRoot : undefined}>
-      {BAND_SECTIONS.map((section) => (
+      {sections.map((section) => (
         <Stack key={section.title} gap="xs">
           <h2 className={bare ? classes.sectionTitle : undefined}>
             {!bare ? (
@@ -41,7 +52,14 @@ export default function BandPlanTable({ bare = false }: BandPlanTableProps) {
               {section.bands.map((band) => (
                 <Table.Tr key={band.id}>
                   <Table.Td>
-                    <BandPill band={band} />
+                    {bare ? (
+                      <span className={classes.band}>
+                        <span aria-hidden style={{ background: band.color }} />
+                        {band.label}
+                      </span>
+                    ) : (
+                      <BandPill band={band} />
+                    )}
                   </Table.Td>
                   <Table.Td className={bare ? classes.rangeCell : undefined}>
                     {formatBandRangeMhz(band.minMhz, band.maxMhz)}

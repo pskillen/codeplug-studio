@@ -15,10 +15,12 @@ This is a **remote directory API**, not a CPS wire format. HTTP clients and norm
 
 ### Endpoints (shipped)
 
-| Endpoint            | Example                            | Returns                        |
-| ------------------- | ---------------------------------- | ------------------------------ |
-| `/callsign/{call}`  | `/callsign/gb7dc`                  | Listings for repeater callsign |
-| `/locator/{4-or-6}` | `/locator/io92`, `/locator/io92pp` | Listings in locator square     |
+| Endpoint            | Example           | Returns                             |
+| ------------------- | ----------------- | ----------------------------------- |
+| `/callsign/{call}`  | `/callsign/gb7dc` | Listings for repeater callsign      |
+| `/locator/{square}` | `/locator/io92`   | Listings in a four-character square |
+
+Studio accepts longer Maidenhead locators in the search field. Only the four-character square goes into the ETCC request and its cache key. A longer request can return `{"data":null}`. Each listing keeps its original locator precision.
 
 Additional ETCC endpoints exist on the API but are not wired in the Studio UI yet:
 

@@ -52,6 +52,7 @@ export default function DigitalIdsListPage() {
     return [
       {
         key: 'name',
+        width: 'minmax(6rem,1fr)',
         header: 'Name',
         render: (row) =>
           row.name.trim() ? (
@@ -67,12 +68,14 @@ export default function DigitalIdsListPage() {
       },
       {
         key: 'number',
+        width: 'minmax(6rem,1fr)',
         header: 'ID',
         render: ownDigitalIdValue,
         sortValue: ownDigitalIdValue,
       },
       {
         key: 'default',
+        width: 'minmax(7.5rem,1fr)',
         header: 'Default',
         render: (row) =>
           row.isDefault ? (

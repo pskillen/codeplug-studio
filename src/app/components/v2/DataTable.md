@@ -6,6 +6,8 @@ CSS-grid data table — the design-system-v2 port of the mk2 DS `DataTable` spec
 
 The full-capability list/detail table used across library lists, wire preview, builds, and directory search. Sole product `DataTable` after v1 retire ([#927](https://github.com/pskillen/codeplug-studio/issues/927)). See [datatable-capability-inventory.md](../../../../tmp/design-system-prep/datatable-capability-inventory.md) for the full requirements trace.
 
+Mobile list rows with an identity line or reorder grip use a 5.5rem minimum for unspecified column widths. Other tables keep the 8rem minimum. Explicit tracks take precedence.
+
 ## Props (core)
 
 | Prop                    | Type                                            | Notes                                                                                                      |

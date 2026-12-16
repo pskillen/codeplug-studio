@@ -7,7 +7,7 @@ import {
   teardownRepeaterDirectoryTestMocks,
 } from './testHelpers.ts';
 import { RepeaterDirectoryError } from './types.ts';
-import { searchUkRepeatersByCallsign } from './ukRepeaterClient.ts';
+import { searchUkRepeatersByCallsign, searchUkRepeatersByLocator } from './ukRepeaterClient.ts';
 
 beforeEach(() => {
   setupRepeaterDirectoryTestMocks();
@@ -15,6 +15,18 @@ beforeEach(() => {
 
 afterEach(() => {
   teardownRepeaterDirectoryTestMocks();
+});
+
+describe('searchUkRepeatersByLocator', () => {
+  it.each(['IO92', 'io92pp', ' IO 92pp55 ', 'IO92pp55aa'])(
+    'requests only the four-character ETCC square for %s and preserves listing precision',
+    async (locator) => {
+      mockJsonFetch(200, { data: [{ id: 1, repeater: 'GB3ZZ', locator: 'IO92PQ' }] });
+      const [listing] = await searchUkRepeatersByLocator(locator);
+      expect(fetch).toHaveBeenCalledWith('https://api-beta.rsgb.online/locator/io92', undefined);
+      expect(listing.locator).toBe('IO92PQ');
+    },
+  );
 });
 
 describe('searchUkRepeatersByCallsign', () => {

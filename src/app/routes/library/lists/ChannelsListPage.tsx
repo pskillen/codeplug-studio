@@ -1,5 +1,5 @@
-import { Alert, Loader } from '@mantine/core';
-import { IconPlus, IconWorldSearch } from '@tabler/icons-react';
+import { Alert, Loader, Menu } from '@mantine/core';
+import { IconPlus, IconWorldSearch, IconChevronRight, IconArrowsSort } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -48,7 +48,6 @@ import {
   channelListCardColumnsKey,
   channelListColumnsKey,
   channelTableHideableColumns,
-  countActiveChannelFilters,
   loadChannelCardVisibleColumns,
   loadChannelVisibleColumns,
 } from '../../../hooks/channelListQueryUtils.ts';
@@ -63,7 +62,7 @@ import {
   distanceLabelForChannel,
   useFilteredChannels,
 } from '../../../hooks/useChannelListFilters.ts';
-import { formatChannelRxTxListCell } from '../../../lib/formatFrequency.ts';
+import { formatChannelRxTxListCell, formatFrequencyHz } from '../../../lib/formatFrequency.ts';
 import {
   dmrContactDisplayName,
   dmrRxGroupListName,
@@ -155,56 +154,31 @@ function renderChannelNameCell(channel: Channel, lookup: ModeSummaryLookup): Rea
 
   return (
     <div className={classes.nameCell}>
-      {callsign || band ? (
-        <div className={classes.pillRow}>
-          {callsign ? <Pill tone="accent">{callsign}</Pill> : null}
-          {band ? (
-            <Pill tone="semantic" color={band.color} textColor={DSV2_TOKENS.colors.pillTextLight}>
-              {band.label}
-            </Pill>
-          ) : null}
-        </div>
-      ) : null}
-      <Link to={channelViewPath(channel.id)} className="libraryListNameLink">
-        {name}
+      <Link to={channelViewPath(channel.id)} className={classes.channelName}>
+        {callsign && <strong>{callsign}</strong>} {name}
       </Link>
-      <ChannelModeSummaries channel={channel} lookup={lookup} layout="wrap" size="xs" />
+      <div className={classes.pillRow}>
+        {band && <span>{band.label}</span>}
+        <ChannelModeSummaries channel={channel} lookup={lookup} layout="wrap" size="xs" />
+      </div>
     </div>
   );
 }
 
-/**
- * Mobile identity line, one row that never wraps: bold callsign (when set) then the name (ellipsis
- * first when short of room), then the band pill and mode pills (clipped at the edge as a last resort).
- */
-function renderChannelIdentity(channel: Channel): ReactNode {
-  const name = channel.name || '—';
-  const callsign = channel.callsign?.trim();
-  const band = bandFromChannel(channel.rxFrequency, channel.txFrequency);
+/** Compact mobile row and the identity above the optional detailed table. */
+function renderChannelIdentity(channel: Channel, distance?: string) {
   const modes = channel.modeProfiles.map((p) => p.mode);
-  const primary = modes.length > 1 ? resolveChannelPrimaryMode(channel) : null;
   return (
-    <div className={pageClasses.identityLine}>
-      <Link
-        to={channelViewPath(channel.id)}
-        className={`libraryListNameLink ${pageClasses.identityLink}`}
-      >
-        {callsign ? (
-          <>
-            <strong className={classes.identityCallsign}>{callsign}</strong>
-            <span className={pageClasses.identityName}>&nbsp;· {name}</span>
-          </>
-        ) : (
-          <strong className={pageClasses.identityName}>{name}</strong>
-        )}
-      </Link>
-      <div className={pageClasses.identityPills}>
-        {band ? (
-          <Pill tone="semantic" color={band.color} textColor={DSV2_TOKENS.colors.pillTextLight}>
-            {band.label}
-          </Pill>
-        ) : null}
-        {renderJoinedModePills(modes, primary)}
+    <div className={classes.identity}>
+      <div className={classes.channelName}>
+        {channel.callsign && <strong>{channel.callsign} </strong>}
+        {channel.name}
+        {distance && <small>{distance}</small>}
+      </div>
+      <div className={classes.pillRow}>
+        <span className={classes.frequency}>{formatFrequencyHz(channel.rxFrequency) || '—'}</span>
+        <span>{bandFromChannel(channel.rxFrequency, channel.txFrequency)?.label}</span>
+        {renderJoinedModePills(modes, modes.length > 1 ? resolveChannelPrimaryMode(channel) : null)}
       </div>
     </div>
   );
@@ -269,6 +243,10 @@ export default function ChannelsListPage() {
   const [columnSortOverride, setColumnSortOverride] = usePersistedChannelColumnSort();
   const [layoutState, { setLayout, setCardGroup }] = usePersistedChannelListLayout();
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [detailed, setDetailed] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const compact = isMobile && !detailed && layoutState.layout === 'table';
+  const selectionMode = selecting || selectedKeys.length > 0;
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [addFromOpen, setAddFromOpen] = useState(false);
   const [bulkEditMessage, setBulkEditMessage] = useState<string | null>(null);
@@ -489,6 +467,7 @@ export default function ChannelsListPage() {
   const columns = useMemo((): DataTableColumn<Channel>[] => {
     const nameColumn = createNameColumn<Channel>({
       getName: (ch) => ch.name || '—',
+      sortValue: (ch) => [ch.name, ch.callsign].join(' '),
       getPath: (ch) => channelViewPath(ch.id),
       render: (ch) => renderChannelNameCell(ch, library),
       hideOnMobile: true,
@@ -508,6 +487,14 @@ export default function ChannelsListPage() {
 
     return [
       { ...nameColumn, width: 'minmax(16rem, 1fr)' },
+      {
+        key: 'callsign',
+        header: 'Callsign',
+        hideable: true,
+        defaultVisible: false,
+        sortValue: (ch) => ch.callsign || null,
+        render: (ch) => ch.callsign,
+      },
       ...tableOptionalColumnDefs,
       {
         key: 'actions',
@@ -555,7 +542,11 @@ export default function ChannelsListPage() {
   }, []);
 
   const toggleSelectAllCards = useCallback(() => {
-    setSelectedKeys(allCardsSelected ? [] : filteredUniqueIds);
+    setSelectedKeys((prev) =>
+      allCardsSelected
+        ? prev.filter((id) => !filteredUniqueIds.includes(id))
+        : [...new Set([...prev, ...filteredUniqueIds])],
+    );
   }, [allCardsSelected, filteredUniqueIds]);
 
   const clearCardSelection = useCallback(() => {
@@ -677,22 +668,12 @@ export default function ChannelsListPage() {
     </>
   );
 
-  const locationButton = !position ? (
-    <div className={classes.filterUseLocation}>
-      <UseMyLocationButton
-        onLocation={(lat, lon, accuracyMeters) =>
-          setPosition({ lat, lon, accuracyMeters: accuracyMeters ?? null })
-        }
-      />
-    </div>
-  ) : null;
-
   const searchRow = (
     <div className={classes.searchRow}>
       <SearchInput
         value={query.nameFilterInput}
         onChange={(event) => query.setNameFilter(event.currentTarget.value)}
-        placeholder="Filter name or callsign…"
+        placeholder="Name or callsign"
         aria-label="Search table"
         className={classes.search}
       />
@@ -722,44 +703,153 @@ export default function ChannelsListPage() {
       />
     ) : null;
 
-  // Mobile: search, Filters, Use my location and the applied-filter pills stay directly above the
-  // list so an active filter is never hidden behind the controls sheet.
+  const sortOptions = columns.filter((col) => col.sortValue);
+  const sortLabel = sortOptions.find((col) => col.key === effectiveV2Sort.key)?.header ?? 'Name';
   const listHeadControls = (
     <div className={classes.mobileListHead}>
       <div className={classes.mobileFilterRow}>
+        {searchRow}
         <ChannelListFilters />
-        {locationButton}
       </div>
       <ChannelListAppliedFilters />
-      {searchRow}
+      <div className={classes.browseBar}>
+        <Menu shadow="md" width={212} position="bottom-start">
+          <Menu.Target>
+            <button type="button" aria-label="Sort channels">
+              <IconArrowsSort size={16} /> {sortLabel}{' '}
+              {effectiveV2Sort.direction === 'asc' ? '↑' : '↓'}
+            </button>
+          </Menu.Target>
+          <Menu.Dropdown style={{ maxHeight: '55dvh', overflowY: 'auto' }}>
+            {sortOptions.map((col) => (
+              <Menu.Item
+                key={col.key}
+                mih={42}
+                onClick={() =>
+                  handleSortChange({
+                    key: col.key,
+                    direction:
+                      effectiveV2Sort.key === col.key && effectiveV2Sort.direction === 'asc'
+                        ? 'desc'
+                        : 'asc',
+                  })
+                }
+              >
+                {col.header}{' '}
+                {effectiveV2Sort.key === col.key
+                  ? effectiveV2Sort.direction === 'asc'
+                    ? '↑'
+                    : '↓'
+                  : ''}
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+        {compact && (
+          <button
+            type="button"
+            onClick={() => {
+              if (selectionMode) clearCardSelection();
+              setSelecting(!selectionMode);
+            }}
+          >
+            {selectionMode ? 'Done' : 'Select'}
+          </button>
+        )}
+      </div>
     </div>
   );
 
-  // Above the list on desktop; on mobile only the view switches go in the bottom controls sheet.
   const listControls = isMobile ? (
     <>
-      <div className={classes.filterRow}>{layoutSwitch}</div>
+      <SegmentedControl
+        aria-label="Channel layout"
+        size="md"
+        options={[{ value: 'compact', label: 'Compact' }, ...CHANNEL_LAYOUT_OPTIONS]}
+        value={compact ? 'compact' : layoutState.layout}
+        onChange={(v) => {
+          setDetailed(v === 'table');
+          setLayout(v === 'cards' ? 'cards' : 'table');
+        }}
+      />
       {cardGroupControl}
+      <Button variant="secondary" onClick={() => navigate('/library/channels/defaults')}>
+        Channel defaults
+      </Button>
     </>
   ) : (
     <>
       <div className={classes.filterRow}>
+        {searchRow}
         <ChannelListFilters />
-        {locationButton}
         {layoutSwitch}
       </div>
-
       <ChannelListAppliedFilters />
-
-      {searchRow}
-
       {cardGroupControl}
     </>
   );
 
+  const selectionBar = (
+    <div className={classes.cardSelectionToolbar}>
+      <label className={classes.cardSelectAll}>
+        <Checkbox
+          checked={allCardsSelected}
+          indeterminate={someCardsSelected}
+          onCheckedChange={toggleSelectAllCards}
+          aria-label="Select all channels"
+        />
+        <span>Select all</span>
+      </label>
+      <span className={classes.cardSelectionCount}>{selectedKeys.length} selected</span>
+      <div className={classes.cardBulkActions}>
+        <ChannelListBulkActions
+          selectedCount={selectedKeys.length}
+          onBulkEdit={handleBulkEdit}
+          onCreateZoneFromSelected={handleCreateZoneFromSelected}
+        />
+      </div>
+      <button type="button" className={classes.clearSelection} onClick={clearCardSelection}>
+        Clear
+      </button>
+    </div>
+  );
   const listContent = (
     <>
-      {layoutState.layout === 'cards' ? (
+      {((compact && selectionMode) ||
+        (layoutState.layout === 'cards' && selectedKeys.length > 0)) &&
+        selectionBar}
+      {compact ? (
+        <DataTable
+          columns={[]}
+          rows={sortedFiltered}
+          getRowId={(ch) => ch.id}
+          emptyMessage={channels.length ? channelsFilteredEmptyMessage : channelsEmptyMessage}
+          mobileCard={(ch) => {
+            const checked = selectedKeys.includes(ch.id);
+            const identity = renderChannelIdentity(
+              ch,
+              position && channelHasGeolocation(ch)
+                ? distanceLabelForChannel(ch, position)
+                : undefined,
+            );
+            return selectionMode ? (
+              <label className={classes.compactRow}>
+                <Checkbox
+                  checked={checked}
+                  aria-label={`Select ${channelSelectionName(ch)}`}
+                  onCheckedChange={(value) => toggleChannelSelected(ch.id, value)}
+                />
+                {identity}
+              </label>
+            ) : (
+              <Link className={classes.compactRow} to={channelViewPath(ch.id)}>
+                {identity}
+                <IconChevronRight size={18} />
+              </Link>
+            );
+          }}
+        />
+      ) : layoutState.layout === 'cards' ? (
         <div className={classes.cardChrome}>
           <div className={classes.cardMetaRow}>
             <span className={classes.cardCount}>
@@ -790,29 +880,6 @@ export default function ChannelsListPage() {
                 </div>
               ) : null}
             </div>
-          </div>
-
-          <div className={classes.cardSelectionToolbar}>
-            <label className={classes.cardSelectAll}>
-              <Checkbox
-                checked={allCardsSelected}
-                indeterminate={someCardsSelected}
-                onCheckedChange={toggleSelectAllCards}
-                aria-label="Select all channels"
-              />
-              <span>Select all</span>
-            </label>
-            <span className={classes.cardSelectionCount}>{selectedKeys.length} selected</span>
-            <div className={classes.cardBulkActions}>
-              <ChannelListBulkActions
-                selectedCount={selectedKeys.length}
-                onBulkEdit={handleBulkEdit}
-                onCreateZoneFromSelected={handleCreateZoneFromSelected}
-              />
-            </div>
-            <button type="button" className={classes.clearSelection} onClick={clearCardSelection}>
-              Clear
-            </button>
           </div>
 
           {sortedFiltered.length === 0 ? (
@@ -854,7 +921,11 @@ export default function ChannelsListPage() {
           selectable
           rowLabel={channelSelectionName}
           stickyFirstColumn
-          mobileIdentity={renderChannelIdentity}
+          mobileIdentity={(ch) => (
+            <Link className={classes.compactRow} to={channelViewPath(ch.id)}>
+              {renderChannelIdentity(ch)}
+            </Link>
+          )}
           mobileIdentityLabel="Channel"
           selectedKeys={selectedKeys}
           onSelectionChange={setSelectedKeys}
@@ -898,7 +969,7 @@ export default function ChannelsListPage() {
     </>
   ) : (
     <UseMyLocationButton
-      label="Show my location"
+      label="Use my location"
       onLocation={(lat, lon, accuracyMeters) =>
         setPosition({ lat, lon, accuracyMeters: accuracyMeters ?? null })
       }
@@ -941,26 +1012,24 @@ export default function ChannelsListPage() {
       ? '1 channel in this project'
       : `${channels.length} channels in this project`;
 
-  const activeFilterCount = countActiveChannelFilters(query);
-  const channelWord = (n: number) => `${n} channel${n === 1 ? '' : 's'}`;
-  const controlsSummary = [
-    activeFilterCount > 0 && filtered.length !== channels.length
-      ? `${filtered.length} of ${channelWord(channels.length)}`
-      : channelWord(channels.length),
-    activeFilterCount > 0
-      ? `${activeFilterCount} filter${activeFilterCount === 1 ? '' : 's'}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
   return (
     <DesignSystemV2Provider>
       <ListMapLayout
         desktopClassName={pageClasses.page}
-        title="Channels"
+        title={
+          <>
+            Channels{' '}
+            <small>
+              {filtered.length === channels.length
+                ? channels.length
+                : `${filtered.length} / ${channels.length}`}
+            </small>
+          </>
+        }
         head={
-          <LibraryInventoryHeader title="Channels" subtitle={countLabel} actions={listActions} />
+          isMobile ? undefined : (
+            <LibraryInventoryHeader title="Channels" subtitle={countLabel} actions={listActions} />
+          )
         }
         notices={listNotices}
         controls={listControls}
@@ -970,16 +1039,26 @@ export default function ChannelsListPage() {
         mapExtras={mapExtras}
         mapNote={mapNote}
         sheetLabel="Channels"
-        controlsSummary={controlsSummary}
+        controlsSummary="View & GPS"
         controlsAction={
-          <Button
-            size="sm"
-            variant="primary"
-            leftSection={<IconPlus size={14} stroke={ICON_STROKE} />}
-            onClick={() => navigate('/library/channels/new')}
-          >
-            New
-          </Button>
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              leftSection={<IconWorldSearch size={16} />}
+              onClick={() => setAddFromOpen(true)}
+            >
+              Directory
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              leftSection={<IconPlus size={14} stroke={ICON_STROKE} />}
+              onClick={() => navigate('/library/channels/new')}
+            >
+              New
+            </Button>
+          </>
         }
       />
     </DesignSystemV2Provider>

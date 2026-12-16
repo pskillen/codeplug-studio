@@ -2,7 +2,7 @@ import { DebugReadHistoryGuard } from '@app/routes/debug/radios/DebugReadHistory
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconSettings } from '@tabler/icons-react';
+import { IconChevronDown, IconSettings } from '@tabler/icons-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppShell,
@@ -38,6 +38,7 @@ import { usePageAnalytics } from '../../hooks/usePageAnalytics.ts';
 import { ICON_SIZE_NAV, ICON_STROKE } from '../../lib/iconSizes.ts';
 import { handleExternalLinkClick, openExternalUrl } from '../../lib/openExternalUrl.ts';
 import {
+  FIELD_TOOL_STRIP_ITEMS,
   activeContextualStripLabel,
   DEBUG_SECTION_ICON,
   resolveContextualStripItems,
@@ -123,7 +124,7 @@ function AppLayoutShell() {
     const Icon = item.icon;
     return {
       id: item.label,
-      label: item.label,
+      label: item.label === 'Export for radio' ? 'Export' : item.label,
       icon: <Icon size={ICON_SIZE_NAV} stroke={ICON_STROKE} />,
     };
   });
@@ -168,7 +169,8 @@ function AppLayoutShell() {
       name={projectName}
       statusTone={chipStatus.tone}
       statusLabel={chipStatus.label}
-      compact={compactChip}
+      compact={compactChip && !hasActiveProject}
+      className={compactChip ? classes.mobileProject : undefined}
       onClick={handleProjectChipClick}
       aria-expanded={hasActiveProject ? switcherOpen : undefined}
       aria-haspopup={hasActiveProject ? 'dialog' : undefined}
@@ -296,6 +298,51 @@ function AppLayoutBody({
   const fullBleed = isFullBleedPath(pathname, isDesktopNav === false);
   const wide = !fullBleed && isWideDesktopPath(pathname);
   const dark = isDarkPagePath(pathname);
+  const library = activePrimary?.label === 'Library';
+  const tools = activePrimary?.label === 'Tools';
+  const fieldNav = showBottomNav && (library || tools);
+  const sectionMenu =
+    fieldNav && stripItems ? (
+      <Menu position="bottom-end" width={242} shadow="lg" zIndex={1500}>
+        <Menu.Target>
+          <button
+            type="button"
+            className={classes.destinations}
+            aria-label={library ? 'Library sections' : 'More tools'}
+            aria-current={
+              tools &&
+              stripActive &&
+              !FIELD_TOOL_STRIP_ITEMS.some((item) => item.label === stripActive)
+                ? 'page'
+                : undefined
+            }
+          >
+            {library ? 'Library' : 'More'} <IconChevronDown size={15} />
+          </button>
+        </Menu.Target>
+        <Menu.Dropdown style={{ maxHeight: 'min(70dvh, 520px)', overflowY: 'auto' }}>
+          {tools && (
+            <Menu.Item mih={44} onClick={() => navigate('/reference')}>
+              All tools
+            </Menu.Item>
+          )}
+          {stripItems
+            .filter((item) => library || !FIELD_TOOL_STRIP_ITEMS.includes(item))
+            .map(({ label, icon: Icon }) => (
+              <Menu.Item
+                mih={44}
+                key={label}
+                aria-current={stripActive === label ? 'page' : undefined}
+                color={stripActive === label ? 'blue' : undefined}
+                leftSection={Icon ? <Icon size={17} /> : undefined}
+                onClick={() => goToStrip(label)}
+              >
+                {label}
+              </Menu.Item>
+            ))}
+        </Menu.Dropdown>
+      </Menu>
+    ) : null;
   const pageBody = (
     <>
       {storageError ? (
@@ -320,6 +367,7 @@ function AppLayoutBody({
     >
       <DesignSystemV2Provider>
         <AppShell
+          className={showBottomNav ? classes.phoneHeader : undefined}
           tabs={tabLabels}
           activeTab={activePrimary?.label}
           onTabChange={goToTab}
@@ -328,14 +376,36 @@ function AppLayoutBody({
           onBrandClick={() => navigate(hasActiveProject ? '/library/channels' : '/')}
           rightExtra={
             <>
+              {library ? sectionMenu : null}
               <DeveloperModeBadge />
-              {hasActiveProject ? <SidebarDriveControls /> : null}
+              {hasActiveProject ? <SidebarDriveControls compact={showBottomNav} /> : null}
             </>
           }
           avatar={overflowAvatar}
         />
-        {stripItems && stripItems.length > 0 ? (
+        {fieldNav ? (
+          tools && pathname !== '/reference' ? (
+            <nav className={classes.fieldNav} aria-label="Field tools">
+              {FIELD_TOOL_STRIP_ITEMS.map(({ label, to }) => (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-label={label}
+                  aria-current={stripActive === label ? 'page' : undefined}
+                >
+                  {to === '/tools/locator'
+                    ? 'Locator'
+                    : to === '/tools/bearing'
+                      ? 'Bearing'
+                      : 'Nearby'}
+                </Link>
+              ))}
+              {sectionMenu}
+            </nav>
+          ) : null
+        ) : stripItems && stripItems.length > 0 ? (
           <ContextualStrip
+            className={library || tools ? classes.sectionStrip : undefined}
             items={stripItems.map(({ label, icon: Icon, external }) => ({
               label,
               icon: Icon ? <Icon size={ICON_SIZE_NAV} stroke={ICON_STROKE} /> : undefined,
@@ -365,6 +435,7 @@ function AppLayoutBody({
       <main
         className={[
           classes.main,
+          library || tools ? classes.workspace : '',
           showBottomNav ? classes.mainScroll : '',
           fullBleed ? classes.mainFullBleed : '',
         ]

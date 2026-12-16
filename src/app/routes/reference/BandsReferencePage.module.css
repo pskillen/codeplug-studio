@@ -26,3 +26,19 @@
   color: var(--dsv2-text-tertiary);
   line-height: 1.45;
 }
+.page {
+  max-width: 920px;
+  margin: auto;
+}
+.title {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.description {
+  margin-bottom: 14px;
+  color: var(--dsv2-text-secondary);
+}
+.tableWrap input {
+  min-height: 44px;
+  font-size: 16px;
+}

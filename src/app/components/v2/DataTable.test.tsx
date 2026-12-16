@@ -621,7 +621,7 @@ describe('DataTable mobile identity line', () => {
     const box = identityCell.querySelector('input[type=checkbox], [role=checkbox]') as HTMLElement;
     expect(box).toBeTruthy();
     // grid has no lead track: 1 column (score)
-    expect(row.style.gridTemplateColumns).toBe('minmax(8rem, 1fr)');
+    expect(row.style.gridTemplateColumns).toBe('minmax(5.5rem, 1fr)');
     fireEvent.click(box);
     expect(onSelectionChange).toHaveBeenCalledWith(['1']);
     expect(onRowActivate).not.toHaveBeenCalled();

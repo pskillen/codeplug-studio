@@ -45,3 +45,35 @@
   font-variant-numeric: tabular-nums;
   font-family: var(--dsv2-font-mono, ui-monospace, monospace);
 }
+.bareRoot {
+  margin-top: 20px;
+}
+.bareTable :global(td:first-child) {
+  white-space: nowrap;
+  width: 1%;
+}
+.band {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  color: var(--dsv2-text-primary);
+}
+.band span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.bareTable :global(tr:not(:last-child)) {
+  border-bottom: 1px solid var(--dsv2-border-quiet);
+}
+@media (max-width: 48em) {
+  .bareTable :global(td) {
+    padding: 10px 5px 10px 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .bareTable .rangeCell {
+    width: 42%;
+  }
+}

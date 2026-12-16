@@ -73,7 +73,9 @@ export function searchUkRepeatersByCallsign(callsign: string): Promise<RepeaterL
 }
 
 export function searchUkRepeatersByLocator(locator: string): Promise<RepeaterListing[]> {
-  return fetchListings(`locator/${encodeURIComponent(locator.trim().toLowerCase())}`);
+  // ETCC indexes four-character squares, even when listings have finer locators.
+  const square = locator.replace(/\s/g, '').slice(0, 4).toLowerCase();
+  return fetchListings(`locator/${encodeURIComponent(square)}`);
 }
 
 export function searchUkRepeatersByBand(band: string): Promise<RepeaterListing[]> {

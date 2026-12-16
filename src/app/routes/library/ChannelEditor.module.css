@@ -168,3 +168,13 @@
     grid-template-columns: 1fr;
   }
 }
+.identityCallsign details {
+  min-width: 0;
+  grid-column: 1/-1;
+}
+.identityCallsign summary {
+  color: var(--dsv2-text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+  padding-block: 10px;
+}

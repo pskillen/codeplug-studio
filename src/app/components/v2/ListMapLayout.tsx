@@ -16,7 +16,7 @@ import type { MapSheetSnap } from './mapSheetSnap.ts';
 import classes from './ListMapLayout.module.css';
 
 /** Height of the controls sheet's slim peek bar (grabber + one line). */
-const PEEK_PX = 56;
+const PEEK_PX = 64;
 /** Room left above the controls sheet at `full`: the top bar's toggle stays reachable. */
 const FULL_TOP_INSET_PX = 16;
 
@@ -45,8 +45,8 @@ export interface ListMapLayoutProps {
   mapExtras?: ReactNode;
   /** Note under the map on desktop (legend); at the end of the extras in the controls sheet on mobile. */
   mapNote?: ReactNode;
-  /** Short title in the mobile top bar, next to the Map | List toggle. */
-  title: string;
+  /** Short title in the mobile top bar, next to the List | Map toggle. */
+  title: ReactNode;
   /** One-line summary in the mobile controls sheet's peek bar (e.g. "128 channels · 3 filters"). */
   controlsSummary?: ReactNode;
   /** Compact action at the right of the peek bar (e.g. a small New button). */
@@ -70,50 +70,17 @@ function paneForScroll(el: HTMLElement): SwipePane {
   return max > 0 && el.scrollLeft > max / 2 ? 'map' : 'list';
 }
 
-/**
- * Grab handle (and the invisible dead zone beneath it): a solid tab straddling the seam between the active pane and the peeking one. It is a
- * descendant of the scroll track (inside a zero-width sticky anchor), so a horizontal drag on it
- * scrolls the track, and a tap switches panes.
- */
-function SwipeHandle({ pane, onGo }: { pane: SwipePane; onGo: (target: SwipePane) => void }) {
-  const toMap = pane === 'list';
+/** A small edge grip lets the user swipe back without interfering with map panning. */
+function MapGrip({ onBack }: { onBack: () => void }) {
   return (
-    <div className={classes.swipeAnchor} data-pane={pane}>
-      <div className={classes.swipeDead} data-swipe-dead="" aria-hidden="true" />
-      <button
-        type="button"
-        className={classes.swipeHandle}
-        aria-label={toMap ? 'Show map' : 'Show list'}
-        onClick={() => onGo(toMap ? 'map' : 'list')}
-      >
-        <span className={classes.swipeTab} aria-hidden="true">
-          <svg viewBox="0 0 8 12" width="9" height="14" className={classes.swipeChevron}>
-            <path
-              d={toMap ? 'M6 1 2 6l4 5' : 'M2 1l4 5-4 5'}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className={classes.swipeGrip}>
-            <span />
-            <span />
-          </span>
-        </span>
+    <div className={classes.swipeAnchor}>
+      <button type="button" className={classes.swipeHandle} onClick={onBack} aria-label="Show list">
+        <span aria-hidden="true">‹</span>
       </button>
     </div>
   );
 }
 
-/**
- * Mobile body: two ~92%-wide full-height panes (list, map) in a CSS scroll-snap track. The hidden
- * pane peeks in at the screen edge, and is covered by a button so tapping or dragging the strip
- * switches panes; a grab handle on the seam does the same. The visible map is not covered and sets
- * `touch-action: none`, so Leaflet keeps its own pan/zoom. A {@link MapSheet} of page controls
- * overlays the bottom of both panes.
- */
 function SwipePanes({
   title,
   head,
@@ -185,7 +152,7 @@ function SwipePanes({
     [],
   );
 
-  // The map can be laid out while peeking; nudge Leaflet to re-measure once it is the active pane.
+  // The map can be laid out while off screen; nudge Leaflet to re-measure once it is the active pane.
   useEffect(() => {
     if (pane === 'map') window.dispatchEvent(new Event('resize'));
   }, [pane]);
@@ -201,11 +168,13 @@ function SwipePanes({
       <div className={classes.topBar}>
         <span className={classes.topTitle}>{title}</span>
         <SegmentedControl
+          aria-label="Display"
+          size="md"
           value={pane}
           onChange={(v) => goTo(v as SwipePane)}
           options={[
-            { value: 'map', label: 'Map' },
             { value: 'list', label: 'List' },
+            { value: 'map', label: 'Map' },
           ]}
         />
       </div>
@@ -217,34 +186,24 @@ function SwipePanes({
           data-pane={pane}
           aria-label={sheetLabel}
         >
-          <SwipeHandle pane={pane} onGo={goTo} />
-          <section className={classes.swipeListPane} aria-label={`${sheetLabel} list`}>
+          {pane === 'map' ? <MapGrip onBack={() => goTo('list')} /> : null}
+          <section
+            inert={pane !== 'list'}
+            className={classes.swipeListPane}
+            aria-label={`${sheetLabel} list`}
+          >
             <div className={classes.sheetBody}>
               {notices}
               {listHeadControls}
               {list}
             </div>
-            {pane !== 'list' ? (
-              <button
-                type="button"
-                className={classes.swipeCover}
-                tabIndex={-1}
-                aria-hidden="true"
-                onClick={() => goTo('list')}
-              />
-            ) : null}
           </section>
-          <section className={classes.swipeMapPane} aria-label={`${sheetLabel} map`}>
+          <section
+            inert={pane !== 'map'}
+            className={classes.swipeMapPane}
+            aria-label={`${sheetLabel} map`}
+          >
             <div className={`${classes.fullMap} ${classes.swipeMapFill}`}>{map}</div>
-            {pane !== 'map' ? (
-              <button
-                type="button"
-                className={classes.swipeCover}
-                tabIndex={-1}
-                aria-hidden="true"
-                onClick={() => goTo('map')}
-              />
-            ) : null}
           </section>
         </div>
         {hasSheet ? (
@@ -262,6 +221,7 @@ function SwipePanes({
                 <button
                   type="button"
                   className={classes.peekSummary}
+                  aria-label={typeof controlsSummary === 'string' ? controlsSummary : undefined}
                   aria-expanded={snap !== 'peek'}
                   onClick={() => setSnap(snap === 'peek' ? 'half' : 'peek')}
                 >
@@ -315,6 +275,8 @@ export default function ListMapLayout({
   const isMobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
     getInitialValueInEffect: false,
   });
+  const [display, setDisplay] = useState<'list' | 'split' | 'map'>('split');
+  const [mapWidth, setMapWidth] = useState(36);
   const paneRef = useRef<HTMLDivElement>(null);
   const [mapHeight, setMapHeight] = useState<number | null>(null);
 
@@ -334,24 +296,58 @@ export default function ListMapLayout({
       window.removeEventListener('resize', measure);
       ro.disconnect();
     };
-  }, [isMobile]);
+  }, [isMobile, display]);
 
   if (!isMobile) {
     return (
       <div className={[classes.desktop, desktopClassName].filter(Boolean).join(' ')}>
-        {head}
-        <div className={classes.split}>
+        <div className={classes.desktopBar}>
+          <div className={classes.desktopHead}>{head}</div>
+          <SegmentedControl
+            aria-label="Display"
+            value={display}
+            size="md"
+            onChange={setDisplay}
+            options={[
+              { value: 'list', label: 'List' },
+              { value: 'split', label: 'Split' },
+              { value: 'map', label: 'Map' },
+            ]}
+          />
+        </div>
+        <div
+          className={classes.split}
+          data-display={display}
+          style={{ '--map-width': mapWidth + '%' } as CSSProperties}
+        >
           <div className={classes.listPane}>
             {notices}
             {controls}
-            {list}
+            {display === 'list' && mapExtras && <div className={classes.extras}>{mapExtras}</div>}
+            <div hidden={display === 'map'}>{list}</div>
           </div>
-          <div ref={paneRef} className={classes.mapPane}>
+          <div ref={paneRef} className={classes.mapPane} hidden={display === 'list'}>
             <div
               className={classes.stickyMap}
               style={mapHeight != null ? { height: mapHeight } : undefined}
             >
-              {mapExtras ? <div className={classes.extras}>{mapExtras}</div> : null}
+              {display !== 'list' && (display === 'split' || mapExtras) ? (
+                <div className={classes.extras}>
+                  {mapExtras}
+                  {display === 'split' && (
+                    <label className={classes.width}>
+                      Map width
+                      <input
+                        type="range"
+                        min="28"
+                        max="65"
+                        value={mapWidth}
+                        onChange={(e) => setMapWidth(e.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                  )}
+                </div>
+              ) : null}
               <div className={classes.mapFrame}>{map}</div>
               {mapNote ? <div className={classes.note}>{mapNote}</div> : null}
             </div>
