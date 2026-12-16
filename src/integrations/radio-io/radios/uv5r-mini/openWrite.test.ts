@@ -379,14 +379,14 @@ describe('UV-5R Mini Open-UV5R-Mini zones by firmware release (1.0.23 has none, 
       await closeIfBle(pipe);
     });
 
-    it(`over ${via}: a build with no zones sends no table when the session read the sector blank`, async () => {
+    it(`over ${via}: a build with no zones sends no table when the session read a blank header`, async () => {
       for (const version of ['1.0.23', '1.0.25'] as const) {
         const radio = openRadio(version);
         const { proto, pipe } = await connected(radio, via);
         seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(0));
         await proto.download({});
         expect(radio.rAddresses()).toContain(MMZ1_BASE);
-        expect(proto.zoneSectorReadBlank()).toBe(true);
+        expect(proto.zoneTableReadAbsent()).toBe(true);
         await proto.upload(createMemoryMap(layout.memTotal), {});
         expect(radio.wAddresses().filter((a) => a >= MMZ1_BASE)).toEqual([]);
         expect(proto.uploadNotices()).toEqual([]);
@@ -401,7 +401,7 @@ describe('UV-5R Mini Open-UV5R-Mini zones by firmware release (1.0.23 has none, 
     const { proto } = await cableConnected(radio);
     seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(0));
     await proto.download({});
-    expect(proto.zoneSectorReadBlank()).toBe(false);
+    expect(proto.zoneTableReadAbsent()).toBe(false);
     await proto.upload(createMemoryMap(layout.memTotal), {});
     expect(radio.wAddresses()).toContain(MMZ1_BASE);
     expect(radio.sector()).toEqual(
@@ -485,6 +485,47 @@ describe('UV-5R Mini Open: a zone-frame NAK from a failed flash is not an old-fi
     expect(radio.flash[0xa000]).toBe(0x22);
     expect(radio.sector()).toEqual(
       encodeUv5rMiniZoneWrite(zones(2), { memberOrder: false }).sector,
+    );
+  });
+});
+
+describe('UV-5R Mini Open: a zoneless build and the table header', () => {
+  async function writeZoneless(radio: FakeMiniRadio) {
+    const { proto } = await cableConnected(radio);
+    seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(0));
+    await proto.download({});
+    const before = radio.sector();
+    await proto.upload(createMemoryMap(layout.memTotal), {});
+    return { proto, before };
+  }
+
+  it('FF header with data later in the sector: no zone frame, the sector unchanged', async () => {
+    const radio = openRadio('1.0.25');
+    radio.flash.fill(0x55, MMZ1_BASE + 0x400, MMZ1_BASE + 0x480);
+    const { proto, before } = await writeZoneless(radio);
+    expect(proto.zoneTableReadAbsent()).toBe(true);
+    expect(radio.wAddresses().filter((a) => a >= MMZ1_BASE)).toEqual([]);
+    expect(radio.sector()).toEqual(before);
+  });
+
+  it('a header that is not MMZ1 (stock leftovers): no zone frame, the sector unchanged', async () => {
+    const radio = openRadio('1.0.25');
+    radio.flash.fill(0x00, MMZ1_BASE, MMZ1_BASE + 0x40);
+    radio.flash.set([0x4d, 0x4d, 0x5a, 0x32, 1], MMZ1_BASE);
+    const { proto, before } = await writeZoneless(radio);
+    expect(proto.zoneTableReadAbsent()).toBe(true);
+    expect(radio.wAddresses().filter((a) => a >= MMZ1_BASE)).toEqual([]);
+    expect(radio.sector()).toEqual(before);
+  });
+
+  it('a valid MMZ1 header: the empty table is written, clearing the old zones', async () => {
+    const radio = openRadio('1.0.25');
+    radio.flash.set(encodeUv5rMiniZoneWrite(zones(3), { memberOrder: false }).sector, MMZ1_BASE);
+    const { proto } = await writeZoneless(radio);
+    expect(proto.zoneTableReadAbsent()).toBe(false);
+    expect(radio.wAddresses()).toContain(MMZ1_BASE);
+    expect(radio.sector()).toEqual(
+      encodeUv5rMiniZoneWrite(zones(0), { memberOrder: false }).sector,
     );
   });
 });

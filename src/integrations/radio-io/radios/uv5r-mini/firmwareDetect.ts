@@ -121,6 +121,11 @@ export function classifyUv5rMiniFirmware(input: {
   }
 }
 
+/** Whether `header` (the 64 bytes at 0xC000) is a valid MMZ1 header: the magic and version 1. */
+export function uv5rMiniHasZoneTableHeader(header: Uint8Array): boolean {
+  return hasZoneTable(header);
+}
+
 function hasZoneTable(header: Uint8Array): boolean {
   return (
     [...MMZ1_MAGIC].every((c, i) => header[i] === c.charCodeAt(0)) && header[4] === MMZ1_VERSION

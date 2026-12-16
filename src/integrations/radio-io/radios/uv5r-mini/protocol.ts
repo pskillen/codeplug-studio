@@ -25,6 +25,7 @@ import {
 import {
   classifyUv5rMiniFirmware,
   UV5R_MINI_OPEN_LOCK_ADDR,
+  uv5rMiniHasZoneTableHeader,
   type Uv5rMiniFirmwareDetection,
 } from './firmwareDetect.ts';
 import { MMZ1_HEADER_ADDR } from './modData/layout.ts';
@@ -83,7 +84,7 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     return super.disconnect();
   }
 
-  /** Reads as the family does, keeping any zone-sector frame for {@link zoneSectorReadBlank}. */
+  /** Reads as the family does, keeping any zone-sector frame (the header for {@link zoneTableReadAbsent}). */
   override async readBlocks(
     addresses: readonly number[],
     opts: { signal?: AbortSignal } = {},
@@ -101,15 +102,19 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     return blocks;
   }
 
-  /** True when this session read the table header at 0xC000 and every zone-sector frame it read is all `FF`. */
-  zoneSectorReadBlank(): boolean {
-    if (!this.zoneFramesRead.has(MMZ1_HEADER_ADDR)) return false;
-    return [...this.zoneFramesRead.values()].every((b) => b.every((v) => v === 0xff));
+  /**
+   * True when this session read the table header at 0xC000 and it is not a valid MMZ1 header (blank, or any other
+   * bytes such as stock's leftovers). Open and MM9PDY read only the header to decide whether a table exists, so the
+   * radio has no zones whatever the rest of the sector holds.
+   */
+  zoneTableReadAbsent(): boolean {
+    const header = this.zoneFramesRead.get(MMZ1_HEADER_ADDR);
+    return header !== undefined && !uv5rMiniHasZoneTableHeader(header);
   }
 
   /**
    * The clone read. On an Open Write whose build has no zones it also reads the table header (one `R` at 0xC000,
-   * which every firmware answers: 1.0.23 and stock with `FF`), so a blank table is not rewritten: see
+   * which every firmware answers: 1.0.23 and stock with `FF`), so a radio with no table is sent none: see
    * {@link extraUploadFrames}.
    */
   override async download(
@@ -298,8 +303,9 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
    * The zone table after the clone, at the upload's frame size (regrouped over the encoded sector), so always the
    * last `W` frames of the session, header first (a `W` at 0xC000 empties the sector on Open). On `open`:
    * - the MMZO member-order block is left out (Open does not read it);
-   * - a build with no zones sends no table when this session read the sector blank (all `FF`), which is also what
-   *   Open before 1.0.24 answers, so a radio without zones is never sent a frame it refuses;
+   * - a build with no zones sends no table when the header this session read is not a valid MMZ1 header (no table
+   *   on the radio; Open before 1.0.24 answers `FF`), so a radio without zones is never sent a frame it refuses. A
+   *   valid header still gets the empty table, which clears the old zones;
    * - a NAK to the header frame ends the table there. If the radio then takes the last clone frame again (Open
    *   before 1.0.24 has no zones) the Write finishes with {@link UV5R_MINI_OPEN_NO_ZONES_NOTICE}; if it refuses it
    *   (a failed flash save latched on 1.0.24+), the Write fails as partial. See `firstFrameRefusal`.
@@ -307,7 +313,7 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   protected override extraUploadFrames(frameBytes: number): Uv17ProExtraUploadFrames | null {
     if (!this.zoneIntent) return null;
     const open = this.writeFirmware === 'open';
-    if (open && this.zoneIntent.zones.length === 0 && this.zoneSectorReadBlank()) return null;
+    if (open && this.zoneIntent.zones.length === 0 && this.zoneTableReadAbsent()) return null;
     const { frames, sector } = encodeUv5rMiniZoneWrite(this.zoneIntent, { memberOrder: !open });
     return {
       stage: UV5R_MINI_ZONE_TABLE_STAGE,

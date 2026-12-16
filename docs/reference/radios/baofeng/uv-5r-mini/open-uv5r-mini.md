@@ -67,9 +67,10 @@ are still about, and a Write from this target must work on them too. On those re
 the same as a blank table on 1.0.24 and newer, so Studio cannot tell the release before it writes.
 
 - **The zone table goes last**, header frame first: after every channel, VFO, settings and `0xA000` frame.
-- **No zones, blank table: nothing sent.** When the build has no zones, the Write reads the table header (one `R` at
-  `0xC000`, after the pre-write read) and, if every zone-sector frame this session read is all `FF`, sends no zone
-  frame at all. A table already on the radio is still cleared.
+- **No zones, no table on the radio: nothing sent.** When the build has no zones, the Write reads the table header
+  (one `R` at `0xC000`, after the pre-write read). Open and MM9PDY decide whether a table exists from the header alone,
+  so if it is not a valid MMZ1 header (blank, or any other bytes such as stock's leftovers) no zone frame is sent and
+  nothing in `0xC000`-`0xCFFF` changes. A valid MMZ1 header still gets the empty table, which clears the old zones.
 - **A NAK on the header frame is told apart from a failed save.** On 1.0.24 and newer the header frame first saves
   the sector buffer before it (the `0xA000` sector); if that flash erase or program fails, the radio NAKs the frame and
   then every later `W` (`s_failed` latches). A read-back cannot tell: the radio answers that sector from its buffer,
