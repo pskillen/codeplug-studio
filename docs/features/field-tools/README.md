@@ -1,6 +1,6 @@
 # Field tools
 
-Tier-1 reference for the three map-first tools under **Tools**: **My locator**, **Distance & bearing** and **Nearby repeaters**. None needs an open project and none writes to a project; the only write is an explicit **+ Add** of a repeater to the open project's library. Nearby remembers its filter choices in this browser.
+Tier-1 reference for the three map-first tools under **Tools**: **My locator**, **Distance & bearing** and **Nearby repeaters**. All three work without an open project. With a project open, Nearby can add individual repeaters or a batch to its library. Nearby remembers its filter choices in this browser.
 
 **Tracking:** [#1497](https://github.com/pskillen/codeplug-studio/issues/1497) (tools + nearby repeaters) · bottom-sheet reuse [#1498](https://github.com/pskillen/codeplug-studio/issues/1498) · Meshtastic source and remembered filters [#1518](https://github.com/pskillen/codeplug-studio/issues/1518) · earlier Maidenhead page [#29](https://github.com/pskillen/codeplug-studio/issues/29), [#490](https://github.com/pskillen/codeplug-studio/issues/490)
 
@@ -33,7 +33,7 @@ Tier-1 reference for the three map-first tools under **Tools**: **My locator**, 
 
 ## Purpose
 
-Quick answers in the field: "what is my locator?", "how far and which way to that repeater?", "what can I hit from here?". They are tools, not library flows: opening one asks for GPS (where it makes sense) and shows a result. State lives in the URL so a link reproduces the view; nothing is written to the project. Nearby also remembers its radius, source and filter chips in this browser (never the search point).
+Quick answers in the field: "what is my locator?", "how far and which way to that repeater?", "what can I hit from here?". They are tools, not library flows: opening one asks for GPS (where it makes sense) and shows a result. The URL records the search point and view. Only an explicit add action changes the project. Nearby also remembers its radius, source and filter chips in this browser (never the search point).
 
 The Tools catalogue puts the three field tools first. The phone navigation links directly between them. The locator lookup and shortcuts sit above the map, and the bearing tool places Swap beside the two inputs. Band plan can be searched by band, range text or notes. Tracking folds observer settings when a location is already set.
 

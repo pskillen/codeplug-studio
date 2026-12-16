@@ -70,11 +70,11 @@ Above High uses the extra level on radios that offer one. Other radios use their
 
 | List route                   | UI                                                                                                                                                        | Map |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| `/library/channels`          | Compact phone rows, detailed table or grouped cards with coloured mode pills. The desktop split can be resized or switched to List or Map.                |
+| `/library/channels`          | Compact phone rows, detailed table or grouped cards with coloured mode pills. The desktop split can be resized or switched to List or Map.                | Yes |
 | `/library/channels/defaults` | Library-wide channel behavioural defaults (TX deny, TX permit, talker alias, analog squelch) — nested under Channels in section nav                       | No  |
 | `/library/zones`             | v2 `DataTable` — `reorderMode` grip + `Zone.order`; Sort zones…; members, comment; split map via `ListMapLayout`                                          | Yes |
 | `/library/talk-groups`       | v2 `DataTable` — mode, ID, Abbrev, channels/RX lists using, comment, `RowActionIcon` delete                                                               | No  |
-| `/library/contacts`          | Collapsible digital and analog lists. Digital contacts have a compact phone view, **Table & sorting**, a virtualised table and Delete all below the list. |
+| `/library/contacts`          | Collapsible digital and analog lists. Digital contacts have a compact phone view, **Table & sorting**, a virtualised table and Delete all below the list. | No  |
 | `/library/rx-group-lists`    | v2 `DataTable` — members, channels using, row delete                                                                                                      | No  |
 | `/library/scan-lists`        | v2 `DataTable` — members, channels-using ref count, row delete                                                                                            | No  |
 | `/library/digital-ids`       | Your own DMR, NXDN and P25 IDs, grouped by protocol — Default badge, Set as default, channels using, row delete; notice when a protocol has no default    | No  |
