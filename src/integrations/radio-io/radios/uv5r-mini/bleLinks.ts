@@ -40,10 +40,12 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
 };
 
 /**
- * Open-UV5R-Mini firmware: Nordic UART Service (NUS), RX `6e400002` (write) and TX `6e400003` (notify). The radio
- * refuses a write, and the notify switch, with "insufficient authentication" until the computer or phone has paired
- * with a passkey; pairing starts by pressing 5 in the radio's BT CHIRP app, which shows a KEY. Programming works only
- * while BT CHIRP is open.
+ * Open-UV5R-Mini firmware: Nordic UART Service (NUS), RX `6e400002` (write) and TX `6e400003` (notify). Paired-only is
+ * Open's default: the radio refuses a write, and the notify switch, with "insufficient authentication" until the
+ * computer or phone has paired with a six-digit passkey. The radio takes programming in two ways (Open wiki
+ * `bluetooth.md`, ae447df): from the main screen with MENU › BLUETOOTH › BLUETOOTH ON, or in the menu's BT CPS item
+ * (earlier releases call it BT CHIRP). Switching BLUETOOTH on lets a device pair for two minutes, with `CODE 123456` on the main
+ * screen; pressing 5 in BT SERIAL or BT CPS starts pairing for 60 seconds, with `KEY 123456`.
  *
  * Facts behind the numbers (Open-UV5R-Mini `src/bt/gatt.h`, `src/app/program.c`, fork `c1be427`): the ATT MTU is fixed
  * at 23, so 20-byte chunks; the frame buffer is 4 + 0x80 bytes; `W` frames above 0x40 payload are refused at
@@ -68,10 +70,11 @@ export const UV5R_MINI_NUS_LINK: BleLinkSpec = {
   // An estimate until bench gate B measures it.
   nominalBytesPerSecond: 400,
   connectHint:
-    "Open-UV5R-Mini: open BT CHIRP from the radio's Apps. First time on this phone or computer: press 5 on the radio, choose the radio, and type the KEY it shows.",
+    'Open-UV5R-Mini: on the radio, MENU › BLUETOOTH › BLUETOOTH ON, then go back to the main screen (or open BT CPS in that menu). First time on this phone or computer: choose the radio and type the six digits it shows (CODE on the main screen, or KEY after pressing 5 in BT CPS).',
   identTimeoutHint:
-    'Check that BT CHIRP is open on the radio (Apps › BT CHIRP) and the radio is paired, keep it close, and try again.',
-  pairingHint: 'In BT CHIRP press 5 on the radio, then try again and type the KEY it shows.',
+    "Check that the radio's Bluetooth is on (MENU › BLUETOOTH › BLUETOOTH ON, on the main screen) or BT CPS is open, and that this phone or computer is paired. Keep the radio close and try again.",
+  pairingHint:
+    'Pair the radio first: switch MENU › BLUETOOTH › BLUETOOTH ON and type the CODE the main screen shows (two minutes), or press 5 in BT CPS and type the KEY (60 seconds). Then try again.',
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,
 };

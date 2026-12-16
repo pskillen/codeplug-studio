@@ -103,9 +103,10 @@ more lenient than Open on a few bytes no Studio write produces (a CTCSS word ove
 
 ## Bluetooth
 
-Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the stock `FFE0` service. Open the radio's
-BT CHIRP app (Apps menu) and keep it open while Studio works; press 5 in BT CHIRP to pair, and type the KEY the radio
-shows when the computer or phone asks. Details: [protocol.md — Open-UV5R-Mini (Nordic UART)](protocol.md#open-uv5r-mini-nordic-uart).
+Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the stock `FFE0` service. On the radio,
+switch MENU › BLUETOOTH › BLUETOOTH ON and stay on the main screen, or open BT CPS in that menu (earlier releases call it BT
+CHIRP). The first time on a computer or phone, type the six digits the radio shows: `CODE` on the main screen
+for two minutes after Bluetooth is switched on, or `KEY` for 60 seconds after pressing 5 in BT CPS. Details: [protocol.md — Open-UV5R-Mini (Nordic UART)](protocol.md#open-uv5r-mini-nordic-uart).
 
 ## Read into library
 

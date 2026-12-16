@@ -21,15 +21,30 @@ describe('UV-5R Mini Bluetooth links', () => {
       prodWriteDisabled: true,
     });
     expect(UV5R_MINI_NUS_LINK.pairingHint).toContain('KEY');
+    expect(UV5R_MINI_NUS_LINK.pairingHint).toContain('CODE');
     expect(UV5R_MINI_FFE0_LINK.pairing).toBe('none');
     expect(UV5R_MINI_FFE0_LINK.writeFrameBytes).toBe(0x80);
   });
 
   it('carries the ident-timeout copy of each link', () => {
     expect(UV5R_MINI_FFE0_LINK.identTimeoutHint).toContain('Wireless Cps');
-    expect(UV5R_MINI_NUS_LINK.identTimeoutHint).toContain('BT CHIRP');
+    expect(UV5R_MINI_NUS_LINK.identTimeoutHint).toContain('BT CPS');
+    expect(UV5R_MINI_NUS_LINK.identTimeoutHint).toContain('BLUETOOTH ON');
     expect(UV5R_MINI_NUS_LINK.identTimeoutHint).not.toContain('Wireless Cps');
     expect(UV5R_MINI_FFE0_LINK.readNote).toBeUndefined();
+  });
+
+  it("Open's copy follows Open's current menu: BT CPS or BLUETOOTH ON, CODE or KEY, never BT CHIRP", () => {
+    for (const copy of [
+      UV5R_MINI_NUS_LINK.connectHint,
+      UV5R_MINI_NUS_LINK.identTimeoutHint,
+      UV5R_MINI_NUS_LINK.pairingHint,
+    ]) {
+      expect(copy).not.toContain('BT CHIRP');
+      expect(copy).not.toContain('Apps');
+    }
+    expect(UV5R_MINI_NUS_LINK.connectHint).toMatch(/BLUETOOTH ON.*main screen.*BT CPS/);
+    expect(UV5R_MINI_NUS_LINK.connectHint).toMatch(/CODE.*KEY/);
   });
 
   it('lists FFE0 first, then NUS', () => {
