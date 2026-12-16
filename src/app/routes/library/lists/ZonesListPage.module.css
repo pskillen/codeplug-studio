@@ -116,3 +116,14 @@
   color: var(--dsv2-text-secondary);
   border: 1px solid var(--dsv2-border);
 }
+@media (max-width: 48em) {
+  .toolbarRow {
+    margin-bottom: 0;
+  }
+  .toolbarRow button {
+    min-height: 42px;
+  }
+  .toolbarRow > :first-child {
+    min-width: 120px;
+  }
+}

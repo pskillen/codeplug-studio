@@ -184,7 +184,7 @@ export default function LocatorPage() {
     <>
       <PlaceInput
         label="Look up a place"
-        placeholder="Look up a locator, address or postcode…"
+        placeholder="Locator, address or postcode"
         place={null}
         onPlace={(p) => p && setPlace(p)}
         channels={activeProjectId ? library.channels : []}
@@ -192,10 +192,10 @@ export default function LocatorPage() {
       />
       <div className={classes.links}>
         <Button variant="secondary" disabled={!place} onClick={() => goTo(bearingHref)}>
-          Distance from here →
+          Bearing →
         </Button>
         <Button variant="secondary" disabled={!place} onClick={() => goTo(nearbyHref)}>
-          Repeaters near here →
+          Nearby →
         </Button>
       </div>
     </>
@@ -204,10 +204,9 @@ export default function LocatorPage() {
   return (
     <MapToolLayout
       title="My locator"
-      description="Your Maidenhead locator from GPS. Nothing is saved."
+      description="GPS or a point on the map. Nothing is saved."
       mobile="stack"
       mapHint="Tap the map to look up elsewhere"
-      afterMap={rest}
       map={
         <FieldMap
           pins={pins}
@@ -219,6 +218,7 @@ export default function LocatorPage() {
       }
     >
       {card}
+      {rest}
     </MapToolLayout>
   );
 }

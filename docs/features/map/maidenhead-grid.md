@@ -1,6 +1,6 @@
 # Maidenhead grid overlay
 
-Maidenhead locator grid lines and cell labels on embedded `CodeplugMap` instances — controlled from **Settings → Map**.
+Maidenhead locator grid lines and cell labels on embedded maps are controlled from **Settings → Units & locators**.
 
 **Tracking:** [#45](https://github.com/pskillen/codeplug-studio/issues/45)
 
@@ -20,7 +20,7 @@ Gives geographic context when working with Maidenhead locators (channel list map
 
 ## Settings
 
-Maximum locator precision — finer detail unlocks as you zoom in. Grid overlay stops at **6 characters** (8-char grid removed for performance).
+The default is **Up to 6 characters**. Finer detail appears as you zoom in.
 
 | Option             | Max precision | Zoom &lt; 10 | Zoom ≥ 10 |
 | ------------------ | ------------- | ------------ | --------- |
@@ -30,7 +30,7 @@ Maximum locator precision — finer detail unlocks as you zoom in. Grid overlay 
 
 Lines are cumulative (coarser grids stay visible). Labels show only the finest active level.
 
-**Storage key:** `codeplug-studio:maidenheadGrid` (browser `localStorage` only). Legacy stored value `8` loads as `6`.
+The browser stores each choice, including `off`, in `codeplug-studio:maidenheadGrid`. Older versions removed the key for Off, so those installations get the new default until the operator selects Off again. Legacy value `8` loads as `6`.
 
 ## Visual design
 

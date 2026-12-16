@@ -1,3 +1,5 @@
+import { useMediaQuery } from '@mantine/hooks';
+import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../../lib/breakpoints.ts';
 import { useCallback, useMemo, useState } from 'react';
 import { IconMapPin, IconPlus } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
@@ -30,6 +32,9 @@ import classes from './ZonesListPage.module.css';
 import { channelViewPath } from '../../../lib/channelPaths.ts';
 
 export default function ZonesListPage() {
+  const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
+    getInitialValueInEffect: false,
+  });
   const { library, loading, reload } = useLibrary();
   const navigate = useNavigate();
   const { channels, zones } = library;
@@ -257,15 +262,20 @@ export default function ZonesListPage() {
     <DesignSystemV2Provider>
       <ListMapLayout
         desktopClassName={pageClasses.page}
-        title="Zones"
+        title={
+          <>
+            Zones <small>{tableRows.length}</small>
+          </>
+        }
+        listHeadControls={listControls}
         head={<LibraryInventoryHeader title="Zones" subtitle={countLabel} actions={listActions} />}
-        controls={listControls}
+        controls={mobile ? undefined : listControls}
         list={listContent}
         map={mapContent}
         mapExtras={mapExtras}
         mapNote={mapNote}
         sheetLabel="Zones"
-        controlsSummary={controlsSummary}
+        controlsSummary={mobile ? 'Zone actions & GPS' : controlsSummary}
         controlsAction={
           <Button
             size="sm"

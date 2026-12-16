@@ -1,6 +1,6 @@
 # Field tools
 
-Tier-1 reference for the three map-first tools under **Tools**: **My locator**, **Distance & bearing** and **Nearby repeaters**. None needs an open project and none writes to a project; the only write is an explicit **+ Add** of a repeater to the open project's library. Nearby remembers its filter choices in this browser.
+Tier-1 reference for the three map-first tools under **Tools**: **My locator**, **Distance & bearing** and **Nearby repeaters**. All three work without an open project. With a project open, Nearby can add individual repeaters or a batch to its library. Nearby remembers its filter choices in this browser.
 
 **Tracking:** [#1497](https://github.com/pskillen/codeplug-studio/issues/1497) (tools + nearby repeaters) · bottom-sheet reuse [#1498](https://github.com/pskillen/codeplug-studio/issues/1498) · Meshtastic source and remembered filters [#1518](https://github.com/pskillen/codeplug-studio/issues/1518) · earlier Maidenhead page [#29](https://github.com/pskillen/codeplug-studio/issues/29), [#490](https://github.com/pskillen/codeplug-studio/issues/490)
 
@@ -12,7 +12,7 @@ Tier-1 reference for the three map-first tools under **Tools**: **My locator**, 
 | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | My locator (`/tools/locator`)             | Shipped     | GPS on open; big locator, coordinates, accuracy; 4/6/8 precision chips; Copy, Share (Web Share API, else copies), Refresh; square outlined on map                                                                                    |
 | Locator lookup box                        | Shipped     | Locator, address or postcode (and library channel when a project is open); map click also moves the point                                                                                                                            |
-| Cross-links                               | Shipped     | "Distance from here →" (`/tools/bearing?alat&alon`), "Repeaters near here →" (`/tools/nearby?lat&lon`), "Repeaters near B →"                                                                                                         |
+| Cross-links                               | Shipped     | "Bearing →" (`/tools/bearing?alat&alon`), "Nearby →" (`/tools/nearby?lat&lon`), "Nearby at B →"                                                                                                                                      |
 | Distance & bearing (`/tools/bearing`)     | Shipped     | Draggable A/B pins, map click moves B, A defaults to GPS, swap, distance in mi/km, bearing A→B with compass point, return bearing                                                                                                    |
 | Shareable bearing URL                     | Shipped     | `alat alon al blat blon bl` params, mirrored with `replace`                                                                                                                                                                          |
 | Library channel as a point                | Shipped     | Callsign or name of a located channel, only when a project is open                                                                                                                                                                   |
@@ -26,21 +26,23 @@ Tier-1 reference for the three map-first tools under **Tools**: **My locator**, 
 | Nearby: IRTS source                       | Outstanding | The IRTS catalogue (Anytone CSV) carries no coordinates, so it cannot be queried around a point                                                                                                                                      |
 | Nearby: RepeaterBook source               | Outstanding | Needs a per-user token and a state/country query, not a point; a bounding-box query would need a new client                                                                                                                          |
 | Nearby: BrandMeister source               | Outstanding | Callsign-only lookup; no geographic query                                                                                                                                                                                            |
-| Desktop layout                            | Shipped     | 420px scrolling left column; map fills the rest of the viewport under the chrome                                                                                                                                                     |
+| Desktop layout                            | Shipped     | Responsive scrolling left column; map fills the rest of the viewport under the chrome                                                                                                                                                |
 | Mobile layout                             | Shipped     | Full-screen map under a [MapSheet](../../../src/app/components/v2/MapSheet.md) (peek / half / full); Map \| List toggle snaps it                                                                                                     |
 | `/reference/maidenhead` redirect          | Shipped     | `?mode=bearing` / `?tab=bearing` go to `/tools/bearing`, everything else to `/tools/locator`                                                                                                                                         |
 | Distance unit preference                  | Shipped     | km / mi chips; stored as `codeplug-studio:distanceUnit`, default miles                                                                                                                                                               |
 
 ## Purpose
 
-Quick answers in the field: "what is my locator?", "how far and which way to that repeater?", "what can I hit from here?". They are tools, not library flows: opening one asks for GPS (where it makes sense) and shows a result. State lives in the URL so a link reproduces the view; nothing is written to the project. Nearby also remembers its radius, source and filter chips in this browser (never the search point).
+Quick answers in the field: "what is my locator?", "how far and which way to that repeater?", "what can I hit from here?". They are tools, not library flows: opening one asks for GPS (where it makes sense) and shows a result. The URL records the search point and view. Only an explicit add action changes the project. Nearby also remembers its radius, source and filter chips in this browser (never the search point).
+
+The Tools catalogue puts the three field tools first. The phone navigation links directly between them. The locator lookup and shortcuts sit above the map, and the bearing tool places Swap beside the two inputs. Band plan can be searched by band, range text or notes. Tracking folds observer settings when a location is already set.
 
 ## Layout
 
-| Breakpoint       | Layout                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Desktop (> 48em) | Fixed 420px left column (controls + results) that scrolls on its own; the map fills the remaining width and the viewport height below the app chrome         |
-| Mobile (≤ 48em)  | Distance & bearing and Nearby: full-screen map behind a bottom sheet; My locator: scrolling page with a short map. The bottom tab bar shows **Tools** active |
+| Breakpoint       | Layout                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop (> 48em) | Responsive 380–520px left column (controls + results) that scrolls on its own; the map fills the remaining width and the viewport height below the app chrome |
+| Mobile (≤ 48em)  | Distance & bearing and Nearby: full-screen map behind a bottom sheet; My locator: scrolling page with a short map. The bottom tab bar shows **Tools** active  |
 
 `/tools/*` is a full-bleed route (`src/app/nav/fullBleedRoutes.ts`): `AppLayout` locks the shell to `100dvh`, removes the content padding and 75% width, and hides the build footer so the map owns the space.
 
@@ -56,7 +58,9 @@ Point **A** defaults to GPS (label "My location") unless the URL has A. Each of 
 
 ### Nearby repeaters
 
-Choose a point, then radius, sources and filters. Results are the union of the selected sources within the radius, sorted nearest first (`rankByDistance`), capped at 60 rows with a note when more exist. Library channels whose callsign also appears in the directory results are folded into the directory row. Rows show band and mode pills, receive frequency, distance and bearing; **In library** replaces **+ Add** when the callsign is already in the project.
+Choose a point, then radius, sources and filters. Results are the union of the selected sources within the radius, sorted nearest first (`rankByDistance`), capped at 60 rows with a note when more exist. Library channels whose callsign also appears in the directory results are folded into the directory row. Rows show the band and coloured mode pills, receive frequency, distance and bearing; **In library** replaces **+ Add** when the callsign is already in the project.
+
+With a project open, select any subset of the displayed new listings and choose **Add selected**. With no selection, **Add all** adds the displayed new matches. **New only** focuses on addable UK listings. Individual **+ Add** buttons remain available. Changing the search point clears the selection.
 
 **Marker colours.** Markers use the shared mode colours from [channel modes](../../reference/channel-modes.md): a repeater's first mode, `other` when it has none, and the reserved `meshtastic` colour for mesh nodes.
 

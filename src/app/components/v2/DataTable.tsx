@@ -639,6 +639,11 @@ export default function DataTable<T>({
       hasRowActivate: onRowActivate !== undefined,
     });
 
+  // Compact inventory rows keep their actions in reach. Wide tables still scroll.
+  const defaultTrack =
+    isMobileViewport && variant === 'list' && (useIdentity || reorderMode)
+      ? 'minmax(5.5rem, 1fr)'
+      : 'minmax(8rem, 1fr)';
   const gridTemplateColumns = useCardLayout
     ? '1fr'
     : [
@@ -647,7 +652,7 @@ export default function DataTable<T>({
         reorderMode ? '68px' : null,
         // Flexible default uses a min floor so overflow:auto on .table can scroll
         // horizontally on narrow viewports instead of collapsing every column.
-        ...visibleColumns.map((col) => col.width ?? 'minmax(8rem, 1fr)'),
+        ...visibleColumns.map((col) => col.width ?? defaultTrack),
       ]
         .filter(Boolean)
         .join(' ');
@@ -688,7 +693,7 @@ export default function DataTable<T>({
         nested ? `${NESTED_TRACK_PX}px` : null,
         selectable && !useIdentity ? `${SELECT_TRACK_PX}px` : null,
         reorderMode ? `${ORDER_TRACK_PX}px` : null,
-        ...visibleColumns.map((col) => trackMinWidth(col.width ?? 'minmax(8rem, 1fr)')),
+        ...visibleColumns.map((col) => trackMinWidth(col.width ?? defaultTrack)),
       ]
         .filter(Boolean)
         .join(' + ')})`;

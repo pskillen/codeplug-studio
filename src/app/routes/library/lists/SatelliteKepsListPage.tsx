@@ -1,3 +1,5 @@
+import { useMediaQuery } from '@mantine/hooks';
+import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../../lib/breakpoints.ts';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Group, Select, Tooltip } from '@mantine/core';
@@ -155,6 +157,9 @@ export default function SatelliteKepsListPage() {
     }
   }
 
+  const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
+    getInitialValueInEffect: false,
+  });
   const columns = useMemo((): DataTableColumn<Satellite>[] => {
     return [
       {
@@ -325,7 +330,7 @@ export default function SatelliteKepsListPage() {
         </div>
 
         <DataTable
-          columns={columns}
+          columns={mobile ? [columns[0], ...columns.slice(-2), ...columns.slice(1, -2)] : columns}
           rows={filtered}
           getRowId={(r) => r.id}
           totalRowCount={satellites.length}

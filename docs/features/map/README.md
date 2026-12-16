@@ -12,23 +12,25 @@ Tier-1 reference for the **embedded channel map** — plotting library channels 
 
 There is **no** top-level Map nav item. Legacy `/map` bookmarks redirect to `/library/channels`.
 
-| List route          | Map behaviour                                                                                                                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/library/channels` | Map plots the same filtered channel set as the list (name, band, mode, duplex, distance). Desktop: table left, sticky viewport-height map right. Mobile: full-screen map under a bottom sheet |
-| `/library/zones`    | Full library map beside the zone DataTable (same desktop / mobile pattern)                                                                                                                    |
-| `/summary`          | Full-library overview map with click-through to channel and zone editors                                                                                                                      |
+| List route          | Map behaviour                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/library/channels` | The map follows the list filters. Desktop offers List, adjustable Split and Map. Phones use a full-width list or map with a controls sheet. |
+| `/library/zones`    | Full library map beside the zone DataTable (same desktop / mobile pattern)                                                                  |
+| `/summary`          | Full-library overview map with click-through to channel and zone editors                                                                    |
 
 Summary and list routes each embed a map — list pages keep contextual maps for their workflow; Summary provides the library-wide overview.
 
+On dense channel maps (more than 12 marker groups), overview zooms below 10 show the points without permanent text. Zoom in, focus a marker, or turn on full labels to identify them. The locator grid has its own precision setting.
+
 ## Layout patterns ([#1498](https://github.com/pskillen/codeplug-studio/issues/1498))
 
-| Surface                                                                     | Status      | Desktop                                                     | Mobile                                                                                                                                                                                        |
-| --------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channels / Zones lists                                                      | Shipped     | List left, sticky map filling the viewport below the chrome | List \| map swipe panes (Map \| List toggle, grab handle on the seam); filters, search and actions in a bottom controls sheet; full-bleed route                                               |
-| Zone editor map                                                             | Shipped     | Sticky column beside members, viewport-relative height      | After the members, viewport-relative height                                                                                                                                                   |
-| New zone from location                                                      | Shipped     | Controls + sticky map, results and name below               | Folding panels with summaries; map thumbnail opens a full-screen picker ("Use this point"); create button pinned above the tab bar                                                            |
-| Repeater directory search                                                   | Shipped     | Sticky map beside the results table                         | List \| map swipe panes behind a bottom sheet holding the search form (open at full before the first search, peek once results arrive); full-bleed route (not BrandMeister, which has no map) |
-| Tracking / satellite maps, aviation airport search, channel location editor | Not started | Fixed heights unchanged                                     | Fixed heights unchanged                                                                                                                                                                       |
+| Surface                                                                     | Status      | Desktop                                                | Mobile                                                                                                                                                               |
+| --------------------------------------------------------------------------- | ----------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channels / Zones lists                                                      | Shipped     | List, adjustable split or map                          | Swipe or switch between list and map. Search and filters sit above the list. The bottom sheet holds actions and location controls.                                   |
+| Zone editor map                                                             | Shipped     | Sticky column beside members, viewport-relative height | After the members, viewport-relative height                                                                                                                          |
+| New zone from location                                                      | Shipped     | Controls + sticky map, results and name below          | Folding panels with summaries; map thumbnail opens a full-screen picker ("Use this point"); create button pinned above the tab bar                                   |
+| Repeater directory search                                                   | Shipped     | List, adjustable split or map for geolocated sources   | UK search and filters sit above the list, with import options in the bottom sheet. IRTS and RepeaterBook use the sheet for search controls. BrandMeister has no map. |
+| Tracking / satellite maps, aviation airport search, channel location editor | Not started | Fixed heights unchanged                                | Fixed heights unchanged                                                                                                                                              |
 
 See the [styleguide map layouts](../../reference/styleguide/README.md#map-layouts) for when to pick which.
 

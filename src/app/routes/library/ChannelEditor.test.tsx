@@ -19,7 +19,10 @@ vi.mock('../../state/persistence.ts', () => ({ persistence: mocks }));
 vi.mock('../../state/useProjects.ts', () => ({
   useProjects: () => ({ activeProjectId: 'p', activeProject: { id: 'p', name: 'Test' } }),
 }));
-vi.mock('../../components/CodeplugMap/CodeplugMap.tsx', () => ({ default: () => null }));
+// The location picker renders a Leaflet canvas grid, which jsdom cannot draw.
+vi.mock('../../components/MapLocationPicker/MapLocationPicker.tsx', () => ({
+  default: () => null,
+}));
 vi.mock('../../components/library/PowerLadderHints.tsx', () => ({ default: () => null }));
 vi.mock('../../components/library/ChannelZoneMembershipSection.tsx', () => ({
   default: () => null,

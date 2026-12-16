@@ -109,7 +109,7 @@ export const CHANNEL_DATA_SOURCES: readonly ChannelDataSource[] = [
 
 /** All entries shown in the Library **Add from…** picker modal. */
 export const CHANNEL_ADD_SOURCES: readonly ChannelDataSource[] = [
+  ...CHANNEL_DATA_SOURCES,
   CHANNEL_SET_SOURCE,
   PUBLIC_SERVICE_SOURCE,
-  ...CHANNEL_DATA_SOURCES,
 ];

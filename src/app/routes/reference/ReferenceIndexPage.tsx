@@ -27,8 +27,6 @@ import classes from './ReferenceIndexPage.module.css';
 interface ToolCardMeta {
   description: string;
   Art: ComponentType;
-  /** Shows a NEW badge, goes first and spans two columns. */
-  featured?: boolean;
 }
 
 /** Card copy and artwork per Tools strip destination; the strip decides which tools are offered. */
@@ -36,22 +34,21 @@ const TOOL_CARDS: Record<string, ToolCardMeta> = {
   '/firmware': {
     description: 'Install MM9PDY firmware on your radio, or put the stock firmware back.',
     Art: FirmwareArt,
-    featured: true,
   },
   '/tools/locator': {
-    description: 'Your Maidenhead locator from GPS, ready to copy or share. Look up any place too.',
+    description: 'Copy or share a locator from GPS or a place search.',
     Art: MaidenheadArt,
   },
   '/tools/bearing': {
-    description: 'Drop two pins for the distance, the bearing and the return bearing.',
+    description: 'Measure a path and its return bearing.',
     Art: BearingArt,
   },
   '/tools/nearby': {
-    description: 'Repeaters around a point, nearest first, with distance and bearing.',
+    description: 'Find and add repeaters by distance, band and mode.',
     Art: NearbyArt,
   },
   '/reference/bands': {
-    description: 'UK amateur band plan: who uses which part of each band.',
+    description: 'Explore UK amateur frequencies and modes.',
     Art: BandPlanArt,
   },
   '/tracking': {
@@ -99,8 +96,6 @@ function supportLinesFor(item: ContextualStripItem, developerMode: boolean): str
   );
 }
 
-const isFeatured = (item: ContextualStripItem) => TOOL_CARDS[item.to]?.featured === true;
-
 /**
  * The Debug section (#1673): the Debug index and each Debug page, so they can be reached without a URL bar (the
  * Android app has none). The caller shows it only where the Debug pages gate allows them.
@@ -132,13 +127,12 @@ function DebugToolsSection() {
   );
 }
 
-/** Tools landing page: one card per Tools strip destination, featured tools first. */
+/** Tools landing page: one card per Tools strip destination, field tools first. */
 export default function ReferenceIndexPage() {
   const navigate = useNavigate();
   const [developerMode] = useDeveloperMode();
   const debugAllowed = resolveDebugPagesGate({ developerMode }) === 'allowed';
-  const known = resolveToolsStripItems(developerMode).filter((item) => TOOL_CARDS[item.to]);
-  const cards = [...known.filter(isFeatured), ...known.filter((item) => !isFeatured(item))];
+  const cards = resolveToolsStripItems(developerMode).filter((item) => TOOL_CARDS[item.to]);
 
   function open(item: ContextualStripItem) {
     if (item.external) {
@@ -152,30 +146,23 @@ export default function ReferenceIndexPage() {
     <DesignSystemV2Provider>
       <div className={classes.page}>
         <h1 className={classes.title}>Tools</h1>
-        <p className={classes.description}>
-          Helpers for programming and using your radio. Pick one to open it.
-        </p>
+
         <div className={classes.grid}>
           {cards.map((item) => {
-            const { description, Art, featured } = TOOL_CARDS[item.to];
+            const { description, Art } = TOOL_CARDS[item.to];
             const badges = badgesFor(item, developerMode);
             return (
               <button
                 key={item.to}
                 type="button"
-                className={[classes.card, featured ? classes.featured : '']
-                  .filter(Boolean)
-                  .join(' ')}
+                className={classes.card}
                 onClick={() => open(item)}
               >
                 <span className={classes.art}>
                   <Art />
                 </span>
                 <span className={classes.body}>
-                  <span className={classes.cardTitle}>
-                    {item.label}
-                    {featured ? <span className={classes.new}>NEW</span> : null}
-                  </span>
+                  <span className={classes.cardTitle}>{item.label}</span>
                   <span className={classes.cardDescription}>{description}</span>
                   {supportLinesFor(item, developerMode).map((line) => (
                     <span key={line} className={classes.cardDescription}>

@@ -19,19 +19,19 @@ function renderPage() {
 }
 
 describe('ReferenceIndexPage', () => {
-  it('shows one card per Tools strip destination, firmware flasher first, propagation hidden', () => {
+  it('shows one card per Tools strip destination, field tools first, propagation hidden', () => {
     renderPage();
     const titles = screen
       .getAllByRole('button')
       .map((card) => card.querySelector('span:nth-child(2) > span')?.textContent);
     // Tests run as the `local` build, where the flasher is offered.
     expect(titles).toEqual([
-      'Firmware flasherNEW',
       'My locator',
       'Distance & bearing',
       'Nearby repeaters',
       'Band plan',
       'Tracking Dashboard',
+      'Firmware flasher',
     ]);
     expect(screen.queryByText('Propagation Visualiser')).toBeNull();
     expect(screen.queryByText(/sidebar/i)).toBeNull();
