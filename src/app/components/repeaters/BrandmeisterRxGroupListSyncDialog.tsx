@@ -16,7 +16,6 @@ import {
   diffRxGroupListMembers,
   fetchResolvedDeviceTalkGroups,
   RepeaterDirectoryError,
-  rxGroupListDiffHasChanges,
   type BrandMeisterTalkGroupLookupProgress,
   type RepeaterListing,
   type ResolvedBrandMeisterTalkGroup,
@@ -119,11 +118,12 @@ function BrandmeisterRxGroupListSyncDialogBody({
     };
   }, [listing.remoteId]);
 
-  const diffRows = useMemo(
-    () => diffRxGroupListMembers(linked, resolved, library),
+  const changedRows = useMemo(
+    () =>
+      diffRxGroupListMembers(linked, resolved, library).filter((row) => row.change !== 'unchanged'),
     [linked, resolved, library],
   );
-  const hasChanges = rxGroupListDiffHasChanges(diffRows);
+  const hasChanges = changedRows.length > 0;
 
   async function handleApply() {
     setApplying(true);
@@ -173,8 +173,8 @@ function BrandmeisterRxGroupListSyncDialogBody({
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {diffRows.map((row) => (
-                  <Table.Tr key={`${row.digitalId}-${row.change}-${row.name}`}>
+                {changedRows.map((row, index) => (
+                  <Table.Tr key={`${row.digitalId}-${row.localSlot}-${row.remoteSlot}-${index}`}>
                     <Table.Td>{row.digitalId}</Table.Td>
                     <Table.Td>{row.name}</Table.Td>
                     <Table.Td>{formatSlot(row.localSlot)}</Table.Td>
