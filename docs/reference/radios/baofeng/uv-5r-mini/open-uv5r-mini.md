@@ -70,11 +70,18 @@ the same as a blank table on 1.0.24 and newer, so Studio cannot tell the release
 - **No zones, blank table: nothing sent.** When the build has no zones, the Write reads the table header (one `R` at
   `0xC000`, after the pre-write read) and, if every zone-sector frame this session read is all `FF`, sends no zone
   frame at all. A table already on the radio is still cleared.
-- **A NAK on the header frame is not a failed write.** Everything before it was acknowledged, and Open keeps the
-  sectors it has already taken. The session ends cleanly, the Write is reported as done, and the finished write says:
-  _"Your channels and settings were written. This radio's Open-UV5R-Mini firmware is older than 1.0.24 and has no
-  zones, so the zones were not written. Update Open to 1.0.24 or newer, then write again to add them."_ Check write
-  compares what was acknowledged, so it passes.
+- **A NAK on the header frame is told apart from a failed save.** On 1.0.24 and newer the header frame first saves
+  the sector buffer before it (the `0xA000` sector); if that flash erase or program fails, the radio NAKs the frame and
+  then every later `W` (`s_failed` latches). A read-back cannot tell: the radio answers that sector from its buffer,
+  as sent. So after the NAK Studio sends the last acknowledged clone frame again, byte for byte (no change on the
+  radio):
+  - **taken**: the radio only refused the zones (1.0.23 and older). Everything before was acknowledged and Open
+    keeps it; the session ends cleanly, the Write is reported as done, and the finished write says: _"Your channels
+    and settings were written. This radio's Open-UV5R-Mini firmware is older than 1.0.24 and has no zones, so the
+    zones were not written. Update Open to 1.0.24 or newer, then write again to add them."_ Check write compares what
+    was acknowledged, so it passes.
+  - **refused or no answer**: the radio may have failed to save part of the write; the Write fails as a partial
+    write (write again, or restore the backup).
 - **A NAK anywhere else is still an error**: a channel, settings or later zone frame, or the header frame on any other
   target.
 

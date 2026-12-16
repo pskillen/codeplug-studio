@@ -15,6 +15,12 @@
  * `1.0.23` mirrors `program-v1.0.23.c`, which has no zones: a `W` in the zone sector is NAKed like any other `W`
  * outside the map, and an `R` there answers `FF` (as a blank table does on 1.0.24+). In that file a NAK from
  * `write_block` does not set `s_failed` (only a failed flush does), so later `W`s inside the map are still acked.
+ *
+ * `bufferedFlash` (Open only) follows `program.c`'s 4 KiB sector buffer instead of writing flash at once: the
+ * in-place areas go into the buffer, which is flushed (erase, then program) when a `W` moves to another sector and at
+ * {@link FakeMiniRadio.endSession}. `failNextFlush` makes the next flush fail: the sector is left erased, the frame
+ * that caused it is NAKed and the failure latches (`s_failed`): every later `W` is NAKed until the session ends. As
+ * in `program.c`, the buffer keeps the failed sector's new bytes, so an `R` there still answers them.
  */
 
 import type { BytePipe } from '../../../types.ts';
@@ -59,7 +65,11 @@ export interface FakeMiniRadioOptions {
   firmware?: 'stock' | 'open';
   /** With `firmware: 'open'`: which release. Default `1.0.25`. */
   openVersion?: FakeOpenVersion;
+  /** With `firmware: 'open'`: model `program.c`'s sector buffer and its flush. Default off (flash written at once). */
+  bufferedFlash?: boolean;
 }
+
+const SECTOR = 0x1000;
 
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -83,6 +93,15 @@ export class FakeMiniRadio implements BytePipe {
   readonly firmware: 'stock' | 'open';
   /** The Open release when `firmware` is `open`. */
   readonly openVersion: FakeOpenVersion;
+  /** Make the next sector-buffer flush fail (`bufferedFlash` only). */
+  failNextFlush = false;
+  /** Arm {@link failNextFlush} when a `W` arrives at this address (so the flush that frame causes fails). */
+  failFlushOnWriteAt: number | undefined;
+  private readonly buffered: boolean;
+  private secAddr = -1;
+  private sec = new Uint8Array(SECTOR);
+  private secDirty = false;
+  private failed = false;
   private inSession = false;
   private lastRxAt = 0;
 
@@ -92,6 +111,7 @@ export class FakeMiniRadio implements BytePipe {
   ) {
     this.firmware = opts.firmware ?? 'stock';
     this.openVersion = opts.openVersion ?? '1.0.25';
+    this.buffered = this.firmware === 'open' && opts.bufferedFlash === true;
   }
 
   private enqueue(chunk: Uint8Array): void {
@@ -125,6 +145,7 @@ export class FakeMiniRadio implements BytePipe {
       // The frame's length byte says how many payload bytes it carries (64 on the cable, 0x80 over Bluetooth).
       const plain = uv17ProCrypt(data.subarray(4, 4 + data[3]!), layout.defaultEncrsym);
       if (addr === this.nakAt) return this.enqueue(new Uint8Array([OPEN_UV5R_MINI_NAK]));
+      if (this.buffered) return this.enqueue(new Uint8Array([this.bufferedWrite(addr, plain)]));
       if (this.firmware === 'open') {
         if (!openAcceptsWrite(addr, plain.length, this.openVersion)) {
           return this.enqueue(new Uint8Array([OPEN_UV5R_MINI_NAK]));
@@ -145,16 +166,84 @@ export class FakeMiniRadio implements BytePipe {
       return;
     }
     if (data[0] === 0x52) {
+      const fromBuffer =
+        this.buffered && this.secAddr >= 0 && (addr & ~(SECTOR - 1)) === this.secAddr;
       const plain =
         this.firmware === 'open' && !openReadsFromFlash(addr, this.openVersion)
           ? new Uint8Array(layout.blockSize).fill(0xff)
-          : this.flash.slice(addr, addr + layout.blockSize);
+          : fromBuffer
+            ? this.sec.slice(addr - this.secAddr, addr - this.secAddr + layout.blockSize)
+            : this.flash.slice(addr, addr + layout.blockSize);
       const frame = new Uint8Array(4 + layout.blockSize);
       frame.set([0x52, (addr >> 8) & 0xff, addr & 0xff, layout.blockSize]);
       const plainReply = this.plainFrom !== undefined && addr >= this.plainFrom;
       frame.set(plainReply ? plain : uv17ProCrypt(plain, layout.defaultEncrsym), 4);
       this.enqueue(frame);
     }
+  }
+
+  /** `program.c` `flush()`: write a dirty buffer to flash (or fail, leaving the sector erased). */
+  private flushBuffer(): boolean {
+    let ok = true;
+    if (this.secAddr >= 0 && this.secDirty) {
+      this.flash.fill(0xff, this.secAddr, this.secAddr + SECTOR);
+      if (this.failNextFlush) {
+        this.failNextFlush = false;
+        ok = false;
+      } else {
+        this.flash.set(this.sec, this.secAddr);
+      }
+    }
+    this.secDirty = false;
+    if (!ok) this.failed = true;
+    return ok;
+  }
+
+  /** `program.c` `load_sector()`. */
+  private loadSector(addr: number): boolean {
+    const a = addr & ~(SECTOR - 1);
+    if (this.secAddr === a) return true;
+    if (!this.flushBuffer()) return false;
+    this.sec = this.flash.slice(a, a + SECTOR);
+    this.secAddr = a;
+    return true;
+  }
+
+  /** `program.c` `ack(!s_failed && write_block(...))`: the reply byte. */
+  private bufferedWrite(addr: number, plain: Uint8Array): number {
+    if (this.failed) return OPEN_UV5R_MINI_NAK;
+    if (addr === this.failFlushOnWriteAt) this.failNextFlush = true;
+    const len = plain.length;
+    const zones = this.openVersion !== '1.0.23' && addr >= MMZ1_BASE && addr + len <= MMZ1_END;
+    const inPlace = addr + len <= 0x8000 || (addr >= 0xa000 && addr + len <= 0xb000) || zones;
+    if (inPlace) {
+      if (!this.loadSector(addr)) return OPEN_UV5R_MINI_NAK;
+      if (addr === MMZ1_BASE) {
+        this.sec.fill(0xff);
+        this.secDirty = true;
+      }
+      for (let i = 0; i < len; i++) {
+        const at = addr + i - this.secAddr;
+        if (this.sec[at] !== plain[i]) {
+          this.sec[at] = plain[i]!;
+          this.secDirty = true;
+        }
+      }
+      return PROGRAM_RW_ACK;
+    }
+    if ((addr === 0x8000 || addr === 0x9000) && len === layout.blockSize) {
+      this.flash.set(plain, addr);
+      return PROGRAM_RW_ACK;
+    }
+    return OPEN_UV5R_MINI_NAK;
+  }
+
+  /** The session ends (`program.c` `session()`): flush the buffer, then start clean. */
+  endSession(): void {
+    if (this.buffered) this.flushBuffer();
+    this.secAddr = -1;
+    this.secDirty = false;
+    this.failed = false;
   }
 
   async readExact(n: number): Promise<Uint8Array> {

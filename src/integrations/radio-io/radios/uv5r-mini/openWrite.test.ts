@@ -369,7 +369,8 @@ describe('UV-5R Mini Open-UV5R-Mini zones by firmware release (1.0.23 has none, 
       await proto.upload(image, {});
       const ws = radio.wAddresses();
       expect(ws.filter((a) => a >= MMZ1_BASE)).toEqual([MMZ1_BASE]);
-      expect(ws[ws.length - 1]).toBe(MMZ1_BASE);
+      // After the NAK the last acknowledged clone frame goes again: the radio takes it, so it only refused zones.
+      expect(ws.slice(-2)).toEqual([MMZ1_BASE, 0xa180]);
       expect(radio.flash[0]).toBe(0x11);
       expect(proto.uploadNotices()).toEqual([UV5R_MINI_OPEN_NO_ZONES_NOTICE]);
       const result = await checkWrite(proto, pipe);
@@ -422,5 +423,68 @@ describe('UV-5R Mini Open-UV5R-Mini zones by firmware release (1.0.23 has none, 
         /Expected ACK/,
       );
     }
+  });
+});
+
+describe('UV-5R Mini Open: a zone-frame NAK from a failed flash is not an old-firmware refusal', () => {
+  const buffered = (openVersion: FakeOpenVersion) =>
+    new FakeMiniRadio(undefined, { firmware: 'open', openVersion, bufferedFlash: true });
+
+  function cloneImage() {
+    const image = createMemoryMap(layout.memTotal);
+    image.bytes.fill(0x11, 0, 0x20);
+    image.bytes.fill(0x22, 0x8080, 0x8080 + 0x40); // 0xA000: the last sector the clone dirties
+    return image;
+  }
+
+  for (const via of ['cable', 'nus'] as const) {
+    it(`1.0.25 over ${via}: the flush at the zone header fails → a partial-write error, never the notice`, async () => {
+      const radio = buffered('1.0.25');
+      radio.failFlushOnWriteAt = MMZ1_BASE;
+      const { proto, pipe } =
+        via === 'cable' ? await cableConnected(radio) : await bleConnected(radio, 'open');
+      seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(2));
+      const err = await proto.upload(cloneImage(), {}).catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(err.sent).toBe('may-hold-part');
+      expect(err.retry).toBe('rewrite');
+      expect(err.message).toMatch(/may hold part of the new codeplug/);
+      expect(proto.uploadNotices()).toEqual([]);
+      const ws = radio.wAddresses();
+      expect(ws.slice(-2)).toEqual([MMZ1_BASE, 0xa180]);
+      // Why a read-back cannot tell: the radio answers the failed sector from its buffer, as sent.
+      expect((await proto.readBlocks([0xa000])).get(0xa000)![0]).toBe(0x22);
+      radio.endSession();
+      expect(radio.flash[0xa000]).toBe(0xff); // the sector the radio failed to save
+      if (via === 'nus') await (pipe as { close(): Promise<void> }).close();
+    });
+
+    it(`1.0.23 over ${via}: a refusal of the zone header → the notice, and the clone is kept`, async () => {
+      const radio = buffered('1.0.23');
+      const { proto, pipe } =
+        via === 'cable' ? await cableConnected(radio) : await bleConnected(radio, 'open');
+      seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(2));
+      await proto.upload(cloneImage(), {});
+      expect(proto.uploadNotices()).toEqual([UV5R_MINI_OPEN_NO_ZONES_NOTICE]);
+      expect(radio.wAddresses().slice(-2)).toEqual([MMZ1_BASE, 0xa180]);
+      radio.endSession();
+      expect(radio.flash[0]).toBe(0x11);
+      expect(radio.flash[0xa000]).toBe(0x22);
+      expect(radio.sector().every((b) => b === 0xff)).toBe(true);
+      if (via === 'nus') await (pipe as { close(): Promise<void> }).close();
+    });
+  }
+
+  it('1.0.25 buffered without a failure writes the zones and keeps the clone', async () => {
+    const radio = buffered('1.0.25');
+    const { proto } = await cableConnected(radio);
+    seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(2));
+    await proto.upload(cloneImage(), {});
+    expect(proto.uploadNotices()).toEqual([]);
+    radio.endSession();
+    expect(radio.flash[0xa000]).toBe(0x22);
+    expect(radio.sector()).toEqual(
+      encodeUv5rMiniZoneWrite(zones(2), { memberOrder: false }).sector,
+    );
   });
 });

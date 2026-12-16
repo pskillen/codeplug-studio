@@ -300,8 +300,9 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
    * - the MMZO member-order block is left out (Open does not read it);
    * - a build with no zones sends no table when this session read the sector blank (all `FF`), which is also what
    *   Open before 1.0.24 answers, so a radio without zones is never sent a frame it refuses;
-   * - a NAK to the header frame (Open before 1.0.24 has no zones) ends the table there and the Write finishes with
-   *   {@link UV5R_MINI_OPEN_NO_ZONES_NOTICE}.
+   * - a NAK to the header frame ends the table there. If the radio then takes the last clone frame again (Open
+   *   before 1.0.24 has no zones) the Write finishes with {@link UV5R_MINI_OPEN_NO_ZONES_NOTICE}; if it refuses it
+   *   (a failed flash save latched on 1.0.24+), the Write fails as partial. See `firstFrameRefusal`.
    */
   protected override extraUploadFrames(frameBytes: number): Uv17ProExtraUploadFrames | null {
     if (!this.zoneIntent) return null;

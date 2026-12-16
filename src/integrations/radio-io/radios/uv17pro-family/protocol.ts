@@ -15,6 +15,7 @@ import {
 } from '../../kit/codecs/programRw.ts';
 import { createMemoryMap, memoryMapFromBytes } from '../../kit/memoryMap.ts';
 import {
+  adviseRadioError,
   RadioClosedError,
   RadioLinkAuthError,
   RadioProtocolError,
@@ -55,9 +56,12 @@ export interface Uv17ProExtraUploadFrames {
   /** In write order. Each is one frame of the upload's frame size at a radio address outside the clone. */
   frames: readonly { address: number; bytes: Uint8Array }[];
   /**
-   * Write only. When set, a NAK to the first of these frames is not an error: nothing more of them is sent, the
-   * upload returns as done (the clone was acknowledged), and {@link Uv17ProProtocol.uploadNotices} gives `notice`.
-   * A NAK to any other frame stays an error.
+   * Write only. When set, a NAK to the first of these frames may be a refusal by firmware that lacks the area rather
+   * than a failure. Studio then re-sends the last clone frame the radio acknowledged, byte for byte: a radio that
+   * only refused the area takes it again (nothing changes), while one whose flash failed (a latched failure, as
+   * Open-UV5R-Mini's `s_failed`) NAKs it. Taken: nothing more of these frames is sent, the upload returns as done,
+   * and {@link Uv17ProProtocol.uploadNotices} gives `notice`. Refused or no answer: the upload fails as a partial
+   * write. A NAK to any other frame stays an error.
    */
   firstFrameRefusal?: { notice: string };
 }
@@ -598,10 +602,40 @@ export class Uv17ProProtocol implements CloneImageRadio {
         firstMayBeRefused: extra.firstFrameRefusal !== undefined,
       });
       if (sent.refused && extra.firstFrameRefusal) {
+        await this.confirmAreaRefusal(pipe, frames, frameBytes, extra.stage);
         notices.push(extra.firstFrameRefusal.notice);
       }
     }
     this.lastUploadStaging = captureWriteVerifyStaging(stagingChunks);
+  }
+
+  /**
+   * After a NAK on the first extra frame: re-send the last acknowledged clone frame unchanged. ACK means the radio
+   * only refused the area; anything else means its flash may have failed, so the Write fails as partial.
+   */
+  private async confirmAreaRefusal(
+    pipe: BytePipe,
+    cloneFrames: readonly PlannedWriteFrame[],
+    frameBytes: number,
+    stage: string,
+  ): Promise<void> {
+    const last = cloneFrames[cloneFrames.length - 1];
+    let taken = false;
+    if (last) {
+      try {
+        taken = await this.writeBlock(pipe, last.address, last.payload, 'write', frameBytes, true);
+      } catch {
+        taken = false;
+      }
+    }
+    if (!taken) {
+      throw adviseRadioError(
+        new RadioProtocolError(
+          `The radio refused the ${stage.toLowerCase()} and then a block it had already taken, so it may have failed to save part of this write. The radio may hold part of the new codeplug: write again, or restore your backup.`,
+        ),
+        { retry: 'rewrite', sent: 'may-hold-part' },
+      );
+    }
   }
 
   /** What the last {@link upload} left out and why (empty when it sent every frame). */
