@@ -38,80 +38,50 @@ function localMemberSnapshots(
   return snapshots;
 }
 
-function remoteMemberSnapshots(
-  resolved: ResolvedBrandMeisterTalkGroup[],
-): RxGroupListMemberSnapshot[] {
-  return resolved.map((row) => ({
-    digitalId: row.digitalId,
-    name: row.name,
-    slot: row.slot,
-  }));
-}
-
-function slotsEqual(a: DMRTimeSlot | null | undefined, b: DMRTimeSlot | null | undefined): boolean {
-  return (a ?? null) === (b ?? null);
-}
-
 /**
  * Compare a local RX group list against BrandMeister static talk groups.
- * Order-sensitive: member sequence must match for `unchanged`.
+ * Match exact ID and slot pairs before pairing remaining slots for the same ID.
  */
 export function diffRxGroupListMembers(
   localList: RxGroupList | null,
   remoteMembers: ResolvedBrandMeisterTalkGroup[],
   library: Library,
 ): RxGroupListDiffRow[] {
-  const local = localMemberSnapshots(localList, library);
-  const remote = remoteMemberSnapshots(remoteMembers);
-  const rows: RxGroupListDiffRow[] = [];
-  const maxLen = Math.max(local.length, remote.length);
+  const localByDigitalId = new Map<number, RxGroupListMemberSnapshot[]>();
+  for (const local of localMemberSnapshots(localList, library)) {
+    const candidates = localByDigitalId.get(local.digitalId);
+    if (candidates) candidates.push(local);
+    else localByDigitalId.set(local.digitalId, [local]);
+  }
 
-  for (let i = 0; i < maxLen; i++) {
-    const localRow = local[i];
-    const remoteRow = remote[i];
-    if (localRow && remoteRow) {
-      if (localRow.digitalId === remoteRow.digitalId) {
-        rows.push({
-          digitalId: remoteRow.digitalId,
-          name: remoteRow.name,
-          localSlot: localRow.slot,
-          remoteSlot: remoteRow.slot,
-          change: slotsEqual(localRow.slot, remoteRow.slot) ? 'unchanged' : 'slot_changed',
-        });
-      } else {
-        rows.push({
-          digitalId: localRow.digitalId,
-          name: localRow.name,
-          localSlot: localRow.slot,
-          remoteSlot: undefined,
-          change: 'removed',
-        });
-        rows.push({
-          digitalId: remoteRow.digitalId,
-          name: remoteRow.name,
-          localSlot: undefined,
-          remoteSlot: remoteRow.slot,
-          change: 'added',
-        });
-      }
-      continue;
-    }
-    if (localRow) {
+  // Reserve exact matches across both slots before consuming any slot changes.
+  const exactMatches = remoteMembers.map((remote) => {
+    const candidates = localByDigitalId.get(remote.digitalId);
+    if (!candidates) return undefined;
+    const index = candidates.findIndex((local) => local.slot === remote.slot);
+    return index === -1 ? undefined : candidates.splice(index, 1)[0];
+  });
+
+  const rows = remoteMembers.map((remote, index): RxGroupListDiffRow => {
+    const exact = exactMatches[index];
+    const local = exact ?? localByDigitalId.get(remote.digitalId)?.shift();
+    return {
+      digitalId: remote.digitalId,
+      name: remote.name,
+      localSlot: local?.slot,
+      remoteSlot: remote.slot,
+      change: exact ? 'unchanged' : local ? 'slot_changed' : 'added',
+    };
+  });
+
+  for (const remaining of localByDigitalId.values()) {
+    for (const local of remaining) {
       rows.push({
-        digitalId: localRow.digitalId,
-        name: localRow.name,
-        localSlot: localRow.slot,
+        digitalId: local.digitalId,
+        name: local.name,
+        localSlot: local.slot,
         remoteSlot: undefined,
         change: 'removed',
-      });
-    }
-    if (remoteRow) {
-      rows.push({
-        digitalId: remoteRow.digitalId,
-        name: remoteRow.name,
-        localSlot: undefined,
-        remoteSlot: remoteRow.slot,
-        change: 'added',
       });
     }
   }
