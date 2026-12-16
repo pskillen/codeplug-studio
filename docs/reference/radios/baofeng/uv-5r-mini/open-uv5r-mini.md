@@ -101,6 +101,15 @@ Studio's channel record and MMZ1 encoder were checked field by field against Ope
 Open does not read the MMZS scan-set block Studio also writes; it sits outside what Open checks. Reading back, Studio is
 more lenient than Open on a few bytes no Studio write produces (a CTCSS word over 3000, a TX that is not BCD).
 
+## Journey test
+
+`src/app/services/radioIoUv5rMiniOpenJourney.test.ts` runs the owner's journey on fakes: a radio as Open's web flasher
+leaves it (stock codeplug in SPI, blank zone sector, Open 1.0.25) gets a library build with channels and two zones
+written over the Nordic UART link. It checks every `W` stays in the write map, nothing outside it changes (Open's TX
+lock block at `0x9040` included), and the result passes Studio's channel and MMZ1 decoders and the table CRC. Set
+`UV5R_OPEN_JOURNEY_DUMP=<file>` to save the radio image for a check with Open's own CPS decoders (kept outside the
+repo: Open's licence carries the Commons Clause).
+
 ## Bluetooth
 
 Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the stock `FFE0` service. On the radio,
