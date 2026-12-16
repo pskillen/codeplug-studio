@@ -10,7 +10,7 @@
  * | `mixedOnePerChannel`        | FM-only radios, DM-32UV MM9PDY           | FM, or FM+DMR; main mode TX |
  * | `mixedWithTalkGroupFanOut`  | DM-32UV stock, AT-D890UV stock           | FM+DMR; RX-list copies      |
  * | `onePerMode`                | OpenGD77, RadioFoundry                   | one mode                    |
- * | `dmrNxdnSplit`              | AT-D890UV MM9PDY                         | DMR or NXDN, +FM if present |
+ * | `dmrNxdnSplit`              | AT-D890UV MM9PDY                         | FM+DMR, or NXDN alone       |
  *
  * Modes a radio cannot hold never reach here: `assemble` drops them first, and the export notes
  * (`exportChannelEligibilityWarnings`) say so on every path.
@@ -184,23 +184,31 @@ function dmrNxdnSplitRows(
     : channel.modeProfiles.filter((profile) => profile.mode !== 'nxdn');
   const dmr = profiles.find((profile) => profile.mode === 'dmr');
   const nx = profiles.find((profile) => profile.mode === 'nxdn');
-  if (!dmr || !nx) {
+  const rest = profiles.filter((profile) => profile.mode !== 'dmr' && profile.mode !== 'nxdn');
+  // One record unless the channel has NXDN alongside another mode. The dual-mode firmware reads
+  // an A+D / D+A record as DMR, so an NXDN record is D-Digital alone (#2092): FM stays with the
+  // DMR record, or gets a record of its own when there is no DMR.
+  if (!nx || (!dmr && rest.length === 0)) {
     return [mixedRow({ ...channel, modeProfiles: profiles }, baseWireName)].map((single) => ({
       ...single,
       sourceChannelId: channel.id,
     }));
   }
-  const rest = profiles.filter((profile) => profile.mode !== 'dmr' && profile.mode !== 'nxdn');
+  const groups: ChannelModeProfile[][] = dmr ? [[...rest, dmr], [nx]] : [rest, [nx]];
   const isOverride = Boolean(row.wireNameOverride?.trim());
-  return [dmr, nx].map((digital) => {
-    const recordProfiles = [...rest, digital];
+  return groups.map((recordProfiles) => {
     const copy = { ...channel, modeProfiles: recordProfiles };
     const txMode = primaryOf(copy, recordProfiles);
+    // The record is named and keyed by its digital mode, or by its main mode when analogue only.
+    const named =
+      recordProfiles.find((profile) => profile.mode === 'dmr' || profile.mode === 'nxdn') ??
+      recordProfiles.find((profile) => profile.mode === txMode) ??
+      recordProfiles[0]!;
     return {
       sourceChannelId: channel.id,
-      key: expansionWireKey(channel.id, digital.mode),
+      key: expansionWireKey(channel.id, named.mode),
       wireName: applyWireNameLimits(
-        `${baseWireName}${modeExportNameSuffix(digital.mode)}`,
+        `${baseWireName}${modeExportNameSuffix(named.mode)}`,
         channel,
         reserved,
         options,
@@ -209,9 +217,9 @@ function dmrNxdnSplitRows(
         true,
         isOverride,
       ),
-      mode: digital.mode,
-      modeProfile: digital,
-      ...contactFields(digital),
+      mode: named.mode,
+      modeProfile: named,
+      ...contactFields(named),
       rowKind: 'lean' as const,
       recordProfiles,
       txMode,

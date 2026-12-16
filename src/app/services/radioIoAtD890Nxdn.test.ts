@@ -150,21 +150,53 @@ describe('AT-D890 MM9PDY NXDN channel projection', () => {
       expect(channels.has('dmr-nxdn')).toBe(false);
     });
 
-    it('writes an FM + NXDN channel by its primary mode, like FM + DMR, with NXDN fields', () => {
-      // No primaryMode: the first profile (FM) is the primary, so A+D TX A (#1456).
-      const ch = channels.get('fm-nxdn');
-      expect(ch!.mode).toBe('fixed-analog');
-      expect(ch!.nxdn).toEqual({ rxRan: 7, txRan: 5, rate: 'nxdn48' });
+    it('splits an FM + NXDN channel into an FM record and a D-Digital NXDN record', () => {
+      // The firmware reads an A+D / D+A record as DMR, so an NXDN record never holds FM (#2092).
+      const fm = channels.get('fm-nxdn-F');
+      expect(fm!.mode).toBe('analog');
+      expect(fm!.nxdn).toBeUndefined();
+      expect(fm!.digitalProtocol).toBeUndefined();
+      const nx = channels.get('fm-nxdn-NX');
+      expect(nx!.mode).toBe('digital');
+      expect(nx!.nxdn).toEqual({ rxRan: 7, txRan: 5, rate: 'nxdn48' });
+      expect(nx!.digitalProtocol).toBe('nxdn');
+      expect(channels.has('fm-nxdn')).toBe(false);
+    });
+
+    it('keeps FM with the DMR record of an FM + DMR + NXDN channel', () => {
+      const fmDmrNxdn = channel('fm-dmr-nxdn', 430_625_000, [FM, DMR, nxdn()]);
+      const out = byName(project('radio-io-at-d890uv-mm9pdy', libraryOf([fmDmrNxdn]), true));
+      expect(out.get('fm-dmr-nxdn-D')!.mode).toBe('fixed-analog');
+      expect(out.get('fm-dmr-nxdn-D')!.digitalProtocol).toBe('dmr');
+      expect(out.get('fm-dmr-nxdn-NX')!.mode).toBe('digital');
+      expect(out.get('fm-dmr-nxdn-NX')!.digitalProtocol).toBe('nxdn');
+      expect([...out.keys()]).toHaveLength(2);
+    });
+
+    it('marks every digital record DMR or NXDN, and no analogue one', () => {
+      expect(channels.get('nxdn-only')!.digitalProtocol).toBe('nxdn');
+      expect(channels.get('dmr-nxdn-NX')!.digitalProtocol).toBe('nxdn');
+      expect(channels.get('dmr-nxdn-D')!.digitalProtocol).toBe('dmr');
+      expect(channels.get('plain-dmr')!.digitalProtocol).toBe('dmr');
+    });
+
+    it('encodes the marker at 0x7F: 0x52 NXDN, 0x51 DMR', () => {
+      expect(encodeAtD890ChannelRecord(channels.get('nxdn-only')!)[0x7f]).toBe(0x52);
+      expect(encodeAtD890ChannelRecord(channels.get('fm-nxdn-NX')!)[0x7f]).toBe(0x52);
+      expect(encodeAtD890ChannelRecord(channels.get('dmr-nxdn-D')!)[0x7f]).toBe(0x51);
+      expect(encodeAtD890ChannelRecord(channels.get('plain-dmr')!)[0x7f]).toBe(0x51);
+      expect(encodeAtD890ChannelRecord(channels.get('fm-nxdn-F')!)[0x7f]).toBe(0);
     });
 
     it('leaves channels with no NXDN profile without nxdn', () => {
       expect(channels.get('plain-dmr')!.nxdn).toBeUndefined();
     });
 
-    it('warns about NXDN-only channels and about analogue + NXDN channels', () => {
+    it('no longer warns that NXDN-only channels act as DMR; notes the FM + NXDN split', () => {
       const text = warningText(projection);
-      expect(text).toContain('1 channel(s) have NXDN settings only');
+      expect(text).not.toContain('NXDN settings only');
       expect(text).toContain('1 channel(s) have analogue and NXDN settings');
+      expect(text).toContain('separate analogue and NXDN channels');
     });
 
     it('omits a RAN outside 0-63 with a warning instead of failing', () => {
@@ -196,7 +228,10 @@ describe('AT-D890 MM9PDY NXDN channel projection', () => {
         expect(off.organisation).toEqual(baseline.organisation);
         expect([...off.numbersBySourceChannelId]).toEqual([...baseline.numbersBySourceChannelId]);
         expect(off.warnings).toEqual(baseline.warnings);
-        for (const ch of off.channels) expect(ch.nxdn).toBeUndefined();
+        for (const ch of off.channels) {
+          expect(ch.nxdn).toBeUndefined();
+          expect(ch.digitalProtocol).toBeUndefined();
+        }
       });
     }
 
@@ -216,9 +251,12 @@ describe('AT-D890 MM9PDY NXDN channel projection', () => {
   });
 
   describe('stock AT-D890UV target', () => {
-    it('never sets nxdn, even if asked', () => {
+    it('never sets nxdn or the mode marker, even if asked', () => {
       const withFlag = project('radio-io-at-d890uv', library, true);
-      for (const ch of withFlag.channels) expect(ch.nxdn).toBeUndefined();
+      for (const ch of withFlag.channels) {
+        expect(ch.nxdn).toBeUndefined();
+        expect(ch.digitalProtocol).toBeUndefined();
+      }
     });
 
     it('is byte-identical to a library without NXDN profiles', () => {

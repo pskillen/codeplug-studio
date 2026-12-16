@@ -12,7 +12,11 @@ import type {
   RadioTone,
 } from '../../radioChannelDto.ts';
 import { encodeBcdFrequencyHz, decodeBcdFrequencyHz } from './bcd.ts';
-import { assertAtD890MrChannelFrequencies, assertAtD890NxdnRan } from './channelEncodeGuards.ts';
+import {
+  AtD890ChannelEncodeError,
+  assertAtD890MrChannelFrequencies,
+  assertAtD890NxdnRan,
+} from './channelEncodeGuards.ts';
 import { clearBitmapBitsBelow, listSetBits, setBitmapBit } from './bitmap.ts';
 import { AT_D890_LIMITS, D890_MAP } from './constants.ts';
 import {
@@ -83,6 +87,16 @@ const NXDN_PTT_CALL_SHIFT = 4;
 const NXDN_BYTE_TX_CONTACT = 0x6c;
 const NXDN_BYTE_ENCRYPTION = 0x6a;
 const NXDN_BYTE_STATUS = 0x6e;
+
+/**
+ * Per-channel digital mode marker (dual-mode MM9PDY firmware, pskillen-org/anytone-d890-firmware
+ * #287): `0x51` DMR, `0x52` NXDN. Any other value (stock CPS writes `0`) makes the firmware decide
+ * by the name suffix (` NX` / `-NX` is NXDN). Inside `0x6F`-`0x7F`, which stock never reads.
+ * `0x53` is never written. An A+D / D+A record is DMR whatever the marker says.
+ */
+const MODE_MARKER_BYTE = 0x7f;
+const MODE_MARKER_DMR = 0x51;
+const MODE_MARKER_NXDN = 0x52;
 
 function setBit(byte: number, bit: number, value: boolean): number {
   return value ? (byte | (1 << bit)) & 0xff : byte & ~(1 << bit) & 0xff;
@@ -466,6 +480,15 @@ export function encodeAtD890ChannelRecord(ch: RadioChannelDto, prior?: Uint8Arra
   }
   if (ch.aprsReportSlotIndex != null && ch.aprsReportMode === 'digital') {
     data[0x38] = Math.max(0, Math.min(7, ch.aprsReportSlotIndex - 1));
+  }
+
+  if (ch.digitalProtocol && hasDigitalHalf(ch.mode)) {
+    if (ch.digitalProtocol === 'nxdn' && ch.mode !== 'digital') {
+      throw new AtD890ChannelEncodeError(
+        `AT-D890UV channel ${ch.slotIndex}: an NXDN channel must be D-Digital; the radio reads A+D and D+A channels as DMR`,
+      );
+    }
+    data[MODE_MARKER_BYTE] = ch.digitalProtocol === 'nxdn' ? MODE_MARKER_NXDN : MODE_MARKER_DMR;
   }
 
   if (ch.nxdn) applyAtD890NxdnChannelBytes(data, ch.nxdn, ch.slotIndex);

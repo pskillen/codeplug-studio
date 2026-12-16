@@ -241,15 +241,23 @@ function digitalFieldsFromChannel(
       ? { nxdn: nxdnFieldsFromProfile(nxdnProfile, nxdnOptions.invalidRan, fkMaps) }
       : {};
   // The mode byte follows the DMR rule; an NXDN profile counts as the digital half when there is
-  // no DMR profile. How the radio treats A+D / D+A while it is in NXDN mode is unverified.
+  // no DMR profile. With NXDN on, the record split leaves an NXDN record D-Digital alone.
   const digital = dmr ?? nxdnProfile;
   let mode: RadioChannelMode | undefined;
   if (digital && analog) mode = mixedChannelMode(channel);
   else if (digital) mode = 'digital';
   else if (analog) mode = 'analog';
+  // The dual-mode firmware's per-channel marker (#2092), set where the NXDN fields are.
+  const protocolFields: Partial<RadioChannelDto> =
+    nxdnOptions && digital ? { digitalProtocol: dmr ? 'dmr' : 'nxdn' } : {};
 
   if (!dmr) {
-    return { ...(mode ? { mode } : {}), ...nxdnFields, ...aprsFieldsFromChannel(channel) };
+    return {
+      ...(mode ? { mode } : {}),
+      ...nxdnFields,
+      ...protocolFields,
+      ...aprsFieldsFromChannel(channel),
+    };
   }
 
   const timeslot = dmr.timeslot === 2 ? 2 : dmr.timeslot === 1 ? 1 : undefined;
@@ -265,6 +273,7 @@ function digitalFieldsFromChannel(
     ...(rxGroupIndex != null ? { rxGroupIndex } : {}),
     ...(dmrRadioIdIndex != null ? { dmrRadioIdIndex } : {}),
     ...nxdnFields,
+    ...protocolFields,
     ...aprsFieldsFromChannel(channel),
   };
 }
@@ -491,7 +500,6 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
   const slotByChannelId = channelSlotIndexMap(assembled.channels, assembled.channelMemorySlots);
   const sequentialSlots = rule === 'onePerMode' || rule === 'mixedWithTalkGroupFanOut' || split;
   const nxdnOptions = options?.nxdn === true ? { invalidRan: { count: 0 } } : undefined;
-  let nxdnOnly = 0;
   let nxdnWithAnalog = 0;
   const dtos: RadioChannelDto[] = [];
   const sourceChannelIds: string[] = [];
@@ -534,9 +542,14 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
         ...channelDtoBase(entity, analog, rxOnly),
         ...digitalFieldsFromChannel(record, fkMaps, nxdnOptions),
       };
-      if (nxdnOptions && record.modeProfiles.some(isNxdnProfile)) {
-        if (!entity.modeProfiles.some(isDmrProfile) && !analog) nxdnOnly++;
-        if (analog) nxdnWithAnalog++;
+      // An FM + NXDN channel with no DMR profile comes out as its FM record plus its NXDN record.
+      if (
+        nxdnOptions &&
+        analog &&
+        !record.modeProfiles.some(isDmrProfile) &&
+        entity.modeProfiles.some(isNxdnProfile)
+      ) {
+        nxdnWithAnalog++;
       }
     }
     dtos.push({ ...dto, slotIndex: slot, wireName: row.wireName });
@@ -546,7 +559,6 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
 
   if (nxdnOptions) {
     pushNxdnProjectionWarnings(warnings, {
-      nxdnOnly,
       nxdnWithAnalog,
       invalidRan: nxdnOptions.invalidRan.count,
     });
@@ -606,18 +618,12 @@ export function assembledChannelsToRadioDtosWithWarnings(
 
 function pushNxdnProjectionWarnings(
   warnings: ExportWarning[],
-  counts: { nxdnOnly: number; nxdnWithAnalog: number; invalidRan: number },
+  counts: { nxdnWithAnalog: number; invalidRan: number },
 ): void {
-  if (counts.nxdnOnly > 0) {
-    pushGeneralWarning(
-      warnings,
-      `${counts.nxdnOnly} channel(s) have NXDN settings only. While the radio is on DMR they act as DMR channels with no contact.`,
-    );
-  }
   if (counts.nxdnWithAnalog > 0) {
     pushGeneralWarning(
       warnings,
-      `${counts.nxdnWithAnalog} channel(s) have analogue and NXDN settings. They are written as analogue + digital channels that transmit in the channel's primary mode; while the radio is on DMR the digital half has default DMR fields.`,
+      `${counts.nxdnWithAnalog} channel(s) have analogue and NXDN settings. They are written as separate analogue and NXDN channels, because the radio's NXDN channels are digital only.`,
     );
   }
   if (counts.invalidRan > 0) {

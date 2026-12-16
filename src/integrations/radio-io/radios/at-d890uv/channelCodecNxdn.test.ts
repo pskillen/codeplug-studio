@@ -189,3 +189,36 @@ describe('encodeAtD890ChannelRecord clearNxdnBytes (MM9PDY, channel without NXDN
     expect(encoded[0x69]).toBe(7);
   });
 });
+
+describe('encodeAtD890ChannelRecord digital mode marker at 0x7F (#2092)', () => {
+  it('writes 0x52 for an NXDN channel and 0x51 for a DMR channel', () => {
+    expect(encodeAtD890ChannelRecord({ ...base, digitalProtocol: 'nxdn' })[0x7f]).toBe(0x52);
+    expect(encodeAtD890ChannelRecord({ ...base, digitalProtocol: 'dmr' })[0x7f]).toBe(0x51);
+  });
+
+  it('a DMR marker on an A+D or D+A channel is written', () => {
+    for (const mode of ['fixed-analog', 'fixed-digital'] as const) {
+      expect(encodeAtD890ChannelRecord({ ...base, mode, digitalProtocol: 'dmr' })[0x7f]).toBe(0x51);
+    }
+  });
+
+  it('without a marker 0x7F is 0, also over a slot that held one', () => {
+    const prior = encodeAtD890ChannelRecord({ ...base, digitalProtocol: 'nxdn' });
+    expect(encodeAtD890ChannelRecord(base)[0x7f]).toBe(0);
+    expect(encodeAtD890ChannelRecord(base, prior)[0x7f]).toBe(0);
+  });
+
+  it('an analogue channel gets no marker', () => {
+    expect(
+      encodeAtD890ChannelRecord({ ...base, mode: 'analog', digitalProtocol: 'dmr' })[0x7f],
+    ).toBe(0);
+  });
+
+  it('refuses an NXDN marker on an A+D or D+A channel (the firmware reads those as DMR)', () => {
+    for (const mode of ['fixed-analog', 'fixed-digital'] as const) {
+      expect(() => encodeAtD890ChannelRecord({ ...base, mode, digitalProtocol: 'nxdn' })).toThrow(
+        AtD890ChannelEncodeError,
+      );
+    }
+  });
+});
