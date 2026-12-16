@@ -22,7 +22,7 @@ There is no export setting. Studio never writes `+0x152` (digital protocol) or `
 
 ## Channel bytes `0x66`–`0x6E`
 
-A record holds the DMR fields and the NXDN fields, and the radio's global protocol picks which set is used. **Studio never writes both on one record:** a library channel with DMR and NXDN becomes two records, `-D` (DMR) and `-NX` (NXDN), and when the channel also has FM each copy carries the FM half too (FM+DMR and FM+NXDN) and transmits the channel's main mode. While the radio is on DMR, an `-NX` copy acts as a DMR channel with no contact. The split follows the radio: with NXDN off, the NXDN half is not written.
+A record holds the DMR fields and the NXDN fields; the radio's protocol (global, or per channel on the dual-mode firmware) picks which set is used. **Studio never writes both on one record:** a library channel with DMR and NXDN becomes two records, `-D` (DMR) and `-NX` (NXDN). An NXDN record is D-Digital alone, because the firmware reads an A+D or D+A record as DMR: FM stays with the `-D` record, and a channel with FM and NXDN but no DMR becomes `-F` (FM) and `-NX` (NXDN), with a note on the Write. The split follows the radio: with NXDN off, the NXDN half is not written.
 
 | Byte / bits   | Field                                          | Encoding                                         | Studio                                                                     |
 | ------------- | ---------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -44,7 +44,13 @@ A new slot starts as zeros, which on the radio is a valid NXDN48 channel with RA
 
 ### Channels without NXDN fields
 
-The MM9PDY firmware treats a channel as NXDN-capable in NXDN mode if any of `0x66`–`0x6E` is non-zero. So on **every** MM9PDY Web Serial Write, Studio writes zeros into `0x66`–`0x6E` of each channel it writes without NXDN fields: DMR-only and analogue channels, and NXDN channels when the radio does not report NXDN enabled (a previous occupant's bytes, or `FF` from an erased slot, are not carried over). `0x6F`–`0x7F` are left as they are. The stock target is unchanged: those bytes are carried over.
+The MM9PDY firmware treats a channel as NXDN-capable in NXDN mode if any of `0x66`–`0x6E` is non-zero. So on **every** MM9PDY Web Serial Write, Studio writes zeros into `0x66`–`0x6E` of each channel it writes without NXDN fields: DMR-only and analogue channels, and NXDN channels when the radio does not report NXDN enabled (a previous occupant's bytes, or `FF` from an erased slot, are not carried over). `0x6F`–`0x7E` are written as `0x00`, and `0x7F` holds the [mode marker](#digital-mode-marker-0x7f). The stock target is unchanged: those bytes are carried over.
+
+## Digital mode marker (`0x7F`)
+
+The dual-mode firmware (pskillen-org/anytone-d890-firmware#287) decides each digital channel's protocol from `0x7F` first: `0x51` DMR, `0x52` NXDN; any other value falls back to the name (` NX` / `-NX` is NXDN, otherwise DMR). An A+D or D+A record is DMR whatever `0x7F` holds. Stock firmware and older MM9PDY builds never read it.
+
+On the MM9PDY target, while the radio reports NXDN enabled, Studio writes `0x51` on every DMR record (D-Digital, A+D or D+A) and `0x52` on every NXDN record (always D-Digital; the encoder refuses an NXDN marker on A+D / D+A). Analogue records, the stock target, an MM9PDY radio that does not report NXDN enabled and offline exports get `0x00`, as before. `0x53` is never written. Read does not yet import the marker. [#2092](https://github.com/pskillen/codeplug-studio/issues/2092)
 
 ## The NXDN list and RX group lists
 
