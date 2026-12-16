@@ -370,6 +370,11 @@ export interface CloneImageRadio {
     progressStage?: string;
   }): Promise<MemoryMap>;
   upload(image: MemoryMap, opts: { onProgress?: ProgressFn; signal?: AbortSignal }): Promise<void>;
+  /**
+   * What the last {@link upload} left out on purpose and why, as user-facing sentences (empty or absent: it sent
+   * everything). The Write shows them as warnings on a finished write.
+   */
+  uploadNotices?(): readonly string[];
   decodeChannels(image: MemoryMap): import('./radioChannelDto.ts').RadioChannelDto[];
   encodeChannels(
     image: MemoryMap,

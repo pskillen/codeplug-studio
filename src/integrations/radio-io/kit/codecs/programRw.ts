@@ -14,6 +14,8 @@ import type { BlockCodec, BytePipe } from '../../types.ts';
 import { RadioProtocolError, RadioTimeoutError } from '../errors.ts';
 
 export const PROGRAM_RW_ACK = 0x06;
+/** NAK: the radio refused the frame (Open-UV5R-Mini answers a `W` outside its write map with it). */
+export const PROGRAM_RW_NAK = 0x15;
 export const PROGRAM_RW_READ_OPCODE = 0x52; // 'R'
 export const PROGRAM_RW_WRITE_OPCODE = 0x57; // 'W'
 export const PROGRAM_RW_HEADER_LEN = 4;
@@ -98,6 +100,27 @@ export async function waitForAckByte(pipe: BytePipe, timeoutMs: number): Promise
     }
   }
   throw new RadioTimeoutError(`Timeout waiting for ACK 0x06`);
+}
+
+/**
+ * Like {@link waitForAckByte}, but a NAK 0x15 ends the wait too: resolves `'ack'` or `'nak'`, discarding other
+ * leading bytes. For the one frame whose refusal a caller handles; every other frame keeps {@link expectAck}.
+ */
+export async function waitForAckOrNak(pipe: BytePipe, timeoutMs: number): Promise<'ack' | 'nak'> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const remaining = Math.max(1, deadline - Date.now());
+    let byte: Uint8Array;
+    try {
+      byte = await pipe.readExact(1, remaining);
+    } catch (err) {
+      if (err instanceof RadioTimeoutError) break;
+      throw err;
+    }
+    if (byte[0] === PROGRAM_RW_ACK) return 'ack';
+    if (byte[0] === PROGRAM_RW_NAK) return 'nak';
+  }
+  throw new RadioProtocolError('Expected ACK 0x06, timed out');
 }
 
 /** Read one byte and require ACK 0x06. */

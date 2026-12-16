@@ -59,6 +59,27 @@ fork `c1be427`), which NAKs (`0x15`) any other `W`:
 
   The MM9PDY target still writes to an Open radio by cable (with the member-order block, which Open ignores).
 
+## Zones and firmware releases
+
+Zones arrived in Open-UV5R-Mini 1.0.24 (10 Dec 2026); 1.0.25 is the web flasher's default. Radios on 1.0.23 and older
+are still about, and a Write from this target must work on them too. On those releases a `W` anywhere in
+`0xC000`-`0xCFFF` is refused with a NAK (`0x15`, `write_block` in `program-v1.0.23.c`), and an `R` there answers `FF`,
+the same as a blank table on 1.0.24 and newer, so Studio cannot tell the release before it writes.
+
+- **The zone table goes last**, header frame first: after every channel, VFO, settings and `0xA000` frame.
+- **No zones, blank table: nothing sent.** When the build has no zones, the Write reads the table header (one `R` at
+  `0xC000`, after the pre-write read) and, if every zone-sector frame this session read is all `FF`, sends no zone
+  frame at all. A table already on the radio is still cleared.
+- **A NAK on the header frame is not a failed write.** Everything before it was acknowledged, and Open keeps the
+  sectors it has already taken. The session ends cleanly, the Write is reported as done, and the finished write says:
+  _"Your channels and settings were written. This radio's Open-UV5R-Mini firmware is older than 1.0.24 and has no
+  zones, so the zones were not written. Update Open to 1.0.24 or newer, then write again to add them."_ Check write
+  compares what was acknowledged, so it passes.
+- **A NAK anywhere else is still an error**: a channel, settings or later zone frame, or the header frame on any other
+  target.
+
+Code: `Uv5rMiniProtocol.extraUploadFrames` (`firstFrameRefusal`) and `download` in `uv5r-mini/protocol.ts`.
+
 ## Bluetooth
 
 Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the stock `FFE0` service. Open the radio's

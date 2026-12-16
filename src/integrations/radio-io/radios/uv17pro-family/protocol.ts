@@ -7,6 +7,7 @@ import type { BytePipe, CloneImageRadio, IdentResult, MemoryMap, ProgressFn } fr
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
 import {
   expectAck,
+  waitForAckOrNak,
   makeProgramRwReadFrame,
   makeProgramRwWriteFrame,
   parseProgramRwReadReply,
@@ -53,6 +54,12 @@ export interface Uv17ProExtraUploadFrames {
   stage: string;
   /** In write order. Each is one frame of the upload's frame size at a radio address outside the clone. */
   frames: readonly { address: number; bytes: Uint8Array }[];
+  /**
+   * Write only. When set, a NAK to the first of these frames is not an error: nothing more of them is sent, the
+   * upload returns as done (the clone was acknowledged), and {@link Uv17ProProtocol.uploadNotices} gives `notice`.
+   * A NAK to any other frame stays an error.
+   */
+  firstFrameRefusal?: { notice: string };
 }
 
 export interface Uv17ProConnectOptions {
@@ -210,6 +217,8 @@ export class Uv17ProProtocol implements CloneImageRadio {
   private identComplete = false;
   /** `Date.now()` when the radio last completed an exchange (handshake, block reply, write ACK). */
   private lastExchangeAt: number | null = null;
+  /** Notices of the last {@link upload}: what it left out and why. Unset before the first upload. */
+  private lastUploadNotices?: string[];
 
   constructor(private readonly layout: Uv17ProLayout) {}
 
@@ -414,13 +423,15 @@ export class Uv17ProProtocol implements CloneImageRadio {
     });
   }
 
+  /** Send one `W` and wait for its ACK. With `nakAllowed`, a NAK resolves `false` instead of failing. */
   private async writeBlock(
     pipe: BytePipe,
     radioAddr: number,
     payload: Uint8Array,
     operation: Uv17ProWriteContext['operation'],
     frameBytes: number,
-  ): Promise<void> {
+    nakAllowed = false,
+  ): Promise<boolean> {
     this.layout.assertWriteAllowed?.(radioAddr, payload.length, {
       profile: this.writeProfile,
       operation,
@@ -436,11 +447,20 @@ export class Uv17ProProtocol implements CloneImageRadio {
     const encrypted = uv17ProCrypt(payload, this.layout.defaultEncrsym);
     const frame = makeProgramRwWriteFrame(radioAddr, frameBytes, encrypted);
     await pipe.write(frame);
+    if (nakAllowed) {
+      const reply = await waitForAckOrNak(pipe, writeAckTimeoutFor(this.layout, pipe));
+      this.markExchange();
+      return reply === 'ack';
+    }
     await expectAck(pipe, writeAckTimeoutFor(this.layout, pipe));
     this.markExchange();
+    return true;
   }
 
-  /** Send planned frames in order under one progress stage, staging each frame's in-span bytes. */
+  /**
+   * Send planned frames in order under one progress stage, staging each frame's in-span bytes. With
+   * `firstMayBeRefused`, a NAK to the first frame stops the run (nothing staged) and `refused` is true.
+   */
   private async sendFrames(
     pipe: BytePipe,
     frames: readonly PlannedWriteFrame[],
@@ -454,10 +474,11 @@ export class Uv17ProProtocol implements CloneImageRadio {
       max: number;
       onProgress?: ProgressFn;
       signal?: AbortSignal;
+      firstMayBeRefused?: boolean;
     },
-  ): Promise<number> {
+  ): Promise<{ done: number; refused: boolean }> {
     let done = run.done;
-    for (const frame of frames) {
+    for (const [i, frame] of frames.entries()) {
       throwIfAborted(run.signal);
       if (!this.firstWriteAnnounced) {
         // The stepper counts "data sent" from this event: the next thing out is the first W.
@@ -474,7 +495,15 @@ export class Uv17ProProtocol implements CloneImageRadio {
           run.signal,
         );
       }
-      await this.writeBlock(pipe, frame.address, frame.payload, run.operation, run.frameBytes);
+      const acked = await this.writeBlock(
+        pipe,
+        frame.address,
+        frame.payload,
+        run.operation,
+        run.frameBytes,
+        i === 0 && run.firstMayBeRefused === true,
+      );
+      if (!acked) return { done, refused: true };
       staging.push(...stagingChunksForFrame(frame, frame.payload, this.layout.blockSize));
       done += 1;
       reportProgress(
@@ -488,7 +517,7 @@ export class Uv17ProProtocol implements CloneImageRadio {
         run.signal,
       );
     }
-    return done;
+    return { done, refused: false };
   }
 
   async download(
@@ -544,6 +573,8 @@ export class Uv17ProProtocol implements CloneImageRadio {
       opts.signal,
     );
     this.firstWriteAnnounced = false;
+    const notices: string[] = [];
+    this.lastUploadNotices = notices;
     await this.ensureWriteSession(pipe, opts.signal);
     const stagingChunks: { address: number; data: Uint8Array }[] = [];
     const common = { operation: 'write' as const, frameBytes, verb: 'Writing', ...opts };
@@ -559,14 +590,23 @@ export class Uv17ProProtocol implements CloneImageRadio {
         { cur: 0, max: extraFrames.length, msg: extra.stage, stage: extra.stage },
         opts.signal,
       );
-      await this.sendFrames(pipe, extraFrames, stagingChunks, {
+      const sent = await this.sendFrames(pipe, extraFrames, stagingChunks, {
         ...common,
         stage: extra.stage,
         done: 0,
         max: extraFrames.length,
+        firstMayBeRefused: extra.firstFrameRefusal !== undefined,
       });
+      if (sent.refused && extra.firstFrameRefusal) {
+        notices.push(extra.firstFrameRefusal.notice);
+      }
     }
     this.lastUploadStaging = captureWriteVerifyStaging(stagingChunks);
+  }
+
+  /** What the last {@link upload} left out and why (empty when it sent every frame). */
+  uploadNotices(): readonly string[] {
+    return [...(this.lastUploadNotices ?? [])];
   }
 
   /**

@@ -17,7 +17,11 @@ import { openBlePipe } from '../../transport/ble/blePipe.ts';
 import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
 import { uv17ProCrypt } from '../uv17pro-family/crypt.ts';
 import { UV5R_MINI_LAYOUT as layout } from '../uv17pro-family/layout.ts';
-import { FakeMiniRadio, OPEN_UV5R_MINI_NAK } from './__fixtures__/fakeMiniRadio.ts';
+import {
+  FakeMiniRadio,
+  OPEN_UV5R_MINI_NAK,
+  type FakeOpenVersion,
+} from './__fixtures__/fakeMiniRadio.ts';
 import { createFakeMiniGatt } from './__fixtures__/fakeMiniGatt.ts';
 import { createFakeOpenGatt } from './__fixtures__/fakeOpenGatt.ts';
 import { UV5R_MINI_FFE0_LINK, UV5R_MINI_NUS_LINK } from './bleLinks.ts';
@@ -28,7 +32,7 @@ import {
   MMZ1_END,
   type Uv5rMiniZoneTableInput,
 } from './modData/index.ts';
-import { Uv5rMiniProtocol } from './protocol.ts';
+import { UV5R_MINI_OPEN_NO_ZONES_NOTICE, Uv5rMiniProtocol } from './protocol.ts';
 import {
   UV5R_MINI_OPEN_LINK_REFUSAL,
   UV5R_MINI_STOCK_LINK_REFUSAL,
@@ -64,7 +68,8 @@ function zones(n: number): Uv5rMiniZoneTableInput {
   };
 }
 
-const openRadio = () => new FakeMiniRadio(undefined, { firmware: 'open' });
+const openRadio = (openVersion: FakeOpenVersion = '1.0.25') =>
+  new FakeMiniRadio(undefined, { firmware: 'open', openVersion });
 
 /** Seed the Write the way the session does: through the descriptor, with the build's profile id. */
 function seed(proto: Uv5rMiniProtocol, profileId: string, intent: Uv5rMiniZoneTableInput | null) {
@@ -303,6 +308,119 @@ describe('UV-5R Mini Open-UV5R-Mini Backup and Restore', () => {
       expect(radio.writes.filter((w) => w[0] === 0x57).every((w) => w.length === 68)).toBe(true);
       expect(radio.sector()).toEqual(sector);
       if (via === 'nus') await (pipe as { close(): Promise<void> }).close();
+    }
+  });
+});
+
+describe('UV-5R Mini Open-UV5R-Mini zones by firmware release (1.0.23 has none, 1.0.25 has them)', () => {
+  const VIAS = ['cable', 'nus'] as const;
+
+  async function connected(radio: FakeMiniRadio, via: (typeof VIAS)[number]) {
+    return via === 'cable' ? cableConnected(radio) : bleConnected(radio, 'open');
+  }
+
+  async function closeIfBle(pipe: unknown) {
+    const p = pipe as { close?: () => Promise<void> };
+    if (p !== undefined && !(p instanceof FakeMiniRadio)) await p.close?.();
+  }
+
+  it('the fake follows each release: 1.0.23 NAKs a W at 0xC000 and reads the sector as FF', async () => {
+    const old = openRadio('1.0.23');
+    old.flash.fill(0x00, MMZ1_BASE, MMZ1_END);
+    const frame = new Uint8Array(4 + 0x40);
+    frame.set([0x57, 0xc0, 0x00, 0x40]);
+    await old.write(frame);
+    expect((await old.readExact(1))[0]).toBe(OPEN_UV5R_MINI_NAK);
+    expect(old.flash[MMZ1_BASE]).toBe(0x00);
+    await old.write(new Uint8Array([0x52, 0xc0, 0x00, 0x40]));
+    const reply = await old.readExact(4 + 0x40);
+    expect(
+      [...uv17ProCrypt(reply.subarray(4), layout.defaultEncrsym)].every((b) => b === 0xff),
+    ).toBe(true);
+    const current = openRadio('1.0.25');
+    await current.write(frame);
+    expect((await current.readExact(1))[0]).toBe(0x06);
+  });
+
+  for (const via of VIAS) {
+    it(`1.0.25 over ${via}: the zone table is the last W frames, header first, and no notice`, async () => {
+      const radio = openRadio('1.0.25');
+      const { proto, pipe } = await connected(radio, via);
+      seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(3));
+      await proto.upload(createMemoryMap(layout.memTotal), {});
+      const ws = radio.wAddresses();
+      const firstZone = ws.findIndex((a) => a >= MMZ1_BASE);
+      expect(ws[firstZone]).toBe(MMZ1_BASE);
+      expect(ws.slice(firstZone).every((a) => a >= MMZ1_BASE && a < MMZ1_END)).toBe(true);
+      expect(ws.slice(0, firstZone).every((a) => a < MMZ1_BASE)).toBe(true);
+      expect(proto.uploadNotices()).toEqual([]);
+      expect(radio.sector()).toEqual(
+        encodeUv5rMiniZoneWrite(zones(3), { memberOrder: false }).sector,
+      );
+      await closeIfBle(pipe);
+    });
+
+    it(`1.0.23 over ${via}: a NAK on the header frame ends the table, the write finishes with the notice`, async () => {
+      const radio = openRadio('1.0.23');
+      const { proto, pipe } = await connected(radio, via);
+      seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(3));
+      const image = createMemoryMap(layout.memTotal);
+      image.bytes.fill(0x11, 0, 0x20);
+      await proto.upload(image, {});
+      const ws = radio.wAddresses();
+      expect(ws.filter((a) => a >= MMZ1_BASE)).toEqual([MMZ1_BASE]);
+      expect(ws[ws.length - 1]).toBe(MMZ1_BASE);
+      expect(radio.flash[0]).toBe(0x11);
+      expect(proto.uploadNotices()).toEqual([UV5R_MINI_OPEN_NO_ZONES_NOTICE]);
+      const result = await checkWrite(proto, pipe);
+      expect(result.staging.mismatches).toEqual([]);
+      expect(result.ok).toBe(true);
+      await closeIfBle(pipe);
+    });
+
+    it(`over ${via}: a build with no zones sends no table when the session read the sector blank`, async () => {
+      for (const version of ['1.0.23', '1.0.25'] as const) {
+        const radio = openRadio(version);
+        const { proto, pipe } = await connected(radio, via);
+        seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(0));
+        await proto.download({});
+        expect(radio.rAddresses()).toContain(MMZ1_BASE);
+        expect(proto.zoneSectorReadBlank()).toBe(true);
+        await proto.upload(createMemoryMap(layout.memTotal), {});
+        expect(radio.wAddresses().filter((a) => a >= MMZ1_BASE)).toEqual([]);
+        expect(proto.uploadNotices()).toEqual([]);
+        await closeIfBle(pipe);
+      }
+    });
+  }
+
+  it('a build with no zones still clears a table the session read on the radio', async () => {
+    const radio = openRadio('1.0.25');
+    radio.flash.set(encodeUv5rMiniZoneWrite(zones(2), { memberOrder: false }).sector, MMZ1_BASE);
+    const { proto } = await cableConnected(radio);
+    seed(proto, UV5R_MINI_OPEN_PROFILE_ID, zones(0));
+    await proto.download({});
+    expect(proto.zoneSectorReadBlank()).toBe(false);
+    await proto.upload(createMemoryMap(layout.memTotal), {});
+    expect(radio.wAddresses()).toContain(MMZ1_BASE);
+    expect(radio.sector()).toEqual(
+      encodeUv5rMiniZoneWrite(zones(0), { memberOrder: false }).sector,
+    );
+  });
+
+  it('a NAK anywhere else stays an error: a clone frame, a later zone frame, or the MM9PDY target', async () => {
+    for (const [nakAt, profile] of [
+      [0x1000, UV5R_MINI_OPEN_PROFILE_ID],
+      [MMZ1_BASE + 0x40, UV5R_MINI_OPEN_PROFILE_ID],
+      [MMZ1_BASE, UV5R_MINI_MM9PDY_PROFILE_ID],
+    ] as const) {
+      const radio = openRadio('1.0.25');
+      radio.nakAt = nakAt;
+      const { proto } = await cableConnected(radio);
+      seed(proto, profile, zones(3));
+      await expect(proto.upload(createMemoryMap(layout.memTotal), {})).rejects.toThrow(
+        /Expected ACK/,
+      );
     }
   });
 });

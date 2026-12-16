@@ -7,7 +7,14 @@ import { UV5RMINI_RADIO_REPORT_ADDRESS } from '@core/radios/baofeng/uv-5r-mini/r
 import type { RadioBackupManifestV1 } from '../../backup/types.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
-import type { BytePipe, CloneImageRadio, MemoryMap, ProgressFn, RadioLink } from '../../types.ts';
+import type {
+  BytePipe,
+  CloneImageRadio,
+  IdentResult,
+  MemoryMap,
+  ProgressFn,
+  RadioLink,
+} from '../../types.ts';
 import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
 import { UV5R_MINI_LAYOUT } from '../uv17pro-family/layout.ts';
 import {
@@ -43,6 +50,13 @@ export type Uv5rMiniConnectOptions = Uv17ProConnectOptions;
 /** Progress stage and plan label for the MM9PDY zone table frames. */
 export const UV5R_MINI_ZONE_TABLE_STAGE = 'Zone table';
 
+/**
+ * The finished Write's notice when Open-UV5R-Mini refuses the zone table: firmware before 1.0.24 has no zones and
+ * NAKs a `W` at 0xC000. Everything before it (the clone) was acknowledged.
+ */
+export const UV5R_MINI_OPEN_NO_ZONES_NOTICE =
+  "Your channels and settings were written. This radio's Open-UV5R-Mini firmware is older than 1.0.24 and has no zones, so the zones were not written. Update Open to 1.0.24 or newer, then write again to add them.";
+
 /** Radio address of the settings frame (holds Wireless Cps). */
 const SETTINGS_RADIO_ADDR = 0x9000;
 
@@ -53,12 +67,63 @@ const SETTINGS_REGION_ID = uv17ProBackupMemSpans(UV5R_MINI_LAYOUT).find(
 
 export class Uv5rMiniProtocol extends Uv17ProProtocol {
   private zoneIntent: Uv5rMiniZoneTableInput | null = null;
+  override async connect(pipe: BytePipe, opts?: Uv5rMiniConnectOptions): Promise<IdentResult> {
+    this.zoneFramesRead.clear();
+    return super.connect(pipe, opts);
+  }
+
+  override async disconnect(): Promise<void> {
+    this.zoneFramesRead.clear();
+    return super.disconnect();
+  }
+
+  /** Reads as the family does, keeping any zone-sector frame for {@link zoneSectorReadBlank}. */
+  override async readBlocks(
+    addresses: readonly number[],
+    opts: { signal?: AbortSignal } = {},
+  ): Promise<Map<number, Uint8Array>> {
+    const blocks = await super.readBlocks(addresses, opts);
+    for (const [addr, bytes] of blocks) {
+      if (addr >= MMZ1_BASE && addr < MMZ1_BASE + MMZ1_SECTOR_BYTES) {
+        this.zoneFramesRead.set(addr, bytes.slice());
+      }
+    }
+    return blocks;
+  }
+
+  /** True when this session read the table header at 0xC000 and every zone-sector frame it read is all `FF`. */
+  zoneSectorReadBlank(): boolean {
+    if (!this.zoneFramesRead.has(MMZ1_HEADER_ADDR)) return false;
+    return [...this.zoneFramesRead.values()].every((b) => b.every((v) => v === 0xff));
+  }
+
+  /**
+   * The clone read. On an Open Write whose build has no zones it also reads the table header (one `R` at 0xC000,
+   * which every firmware answers: 1.0.23 and stock with `FF`), so a blank table is not rewritten: see
+   * {@link extraUploadFrames}.
+   */
+  override async download(
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal; progressStage?: string } = {},
+  ): Promise<MemoryMap> {
+    const image = await super.download(opts);
+    if (this.writesEmptyOpenTable() && !this.zoneFramesRead.has(MMZ1_HEADER_ADDR)) {
+      await this.readBlocks([MMZ1_HEADER_ADDR], { signal: opts.signal });
+    }
+    return image;
+  }
+
+  private writesEmptyOpenTable(): boolean {
+    return this.writeFirmware === 'open' && this.zoneIntent?.zones.length === 0;
+  }
+
   /** The firmware family of the next Write, set by {@link seedWrite}. */
   private writeFirmware: Uv5rMiniWriteProfile = 'stock';
   /** The build's target for Backup and Restore: `mm9pdy` and `open` carry the zone table. Write ignores it. */
   private backupRestoreProfile: Uv5rMiniBackupRestoreProfile = 'stock';
   /** The region ids of the Restore in progress, for {@link adjustWriteImage}. */
   private restoreRegionIds: readonly string[] = [];
+  /** Zone-sector frames read in this session (address → 64 bytes as read), for the Open no-zones skip. */
+  private zoneFramesRead = new Map<number, Uint8Array>();
 
   constructor() {
     super(UV5R_MINI_LAYOUT);
@@ -214,17 +279,23 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   }
 
   /**
-   * The zone table after the clone, at the upload's frame size (regrouped over the encoded sector). On `open` the
-   * MMZO member-order block is left out: Open does not read it.
+   * The zone table after the clone, at the upload's frame size (regrouped over the encoded sector), so always the
+   * last `W` frames of the session, header first (a `W` at 0xC000 empties the sector on Open). On `open`:
+   * - the MMZO member-order block is left out (Open does not read it);
+   * - a build with no zones sends no table when this session read the sector blank (all `FF`), which is also what
+   *   Open before 1.0.24 answers, so a radio without zones is never sent a frame it refuses;
+   * - a NAK to the header frame (Open before 1.0.24 has no zones) ends the table there and the Write finishes with
+   *   {@link UV5R_MINI_OPEN_NO_ZONES_NOTICE}.
    */
   protected override extraUploadFrames(frameBytes: number): Uv17ProExtraUploadFrames | null {
     if (!this.zoneIntent) return null;
-    const { frames, sector } = encodeUv5rMiniZoneWrite(this.zoneIntent, {
-      memberOrder: this.writeFirmware !== 'open',
-    });
+    const open = this.writeFirmware === 'open';
+    if (open && this.zoneIntent.zones.length === 0 && this.zoneSectorReadBlank()) return null;
+    const { frames, sector } = encodeUv5rMiniZoneWrite(this.zoneIntent, { memberOrder: !open });
     return {
       stage: UV5R_MINI_ZONE_TABLE_STAGE,
       frames: regroupUv5rMiniZoneFrames(frames, sector, frameBytes),
+      ...(open ? { firstFrameRefusal: { notice: UV5R_MINI_OPEN_NO_ZONES_NOTICE } } : {}),
     };
   }
 }

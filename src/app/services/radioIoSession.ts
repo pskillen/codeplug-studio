@@ -1467,6 +1467,9 @@ export async function uploadPreparedRadioWrite(
     }
     const captured = session.descriptor.writeVerify?.captureAfterUpload(session);
     const warnings = openGd77WriteWarnings(session);
+    // What the radio module left out on purpose (e.g. zones a firmware refused): the write still finished.
+    for (const notice of session.radio.uploadNotices?.() ?? [])
+      pushGeneralWarning(warnings, notice);
     if (resetProtocolReplaced) pushGeneralInfoWarning(warnings, ATD890_RESET_PROTOCOL_OFF_NOTICE);
     const timings = timing?.finish({
       profileId: egress.profileId,

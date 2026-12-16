@@ -10,6 +10,11 @@
  * `write_block()`): channels 0x0000-0x7FFF, 0xA000-0xAFFF and the zone sector 0xC000-0xCFFF in place; 0x8000 and
  * 0x9000 as exactly one 64-byte frame; any other `W` is NAKed (`0x15`) and stores nothing. Only a `W` at 0xC000
  * erases (the zone sector). An `R` outside the map answers `FF`.
+ *
+ * `openVersion` picks which Open release: `1.0.25` (default) mirrors `program.c` on main (zones at 0xC000-0xCFFF);
+ * `1.0.23` mirrors `program-v1.0.23.c`, which has no zones: a `W` in the zone sector is NAKed like any other `W`
+ * outside the map, and an `R` there answers `FF` (as a blank table does on 1.0.24+). In that file a NAK from
+ * `write_block` does not set `s_failed` (only a failed flush does), so later `W`s inside the map are still acked.
  */
 
 import type { BytePipe } from '../../../types.ts';
@@ -26,28 +31,34 @@ const KEEPS_FIRST_BLOCK_ONLY: readonly number[] = [0x8000, 0x9000];
 /** Open-UV5R-Mini's NAK for a `W` outside its write map. */
 export const OPEN_UV5R_MINI_NAK = 0x15;
 
+/** Open-UV5R-Mini releases the fake can follow: 1.0.23 (no zones) and 1.0.25 (zones, the flasher's default). */
+export type FakeOpenVersion = '1.0.23' | '1.0.25';
+
 /** Whether Open-UV5R-Mini accepts a `W` of `len` payload bytes at `addr`. */
-function openAcceptsWrite(addr: number, len: number): boolean {
+function openAcceptsWrite(addr: number, len: number, version: FakeOpenVersion): boolean {
   const end = addr + len;
   if (end <= 0x8000) return true;
   if ((addr === 0x8000 || addr === 0x9000) && len === layout.blockSize) return true;
-  return (addr >= 0xa000 && end <= 0xb000) || (addr >= MMZ1_BASE && end <= MMZ1_END);
+  if (addr >= 0xa000 && end <= 0xb000) return true;
+  return version !== '1.0.23' && addr >= MMZ1_BASE && end <= MMZ1_END;
 }
 
 /** Whether Open-UV5R-Mini answers an `R` at `addr` from flash (else `FF`). */
-function openReadsFromFlash(addr: number): boolean {
+function openReadsFromFlash(addr: number, version: FakeOpenVersion): boolean {
   return (
     addr < 0x8000 ||
     addr === 0x8000 ||
     addr === 0x9000 ||
     (addr >= 0xa000 && addr < 0xb000) ||
-    (addr >= MMZ1_BASE && addr < MMZ1_END)
+    (version !== '1.0.23' && addr >= MMZ1_BASE && addr < MMZ1_END)
   );
 }
 
 export interface FakeMiniRadioOptions {
   /** `open`: Open-UV5R-Mini's write map, NAKs and erase rule. Default `stock`. */
   firmware?: 'stock' | 'open';
+  /** With `firmware: 'open'`: which release. Default `1.0.25`. */
+  openVersion?: FakeOpenVersion;
 }
 
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -60,6 +71,8 @@ export class FakeMiniRadio implements BytePipe {
   private buf = new Uint8Array(0);
   /** Stop acking (and storing) after this many W frames: an interrupted Write. */
   ackLimit = Infinity;
+  /** NAK (and do not store) the `W` at this address, whatever the firmware: a refusal the fake would not make. */
+  nakAt: number | undefined;
   /** Corrupt the stored copy of the frame at this address (verify must catch it). */
   corruptAt: number | undefined;
   /** Model the clone session: it ends this many ms after the last byte received. Unset: always in session. */
@@ -68,6 +81,8 @@ export class FakeMiniRadio implements BytePipe {
   plainFrom: number | undefined;
   /** Which firmware's write map and erase rule the fake follows. */
   readonly firmware: 'stock' | 'open';
+  /** The Open release when `firmware` is `open`. */
+  readonly openVersion: FakeOpenVersion;
   private inSession = false;
   private lastRxAt = 0;
 
@@ -76,6 +91,7 @@ export class FakeMiniRadio implements BytePipe {
     opts: FakeMiniRadioOptions = {},
   ) {
     this.firmware = opts.firmware ?? 'stock';
+    this.openVersion = opts.openVersion ?? '1.0.25';
   }
 
   private enqueue(chunk: Uint8Array): void {
@@ -108,8 +124,9 @@ export class FakeMiniRadio implements BytePipe {
       if (this.wAddresses().length > this.ackLimit) return;
       // The frame's length byte says how many payload bytes it carries (64 on the cable, 0x80 over Bluetooth).
       const plain = uv17ProCrypt(data.subarray(4, 4 + data[3]!), layout.defaultEncrsym);
+      if (addr === this.nakAt) return this.enqueue(new Uint8Array([OPEN_UV5R_MINI_NAK]));
       if (this.firmware === 'open') {
-        if (!openAcceptsWrite(addr, plain.length)) {
+        if (!openAcceptsWrite(addr, plain.length, this.openVersion)) {
           return this.enqueue(new Uint8Array([OPEN_UV5R_MINI_NAK]));
         }
         if (addr === MMZ1_BASE) this.flash.fill(0xff, MMZ1_BASE, MMZ1_END);
@@ -129,7 +146,7 @@ export class FakeMiniRadio implements BytePipe {
     }
     if (data[0] === 0x52) {
       const plain =
-        this.firmware === 'open' && !openReadsFromFlash(addr)
+        this.firmware === 'open' && !openReadsFromFlash(addr, this.openVersion)
           ? new Uint8Array(layout.blockSize).fill(0xff)
           : this.flash.slice(addr, addr + layout.blockSize);
       const frame = new Uint8Array(4 + layout.blockSize);

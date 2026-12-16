@@ -114,6 +114,32 @@ describe('UV-17Pro family write without persisted stash', () => {
     expect(encodedPrior.bytes[0x8040]).toBe(0x42);
   });
 
+  it("uploadPreparedRadioWrite returns the radio's upload notices as warnings of a finished write", async () => {
+    const radio = {
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      download: vi.fn(async () =>
+        memoryMapFromBytes(new Uint8Array(UV5R_MINI_MEM_TOTAL).fill(0xff)),
+      ),
+      upload: vi.fn(async () => undefined),
+      uploadNotices: () => ['The zones were not written.'],
+      decodeChannels: () => [],
+      encodeChannels: (prior: ReturnType<typeof memoryMapFromBytes>) => prior,
+      readFirmware: () => undefined,
+    } as unknown as Uv17ProProtocol;
+    Object.setPrototypeOf(radio, Uv17ProProtocol.prototype);
+    const session: RadioSession = {
+      descriptor: UV5R_MINI_DESCRIPTOR,
+      pipe: { write: vi.fn(), readExact: vi.fn(), close: vi.fn() },
+      radio,
+    };
+    const { egress } = newRadioBuildForProfile('p1', 'radio-io-uv5r-mini');
+    const result = await uploadPreparedRadioWrite(session, egress, undefined, { channels: [] });
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ message: 'The zones were not written.' }),
+    ]);
+  });
+
   it('hardware verify pending — operator to confirm on UV-5R Mini or UV-21 Pro V2', () => {
     expect(true).toBe(true);
   });
