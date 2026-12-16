@@ -195,7 +195,6 @@ describe('Backup / Restore Read into library', () => {
           { profileId: 'radio-io-uv5r-mini', firmwareLabel: 'Stock firmware' },
           { profileId: 'radio-io-uv5r-mini-open', firmwareLabel: 'Open-UV5R-Mini firmware' },
         ],
-        recommendedProfileId: 'radio-io-uv5r-mini',
       },
     };
 
@@ -205,7 +204,9 @@ describe('Backup / Restore Read into library', () => {
       fireEvent.click(readButton());
       expect(await screen.findByTestId('radio-firmware-picker')).toBeInTheDocument();
       expect(screen.getByText(withChoice.firmwareChoice!.prompt)).toBeInTheDocument();
-      expect(screen.getByLabelText('Stock firmware')).toBeChecked();
+      expect(screen.getByLabelText('Stock firmware')).not.toBeChecked();
+      expect(screen.getByLabelText('Open-UV5R-Mini firmware')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Use this firmware' })).toBeDisabled();
       expect(closeRadioSession).toHaveBeenCalledWith(session);
       expect(applyRadioReadToLibrary).not.toHaveBeenCalled();
       fireEvent.click(screen.getByLabelText('Open-UV5R-Mini firmware'));
@@ -225,7 +226,13 @@ describe('Backup / Restore Read into library', () => {
     });
 
     it('saves the recommended option when it is left ticked', async () => {
-      read.mockResolvedValueOnce(withChoice);
+      read.mockResolvedValueOnce({
+        ...withChoice,
+        firmwareChoice: {
+          ...withChoice.firmwareChoice!,
+          recommendedProfileId: 'radio-io-uv5r-mini',
+        },
+      });
       renderPage();
       fireEvent.click(readButton());
       fireEvent.click(await screen.findByRole('button', { name: 'Use this firmware' }));

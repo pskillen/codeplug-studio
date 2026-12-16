@@ -94,7 +94,7 @@ describe('firmware detection by link', () => {
       CABLE,
       blank(),
       blank(),
-      { kind: 'ambiguous', candidates: ['stock', 'open'], likely: 'stock', zoneTable: false },
+      { kind: 'ambiguous', candidates: ['stock', 'open'], zoneTable: false },
     ],
     [
       'unset (cable)',
@@ -102,10 +102,55 @@ describe('firmware detection by link', () => {
       undefined,
       blank(),
       blank(),
-      { kind: 'ambiguous', candidates: ['stock', 'open'], likely: 'stock', zoneTable: false },
+      { kind: 'ambiguous', candidates: ['stock', 'open'], zoneTable: false },
     ],
   ] as const)('%s with %s', (_link, _evidence, link, hdr, rep, expected) => {
     expect(classifyUv5rMiniFirmware({ header: hdr, report: rep, link })).toMatchObject(expected);
+  });
+  it('by cable with no evidence ticks nothing: a fresh Open radio is not steered to stock (D75)', () => {
+    const result = classifyUv5rMiniFirmware({ header: blank(), report: blank(), link: CABLE });
+    expect(result).not.toHaveProperty('likely');
+    expect(uv5rMiniProfileIdForDetection(result)).toBeUndefined();
+  });
+  const lock = (bytes: number[]) => Uint8Array.from(bytes);
+  it.each([
+    ['no zone table', blank()],
+    ['zone table', header()],
+  ] as const)("by cable, Open's TX lock block from the session's read is Open (%s)", (_c, hdr) => {
+    expect(
+      classifyUv5rMiniFirmware({
+        header: hdr,
+        report: blank(),
+        link: CABLE,
+        lockBlock: lock([0x54, 1, 3, 0]),
+      }),
+    ).toEqual({ kind: 'open', evidence: 'lock-block', zoneTable: hdr[0] === 0x4d });
+  });
+  it.each([
+    ['FF (stock or older Open)', [0xff, 0xff, 0xff, 0xff]],
+    ['not T', [0x55, 1, 1, 0]],
+    ['mode 5', [0x54, 5, 1, 0]],
+    ['region 4', [0x54, 1, 4, 0]],
+    ['last byte set', [0x54, 1, 1, 1]],
+    ['short', [0x54, 1, 1]],
+  ])("ignores a lock block that is not Open's: %s", (_c, bytes) => {
+    expect(
+      classifyUv5rMiniFirmware({
+        header: blank(),
+        report: blank(),
+        link: CABLE,
+        lockBlock: lock(bytes),
+      }),
+    ).toEqual({ kind: 'ambiguous', candidates: ['stock', 'open'], zoneTable: false });
+  });
+  it('the lock block does not override the Bluetooth link or a report', () => {
+    const t = lock([0x54, 1, 1, 0]);
+    expect(
+      classifyUv5rMiniFirmware({ header: blank(), report: blank(), link: FFE0, lockBlock: t }),
+    ).toMatchObject({ kind: 'ambiguous', likely: 'stock' });
+    expect(
+      classifyUv5rMiniFirmware({ header: blank(), report: EXAMPLE, link: CABLE, lockBlock: t }),
+    ).toMatchObject({ kind: 'mm9pdy', evidence: 'report' });
   });
   it('ignores a version-2 zone header', () => {
     const v2 = header();
@@ -167,11 +212,18 @@ describe('firmware detection', () => {
     expect(
       uv5rMiniProfileIdForDetection({
         kind: 'ambiguous',
-        candidates: ['stock', 'open'],
+        candidates: ['stock', 'mm9pdy'],
         likely: 'stock',
         zoneTable: false,
       }),
     ).toBe('radio-io-uv5r-mini');
+    expect(
+      uv5rMiniProfileIdForDetection({
+        kind: 'ambiguous',
+        candidates: ['stock', 'open'],
+        zoneTable: false,
+      }),
+    ).toBeUndefined();
     expect(uv5rMiniProfileIdForDetection({ kind: 'unsupported', reason: 'x' })).toBeUndefined();
   });
   it.each(['stock', 'report', 'zone-table'] as const)(
@@ -186,7 +238,7 @@ describe('firmware detection', () => {
       pipe.writes.length = 0;
       expect(await proto.detectFirmware()).toMatchObject(
         kind === 'stock'
-          ? { kind: 'ambiguous', likely: 'stock' }
+          ? { kind: 'ambiguous', candidates: ['stock', 'open'] }
           : kind === 'report'
             ? { kind: 'mm9pdy', evidence: 'report' }
             : { kind: 'ambiguous', likely: 'mm9pdy' },
@@ -209,5 +261,22 @@ describe('firmware detection', () => {
     await proto.detectFirmware();
     expect(pipe.rAddresses()).toEqual([...clone, 0xc000, 0xefc0]);
     expect(pipe.wAddresses()).toEqual([]);
+  });
+  it('never reads 0x9040 itself; a lock block the session already read is used', async () => {
+    const pipe = new FakeMiniRadio();
+    pipe.flash.set([0x54, 1, 2, 0], 0x9040);
+    const proto = new Uv5rMiniProtocol();
+    await proto.connect(pipe, { handshake: 'none' });
+    await proto.download();
+    expect(await proto.detectFirmware()).toMatchObject({ kind: 'ambiguous' });
+    expect(pipe.rAddresses()).not.toContain(0x9040);
+    await proto.readBlocks([0x9040]);
+    expect(await proto.detectFirmware()).toEqual({
+      kind: 'open',
+      evidence: 'lock-block',
+      zoneTable: false,
+    });
+    await proto.connect(pipe, { handshake: 'none' });
+    expect(await proto.detectFirmware()).toMatchObject({ kind: 'ambiguous' });
   });
 });

@@ -13,12 +13,12 @@ const choice: RadioFirmwareChoice = {
   recommendedProfileId: 'b',
 };
 
-function setup() {
+function setup(c: RadioFirmwareChoice = choice) {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
   render(
     <DesignSystemV2Provider>
-      <RadioFirmwarePicker choice={choice} onConfirm={onConfirm} onCancel={onCancel} />
+      <RadioFirmwarePicker choice={c} onConfirm={onConfirm} onCancel={onCancel} />
     </DesignSystemV2Provider>,
   );
   return { onConfirm, onCancel };
@@ -40,6 +40,29 @@ describe('RadioFirmwarePicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this firmware' }));
     expect(onConfirm).toHaveBeenLastCalledWith('a');
     expect(onCancel).not.toHaveBeenCalled();
+  });
+  it('without a recommendation ticks nothing and waits for a choice', () => {
+    const { onConfirm } = setup({
+      ...choice,
+      options: [
+        { profileId: 'a', firmwareLabel: 'Alpha firmware', description: 'As the radio came.' },
+        { profileId: 'b', firmwareLabel: 'Beta firmware', description: 'Flashed with Beta.' },
+      ],
+      recommendedProfileId: undefined,
+    });
+    expect(screen.getByLabelText('Alpha firmware')).not.toBeChecked();
+    expect(screen.getByLabelText('Beta firmware')).not.toBeChecked();
+    expect(screen.getByText('As the radio came.')).toBeInTheDocument();
+    expect(screen.getByText('Flashed with Beta.')).toBeInTheDocument();
+    expect(screen.getByText(/Choose one to go on\./)).toBeInTheDocument();
+    const use = screen.getByRole('button', { name: 'Use this firmware' });
+    expect(use).toBeDisabled();
+    fireEvent.click(use);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Beta firmware'));
+    expect(use).toBeEnabled();
+    fireEvent.click(use);
+    expect(onConfirm).toHaveBeenCalledWith('b');
   });
   it('cancels', () => {
     const { onConfirm, onCancel } = setup();

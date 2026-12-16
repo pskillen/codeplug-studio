@@ -5,8 +5,10 @@ import type { ProgressFn, RadioSession } from './types.ts';
 /** The firmware a read could not tell apart: the caller asks, then saves under the chosen profile. */
 export interface RadioFirmwareChoice {
   prompt: string;
-  options: readonly { profileId: string; firmwareLabel: string }[];
-  recommendedProfileId: string;
+  /** `description`: one line that helps the user tell this option from the others. */
+  options: readonly { profileId: string; firmwareLabel: string; description?: string }[];
+  /** The option to tick. Absent: nothing is ticked and the user must choose. */
+  recommendedProfileId?: string;
 }
 
 /** What one radio read hands the library pipeline. */
@@ -20,8 +22,9 @@ export interface RadioLibraryRead {
   droppedFields: readonly string[];
   notes: readonly string[];
   /**
-   * Set when the read could not tell the firmware. `profileId` and `firmwareLabel` then hold the recommended option,
-   * so a caller that ignores the choice saves as the recommendation.
+   * Set when the read could not tell the firmware. With a recommendation, `profileId` and `firmwareLabel` hold it, so
+   * a caller that ignores the choice saves as the recommendation. Without one they hold the first option only as a
+   * placeholder: the caller must ask ({@link withFirmwareChoice}), and saving such a read is refused.
    */
   firmwareChoice?: RadioFirmwareChoice;
 }
@@ -37,6 +40,13 @@ export function withFirmwareChoice(read: RadioLibraryRead, profileId: string): R
   };
   delete chosen.firmwareChoice;
   return chosen;
+}
+
+/** True when `read` still needs the user's firmware answer before it can be saved (no option to fall back on). */
+export function needsFirmwareAnswer(read: RadioLibraryRead): boolean {
+  return (
+    read.firmwareChoice !== undefined && read.firmwareChoice.recommendedProfileId === undefined
+  );
 }
 
 export interface RadioReadIntoLibraryHooks {

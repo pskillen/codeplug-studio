@@ -170,6 +170,27 @@ describe('applyRadioReadToLibrary', () => {
       message: expect.stringContaining('1 channels and 0 zones saved'),
     });
   });
+  it('refuses a read whose firmware question has no answer and no recommendation', async () => {
+    const args = {
+      ...(await setup()),
+      read: {
+        ...read(),
+        firmwareChoice: {
+          prompt: 'Which?',
+          options: [
+            { profileId, firmwareLabel: 'Stock' },
+            { profileId: 'radio-io-uv5r-mini-open', firmwareLabel: 'Open' },
+          ],
+        },
+      },
+    };
+    expect(await applyRadioReadToLibrary(args)).toEqual({
+      ok: false,
+      message:
+        "Studio can't tell which firmware this radio runs, and none was chosen. Nothing was saved.",
+    });
+    expect(await args.persistence.listRadioBuilds(args.projectId)).toEqual([]);
+  });
   it('detects a descriptor hook', () => {
     expect(descriptorSupportsReadIntoLibrary({ readIntoLibrary: {} })).toBe(true);
     expect(descriptorSupportsReadIntoLibrary({})).toBe(false);

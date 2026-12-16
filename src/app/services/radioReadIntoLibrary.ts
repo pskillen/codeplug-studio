@@ -8,7 +8,10 @@ import { selectReadBuild, planReadBuild } from '@core/services/radioRead/readBui
 import { planReadChannelUpsert } from '@core/services/radioRead/upsertReadChannels.ts';
 import { planReadZoneUpsert } from '@core/services/radioRead/upsertReadZones.ts';
 import type { ProjectPersistence } from '@integrations/persistence/index.ts';
-import type { RadioLibraryRead } from '@integrations/radio-io/readIntoLibrary.ts';
+import {
+  needsFirmwareAnswer,
+  type RadioLibraryRead,
+} from '@integrations/radio-io/readIntoLibrary.ts';
 import { persistReadChannelPlan } from '@app/lib/radioRead/persistReadChannelPlan.ts';
 import { persistReadZonePlan } from '@app/lib/radioRead/persistReadZonePlan.ts';
 import { persistReadBuild } from '@app/lib/radioRead/persistReadBuild.ts';
@@ -57,6 +60,14 @@ export async function applyRadioReadToLibrary({
   let channelsSaved = 0;
   let zonesSaved = 0;
   const saved = () => `${channelsSaved} channels and ${zonesSaved} zones saved.`;
+  // No silent default: a read that could not tell the firmware, with nothing to recommend, waits for the user.
+  if (needsFirmwareAnswer(read)) {
+    return {
+      ok: false,
+      message:
+        "Studio can't tell which firmware this radio runs, and none was chosen. Nothing was saved.",
+    };
+  }
   try {
     return await persistence.runWithoutNotifications(async () => {
       const libraryService = new LibraryService(persistence);

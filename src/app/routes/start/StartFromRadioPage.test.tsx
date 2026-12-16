@@ -155,7 +155,6 @@ describe('StartFromRadioPage', () => {
           { profileId: 'radio-io-uv5r-mini', firmwareLabel: 'Stock firmware' },
           { profileId: 'radio-io-uv5r-mini-open', firmwareLabel: 'Open-UV5R-Mini firmware' },
         ],
-        recommendedProfileId: 'radio-io-uv5r-mini',
       },
     };
 
@@ -166,7 +165,9 @@ describe('StartFromRadioPage', () => {
       goToRead();
       fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
       expect(await screen.findByTestId('radio-firmware-picker')).toBeInTheDocument();
-      expect(screen.getByLabelText('Stock firmware')).toBeChecked();
+      expect(screen.getByLabelText('Stock firmware')).not.toBeChecked();
+      expect(screen.getByLabelText('Open-UV5R-Mini firmware')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Use this firmware' })).toBeDisabled();
       expect(applyRadioReadToLibrary).not.toHaveBeenCalled();
       fireEvent.click(screen.getByLabelText('Open-UV5R-Mini firmware'));
       fireEvent.click(screen.getByRole('button', { name: 'Use this firmware' }));

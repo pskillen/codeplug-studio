@@ -31,16 +31,22 @@ export type Uv5rMiniFirmwareDetection =
       report?: Extract<Uv5rMiniRadioReport, { kind: 'report' }>;
     }
   | {
-      /** Bluetooth Nordic UART is Open-UV5R-Mini's link: the service is the evidence. */
+      /**
+       * `link`: Bluetooth Nordic UART is Open-UV5R-Mini's link, so the service is the evidence. `lock-block`: the
+       * session's read already held Open's 4-byte TX lock block at 0x9040 ('T', a mode, a region, 0).
+       */
       kind: 'open';
-      evidence: 'link';
+      evidence: 'link' | 'lock-block';
       zoneTable: boolean;
     }
   | {
-      /** The evidence cannot decide: the caller asks. `likely` is the one to tick. */
+      /**
+       * The evidence cannot decide: the caller asks. `likely` is the one to tick; absent, nothing is ticked and the
+       * user must choose (stock or Open by cable: a fresh Open radio looks like stock, so Studio does not guess).
+       */
       kind: 'ambiguous';
       candidates: readonly [Uv5rMiniFirmwareKind, Uv5rMiniFirmwareKind];
-      likely: Uv5rMiniFirmwareKind;
+      likely?: Uv5rMiniFirmwareKind;
       zoneTable: boolean;
     }
   | { kind: 'unsupported'; reason: string };
@@ -58,11 +64,28 @@ export function uv5rMiniDetectionHasZoneTable(detection: Uv5rMiniFirmwareDetecti
   }
 }
 
-/** Classify the decoded header and report frames without reading or changing the radio. */
+/** Radio address of Open-UV5R-Mini's read-only TX lock block (4 bytes; `program.c` `LOCK_ADDR`). */
+export const UV5R_MINI_OPEN_LOCK_ADDR = 0x9040;
+
+/**
+ * Whether `bytes` (at 0x9040) are Open-UV5R-Mini's TX lock block: 'T', a mode 0-4, a region 0-3, then 0 (as Open's web
+ * CPS `readTxLock` checks). Older Open, and stock, answer `FF`.
+ */
+export function isUv5rMiniOpenLockBlock(bytes: Uint8Array | undefined): boolean {
+  if (!bytes || bytes.length < 4) return false;
+  return bytes[0] === 0x54 && bytes[1]! <= 4 && bytes[2]! <= 3 && bytes[3] === 0;
+}
+
+/**
+ * Classify the decoded header and report frames without reading or changing the radio. `lockBlock` is the 4 bytes
+ * at 0x9040 when this session's read already covered them; never read for detection (its effect on stock firmware
+ * is unknown).
+ */
 export function classifyUv5rMiniFirmware(input: {
   header: Uint8Array;
   report: Uint8Array;
   link?: RadioLink;
+  lockBlock?: Uint8Array;
 }): Uv5rMiniFirmwareDetection {
   const linkKind = uv5rMiniLinkKind(input.link);
   const report = decodeUv5rMiniRadioReport(input.report);
@@ -88,9 +111,12 @@ export function classifyUv5rMiniFirmware(input: {
           ? { kind: 'mm9pdy', evidence: 'zone-table' }
           : { kind: 'ambiguous', candidates: ['stock', 'mm9pdy'], likely: 'stock', zoneTable };
       }
+      if (isUv5rMiniOpenLockBlock(input.lockBlock)) {
+        return { kind: 'open', evidence: 'lock-block', zoneTable };
+      }
       return zoneTable
         ? { kind: 'ambiguous', candidates: ['mm9pdy', 'open'], likely: 'mm9pdy', zoneTable }
-        : { kind: 'ambiguous', candidates: ['stock', 'open'], likely: 'stock', zoneTable };
+        : { kind: 'ambiguous', candidates: ['stock', 'open'], zoneTable };
     }
   }
 }
@@ -123,7 +149,19 @@ export function uv5rMiniFirmwareLabel(kind: Uv5rMiniFirmwareKind): string {
   }
 }
 
-/** The Web Serial profile selected by a supported detection (the likely one when ambiguous). */
+/** One line that helps the user tell the firmware apart, for the firmware question. */
+export function uv5rMiniFirmwareHint(kind: Uv5rMiniFirmwareKind): string {
+  switch (kind) {
+    case 'stock':
+      return "Baofeng's own firmware, as the radio came: never flashed. Its menu has Wireless Cps.";
+    case 'mm9pdy':
+      return 'Baofeng firmware with the MM9PDY mod, which adds zones. Its menu has Wireless Cps, like stock.';
+    case 'open':
+      return 'Flashed with Open-UV5R-Mini, for example with its web flasher. Its menu has a BLUETOOTH section with BT CPS.';
+  }
+}
+
+/** The Web Serial profile selected by a supported detection (the likely one when ambiguous; none without one). */
 export function uv5rMiniProfileIdForDetection(
   detection: Uv5rMiniFirmwareDetection,
 ): string | undefined {
@@ -133,7 +171,7 @@ export function uv5rMiniProfileIdForDetection(
     case 'open':
       return uv5rMiniProfileIdForFirmware(detection.kind);
     case 'ambiguous':
-      return uv5rMiniProfileIdForFirmware(detection.likely);
+      return detection.likely ? uv5rMiniProfileIdForFirmware(detection.likely) : undefined;
     case 'unsupported':
       return undefined;
   }

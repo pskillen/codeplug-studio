@@ -3,6 +3,7 @@ import type { RadioFirmwareChoice, RadioLibraryRead } from '../../readIntoLibrar
 import type { ProgressFn, RadioSession } from '../../types.ts';
 import {
   uv5rMiniDetectionHasZoneTable,
+  uv5rMiniFirmwareHint,
   uv5rMiniFirmwareLabel,
   uv5rMiniLinkKind,
   uv5rMiniProfileIdForFirmware,
@@ -80,7 +81,9 @@ export async function readUv5rMiniIntoLibrary(
 function firmwareKindOf(
   detection: Exclude<Uv5rMiniFirmwareDetection, { kind: 'unsupported' }>,
 ): Uv5rMiniFirmwareKind {
-  return detection.kind === 'ambiguous' ? detection.likely : detection.kind;
+  if (detection.kind !== 'ambiguous') return detection.kind;
+  // No recommendation: the first candidate is only a placeholder until the user answers (needsFirmwareAnswer).
+  return detection.likely ?? detection.candidates[0];
 }
 
 function firmwareChoiceFor(
@@ -92,7 +95,10 @@ function firmwareChoiceFor(
     options: detection.candidates.map((k) => ({
       profileId: uv5rMiniProfileIdForFirmware(k),
       firmwareLabel: uv5rMiniFirmwareLabel(k),
+      description: uv5rMiniFirmwareHint(k),
     })),
-    recommendedProfileId: uv5rMiniProfileIdForFirmware(detection.likely),
+    ...(detection.likely
+      ? { recommendedProfileId: uv5rMiniProfileIdForFirmware(detection.likely) }
+      : {}),
   };
 }

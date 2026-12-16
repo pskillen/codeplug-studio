@@ -4,7 +4,7 @@ import {
   UV5RMINI_UNKNOWN_FORMAT_REFUSAL,
 } from '@core/radios/baofeng/uv-5r-mini/radioReport.ts';
 import { radioTargetIdForProfile } from '@core/radio-targets/catalog.ts';
-import { withFirmwareChoice } from '../../readIntoLibrary.ts';
+import { needsFirmwareAnswer, withFirmwareChoice } from '../../readIntoLibrary.ts';
 import { FAKE_DEVICE } from '../../transport/ble/__fixtures__/fakeGattBackend.ts';
 import { openBlePipe } from '../../transport/ble/blePipe.ts';
 import type { MemoryMap } from '../../types.ts';
@@ -16,6 +16,7 @@ import { encodeUv5rMiniZoneTable, encodeUv5rMiniZoneWrite } from './modData/inde
 import { encodeSyntheticRecord, SYNTHETIC_RECORDS } from './__fixtures__/realisticPriorImage.ts';
 import { FakeMiniRadio } from './__fixtures__/fakeMiniRadio.ts';
 import { Uv5rMiniProtocol } from './protocol.ts';
+import { uv5rMiniFirmwareHint } from './firmwareDetect.ts';
 import { analogModeForMiniRx, readUv5rMiniIntoLibrary } from './readIntoLibrary.ts';
 
 const report = Uint8Array.from(
@@ -335,8 +336,16 @@ describe('Mini library read', () => {
       expect(result.firmwareChoice).toEqual({
         prompt: "Studio can't tell which firmware this radio runs over Bluetooth. Which is it?",
         options: [
-          { profileId: 'radio-io-uv5r-mini', firmwareLabel: 'Stock firmware' },
-          { profileId: 'radio-io-uv5r-mini-mm9pdy', firmwareLabel: 'MM9PDY modded firmware' },
+          {
+            profileId: 'radio-io-uv5r-mini',
+            firmwareLabel: 'Stock firmware',
+            description: uv5rMiniFirmwareHint('stock'),
+          },
+          {
+            profileId: 'radio-io-uv5r-mini-mm9pdy',
+            firmwareLabel: 'MM9PDY modded firmware',
+            description: uv5rMiniFirmwareHint('mm9pdy'),
+          },
         ],
         recommendedProfileId: 'radio-io-uv5r-mini',
       });
@@ -357,8 +366,16 @@ describe('Mini library read', () => {
       expect(result.firmwareChoice).toEqual({
         prompt: "Studio can't tell which firmware this radio runs over the cable. Which is it?",
         options: [
-          { profileId: 'radio-io-uv5r-mini-mm9pdy', firmwareLabel: 'MM9PDY modded firmware' },
-          { profileId: 'radio-io-uv5r-mini-open', firmwareLabel: 'Open-UV5R-Mini firmware' },
+          {
+            profileId: 'radio-io-uv5r-mini-mm9pdy',
+            firmwareLabel: 'MM9PDY modded firmware',
+            description: uv5rMiniFirmwareHint('mm9pdy'),
+          },
+          {
+            profileId: 'radio-io-uv5r-mini-open',
+            firmwareLabel: 'Open-UV5R-Mini firmware',
+            description: uv5rMiniFirmwareHint('open'),
+          },
         ],
         recommendedProfileId: 'radio-io-uv5r-mini-mm9pdy',
       });
@@ -368,13 +385,21 @@ describe('Mini library read', () => {
         radioTargetIdForProfile(withFirmwareChoice(result, 'radio-io-uv5r-mini-open').profileId),
       ).toBe('baofeng-uv5r-mini-open');
     });
-    it('over the cable with no evidence asks stock or Open, recommending stock', async () => {
+    it('over the cable with no evidence asks stock or Open, recommending neither (D75)', async () => {
       const result = await readOver('cable', () => {});
       expect(result.firmwareChoice?.options.map((o) => o.profileId)).toEqual([
         'radio-io-uv5r-mini',
         'radio-io-uv5r-mini-open',
       ]);
-      expect(result.firmwareChoice?.recommendedProfileId).toBe('radio-io-uv5r-mini');
+      expect(result.firmwareChoice).not.toHaveProperty('recommendedProfileId');
+      expect(result.firmwareChoice?.options.map((o) => o.description)).toEqual([
+        uv5rMiniFirmwareHint('stock'),
+        uv5rMiniFirmwareHint('open'),
+      ]);
+      expect(needsFirmwareAnswer(result)).toBe(true);
+      expect(needsFirmwareAnswer(withFirmwareChoice(result, 'radio-io-uv5r-mini-open'))).toBe(
+        false,
+      );
       expect(result.zones).toEqual([]);
       expect(result.notes).toEqual([]);
     });

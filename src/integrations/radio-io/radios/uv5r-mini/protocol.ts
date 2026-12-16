@@ -22,7 +22,11 @@ import {
   type Uv17ProConnectOptions,
   type Uv17ProExtraUploadFrames,
 } from '../uv17pro-family/protocol.ts';
-import { classifyUv5rMiniFirmware, type Uv5rMiniFirmwareDetection } from './firmwareDetect.ts';
+import {
+  classifyUv5rMiniFirmware,
+  UV5R_MINI_OPEN_LOCK_ADDR,
+  type Uv5rMiniFirmwareDetection,
+} from './firmwareDetect.ts';
 import { MMZ1_HEADER_ADDR } from './modData/layout.ts';
 import {
   encodeUv5rMiniZoneWrite,
@@ -69,11 +73,13 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   private zoneIntent: Uv5rMiniZoneTableInput | null = null;
   override async connect(pipe: BytePipe, opts?: Uv5rMiniConnectOptions): Promise<IdentResult> {
     this.zoneFramesRead.clear();
+    this.lockBlockRead = undefined;
     return super.connect(pipe, opts);
   }
 
   override async disconnect(): Promise<void> {
     this.zoneFramesRead.clear();
+    this.lockBlockRead = undefined;
     return super.disconnect();
   }
 
@@ -86,6 +92,10 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     for (const [addr, bytes] of blocks) {
       if (addr >= MMZ1_BASE && addr < MMZ1_BASE + MMZ1_SECTOR_BYTES) {
         this.zoneFramesRead.set(addr, bytes.slice());
+      }
+      const lockOffset = UV5R_MINI_OPEN_LOCK_ADDR - addr;
+      if (lockOffset >= 0 && lockOffset + 4 <= bytes.length) {
+        this.lockBlockRead = bytes.slice(lockOffset, lockOffset + 4);
       }
     }
     return blocks;
@@ -124,6 +134,8 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
   private restoreRegionIds: readonly string[] = [];
   /** Zone-sector frames read in this session (address → 64 bytes as read), for the Open no-zones skip. */
   private zoneFramesRead = new Map<number, Uint8Array>();
+  /** The 4 bytes at 0x9040 if a read in this session covered them (none does today), for detection. */
+  private lockBlockRead: Uint8Array | undefined;
 
   constructor() {
     super(UV5R_MINI_LAYOUT);
@@ -163,7 +175,10 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     return this.backupRestoreProfile;
   }
 
-  /** Read both detection frames in the open session straight after download(), before the radio times out. */
+  /**
+   * Read both detection frames in the open session straight after download(), before the radio times out. Open's
+   * TX lock block at 0x9040 counts only if this session already read it: detection never reads it.
+   */
   async detectFirmware(
     opts: { signal?: AbortSignal; link?: RadioLink } = {},
   ): Promise<Uv5rMiniFirmwareDetection> {
@@ -172,6 +187,7 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
       header: blocks.get(MMZ1_HEADER_ADDR)!.slice(0, 64),
       report: blocks.get(UV5RMINI_RADIO_REPORT_ADDRESS)!.slice(0, 64),
       link: opts.link,
+      ...(this.lockBlockRead ? { lockBlock: this.lockBlockRead } : {}),
     });
   }
 

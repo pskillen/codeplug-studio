@@ -26,7 +26,7 @@ On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | 
 
 ## When Studio can't tell the firmware
 
-Some reads cannot say which firmware the radio runs. Studio then finishes the read, closes the connection to the radio, and asks which firmware it is before saving anything. The answer picks the build's target. **Cancel** saves nothing. A read that can tell never asks. Only Read into library asks: Write follows the build's target. The wire evidence is in the radio's reference page ([UV-5R Mini](../../reference/radios/baofeng/uv-5r-mini/read-into-library.md#the-firmware-question)).
+Some reads cannot say which firmware the radio runs. Studio then finishes the read, closes the connection to the radio, and asks which firmware it is before saving anything. The answer picks the build's target. Each option says how to tell it apart. When the evidence favours one option it is ticked; when it favours none, nothing is ticked and Studio waits for the user to choose (it never saves a guess). **Cancel** saves nothing. A read that can tell never asks. Only Read into library asks: Write follows the build's target. The wire evidence is in the radio's reference page ([UV-5R Mini](../../reference/radios/baofeng/uv-5r-mini/read-into-library.md#the-firmware-question)).
 
 ## Field mapping
 

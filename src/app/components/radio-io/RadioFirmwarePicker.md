@@ -8,11 +8,11 @@ wording lives in the component: the prompt and the options come from the read.
 
 ## Props
 
-| Prop        | Type                          | Description                                                                     |
-| ----------- | ----------------------------- | ------------------------------------------------------------------------------- |
-| `choice`    | `RadioFirmwareChoice`         | Prompt, options (`profileId`, `firmwareLabel`), and the recommended `profileId` |
-| `onConfirm` | `(profileId: string) => void` | **Use this firmware**: the ticked option                                        |
-| `onCancel`  | `() => void`                  | **Cancel**: nothing is saved                                                    |
+| Prop        | Type                          | Description                                                                                                             |
+| ----------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `choice`    | `RadioFirmwareChoice`         | Prompt, options (`profileId`, `firmwareLabel`, optional `description`), and the recommended `profileId` if there is one |
+| `onConfirm` | `(profileId: string) => void` | **Use this firmware**: the ticked option                                                                                |
+| `onCancel`  | `() => void`                  | **Cancel**: nothing is saved                                                                                            |
 
 ## Usage
 
@@ -29,8 +29,11 @@ phase, which shows it as the modal body.
 
 ## Behaviour
 
-- A radio group of the options' labels, the recommended one ticked.
-- The line "This picks the build's target." and the buttons **Cancel** and **Use this firmware**.
+- A radio group of the options' labels, each with its description under it when it has one, and the recommended one
+  ticked.
+- With no recommendation nothing is ticked, the line reads "Choose one to go on. This picks the build's target." and
+  **Use this firmware** is disabled until the user ticks one.
+- Otherwise the line "This picks the build's target." and the buttons **Cancel** and **Use this firmware**.
 
 ## Related
 

@@ -9,8 +9,9 @@ This page describes how a Read of this radio is decoded for the library; product
 | Radio report      | `0xEFC0` | `MM9R`, format 2; stock answers with erased `FF` bytes. |
 | Zone table header | `0xC000` | `MMZ1`, version 1; erased on stock.                     |
 | Bluetooth link    | -        | The Nordic UART service is Open-UV5R-Mini's link.       |
+| TX lock block     | `0x9040` | Open-UV5R-Mini only: `T`, a mode 0-4, a region 0-3, 0.  |
 
-Detection reads only the two frames at `0xC000` and `0xEFC0`; it never writes. It runs in the same session straight after the clone read, because the radio ends the session about two seconds after the last byte. These probes are covered by fakes only and have not yet been confirmed on a radio.
+Detection reads only the two frames at `0xC000` and `0xEFC0`; it never writes. It never reads `0x9040` either: what that read does on stock firmware is unknown. The lock block counts only if a read in the same session already covered it; today no Studio read does (the clone stops at `0x903F`, and Open answers the block only to a 4-byte `R`), so by cable the stock-or-Open question is always asked. It runs in the same session straight after the clone read, because the radio ends the session about two seconds after the last byte. These probes are covered by fakes only and have not yet been confirmed on a radio.
 
 A report with an unknown format or layout, or an invalid report, is refused on every link rather than guessed at. Otherwise the link and the two signals decide, in this order:
 
@@ -20,14 +21,15 @@ A report with an unknown format or layout, or an invalid report, is refused on e
 | Cable or Bluetooth `FFE0` | valid report      | MM9PDY                                   | No    |
 | Bluetooth `FFE0`          | zone table header | MM9PDY                                   | No    |
 | Bluetooth `FFE0`          | neither           | stock or MM9PDY (stock ticked)           | Yes   |
+| Cable                     | Open's lock block | Open-UV5R-Mini                           | No    |
 | Cable                     | zone table header | MM9PDY or Open-UV5R-Mini (MM9PDY ticked) | Yes   |
-| Cable                     | neither           | stock or Open-UV5R-Mini (stock ticked)   | Yes   |
+| Cable                     | neither           | stock or Open-UV5R-Mini (nothing ticked) | Yes   |
 
-Open-UV5R-Mini answers `R` with `FF` at `0xEFC0` and, as far as Studio knows, keeps its own zone table at `0xC000`, so over the cable it looks like stock (no table) or like MM9PDY (table): the cable cannot tell it from them. Source: fork commit `89a21f5`, `src/app/program.c`.
+Open-UV5R-Mini answers `R` with `FF` at `0xEFC0` and, as far as Studio knows, keeps its own zone table at `0xC000`, so over the cable it looks like stock (no table) or like MM9PDY (table): the cable cannot tell it from them. Source: fork commit `89a21f5`, `src/app/program.c`. A radio fresh from Open's web flasher keeps the stock codeplug and a blank zone table, so it is the stock-looking case; Studio ticks nothing there rather than steer it to stock.
 
 ## The firmware question
 
-When the evidence cannot decide, the read finishes, the radio session closes, and Studio asks "Studio can't tell which firmware this radio runs over the cable (or over Bluetooth). Which is it?" before saving anything. The answer picks the build's target (stock, MM9PDY or Open-UV5R-Mini). **Cancel** saves nothing. Read into library on a build's Backup tab and Start from my radio ask the same question; Write never asks (the build's target decides, and over Bluetooth the write interlock refuses a mismatch).
+When the evidence cannot decide, the read finishes, the radio session closes, and Studio asks "Studio can't tell which firmware this radio runs over the cable (or over Bluetooth). Which is it?" before saving anything. Each option carries one line that helps tell them apart (for example, Open's menu has a BLUETOOTH section with BT CPS; stock's has Wireless Cps). When an option is ticked, **Use this firmware** saves it as it stands; when none is (stock or Open by cable), the button waits for a choice, and a read saved without one is refused. The answer picks the build's target (stock, MM9PDY or Open-UV5R-Mini). **Cancel** saves nothing. Read into library on a build's Backup tab and Start from my radio ask the same question; Write never asks (the build's target decides, and over Bluetooth the write interlock refuses a mismatch).
 
 The zone table is read whenever the detection saw a header, whatever the answer, so zones never depend on it.
 

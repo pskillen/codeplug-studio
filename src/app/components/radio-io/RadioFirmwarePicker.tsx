@@ -15,25 +15,36 @@ export default function RadioFirmwarePicker({
   onConfirm,
   onCancel,
 }: RadioFirmwarePickerProps) {
-  const [selected, setSelected] = useState(choice.recommendedProfileId);
+  const [selected, setSelected] = useState<string | null>(choice.recommendedProfileId ?? null);
   return (
     <Stack gap="sm" data-testid="radio-firmware-picker">
       <Text size="sm">{choice.prompt}</Text>
       <Radio.Group value={selected} onChange={setSelected} aria-label="Firmware">
         <Stack gap="xs">
           {choice.options.map((option) => (
-            <Radio key={option.profileId} value={option.profileId} label={option.firmwareLabel} />
+            <Radio
+              key={option.profileId}
+              value={option.profileId}
+              label={option.firmwareLabel}
+              {...(option.description ? { description: option.description } : {})}
+            />
           ))}
         </Stack>
       </Radio.Group>
       <Text size="sm" c="dimmed">
-        This picks the build&apos;s target.
+        {selected === null ? 'Choose one to go on. ' : ''}This picks the build&apos;s target.
       </Text>
       <Group justify="flex-end" gap="xs">
         <Button variant="secondary" size="sm" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" onClick={() => onConfirm(selected)}>
+        <Button
+          size="sm"
+          disabled={selected === null}
+          onClick={() => {
+            if (selected !== null) onConfirm(selected);
+          }}
+        >
           Use this firmware
         </Button>
       </Group>
