@@ -103,7 +103,16 @@ export interface RadioChannelDto {
    * DMR or analogue channel look NXDN-capable. Stock projections never set it (carried over).
    */
   clearNxdnBytes?: boolean;
+  /**
+   * AT-D890UV MM9PDY only, and only when the radio reports NXDN enabled: the digital protocol of
+   * this record, written as the dual-mode firmware's per-channel mode marker (`+0x7F`). Absent:
+   * no marker (`0`), so the firmware decides by the name suffix. Never set on analogue records.
+   */
+  digitalProtocol?: RadioDigitalProtocol;
 }
+
+/** Digital protocol of a dual-mode channel record. */
+export type RadioDigitalProtocol = 'dmr' | 'nxdn';
 
 /** NXDN rate: 6.25 kHz (NXDN48) or 12.5 kHz (NXDN96). */
 export type RadioNxdnRate = 'nxdn48' | 'nxdn96';

@@ -275,7 +275,7 @@ describe('AT-D890 MM9PDY NXDN lists projection (#255)', () => {
     expect(byName.get('twin-ch')!.nxdn!.txTargetIndex).toBe(0);
   });
 
-  it('the stock and the NXDN-off projections are identical to the base for a DMR-only build', () => {
+  it('NXDN on differs from NXDN off for a DMR-only build only by the DMR mode marker', () => {
     const dmrLib = libraryOf({
       channels: [dmrCh],
       talkGroups: [tgDmr],
@@ -284,7 +284,14 @@ describe('AT-D890 MM9PDY NXDN lists projection (#255)', () => {
     });
     const off = project('radio-io-at-d890uv-mm9pdy', dmrLib, false);
     const on = project('radio-io-at-d890uv-mm9pdy', dmrLib, true);
-    expect(on.channels).toEqual(off.channels);
+    // The dual-mode firmware's per-channel marker (#2092) is the one difference.
+    for (const ch of on.channels) expect(ch.digitalProtocol).toBe('dmr');
+    const unmarked = on.channels.map((ch) => {
+      const copy = { ...ch };
+      delete copy.digitalProtocol;
+      return copy;
+    });
+    expect(unmarked).toEqual(off.channels);
     expect({ ...on.organisation }).toEqual({ ...off.organisation });
     expect(on.warnings).toEqual(off.warnings);
   });

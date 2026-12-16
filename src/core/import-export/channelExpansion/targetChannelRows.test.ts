@@ -151,13 +151,13 @@ describe('AT-D890UV stock (FM+DMR mixed; talk-group copies digital-first)', () =
 });
 
 describe('AT-D890UV MM9PDY (DMR and NXDN never share a record)', () => {
-  it('splits DMR+NXDN into -D and -NX, each carrying FM when the channel has it', () => {
+  it('splits DMR+NXDN into -D and -NX; FM stays with -D, NXDN is alone (#2092)', () => {
     const rows = rowsFor('anytone-at-d890uv-mm9pdy', { nxdn: true });
     expect(forChannel(rows, 'DmrNx').map((row) => row.wireName)).toEqual(['DmrNx-D', 'DmrNx-NX']);
     const hotspot = forChannel(rows, 'Hotspot');
     expect(hotspot.map((row) => row.wireName)).toEqual(['Hotspot-D', 'Hotspot-NX']);
     expect(modesOf(hotspot[0]!)).toEqual(['fm', 'dmr']);
-    expect(modesOf(hotspot[1]!)).toEqual(['fm', 'nxdn']);
+    expect(modesOf(hotspot[1]!)).toEqual(['nxdn']);
     const dmrNx = forChannel(rows, 'DmrNx');
     expect(modesOf(dmrNx[0]!)).toEqual(['dmr']);
     expect(modesOf(dmrNx[1]!)).toEqual(['nxdn']);
