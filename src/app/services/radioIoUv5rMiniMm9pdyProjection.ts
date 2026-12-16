@@ -73,7 +73,7 @@ export function projectUv5rMiniMm9pdy(input: Uv5rMiniMm9pdyProjectionInput): {
     const dropped = zones.length - ZONE_MAX;
     pushGeneralWarning(
       warnings,
-      `${dropped} zones were not written: the UV-5R Mini MM9PDY firmware holds ${ZONE_MAX}.`,
+      `${dropped} zones were not written: the UV-5R Mini zone table (MM9PDY and Open-UV5R-Mini) holds ${ZONE_MAX}.`,
     );
     zones.length = ZONE_MAX;
   }

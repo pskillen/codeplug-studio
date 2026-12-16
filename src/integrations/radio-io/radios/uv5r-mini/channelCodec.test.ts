@@ -152,3 +152,57 @@ describe('channelCodec record', () => {
     expect(encoded[15]! & UV5R_MINI_SCAN_BIT).toBe(0);
   });
 });
+
+/**
+ * Open-UV5R-Mini cross-check (`src/store/channels.h`, its web CPS `cps.js` decodeChannel / encodeChannel at ae447df):
+ * bytes 16-19 hold Open's per-channel extras only when byte 19 is `0x5A ^ (b16 + b17 + b18)`. Studio does not model
+ * them: an unchanged channel keeps them as read, a new or edited one gets none (AUTO, the side's step and squelch).
+ */
+describe('UV-5R Mini channel record against Open-UV5R-Mini', () => {
+  const openHasExt = (rec: Uint8Array) =>
+    ((0x5a ^ ((rec[16]! + rec[17]! + rec[18]!) & 0xff)) & 0xff) === rec[19];
+
+  it('a new record carries no extras, and the fields Open reads sit where it reads them', () => {
+    const rec = encodeChannelRecord(
+      sampleDto({
+        wireName: 'GB3XX',
+        rxHz: 145_725_000,
+        txHz: 145_125_000,
+        rxTone: { kind: 'ctcss', hz: 88.5 },
+        txTone: { kind: 'dcs', code: 23, polarity: 'I' },
+        powerPercent: 20,
+        bandwidth: 'NFM',
+        scanAdd: true,
+      }),
+    );
+    expect(openHasExt(rec)).toBe(false);
+    expect([...rec.subarray(0, 4)]).toEqual([0x00, 0x25, 0x57, 0x14]);
+    expect([...rec.subarray(4, 8)]).toEqual([0x00, 0x25, 0x51, 0x14]);
+    expect(rec[8]! | (rec[9]! << 8)).toBe(885);
+    expect(rec[10]! | (rec[11]! << 8)).toBe(106);
+    expect(rec[13]! & 3).toBe(0);
+    expect(rec[14]! & 3).not.toBe(0);
+    expect(rec[15]! & 0x44).toBe(0x44);
+    expect(String.fromCharCode(...rec.subarray(20, 25))).toBe('GB3XX');
+    expect([...rec.subarray(25, 32)].every((b) => b === 0)).toBe(true);
+  });
+
+  it('an unchanged channel keeps its extras as read; an edited one drops them', () => {
+    const prior = encodeChannelRecord(sampleDto());
+    prior.set([3, 0x31, 5], 16);
+    prior[19] = (0x5a ^ ((3 + 0x31 + 5) & 0xff)) & 0xff;
+    const image = createBlankSyntheticImage();
+    image.set(prior, 0);
+    encodeChannelsIntoImage(image, [sampleDto()]);
+    expect(openHasExt(image.subarray(0, 32))).toBe(true);
+    expect([...image.subarray(16, 20)]).toEqual([...prior.subarray(16, 20)]);
+    image.set(prior, 0);
+    encodeChannelsIntoImage(image, [sampleDto({ wireName: 'EDITED' })]);
+    expect(openHasExt(image.subarray(0, 32))).toBe(false);
+  });
+
+  it('an empty slot is FF from byte 0, as Open treats it', () => {
+    const rec = encodeChannelRecord(sampleDto({ empty: true }));
+    expect(rec.every((b) => b === 0xff)).toBe(true);
+  });
+});

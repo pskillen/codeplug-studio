@@ -132,7 +132,13 @@ describe('UV-5R Mini MM9PDY projection', () => {
     const { zones, texts } = run(input);
     expect(zones).toHaveLength(24);
     expect(zones[23]?.wireName).toBe('Z23');
-    expect(texts.some((t) => t.includes('1 zones were not written'))).toBe(true);
+    expect(
+      texts.some((t) =>
+        t.includes(
+          '1 zones were not written: the UV-5R Mini zone table (MM9PDY and Open-UV5R-Mini) holds 24.',
+        ),
+      ),
+    ).toBe(true);
   });
 
   it('preserves a zone member order for the writer', () => {
@@ -296,6 +302,33 @@ describe('UV-5R Mini Open Write projection wiring', () => {
     expect([...open.projection.numbersBySourceChannelId]).toEqual([
       ...mm.projection.numbersBySourceChannelId,
     ]);
+  });
+});
+
+describe('UV-5R Mini Open zone names at the export boundary', () => {
+  it('shortens and folds zone names to 12 plain-ASCII characters before the encoder sees them', () => {
+    const library = lib(
+      [ch('a', 'Alpha', 145.5), ch('b', 'Bravo', 145.6)],
+      [
+        zone('z1', 'Repeaters in the north', ['a']),
+        zone('z2', 'Café ☎ Ünïcode', ['b']),
+        zone('z3', '   ', ['a', 'b']),
+      ],
+    );
+    const open = writeProjection(library, undefined, 'radio-io-uv5r-mini-open');
+    const names = open.intent!.zones.map((z) => z.name);
+    expect(names).toHaveLength(3);
+    for (const name of names) expect(name).toMatch(/^[\x20-\x7e]{1,12}$/);
+    const decoded = decodeUv5rMiniZoneTable(open.encoded!.sector);
+    expect('zones' in decoded && decoded.zones.map((z) => z.name)).toEqual(names);
+  });
+
+  it('the encoder refuses a name the boundary did not finish, so it is never sent', () => {
+    for (const name of ['Thirteen chars', 'Zoné', '']) {
+      expect(() => encodeUv5rMiniZoneTable({ zones: [{ name, slotIndexes: [0] }] })).toThrow(
+        /bad zone name/,
+      );
+    }
   });
 });
 

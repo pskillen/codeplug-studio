@@ -80,6 +80,27 @@ the same as a blank table on 1.0.24 and newer, so Studio cannot tell the release
 
 Code: `Uv5rMiniProtocol.extraUploadFrames` (`firstFrameRefusal`) and `download` in `uv5r-mini/protocol.ts`.
 
+## Records checked against Open
+
+Studio's channel record and MMZ1 encoder were checked field by field against Open's own reader and web CPS
+(`src/store/channels.h`, `src/store/zones.h`, `web/lib/cps.js`, release ae447df). Nothing Studio writes differs:
+
+| Field               | Open                                                                      | Studio                                                                                       |
+| ------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| RX / TX, bytes 0-7  | LE BCD, 10 Hz; TX `FF` × 4 receive only; TX 0 = simplex                   | Same                                                                                         |
+| Tones, bytes 8-11   | u16: 0 / `FFFF` none, 1-105 DCS N, 106-210 DCS I, 600-3000 CTCSS 0.1 Hz   | Same (same 105 codes, same order)                                                            |
+| Bytes 12-15         | signal, PTT ID & 3, power & 3 (non-zero low), `0x40` narrow, `0x04` scan  | Same; a new record writes signal 1, PTT ID off                                               |
+| Extras, bytes 16-19 | Open's own, valid only when byte 19 = `0x5A ^ (b16 + b17 + b18)`          | Kept as read on an unchanged channel; 0 (none) on a new or edited one                        |
+| Name, bytes 20-31   | Printable ASCII, ends at `00` or `FF`                                     | ASCII wire names, zero padded                                                                |
+| Empty slot          | Byte 0 `FF`                                                               | `FF` × 32                                                                                    |
+| MMZ1 header         | `MMZ1`, 1, count ≤ 24, flags 0 0, u16 999                                 | Same                                                                                         |
+| MMZ1 CRC            | CRC-16/XMODEM over header 0-61, then the counted names, then the bitmaps  | Same                                                                                         |
+| Zone names          | 12 printable ASCII, zero padded, in 16-byte records with a u16 count      | Same; the Write projection folds and shortens names first, and the encoder refuses any other |
+| Bitmaps             | 128 bytes, bit n & 7 of byte n >> 3; bits from 999 and bytes 125-127 zero | Same                                                                                         |
+
+Open does not read the MMZS scan-set block Studio also writes; it sits outside what Open checks. Reading back, Studio is
+more lenient than Open on a few bytes no Studio write produces (a CTCSS word over 3000, a TX that is not BCD).
+
 ## Bluetooth
 
 Open-UV5R-Mini programs over a Nordic UART link with passkey pairing, not the stock `FFE0` service. Open the radio's
