@@ -7,10 +7,13 @@ import { UV5RMINI_RADIO_REPORT_LINK } from '../radios/uv5r-mini/radioReportRead.
 import { UV5RMINI_FW_LINK } from '../radios/uv5r-mini/firmwareUpdate/constants.ts';
 
 describe('programming cable USB filters', () => {
-  it('lists CH340, FTDI FT232R and both Prolific PL2303 chips', () => {
+  it('lists CH340, the FTDI FT232R/FT232H/FT231X, CP210x and both Prolific PL2303 chips', () => {
     for (const f of [
       { usbVendorId: 0x1a86, usbProductId: 0x7523 },
       { usbVendorId: 0x0403, usbProductId: 0x6001 },
+      { usbVendorId: 0x0403, usbProductId: 0x6014 },
+      { usbVendorId: 0x0403, usbProductId: 0x6015 },
+      { usbVendorId: 0x10c4, usbProductId: 0xea60 },
       { usbVendorId: 0x067b, usbProductId: 0x2303 },
       { usbVendorId: 0x067b, usbProductId: 0x23a3 },
     ]) {

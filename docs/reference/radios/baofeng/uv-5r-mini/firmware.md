@@ -427,7 +427,7 @@ The image reads as the stock ("stock firmware v0.04 (NRFB)") with the stock's ve
 Hold PTT-A and `=`, then switch the radio on. Release the keys when the computer icon and `UPDATE...` appear. If the
 normal screen appears instead of `UPDATE...`, switch off at once and try again. The red LED may light during the update;
 that is normal while the screen shows `UPDATE...`, so leave the radio alone until Studio says it has finished. The update cable is the USB serial cable (CH340,
-USB id `1a86:7523`, FTDI FT232R `0403:6001` or Prolific PL2303; the port picker lists them all). Studio opens it at 9600 baud with DTR and RTS low after every open.
+USB id `1a86:7523`, FTDI FT232R `0403:6001`, FT232H `0403:6014`, FT231X `0403:6015`, Silicon Labs CP210x `10c4:ea60` or Prolific PL2303; the port picker lists them all). Studio opens it at 9600 baud with DTR and RTS low after every open.
 
 After an update that was cut, switch on with no keys: the screen stays dark and the radio's loader restarts from where
 it was. Studio continues that write when you press **Connect and flash** again.
