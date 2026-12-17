@@ -115,7 +115,7 @@ byte. Protocol notes: that project's `docs/reference/update-protocol.md`.
 
 | Setting  | Value                                                                                                                                                                                                |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cable    | CH340 (USB `1a86:7523`), FTDI FT232R (`0403:6001`), FT232H (`0403:6014`), FT231X (`0403:6015`), Silicon Labs CP210x (`10c4:ea60`) or Prolific PL2303 (`067b:2303`, `067b:23a3`)                                                                                                     |
+| Cable    | CH340 (USB `1a86:7523`), FTDI FT232R (`0403:6001`), FT232H (`0403:6014`), FT231X (`0403:6015`), Silicon Labs CP210x (`10c4:ea60`) or Prolific PL2303 (`067b:2303`, `067b:23a3`)                      |
 | Serial   | 115200 8N1, no flow control                                                                                                                                                                          |
 | Signals  | DTR and RTS raised (as the CPS does)                                                                                                                                                                 |
 | Picker   | Filtered to those cable chips (one list shared with the RT95 and UV-5R Mini). The filter identifies the cable, not whether the radio is in update mode: the cable enumerates with or without a radio |
