@@ -1,17 +1,18 @@
 import {
   grantUv5rMiniDebugPort,
   runUv5rMiniDebugFullRead,
+  uv5rMiniDebugCapturedVia,
 } from '@app/services/uv5rMiniDebugRead.ts';
 import {
   packRadioBackupZip,
   RADIO_BACKUP_FORMAT,
   RADIO_BACKUP_VERSION,
+  type RadioBackupCapturedVia,
 } from '@integrations/radio-io/backup/index.ts';
 import {
   UV5R_MINI_FULL_READ_SIZE,
   type Uv5rMiniFullRead,
 } from '@integrations/radio-io/radios/uv5r-mini/debugRead/index.ts';
-import { isCapacitorSerialSupported } from '@integrations/radio-io/transport/index.ts';
 import type { ProgressFn } from '@integrations/radio-io/types.ts';
 import { openDebugArchive, type DebugArchive } from './captureArchive.ts';
 
@@ -19,7 +20,7 @@ import { openDebugArchive, type DebugArchive } from './captureArchive.ts';
 export function archiveUv5rMiniRead(
   read: Uv5rMiniFullRead,
   capturedAt = new Date().toISOString(),
-  capturedVia: 'web-serial' | 'android-usb-serial' = 'web-serial',
+  capturedVia: RadioBackupCapturedVia = 'web-serial',
 ): DebugArchive {
   if (
     read.raw.length !== UV5R_MINI_FULL_READ_SIZE ||
@@ -66,10 +67,6 @@ export async function captureUv5rMini(opts?: {
     onProgress: opts?.onProgress,
   });
   const at = new Date();
-  const archive = archiveUv5rMiniRead(
-    read,
-    at.toISOString(),
-    isCapacitorSerialSupported() ? 'android-usb-serial' : 'web-serial',
-  );
+  const archive = archiveUv5rMiniRead(read, at.toISOString(), uv5rMiniDebugCapturedVia(port));
   return archive;
 }

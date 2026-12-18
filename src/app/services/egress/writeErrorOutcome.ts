@@ -1,5 +1,6 @@
 import {
   RadioInterlockError,
+  RadioTimeoutError,
   type RadioRetryAdvice,
   type RadioSentState,
 } from '@integrations/radio-io/kit/errors.ts';
@@ -17,6 +18,8 @@ export interface WriteErrorContext {
   profileId: string;
   /** Last stage label seen, when there was one. */
   stage?: string;
+  /** The link in use. `ble` swaps the cable wording for Bluetooth wording; unset is the cable. */
+  link?: 'serial' | 'ble';
   /** Studio build, for the debug text: pass __BUILD_VERSION__ and __BUILD_ENV__. */
   build?: { version: string; env: string };
 }
@@ -51,6 +54,9 @@ function errShape(err: unknown): ErrShape | null {
 }
 
 function cancelledMessage(ctx: WriteErrorContext, err: ErrShape | null): string {
+  if (ctx.link === 'ble' && err?.name === 'NotFoundError') {
+    return 'No radio chosen, so nothing happened.';
+  }
   if (ctx.phase === 'connect' && err?.name === 'NotFoundError') {
     return 'No port chosen, so nothing happened. Press Read & write to choose again.';
   }
@@ -85,7 +91,19 @@ function fallbackDebugText(err: unknown, ctx: WriteErrorContext, message: string
 
 export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteErrorOutcome {
   const e = errShape(err);
-  const message = e?.message ?? String(err);
+  let message = e?.message ?? String(err);
+  if (ctx.link === 'ble' && !ctx.transmitStarted) {
+    if (e?.name === 'RadioClosedError') {
+      message =
+        'The Bluetooth link dropped. Nothing was written. Move closer to the radio, keep this screen on, and try again.';
+    } else if (e?.name === 'RadioWrongIdentError' && e.cause instanceof RadioTimeoutError) {
+      // The ident went out and nothing answered: the handshake wraps the timeout and keeps it as the cause.
+      message =
+        "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.";
+    } else if (e?.name === 'RadioLinkAuthError') {
+      message = 'The radio wants pairing first.';
+    }
+  }
 
   if (ctx.userCancelled && ctx.transmitStarted) {
     return {
@@ -102,7 +120,8 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
     e?.name === 'WriteCancelledError' ||
     e?.name === 'RadioWriteCancelledError' ||
     e?.name === 'RestoreCancelledError';
-  const isPickerCancelled = ctx.phase === 'connect' && e?.name === 'NotFoundError';
+  const isPickerCancelled =
+    e?.name === 'NotFoundError' && (ctx.phase === 'connect' || ctx.link === 'ble');
   if ((!ctx.transmitStarted && (isCancelledName || ctx.userCancelled)) || isPickerCancelled) {
     return {
       kind: 'cancelled',

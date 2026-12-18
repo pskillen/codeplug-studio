@@ -1,10 +1,15 @@
 export {
   assertRadioSerialSupported,
   assertWebSerialSupported,
+  BLUETOOTH_OFF_MESSAGE,
+  getRadioBleUnsupportedMessage,
   getRadioSerialUnsupportedMessage,
   getWebSerialUnsupportedMessage,
+  isCapacitorBleSupported,
   isCapacitorSerialSupported,
+  isRadioBleSupported,
   isRadioSerialSupported,
+  isWebBluetoothSupported,
   isWebSerialSupported,
 } from './featureDetect.ts';
 export {
@@ -34,3 +39,4 @@ export {
   type UsbDeviceLike,
   type UsbSerialPluginLike,
 } from './capacitorSerialPipe.ts';
+export * from './ble/index.ts';

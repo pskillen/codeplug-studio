@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   RadioInterlockError,
+  RadioTimeoutError,
   RadioWrongIdentError,
   adviseRadioError,
 } from '@integrations/radio-io/kit/errors.ts';
+import { RadioClosedError, RadioLinkAuthError } from '@integrations/radio-io/kit/errors.ts';
 import { OpenGd77WriteNackError } from '@integrations/radio-io/radios/opengd77/writeErrors.ts';
 import {
   classifyWriteError,
@@ -98,6 +100,21 @@ describe('classifyWriteError', () => {
     expect(outcome.sent).toBe('may-hold-part');
   });
 
+  it('a Bluetooth ident timeout gets the Wireless Cps copy; serial keeps its message', () => {
+    const err = new RadioWrongIdentError('UV-5R Mini ident failed: Timeout', {
+      cause: new RadioTimeoutError('Timeout'),
+    });
+    const ble = classifyWriteError(err, ctx({ link: 'ble', phase: 'connect' }));
+    expect(ble.message).toBe(
+      "The radio didn't answer over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.",
+    );
+    expect(classifyWriteError(err, ctx({ phase: 'connect' })).message).toBe(
+      'UV-5R Mini ident failed: Timeout',
+    );
+    const plain = new RadioWrongIdentError('UV-5R Mini ident failed: nope');
+    expect(classifyWriteError(plain, ctx({ link: 'ble' })).message).toBe(plain.message);
+  });
+
   it('module debug text is kept', () => {
     const err = new RadioInterlockError('x');
     err.debugText = 'module trace';
@@ -170,5 +187,33 @@ describe('sentStateLabel', () => {
     expect(sentStateLabel('nothing-sent')).toBe('Nothing sent');
     expect(sentStateLabel('nothing-saved')).toBe('Nothing saved');
     expect(sentStateLabel('may-hold-part')).toBe('May hold part of the write');
+  });
+});
+
+describe('classifyWriteError over Bluetooth', () => {
+  it('a chooser cancel is cancelled with the no-radio wording, even in a read phase', () => {
+    const err = new Error('cancelled');
+    err.name = 'NotFoundError';
+    const outcome = classifyWriteError(err, ctx({ phase: 'read', link: 'ble' }));
+    expect(outcome.kind).toBe('cancelled');
+    expect(outcome.message).toBe('No radio chosen, so nothing happened.');
+    const serial = classifyWriteError(err, ctx({ phase: 'read' }));
+    expect(serial.kind).toBe('error');
+  });
+
+  it('a link drop before transmit explains what to do', () => {
+    const outcome = classifyWriteError(new RadioClosedError(), ctx({ link: 'ble' }));
+    expect(outcome.kind).toBe('error');
+    expect(outcome.message).toBe(
+      'The Bluetooth link dropped. Nothing was written. Move closer to the radio, keep this screen on, and try again.',
+    );
+    const serial = classifyWriteError(new RadioClosedError(), ctx());
+    expect(serial.message).toBe('Serial pipe closed unexpectedly.');
+  });
+
+  it('a pairing refusal says the radio wants pairing first', () => {
+    const outcome = classifyWriteError(new RadioLinkAuthError(), ctx({ link: 'ble' }));
+    expect(outcome.message).toBe('The radio wants pairing first.');
+    expect(outcome.code).toBe('linkAuth');
   });
 });

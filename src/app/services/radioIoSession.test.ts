@@ -63,7 +63,6 @@ function miniDescriptor(radio: CloneImageRadio): RadioDescriptor {
   return {
     modelIds: ['UV5R-Mini'],
     label: 'Mini',
-    supportsBle: false,
     protocolFactory: () => radio,
     capabilities: {
       maxChannels: 999,
@@ -312,7 +311,6 @@ describe('radioIoSession helpers', () => {
       {
         modelIds: ['UV5R-Mini'],
         label: 'Mini',
-        supportsBle: false,
         protocolFactory: () => ({
           connect: async () => {
             throw new radioIo.RadioTimeoutError('ident timeout');
@@ -383,7 +381,6 @@ describe('radioIoSession helpers', () => {
       {
         modelIds: ['UV5R-Mini'],
         label: 'Mini',
-        supportsBle: false,
         protocolFactory: () => ({
           connect,
           disconnect: vi.fn(),
@@ -441,7 +438,6 @@ describe('radioIoSession helpers', () => {
       {
         modelIds: ['UV5R-Mini'],
         label: 'Mini',
-        supportsBle: false,
         protocolFactory: () => ({
           connect: async () => {
             throw new radioIo.RadioTimeoutError('ident timeout');
@@ -504,7 +500,6 @@ describe('radioIoSession helpers', () => {
       {
         modelIds: ['UV5R-Mini'],
         label: 'Mini',
-        supportsBle: false,
         protocolFactory: () => ({
           connect,
           disconnect: vi.fn(),

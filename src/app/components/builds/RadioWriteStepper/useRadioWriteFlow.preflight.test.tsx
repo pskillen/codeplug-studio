@@ -18,7 +18,6 @@ function descriptorWithPreflight(result: RadioPreflightResult): RadioDescriptor 
   return {
     label: 'Test',
     modelIds: ['T'],
-    supportsBle: false,
     protocolFactory: () => {
       throw new Error('not used');
     },
@@ -27,7 +26,6 @@ function descriptorWithPreflight(result: RadioPreflightResult): RadioDescriptor 
       supportsZones: false,
       supportsScanLists: false,
       analogOnly: false,
-      supportsBle: false,
       supportsBulkRead: false,
     },
     attributionIds: [],

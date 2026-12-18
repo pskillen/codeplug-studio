@@ -32,11 +32,16 @@ when the page opened so a running flash is never cut off. On prod, turning it of
 
 ## What it unlocks on prod
 
-| Feature                     | Prod-hidden by                                                      | Gate resolver              |
-| --------------------------- | ------------------------------------------------------------------- | -------------------------- |
-| Debug pages (`/debug/*`)    | always (routes, the avatar menu's Debug item, Tools' Debug section) | `resolveDebugPagesGate`    |
-| Firmware flashing per radio | `prodFlashDisabled` on the radio's `FirmwareUpdaterDescriptor`      | `resolveFirmwareFlashGate` |
-| Codeplug Write and Restore  | `prodWriteDisabled` on a radio-io descriptor or compatible profile  | `resolveRadioWriteGate`    |
+| Feature                     | Prod-hidden by                                                      | Gate resolver               |
+| --------------------------- | ------------------------------------------------------------------- | --------------------------- |
+| Debug pages (`/debug/*`)    | always (routes, the avatar menu's Debug item, Tools' Debug section) | `resolveDebugPagesGate`     |
+| Firmware flashing per radio | `prodFlashDisabled` on the radio's `FirmwareUpdaterDescriptor`      | `resolveFirmwareFlashGate`  |
+| Codeplug Write and Restore  | `prodWriteDisabled` on a radio-io descriptor or compatible profile  | `resolveRadioWriteGate`     |
+| Bluetooth radio links       | `prodDisabled` on every `BleLinkSpec` of the radio                  | `resolveRadioBleChoiceGate` |
+
+Bluetooth radio links (the Cable / Bluetooth choice on Backup and Start from my radio) are prod-hidden until each
+radio's link has been bench-tested; developer mode shows them on prod, and the other builds (next, dev, staging) show
+them already. There is no native-app exemption.
 
 Nothing else changes for anyone who never taps.
 
