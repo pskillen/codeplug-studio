@@ -55,6 +55,7 @@ import {
   DMR_ID_DATABASE_IMAGE_END,
   DMR_ID_DATABASE_RECORD_BYTES,
   dmrIdDatabaseArea2Blocks,
+  dmrIdDatabaseLayoutRecords,
 } from './idDatabase.ts';
 import {
   DM1701_RADIOFOUNDRY_CABLE_BOARD,
@@ -1440,6 +1441,10 @@ describe('Anytone AT-D890UV (RadioFoundry) cable board', () => {
     expect(isRadioFoundryCableRadio(AT_D890UV_RADIOFOUNDRY_DESCRIPTOR.protocolFactory())).toBe(
       true,
     );
+  });
+
+  it('pins the ID database cap to the layout up to the image end', () => {
+    expect(dmrIdDatabaseLayoutRecords(board.limits.IMAGE_END)).toBe(board.limits.ID_DATABASE_MAX);
   });
 
   it('plans area-2 blocks only below the image end', () => {

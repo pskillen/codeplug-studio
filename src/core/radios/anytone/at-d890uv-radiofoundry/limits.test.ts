@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { getRadioRfCapabilities } from '@core/radio-targets/rfCapabilities.ts';
-import { dmrIdDatabaseLayoutRecords } from '@integrations/radio-io/radios/radiofoundry/idDatabase.ts';
 import { AT_D890UV_RADIOFOUNDRY_BOARD } from './limits.ts';
 
 describe('AT_D890UV_RADIOFOUNDRY_BOARD', () => {
@@ -19,12 +18,6 @@ describe('AT_D890UV_RADIOFOUNDRY_BOARD', () => {
     expect(AT_D890UV_RADIOFOUNDRY_BOARD.ID_DATABASE_MAX).toBe(952_698);
     expect(AT_D890UV_RADIOFOUNDRY_BOARD.PHYSICAL_CODEPLUG_BASE).toBe(0);
     expect(AT_D890UV_RADIOFOUNDRY_BOARD.IMAGE_END).toBe(0x192_0000);
-  });
-
-  it('pins the ID database cap to the layout', () => {
-    expect(dmrIdDatabaseLayoutRecords(AT_D890UV_RADIOFOUNDRY_BOARD.IMAGE_END)).toBe(
-      AT_D890UV_RADIOFOUNDRY_BOARD.ID_DATABASE_MAX,
-    );
   });
 
   it('gives the RF row the board bands', () => {
