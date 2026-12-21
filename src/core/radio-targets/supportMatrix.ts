@@ -114,6 +114,7 @@ export const SUPPORT_MODE_ORDER: readonly ChannelMode[] = [
   'ysf',
   'p25',
   'nxdn',
+  'dpmr',
   'm17',
   'tetra',
 ];

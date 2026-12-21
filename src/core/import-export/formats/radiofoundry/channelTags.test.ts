@@ -91,7 +91,8 @@ describe('readChannelTagHeaders', () => {
 describe('radioFoundryChannelKindLabel', () => {
   it('names merged kinds and flags unknown ones', () => {
     expect(radioFoundryChannelKindLabel(2)).toBe('P25 conventional');
-    expect(radioFoundryChannelKindLabel(7)).toBe('kind 7 (not known to Studio)');
+    expect(radioFoundryChannelKindLabel(7)).toBe('dPMR peer to peer');
+    expect(radioFoundryChannelKindLabel(8)).toBe('kind 8 (not known to Studio)');
   });
 });
 

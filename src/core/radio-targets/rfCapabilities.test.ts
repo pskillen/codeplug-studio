@@ -16,10 +16,10 @@ describe('getRadioRfCapabilities', () => {
   it('keeps the DM-32UV RadioFoundry RF row', () => {
     expect(getRadioRfCapabilities('baofeng-dm32uv-radiofoundry')).toEqual({
       radioTargetId: 'baofeng-dm32uv-radiofoundry',
-      supportedModes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'],
+      supportedModes: ['fm', 'dmr', 'm17', 'nxdn', 'p25', 'dpmr'],
       frequencyRanges: [
-        { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'] },
-        { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'] },
+        { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25', 'dpmr'] },
+        { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25', 'dpmr'] },
       ],
     });
   });

@@ -13,6 +13,7 @@ export const RADIOFOUNDRY_CHANNEL_KIND_LABELS: Readonly<Record<number, string>> 
   4: 'NXDN conventional',
   5: 'Conventional DMR AES-256',
   6: 'M17 conventional',
+  7: 'dPMR peer to peer',
 };
 
 export const RADIOFOUNDRY_KIND_AES = 5;
