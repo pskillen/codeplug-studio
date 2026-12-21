@@ -18,6 +18,7 @@ import type {
   ChannelModeProfileDMR,
   ChannelModeProfileM17,
   ChannelModeProfileNxdn,
+  ChannelModeProfileDpmr,
   ChannelModeProfileP25,
   NumericOwnDigitalId,
   OwnDigitalId,
@@ -62,6 +63,14 @@ import {
   isNxdnRan,
   isNxdnUnitId,
 } from './nxdn.ts';
+import {
+  RADIOFOUNDRY_KIND_DPMR,
+  dpmrBlockAddress,
+  encodeDpmrChannelBlock,
+  isDpmrChannelCode,
+  isDpmrCommonId,
+} from './dpmr.ts';
+import { isDpmrOwnNumber } from '@core/domain/dpmrAddress.ts';
 import {
   P25_RADIO_WIDE_KEY,
   RADIOFOUNDRY_KIND_P25,
@@ -148,6 +157,7 @@ export interface RadioFoundryModeSettingsIntent {
   hasM17: boolean;
   hasNxdn: boolean;
   hasP25: boolean;
+  hasDpmr?: boolean;
 }
 
 export interface RadioFoundryImage {
@@ -166,10 +176,17 @@ export interface RadioFoundryImage {
   m17ContactCount: number;
 }
 
-type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn' | 'p25';
+type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn' | 'p25' | 'dpmr';
 
 function asKeptMode(mode: string): KeptMode | null {
-  if (mode === 'fm' || mode === 'dmr' || mode === 'm17' || mode === 'nxdn' || mode === 'p25')
+  if (
+    mode === 'fm' ||
+    mode === 'dmr' ||
+    mode === 'm17' ||
+    mode === 'nxdn' ||
+    mode === 'p25' ||
+    mode === 'dpmr'
+  )
     return mode;
   return null;
 }
@@ -414,12 +431,14 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
   if (supported.length === 1) return supported[0]!;
   // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN, P25.
   const primary = channel.primaryMode ? asKeptMode(channel.primaryMode) : null;
-  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn', 'p25'];
+  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn', 'p25', 'dpmr'];
   const kept =
     primary && supported.includes(primary)
       ? primary
       : order.find((mode) => supported.includes(mode))!;
-  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN', p25: 'P25' }[kept];
+  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN', p25: 'P25', dpmr: 'dPMR' }[
+    kept
+  ];
   pushGeneralInfoWarning(warnings, `Channel "${label}" has more than one mode; kept ${keptLabel}.`);
   return kept;
 }
@@ -480,7 +499,8 @@ function writeChannelRecord(
   record[0x23] = 0xff;
   record[0x26] = 0;
   record[0x27] = 0x00;
-  record[0x28] = mode === 'm17' || mode === 'nxdn' || mode === 'p25' ? 0x00 : 0x16;
+  record[0x28] =
+    mode === 'm17' || mode === 'nxdn' || mode === 'p25' || mode === 'dpmr' ? 0x00 : 0x16;
   record[0x29] = 0x00;
   record[0x33] = 0;
   record[0x37] = 0;
@@ -558,6 +578,71 @@ function writeChannelRecord(
       }),
     );
   }
+  if (mode === 'dpmr' && profile?.mode === 'dpmr') {
+    writeM17StandIn(record);
+    modeTags.set(
+      channel.number,
+      writeRadioFoundryChannelTag({
+        kind: RADIOFOUNDRY_KIND_DPMR,
+        system: null,
+        storedName: record.subarray(0, 16),
+        txAllowed:
+          resolveEffectiveForbidTransmit(entity, options?.channelBehaviourContext) !== 'forbid',
+        block: dpmrParameterBlock(profile, label, warnings),
+      }),
+    );
+  }
+}
+
+/** The dPMR block (dpmr-codeplug.md 2). A value the codeplug cannot hold is written as not set. */
+function dpmrParameterBlock(
+  profile: ChannelModeProfileDpmr,
+  label: string,
+  warnings: ExportWarning[],
+): Uint8Array {
+  const configured = profile.addressing === 'configured';
+  let channelCode = profile.channelCode;
+  if (channelCode != null && !isDpmrChannelCode(channelCode)) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" channel code ${channelCode} is outside 0-63, so the code follows the frequency.`,
+    );
+    channelCode = null;
+  }
+  let commonId = profile.commonId ?? 1;
+  if (!isDpmrCommonId(commonId)) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" Common ID ${commonId} is outside 1-254 and 255, so it was written as 1.`,
+    );
+    commonId = 1;
+  }
+  let calledAddress = dpmrBlockAddress(profile.calledId);
+  if (calledAddress == null) {
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" called ID "${profile.calledId}" is not a dPMR number, so the channel calls every station.`,
+    );
+    calledAddress = 0;
+  }
+  let ownAddress = 0;
+  if (profile.ownId != null) {
+    const address = isDpmrOwnNumber(profile.ownId) ? dpmrBlockAddress(profile.ownId) : null;
+    if (address == null) {
+      pushGeneralWarning(
+        warnings,
+        `Channel "${label}" own ID "${profile.ownId}" is not a dPMR own ID, so it uses the radio-wide one.`,
+      );
+    } else ownAddress = address;
+  }
+  return encodeDpmrChannelBlock({
+    addressing: configured ? 'configured' : 'initial',
+    channelCode,
+    commonId,
+    calledAddress,
+    ownAddress,
+    squelch: profile.squelchMode === 'all' ? 'all' : 'address',
+  });
 }
 
 /**
@@ -795,6 +880,7 @@ function modeSettingsIntent(
     hasM17: kinds.has(RADIOFOUNDRY_KIND_M17),
     hasNxdn: kinds.has(RADIOFOUNDRY_KIND_NXDN),
     hasP25: kinds.has(RADIOFOUNDRY_KIND_P25),
+    hasDpmr: kinds.has(RADIOFOUNDRY_KIND_DPMR),
   };
   if (intent.hasM17) m17RadioWide(image, ids, intent, warnings);
   if (intent.hasNxdn) nxdnRadioWide(ids, intent, warnings);
@@ -892,10 +978,16 @@ export const RADIOFOUNDRY_NXDN_FIRMWARE_NOTE =
 
 export const RADIOFOUNDRY_P25_FIRMWARE_NOTE =
   'P25 runs only on a firmware build that includes P25. On any other, a P25 channel tunes and stays silent.';
+export const RADIOFOUNDRY_DPMR_FIRMWARE_NOTE =
+  'dPMR runs only on a firmware build that includes dPMR. On any other, a dPMR channel tunes and stays silent.';
+
 function modeRecordsLabel(intent: RadioFoundryModeSettingsIntent): string {
-  const names = [intent.hasM17 && 'M17', intent.hasNxdn && 'NXDN', intent.hasP25 && 'P25'].filter(
-    Boolean,
-  );
+  const names = [
+    intent.hasM17 && 'M17',
+    intent.hasNxdn && 'NXDN',
+    intent.hasP25 && 'P25',
+    intent.hasDpmr && 'dPMR',
+  ].filter(Boolean);
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
@@ -932,6 +1024,7 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
     ...(image.modeSettings.hasM17 ? [RADIOFOUNDRY_M17_FIRMWARE_NOTE] : []),
     ...(image.modeSettings.hasNxdn ? [RADIOFOUNDRY_NXDN_FIRMWARE_NOTE] : []),
     ...(image.modeSettings.hasP25 ? [RADIOFOUNDRY_P25_FIRMWARE_NOTE] : []),
+    ...(image.modeSettings.hasDpmr ? [RADIOFOUNDRY_DPMR_FIRMWARE_NOTE] : []),
   ];
   const encoded = encodeRadioFoundrySettingsSector(entries);
   if (!encoded.ok) {

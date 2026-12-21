@@ -10,10 +10,10 @@ A firmware build without P25 parks conventional P25 channels. They tune, stay si
 
 ### Frequency ranges (Studio eligibility)
 
-| Band (MHz) | Modes                   | TX  |
-| ---------- | ----------------------- | --- |
-| 136–174    | FM, DMR, M17, NXDN, P25 | Yes |
-| 400–480    | FM, DMR, M17, NXDN, P25 | Yes |
+| Band (MHz) | Modes                         | TX  |
+| ---------- | ----------------------------- | --- |
+| 136–174    | FM, DMR, M17, NXDN, P25, dPMR | Yes |
+| 400–480    | FM, DMR, M17, NXDN, P25, dPMR | Yes |
 
 Source: [limits.md](limits.md).
 

@@ -22,10 +22,10 @@ describe('AT_D890UV_RADIOFOUNDRY_BOARD', () => {
 
   it('gives the RF row the board bands', () => {
     const caps = getRadioRfCapabilities('anytone-at-d890uv-radiofoundry');
-    expect(caps?.supportedModes).toEqual(['fm', 'dmr', 'm17', 'nxdn', 'p25']);
+    expect(caps?.supportedModes).toEqual(['fm', 'dmr', 'm17', 'nxdn', 'p25', 'dpmr']);
     expect(caps?.frequencyRanges).toEqual([
-      { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'] },
-      { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25'] },
+      { minMhz: 136, maxMhz: 174, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25', 'dpmr'] },
+      { minMhz: 400, maxMhz: 480, modes: ['fm', 'dmr', 'm17', 'nxdn', 'p25', 'dpmr'] },
     ]);
   });
 });

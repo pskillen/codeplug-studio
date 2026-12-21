@@ -21,6 +21,7 @@ import type {
   ChannelModeProfileDMR,
   ChannelModeProfileM17,
   ChannelModeProfileNxdn,
+  ChannelModeProfileDpmr,
   ChannelModeProfileP25,
   DigitalContact,
   OwnDigitalId,
@@ -74,6 +75,8 @@ import {
   decodeNxdnUnitIdRecord,
   isNxdnUnitId,
 } from './nxdn.ts';
+import { isDpmrOwnNumber } from '@core/domain/dpmrAddress.ts';
+import { RADIOFOUNDRY_KIND_DPMR, decodeDpmrChannelBlock, dpmrBlockDialed } from './dpmr.ts';
 import {
   P25_RADIO_WIDE_KEY,
   RADIOFOUNDRY_KIND_P25,
@@ -583,6 +586,10 @@ function reportSettingsArea(
       nxdn.push({ tag, record: imported.record });
       continue;
     }
+    if (tag.kind === RADIOFOUNDRY_KIND_DPMR && !tag.baseStandsAlone) {
+      applyLiveDpmr(area, tag, rows, byNumber, warnings);
+      continue;
+    }
     if (tag.kind === RADIOFOUNDRY_KIND_P25 && !tag.baseStandsAlone) {
       p25.push({ tag, record: imported.record });
       continue;
@@ -854,6 +861,46 @@ function applyLiveP25(
     channel.modeProfiles = [profile];
     channel.primaryMode = 'p25';
   }
+}
+
+/**
+ * dPMR channels (kind 7, dpmr-codeplug.md 2). The base record is the stand-in and carries nothing
+ * of the call, so the profile is the block alone. An address that is no dialed number cannot be
+ * held, so it reads as not set, with a note.
+ */
+function applyLiveDpmr(
+  area: SettingsArea,
+  tag: ChannelTagHeader,
+  rows: Channel[],
+  byNumber: Map<number, string>,
+  warnings: string[],
+): void {
+  const channel = rows.find((row) => row.id === byNumber.get(tag.channelNumber));
+  const value = firstSettingsEntry(area, CHANNEL_TAG_KEY_FIRST + tag.channelNumber - 1)?.value;
+  if (!channel || !value) return;
+  const block = decodeDpmrChannelBlock(value.subarray(5));
+  const configured = block.addressing === 'configured';
+  const dialed = (address: number, which: string, own: boolean): string | null => {
+    if (address === 0) return null;
+    const text = dpmrBlockDialed(address);
+    if (text != null && (!own || isDpmrOwnNumber(text))) return text;
+    warnings.push(
+      `Channel ${tag.channelNumber} "${channel.name}" has a dPMR ${which} (${address.toString(16).toUpperCase()}) that is not a dialed number. Studio reads it as not set.`,
+    );
+    return null;
+  };
+  const profile: ChannelModeProfileDpmr = {
+    mode: 'dpmr',
+    addressing: configured ? 'configured' : null,
+    channelCode: block.channelCode,
+    commonId: !configured && block.commonId !== 1 ? block.commonId : null,
+    calledId: configured ? dialed(block.calledAddress, 'called ID', false) : null,
+    ownId: configured ? dialed(block.ownAddress, 'own ID', true) : null,
+    squelchMode: block.squelch === 'all' ? 'all' : null,
+  };
+  channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+  channel.modeProfiles = [profile];
+  channel.primaryMode = 'dpmr';
 }
 
 function applyM17Callsign(
