@@ -35,6 +35,7 @@ What differs between boards lives in one module per board (`RadioFoundryBoardLim
 - Retevis RT84: [limits.md](../retevis/rt84-radiofoundry/limits.md)
 - TYT MD-9600: [limits.md](../tyt/md-9600-radiofoundry/limits.md)
 - Retevis RT90: [limits.md](../retevis/rt90-radiofoundry/limits.md)
+- Anytone AT-D890UV (write only): [limits.md](../anytone/at-d890uv-radiofoundry/limits.md)
 
 Firmware version and board names: [firmware.md](firmware.md). What a cable write sends and refuses: [cable-write.md](cable-write.md).
 
