@@ -86,8 +86,6 @@ export const AT_D890UV_RADIOFOUNDRY_CABLE_BOARD: RadioFoundryCableBoard = {
   limits: AT_D890UV_RADIOFOUNDRY_BOARD,
   versionBoardNames: ['AT-D890UV', 'd890uv'],
   group: 'Anytone',
-  /** Hidden on production until a bench write on RadioFoundry. */
-  prodWriteDisabled: true,
 };
 
 export const MD9600_RADIOFOUNDRY_CABLE_BOARD: RadioFoundryCableBoard = {

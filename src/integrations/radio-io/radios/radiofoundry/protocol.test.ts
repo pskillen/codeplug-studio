@@ -1437,7 +1437,7 @@ describe('Anytone AT-D890UV (RadioFoundry) cable board', () => {
     ]);
     expect(AT_D890UV_RADIOFOUNDRY_DESCRIPTOR.group).toBe('Anytone');
     expect(AT_D890UV_RADIOFOUNDRY_DESCRIPTOR.baudRate).toBe(115200);
-    expect(AT_D890UV_RADIOFOUNDRY_DESCRIPTOR.prodWriteDisabled).toBe(true);
+    expect(AT_D890UV_RADIOFOUNDRY_DESCRIPTOR.prodWriteDisabled).toBeUndefined();
     expect(isRadioFoundryCableRadio(AT_D890UV_RADIOFOUNDRY_DESCRIPTOR.protocolFactory())).toBe(
       true,
     );

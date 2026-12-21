@@ -1,6 +1,6 @@
 # AT-D890UV (RadioFoundry) — programming cable
 
-Egress `radio-io-at-d890uv-radiofoundry` on `anytone-at-d890uv-radiofoundry`. Write only. Write hidden on production until bench-written.
+Egress `radio-io-at-d890uv-radiofoundry` on `anytone-at-d890uv-radiofoundry`. Write only. Bench-written on 2026-12-21; Write is available on production.
 
 ## Not the stock D890
 
