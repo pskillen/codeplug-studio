@@ -36,6 +36,8 @@ export function modeExportNameSuffix(mode: ChannelMode): string {
       return '-P25';
     case 'nxdn':
       return '-NX';
+    case 'dpmr':
+      return '-DP';
     case 'm17':
       return '-M17';
     case 'tetra':

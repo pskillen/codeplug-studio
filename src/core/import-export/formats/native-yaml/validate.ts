@@ -347,6 +347,28 @@ function parseModeProfile(
           : { destinationRef: parseEntityRef(record.destinationRef, `${label}.destinationRef`) }),
       };
     }
+    case 'dpmr':
+      return normalizeModeProfile({
+        mode,
+        addressing:
+          record.addressing == null
+            ? null
+            : parseEnumField(record.addressing, `modeProfiles[${index}].addressing`, [
+                'initial',
+                'configured',
+              ] as const),
+        channelCode: expectNullableNumber(record.channelCode, `modeProfiles[${index}].channelCode`),
+        commonId: expectNullableNumber(record.commonId, `modeProfiles[${index}].commonId`),
+        calledId: expectNullableString(record.calledId, `modeProfiles[${index}].calledId`),
+        ownId: expectNullableString(record.ownId, `modeProfiles[${index}].ownId`),
+        squelchMode:
+          record.squelchMode == null
+            ? null
+            : parseEnumField(record.squelchMode, `modeProfiles[${index}].squelchMode`, [
+                'address',
+                'all',
+              ] as const),
+      });
     case 'p25':
       return normalizeModeProfile({
         mode,
@@ -1954,6 +1976,7 @@ export function validateDocument(raw: unknown): ValidateDocumentResult {
   const studioSchemaVersion = document.studioSchemaVersion;
   if (
     studioSchemaVersion !== STUDIO_SCHEMA_VERSION &&
+    studioSchemaVersion !== 33 &&
     studioSchemaVersion !== 32 &&
     studioSchemaVersion !== 31 &&
     studioSchemaVersion !== 30 &&
@@ -1986,7 +2009,7 @@ export function validateDocument(raw: unknown): ValidateDocumentResult {
     studioSchemaVersion !== 2
   ) {
     throw new NativeYamlImportError(
-      `Unsupported studioSchemaVersion: ${String(studioSchemaVersion)} (expected ${STUDIO_SCHEMA_VERSION}, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 10, 9, 8, 7, 6, 5, 4, 3, or 2)`,
+      `Unsupported studioSchemaVersion: ${String(studioSchemaVersion)} (expected ${STUDIO_SCHEMA_VERSION}, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 10, 9, 8, 7, 6, 5, 4, 3, or 2)`,
     );
   }
 

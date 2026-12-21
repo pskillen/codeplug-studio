@@ -12,7 +12,8 @@ export interface GeoPoint {
 
 export type SsbSideband = 'usb' | 'lsb';
 export type AnalogChannelMode = 'fm' | 'am' | 'ssb';
-export type DigitalChannelMode = 'dmr' | 'dstar' | 'ysf' | 'p25' | 'nxdn' | 'm17' | 'tetra';
+export type DigitalChannelMode =
+  'dmr' | 'dstar' | 'ysf' | 'p25' | 'nxdn' | 'dpmr' | 'm17' | 'tetra';
 export type ChannelMode = AnalogChannelMode | DigitalChannelMode;
 
 export type ChannelTone = 'none' | string;
