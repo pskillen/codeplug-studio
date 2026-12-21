@@ -41,7 +41,15 @@ export function resolveRadioWriteGate(
 export const RADIO_WRITE_PROD_DISABLED_MESSAGE =
   'Direct serial Write to this radio is disabled on the production site. Use the radio target file export route instead.';
 
+/** Write-only profiles have no file export route to point at. */
+export const RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY =
+  'Direct serial Write to this radio is disabled on the production site.';
+
+const WRITE_ONLY_PROFILE_IDS: ReadonlySet<string> = new Set(['radio-io-at-d890uv-radiofoundry']);
+
 export function resolveRadioWriteProdDisabledMessage(profileId?: string): string {
-  void profileId;
+  if (profileId !== undefined && WRITE_ONLY_PROFILE_IDS.has(profileId)) {
+    return RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY;
+  }
   return RADIO_WRITE_PROD_DISABLED_MESSAGE;
 }

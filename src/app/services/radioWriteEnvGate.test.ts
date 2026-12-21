@@ -129,6 +129,12 @@ describe('radioWriteEnvGate', () => {
     );
   });
 
+  it('omits the file export advice for the write-only D890 RadioFoundry profile', () => {
+    const msg = resolveRadioWriteProdDisabledMessage('radio-io-at-d890uv-radiofoundry');
+    expect(msg).toBe('Direct serial Write to this radio is disabled on the production site.');
+    expect(msg).not.toContain('file export');
+  });
+
   it('exports a prod-disabled operator message', () => {
     expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toMatch(/production/i);
     expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toMatch(/file export/i);
