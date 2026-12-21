@@ -1,3 +1,4 @@
+import { dpmrAddressingOf, dpmrCommonIdLabel } from './dpmrProfileFields.ts';
 import { contactIdForMode } from '@core/domain/digitalContactModes.ts';
 import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
@@ -135,6 +136,10 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
       if (contact) parts.push(contact);
       break;
     }
+    case 'dpmr': {
+      parts.push(dpmrSummary(profile));
+      break;
+    }
     default: {
       const _exhaustive: never = profile;
       return _exhaustive;
@@ -179,4 +184,15 @@ export function channelModeSummaryText(
   return channelModeSummaries(channel, lookup)
     .map((entry) => (entry.detail ? `${entry.label} ${entry.detail}` : entry.label))
     .join(' · ');
+}
+
+function dpmrSummary(profile: Extract<ChannelModeProfile, { mode: 'dpmr' }>): string {
+  const parts: string[] = [];
+  parts.push(profile.channelCode == null ? 'CH auto' : `CH ${profile.channelCode}`);
+  if (dpmrAddressingOf(profile) === 'configured') {
+    parts.push(`→ ${profile.calledId ?? '*******'}`);
+  } else {
+    parts.push(`ID ${dpmrCommonIdLabel(profile.commonId)}`);
+  }
+  return parts.join(' ');
 }

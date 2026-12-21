@@ -1,6 +1,6 @@
 # Multi-mode channels: which records a radio gets
 
-A library channel can hold several modes (FM, DMR, NXDN, M17, P25). A radio holds a channel as one **record**, and what a
+A library channel can hold several modes (FM, DMR, NXDN, M17, P25, dPMR). A radio holds a channel as one **record**, and what a
 record can hold differs by radio. Studio has one rule per radio target for this, in core
 (`src/core/import-export/channelExpansion/targetChannelRows.ts`). The Channels preview, every file export, every
 cable write and the Write dialog's Review, Done and Build-check counts all read it, so they cannot disagree.
@@ -16,7 +16,7 @@ mode(s)" or "mode P25 was dropped".
 | One record per channel, FM     | UV-5R Mini, UV-21, RT95 (every firmware)                | FM                            | The FM half only                                                                                                                 |
 | FM+DMR on one record           | DM-32UV (stock and MM9PDY)                              | FM, or FM and DMR             | One record; the channel's main mode transmits (Fixed Analog or Fixed Digital), the same on CSV, NeonPlug and cable               |
 | FM+DMR with talk-group fan-out | DM-32UV stock, AT-D890UV stock                          | FM, or FM and DMR             | One record, or one per talk group in the RX list plus a scratch copy                                                             |
-| One record per mode            | OpenGD77 (DM-1701, MD-9600), RadioFoundry (every board) | One mode                      | One record per mode: `-F`, `-D`, and on RadioFoundry `-NX`, `-M17` and `-P25`. One mode only: no suffix                          |
+| One record per mode            | OpenGD77 (DM-1701, MD-9600), RadioFoundry (every board) | One mode                      | One record per mode: `-F`, `-D`, and on RadioFoundry `-NX`, `-M17`, `-P25` and `-DP`. One mode only: no suffix                   |
 | DMR or NXDN, never both        | AT-D890UV MM9PDY                                        | FM, FM and DMR, or NXDN alone | A channel with DMR and NXDN becomes `-D` and `-NX`; FM stays with the `-D` record. FM and NXDN without DMR become `-F` and `-NX` |
 
 **Talk-group copies on the AT-D890UV stock are digital-first.** A channel with FM and DMR whose main mode is FM
@@ -28,7 +28,7 @@ off, a DMR+NXDN channel is one DMR record and the NXDN half is left out. With it
 (the radio's NXDN channels are digital only), and every digital record is marked DMR or NXDN for the dual-mode firmware;
 see [AT-D890UV NXDN](../../reference/radios/anytone/at-d890uv/nxdn.md#digital-mode-marker-0x7f).
 
-RadioFoundry writes one conventional P25 record for each P25 profile. In a multi-mode channel, that record gets the `-P25` suffix.
+RadioFoundry writes one conventional P25 record for each P25 profile. In a multi-mode channel, that record gets the `-P25` suffix. A dPMR profile is written the same way, with `-DP`.
 
 ## One list, four places
 

@@ -31,6 +31,7 @@ export const CHANNEL_MODES: ChannelModeDefinition[] = [
   { id: 'dstar', label: 'D-STAR', category: 'digital', color: '#7950f2', mantine: 'violet.6' },
   { id: 'p25', label: 'P25', category: 'digital', color: '#12b886', mantine: 'teal.6' },
   { id: 'nxdn', label: 'NXDN', category: 'digital', color: '#868e96', mantine: 'gray.6' },
+  { id: 'dpmr', label: 'dPMR', category: 'digital', color: '#4263eb', mantine: 'indigo.5' },
   { id: 'm17', label: 'M17', category: 'digital', color: '#20c997', mantine: 'teal.5' },
   { id: 'tetra', label: 'Tetra', category: 'digital', color: '#6741d9', mantine: 'indigo.6' },
   { id: 'other', label: 'Other', category: 'other', color: '#9c36b5', mantine: 'grape.6' },
@@ -119,7 +120,14 @@ export function normalizeChannelMode(mode: string): ChannelMode {
 
 /** Single-select switch, in order; everything else sits under More. */
 export const MODE_PICKER_COMMON: readonly CoreChannelMode[] = ['fm', 'am', 'dmr', 'nxdn', 'p25'];
-export const MODE_PICKER_MORE: readonly CoreChannelMode[] = ['m17', 'ssb', 'dstar', 'ysf', 'tetra'];
+export const MODE_PICKER_MORE: readonly CoreChannelMode[] = [
+  'm17',
+  'dpmr',
+  'ssb',
+  'dstar',
+  'ysf',
+  'tetra',
+];
 
 export interface ModePreset {
   id: string;

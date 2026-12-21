@@ -19,6 +19,7 @@ const ALL_CORE_MODES: CoreChannelMode[] = [
   'ysf',
   'p25',
   'nxdn',
+  'dpmr',
   'm17',
   'tetra',
 ];

@@ -1,3 +1,4 @@
+import { dpmrAddressingOf, dpmrCommonIdLabel } from '../../../lib/dpmrProfileFields.ts';
 import { contactIdForMode } from '@core/domain/digitalContactModes.ts';
 import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
@@ -478,6 +479,20 @@ function buildSentence(
     }
     case 'p25':
       return p25Talk(profile, library);
+    case 'dpmr': {
+      const configured = dpmrAddressingOf(profile) === 'configured';
+      const target = configured
+        ? (profile.calledId ?? '*******')
+        : `Common ID ${dpmrCommonIdLabel(profile.commonId)}`;
+      return {
+        sentence: [
+          { text: 'Calls ' },
+          { text: target, strong: true },
+          { text: configured ? '.' : ' (initial addressing).' },
+        ],
+        usedKeys: new Set(configured ? ['calledId'] : ['commonId']),
+      };
+    }
     case 'm17':
       return {
         sentence: [
