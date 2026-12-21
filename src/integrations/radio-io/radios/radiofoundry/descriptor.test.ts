@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { programHoldSafeMs, reviewNeedsReconnect } from '@integrations/radio-io/programHold.ts';
 import { DM32UV_RADIOFOUNDRY_CABLE_BOARD } from './board.ts';
 import {
+  AT_D890UV_RADIOFOUNDRY_DESCRIPTOR,
   createRadioFoundryDescriptor,
   DM1701_RADIOFOUNDRY_DESCRIPTOR,
   DM32_RADIOFOUNDRY_DESCRIPTOR,
@@ -17,6 +18,7 @@ const RADIOFOUNDRY_DESCRIPTORS = [
   RT84_RADIOFOUNDRY_DESCRIPTOR,
   MD9600_RADIOFOUNDRY_DESCRIPTOR,
   RT90_RADIOFOUNDRY_DESCRIPTOR,
+  AT_D890UV_RADIOFOUNDRY_DESCRIPTOR,
 ] as const;
 
 describe('RadioFoundry descriptor factory', () => {
