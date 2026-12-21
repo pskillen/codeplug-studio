@@ -36,17 +36,19 @@ import ModePanel from '@app/components/channels/modePanels/ModePanel.tsx';
 
 Digital modes use **`DigitalModeGroups`** — fixed order **Access / Call / Listen / You**:
 
-| Mode   | Access                           | Call                  | Listen                         | You                         |
-| ------ | -------------------------------- | --------------------- | ------------------------------ | --------------------------- |
-| DMR    | Colour code + timeslot, DMR mode | Talk group or contact | RX group list + summary + sync | DMR ID, talker alias        |
-| NXDN   | RX/TX RAN, rate                  | Call                  | RX group list                  | Unit ID                     |
-| D-STAR | RPT1, RPT2                       | UR call               | note (repeater-wide listen)    | note (callsign on radio)    |
-| YSF    | DG-ID                            | WIRES-X DTMF ID       | note (same DG-ID)              | note (callsign on radio)    |
-| Tetra  | MCC + MNC, colour code           | Talk group, GSSI      | note (talk group)              | note (ISSI on radio)        |
-| P25    | RX/TX NAC, squelch, talkaround   | Talk group or contact | RX group list                  | Unit ID                     |
-| M17    | CAN, Play every CAN              | Destination           | Matching or every CAN          | Radio-wide default callsign |
+| Mode   | Access                           | Call                               | Listen                         | You                                 |
+| ------ | -------------------------------- | ---------------------------------- | ------------------------------ | ----------------------------------- |
+| DMR    | Colour code + timeslot, DMR mode | Talk group or contact              | RX group list + summary + sync | DMR ID, talker alias                |
+| NXDN   | RX/TX RAN, rate                  | Call                               | RX group list                  | Unit ID                             |
+| D-STAR | RPT1, RPT2                       | UR call                            | note (repeater-wide listen)    | note (callsign on radio)            |
+| YSF    | DG-ID                            | WIRES-X DTMF ID                    | note (same DG-ID)              | note (callsign on radio)            |
+| Tetra  | MCC + MNC, colour code           | Talk group, GSSI                   | note (talk group)              | note (ISSI on radio)                |
+| P25    | RX/TX NAC, squelch, talkaround   | Talk group or contact              | RX group list                  | Unit ID                             |
+| M17    | CAN, Play every CAN              | Destination                        | Matching or every CAN          | Radio-wide default callsign         |
+| dPMR   | Channel code, squelch            | Addressing, Common ID or called ID | note (none)                    | Own ID (configured only), else note |
 
 - P25 NACs use three hexadecimal digits. **Any** receives every NAC; an empty TX NAC means Same as RX. Squelch and talkaround select how calls are heard and routed.
+- dPMR: Addressing picks Initial (Common ID 1–254 or 255) or Configured (called and own ID, seven characters: three digits, then four digits or `*`). Channel code is Automatic or a number 0–63. Entry that is not valid shows the message and is not patched.
 - Empty groups show a muted one-line **note** (or heading only when `note: ''`).
 - **Analogue** (FM, AM, SSB): no group headings; order is sideband (SSB), **TX then RX tone**, bandwidth, squelch, squelch mode.
 - **`compact`**: two-up rows (`TwoUp`) become a vertical stack below 48em.

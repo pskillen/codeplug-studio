@@ -102,7 +102,7 @@ describe('ChannelModePicker', () => {
     const items = (await screen.findAllByRole('menuitem', { hidden: true })).map(
       (el) => el.textContent,
     );
-    expect(items).toEqual(['AM', 'NXDN', 'P25', 'M17', 'SSB', 'D-STAR', 'YSF', 'Tetra']);
+    expect(items).toEqual(['AM', 'NXDN', 'P25', 'M17', 'dPMR', 'SSB', 'D-STAR', 'YSF', 'Tetra']);
     const nxdn = (await screen.findAllByRole('menuitem', { hidden: true })).find(
       (el) => el.textContent === 'NXDN',
     );
