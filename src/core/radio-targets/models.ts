@@ -50,7 +50,7 @@ export const RADIO_MODELS: Record<string, RadioModel> = {
     label: 'AT-D890UV',
     formFactor: 'mobile',
     radioClass: 'dmr',
-    firmware: [STOCK, MM9PDY],
+    firmware: [STOCK, MM9PDY, RADIOFOUNDRY],
   },
   'baofeng-dm32uv': {
     id: 'baofeng-dm32uv',

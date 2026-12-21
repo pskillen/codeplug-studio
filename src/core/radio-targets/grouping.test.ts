@@ -105,6 +105,11 @@ describe('groupRadioCatalog', () => {
       .models.find((m) => m.model.id === 'retevis-rt90')!;
     expect(rt90.firmware[0]?.supported).toBe(false);
     expect(rt90.firmware[1]?.target?.id).toBe('retevis-rt90-radiofoundry');
+    const d890 = groups
+      .find((g) => g.manufacturer === 'Anytone')!
+      .models.find((m) => m.model.id === 'anytone-at-d890uv')!;
+    expect(d890.firmware.map((f) => f.firmware.id)).toEqual(['stock', 'mm9pdy', 'radiofoundry']);
+    expect(d890.firmware[2]?.target?.id).toBe('anytone-at-d890uv-radiofoundry');
   });
 
   it('filters by radio class', () => {
@@ -140,6 +145,7 @@ describe('groupRadioCatalog', () => {
     expect(dm32[0]?.models[0]?.firmware).toHaveLength(3);
     const rf = groupRadioCatalog({ query: 'radiofoundry' });
     expect(rf.flatMap((g) => g.models.map((m) => m.model.id)).sort()).toEqual([
+      'anytone-at-d890uv',
       'baofeng-dm1701',
       'baofeng-dm32uv',
       'retevis-rt84',

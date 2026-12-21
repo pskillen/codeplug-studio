@@ -211,4 +211,10 @@ describe('radio-io profiles', () => {
       getProfileExportLimits('radio-io', 'radio-io-rt90-radiofoundry')?.maxDigitalIdDatabase,
     ).toBe(520_646);
   });
+
+  it('re-exports AT-D890UV RadioFoundry ID database cap', () => {
+    expect(
+      getProfileExportLimits('radio-io', 'radio-io-at-d890uv-radiofoundry')?.maxDigitalIdDatabase,
+    ).toBe(952_698);
+  });
 });

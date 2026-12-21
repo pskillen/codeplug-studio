@@ -184,6 +184,7 @@ describe('radio target catalog', () => {
       'radio-io-md9600-radiofoundry',
       'radiofoundry-rt90',
       'radio-io-rt90-radiofoundry',
+      'radio-io-at-d890uv-radiofoundry',
     ]) {
       expect(ids).toContain(profileId);
     }

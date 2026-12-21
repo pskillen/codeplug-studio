@@ -270,6 +270,15 @@ export const RADIO_TARGETS: Record<string, RadioTarget> = {
     traits: anytoneMm9pdyTraits,
     compatibleEgress: [egress('radio-io', 'radio-io-at-d890uv-mm9pdy', 'Web Serial')],
   },
+  /** Write only: the single radio-io egress means no file export (the codec profile serves the cable encoder). */
+  'anytone-at-d890uv-radiofoundry': {
+    id: 'anytone-at-d890uv-radiofoundry',
+    label: 'Anytone AT-D890UV (RadioFoundry)',
+    modelId: 'anytone-at-d890uv',
+    firmwareId: 'radiofoundry',
+    traits: radioFoundryTraits,
+    compatibleEgress: [egress('radio-io', 'radio-io-at-d890uv-radiofoundry', 'Web Serial')],
+  },
 };
 
 export function listRadioTargets(): RadioTarget[] {

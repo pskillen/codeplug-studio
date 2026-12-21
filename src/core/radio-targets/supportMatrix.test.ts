@@ -75,6 +75,11 @@ describe('buildSupportMatrix', () => {
     expect(row('retevis-rt84', 'radiofoundry').cells.cpsFile).toBe('supported');
     expect(row('tyt-md9600', 'radiofoundry').cells.cpsFile).toBe('supported');
     expect(row('retevis-rt90', 'radiofoundry').cells.cpsFile).toBe('supported');
+    // Write only: the D890 RadioFoundry target has a cable egress and no file egress.
+    const d890Rf = row('anytone-at-d890uv', 'radiofoundry');
+    expect(d890Rf.targetId).toBe('anytone-at-d890uv-radiofoundry');
+    expect(d890Rf.cells.cpsFile).toBe('unsupported');
+    expect(d890Rf.cells.writeCable).toBe('supported');
   });
 
   it('derives multi-talk-group from the trait', () => {

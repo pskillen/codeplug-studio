@@ -95,6 +95,7 @@ describe('OpenGD77 radios (one record per mode)', () => {
 
 describe('RadioFoundry (one record per mode, every board)', () => {
   it.each([
+    'anytone-at-d890uv-radiofoundry',
     'baofeng-dm1701-radiofoundry',
     'baofeng-dm32uv-radiofoundry',
     'retevis-rt84-radiofoundry',

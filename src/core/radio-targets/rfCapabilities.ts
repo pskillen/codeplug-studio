@@ -4,6 +4,7 @@ import { KT_WP12_DEFAULT_BANDS_MHZ } from '@core/radios/qyt/kt-wp12/limits.ts';
 import { RT84_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt84-radiofoundry/limits.ts';
 import { MD9600_RADIOFOUNDRY_BOARD } from '@core/radios/tyt/md-9600-radiofoundry/limits.ts';
 import { RT90_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt90-radiofoundry/limits.ts';
+import { AT_D890UV_RADIOFOUNDRY_BOARD } from '@core/radios/anytone/at-d890uv-radiofoundry/limits.ts';
 import { DM32UV_RADIOFOUNDRY_BOARD } from '@core/radios/baofeng/dm-32uv-radiofoundry/limits.ts';
 import type { RadioFoundryBoardLimits } from '@core/radios/radiofoundry/limits.ts';
 
@@ -121,6 +122,11 @@ const MD9600_RADIOFOUNDRY = radioFoundryRf('tyt-md9600-radiofoundry', MD9600_RAD
 
 const RT90_RADIOFOUNDRY = radioFoundryRf('retevis-rt90-radiofoundry', RT90_RADIOFOUNDRY_BOARD);
 
+const AT_D890UV_RADIOFOUNDRY = radioFoundryRf(
+  'anytone-at-d890uv-radiofoundry',
+  AT_D890UV_RADIOFOUNDRY_BOARD,
+);
+
 const DM32UV_MM9PDY: RadioRfCapabilities = {
   radioTargetId: 'baofeng-dm32uv-mm9pdy',
   supportedModes: ['fm', 'am', 'dmr'],
@@ -181,6 +187,7 @@ export const RADIO_RF_CAPABILITIES: Record<string, RadioRfCapabilities> = {
   'baofeng-uv21': UV21,
   'retevis-rt84-radiofoundry': RT84_RADIOFOUNDRY,
   'retevis-rt90-radiofoundry': RT90_RADIOFOUNDRY,
+  'anytone-at-d890uv-radiofoundry': AT_D890UV_RADIOFOUNDRY,
   'retevis-rt95': RT95,
   'retevis-rt95-mm9pdy': RT95_MM9PDY,
   'qyt-kt-wp12': KT_WP12,

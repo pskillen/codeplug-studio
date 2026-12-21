@@ -102,6 +102,17 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
     },
+    'anytone-at-d890uv-radiofoundry': {
+      fm: {
+        evidence: 'bench',
+        evidenceSource: `FM works on the radio, per the D890 board file's status (boards/d890uv/board.toml, ${RF}).`,
+      },
+      dmr: {
+        evidence: 'bench',
+        evidenceSource: `DMR voice and data work on the radio, per the D890 board file's status (boards/d890uv/board.toml, ${RF}).`,
+      },
+      m17: M17_MODE,
+    },
     'anytone-at-d890uv-mm9pdy': {
       nxdn: { note: 'Only when the radio reports NXDN on. Studio checks before it writes.' },
     },
