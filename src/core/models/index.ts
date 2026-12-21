@@ -33,6 +33,9 @@ export {
   type ChannelModeProfileNxdn,
   type ChannelModeProfileTetra,
   type ChannelModeProfileP25,
+  type ChannelModeProfileDpmr,
+  type DpmrAddressing,
+  type DpmrSquelch,
   type DigitalSquelchMode,
   type P25OperatingMode,
 } from './library.ts';
