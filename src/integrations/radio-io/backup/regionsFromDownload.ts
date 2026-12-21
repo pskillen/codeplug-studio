@@ -7,7 +7,7 @@ import {
   atD890BackupRestoreRole,
   atD890BackupSpanForAddress,
 } from '../radios/at-d890uv/backupRestoreRoles.ts';
-import { D890_MAP } from '../radios/at-d890uv/constants.ts';
+import { D890_MAP, isStockAtD890ModelId } from '../radios/at-d890uv/constants.ts';
 import {
   dm32BackupRestoreRole,
   isDm32CalibrationBlock,
@@ -123,8 +123,7 @@ function isDm32Model(modelId: string): boolean {
 }
 
 function isD890Model(modelId: string): boolean {
-  const id = modelId.toLowerCase();
-  return id.includes('d890') || id === 'id890uv';
+  return isStockAtD890ModelId(modelId);
 }
 
 function isOpenGd77Model(modelId: string): boolean {

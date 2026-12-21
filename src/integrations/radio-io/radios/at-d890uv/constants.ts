@@ -7,6 +7,15 @@ import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 
 export const AT_D890UV_MODEL_IDS = ['AT-D890UV', 'ID890UV'] as const;
 
+/**
+ * True for the stock D890's model ids only (exact, case-insensitive). Not a substring test: the RadioFoundry cable
+ * board's id `AT-D890UV-RadioFoundry` contains `d890` and is a different radio image.
+ */
+export function isStockAtD890ModelId(modelId: string): boolean {
+  const id = modelId.toLowerCase();
+  return AT_D890UV_MODEL_IDS.some((known) => known.toLowerCase() === id);
+}
+
 /** Seconds to wait after END before Check write or keps (the radio reboots). */
 export const AT_D890_RESTART_AFTER_END_SECONDS = 20;
 
