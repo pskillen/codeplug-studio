@@ -1424,9 +1424,7 @@ describe('Anytone AT-D890UV (RadioFoundry) cable board', () => {
 
   it.each(['DM-1701', 'MD-9600'])('refuses a radio that reports board %s', async (other) => {
     const error = await new RadioFoundryCableProtocol(board)
-      .connect(
-        new InfoOnlyPipe(specExampleInfo(), `proto=1\ngit=d9ce371b\nboard=${other}\n`),
-      )
+      .connect(new InfoOnlyPipe(specExampleInfo(), `proto=1\ngit=d9ce371b\nboard=${other}\n`))
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(RadioWrongIdentError);
   });
