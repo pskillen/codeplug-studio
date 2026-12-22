@@ -41,6 +41,11 @@ describe('hzToMhzString / mhzStringToHz round-trip', () => {
     expect(hz).not.toBeNull();
     expect(mhzStringToHz(hzToMhzString(hz))).toBe(hz);
   });
+
+  it('keeps the last 5 Hz of a 6.25 kHz grid frequency', () => {
+    expect(hzToMhzString(446_003_125)).toBe('446.003125');
+    expect(mhzStringToHz(hzToMhzString(446_196_875))).toBe(446_196_875);
+  });
 });
 
 describe('parseOptionalFloat', () => {
