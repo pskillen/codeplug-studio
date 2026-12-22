@@ -3,7 +3,7 @@ import { getRadioRfCapabilities } from '@core/radio-targets/rfCapabilities.ts';
 import { DM32UV_RADIOFOUNDRY_BOARD, DM32UV_RADIOFOUNDRY_LIMITS } from './limits.ts';
 
 describe('DM32UV_RADIOFOUNDRY_LIMITS', () => {
-  it('keeps every value it had before the firmware/board split', () => {
+  it('combines the firmware-wide counts with the board facts', () => {
     expect({ ...DM32UV_RADIOFOUNDRY_LIMITS }).toEqual({
       CHANNEL_MAX: 1024,
       ZONE_MAX: 68,
@@ -21,7 +21,7 @@ describe('DM32UV_RADIOFOUNDRY_LIMITS', () => {
       SATELLITE_CATALOG_MAX: 99_999,
       SATELLITE_TONE_MIN_TENTHS: 600,
       SATELLITE_TONE_MAX_TENTHS: 2600,
-      POWER_LEVELS: 9,
+      POWER_LEVELS: 5,
     });
   });
 });

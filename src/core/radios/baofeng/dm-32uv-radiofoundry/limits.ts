@@ -14,8 +14,9 @@ export const DM32UV_RADIOFOUNDRY_BOARD: RadioFoundryBoardLimits = {
     { minHz: 136_000_000, maxHz: 174_000_000 },
     { minHz: 400_000_000, maxHz: 480_000_000 },
   ],
-  /** Power steps. Watt values are unmeasured. */
-  POWER_LEVELS: 9,
+  POWER_LEVELS: 5,
+  /** The firmware's level names, lowest first (boards/dm32/board.c). Nominal; not measured by Studio. */
+  POWER_LABELS: ['500 mW', '1 W', '2.5 W', '5 W', '9 W VHF / 8 W UHF'],
   /**
    * Records the DMR ID database holds: area 1 (`0x40000` bytes less the 12-byte header) plus the
    * part of area 2 that ends at the native codeplug, at 27 bytes a record. Derived from the

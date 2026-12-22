@@ -169,7 +169,7 @@ describe('radio-io profiles', () => {
       maxDigitalIdDatabase: 287_629,
       powerLadder: profile.powerLadder,
     });
-    expect(profile.powerLadder).toHaveLength(9);
+    expect(profile.powerLadder).toHaveLength(5);
   });
 
   it('re-exports DM-32 RadioFoundry caps and stays off the stock DM-32 profile', () => {

@@ -42,7 +42,7 @@ export function generateChannelsFromSet(
   const def = channelSetDefinition(setId);
   const forbidTransmitOverride =
     (options.forbidTransmit ?? def.defaultForbidTransmit) ? 'forbid' : 'default';
-  const power = options.power !== undefined ? options.power : null;
+  const power = options.power !== undefined ? options.power : (def.defaultPower ?? null);
   const bandwidthKHz = options.bandwidthKHz ?? def.defaultBandwidthKHz;
 
   return def.templates().map((template) => {

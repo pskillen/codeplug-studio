@@ -120,28 +120,21 @@ describe('radioFoundryCodecProfile', () => {
       radioNameLimit: 8,
       maxRadioIds: 1,
       dmrIdMax: 16_776_415,
-      powerLevels: 9,
+      powerLevels: 5,
       radioIoProfileId: 'radio-io-dm32uv-radiofoundry',
       board: DM32UV_RADIOFOUNDRY_BOARD,
       powerLadder: row.powerLadder,
     });
-    expect(row.powerLadder.map((e) => e.wire)).toEqual([
-      '1',
-      '2',
-      '3',
-      '4',
-      '5',
-      '6',
-      '7',
-      '8',
-      '9',
-    ]);
+    expect(row.powerLadder.map((e) => e.wire)).toEqual(['1', '3', '6', '8', '10']);
+    expect(row.powerLadder.map((e) => e.approxWatts)).toEqual(
+      DM32UV_RADIOFOUNDRY_BOARD.POWER_LABELS,
+    );
     expect(DEFAULT_RADIOFOUNDRY_PROFILE_ID).toBe('radiofoundry-dm32uv');
   });
 });
 
 describe('DM-32UV RadioFoundry profile facts', () => {
-  it('keeps the nine equal power steps', () => {
+  it('writes nine levels as one byte each', () => {
     const ladder = radioFoundryPowerLadder(9);
     expect(ladder.map((entry) => entry.percent)).toEqual([1, 12, 23, 34, 45, 56, 67, 78, 100]);
     expect(ladder.map((entry) => entry.wire)).toEqual([
@@ -155,7 +148,6 @@ describe('DM-32UV RadioFoundry profile facts', () => {
       '8',
       '9',
     ]);
-    expect(RADIOFOUNDRY_PROFILES[0]!.powerLadder).toEqual(ladder);
     expect(ladder.every((entry) => entry.approxWatts === undefined)).toBe(true);
   });
 

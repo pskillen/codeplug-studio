@@ -39,6 +39,8 @@ export const CHANNEL_SET_DEFINITIONS: readonly ChannelSetDefinition[] = [
       '32 licence-free dPMR446 simplex channels for the UK and Europe (446.003125–446.196875 MHz, 6.25 kHz). Common ID 1, channel code from the frequency. Channels 17–32 are channels 1–16 on radios made before 2018. RX-only typical on ham rigs.',
     defaultForbidTransmit: true,
     defaultBandwidthKHz: 6.25,
+    // The limit is 500 mW ERP, and a radio's own default can be its highest level.
+    defaultPower: 10,
     mode: 'dpmr',
     templates: dpmr446Templates,
   },

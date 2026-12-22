@@ -596,12 +596,16 @@ describe('serialiseRadioFoundryCodeplug', () => {
     ).toThrow(String(LIMITS.DMR_ID_MAX));
   });
 
-  it('maps power percent onto the nine levels', () => {
+  it('maps power percent onto the five DM-32UV levels', () => {
     expect(radioFoundryPowerByte(null, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(0);
     expect(radioFoundryPowerByte(1, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(1);
-    expect(radioFoundryPowerByte(100, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(
-      LIMITS.POWER_LEVELS,
-    );
+    // 10% is the lowest level (500 mW), and every level is reachable.
+    expect(radioFoundryPowerByte(10, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(1);
+    expect(
+      [1, 21, 41, 61, 100].map((percent) =>
+        radioFoundryPowerByte(percent, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS),
+      ),
+    ).toEqual([1, 3, 6, 8, 10]);
   });
 
   it('downloads through the binary export path and refuses a zip', () => {
@@ -697,8 +701,8 @@ describe('RadioFoundry codec follows the radio profile', () => {
     );
 
     const powerOffset = channelSlotAddress(1).record + 0x19;
-    expect(high.bytes[powerOffset]).toBe(9);
-    expect(aboveHigh.bytes[powerOffset]).toBe(9);
+    expect(high.bytes[powerOffset]).toBe(10);
+    expect(aboveHigh.bytes[powerOffset]).toBe(10);
     expect(aboveHigh.warnings).toEqual(high.warnings);
   });
 

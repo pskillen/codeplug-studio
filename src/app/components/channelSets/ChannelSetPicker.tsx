@@ -93,7 +93,9 @@ export default function ChannelSetPicker() {
 
   const [setId, setSetId] = useState<ChannelSetId>('pmr446');
   const [namePrefix, setNamePrefix] = useState('');
-  const [power, setPower] = useState<number | null>(null);
+  const [power, setPower] = useState<number | null>(
+    () => channelSetDefinition('pmr446').defaultPower ?? null,
+  );
   const [bandwidthKHz, setBandwidthKHz] = useState('12.5');
   const [forbidTransmit, setForbidTransmit] = useState<boolean | null>(null);
   const [alsoCreateZone, setAlsoCreateZone] = useState(false);
@@ -263,6 +265,7 @@ export default function ChannelSetPicker() {
                 const id = value as ChannelSetId;
                 setSetId(id);
                 setForbidTransmit(null);
+                setPower(channelSetDefinition(id).defaultPower ?? null);
                 setSelectedIndices(allIndices(channelSetDefinition(id).templates().length));
               }
             }}
@@ -291,8 +294,10 @@ export default function ChannelSetPicker() {
             className={pageClasses.filterField}
           >
             <TextInput
+              key={setId}
               variant="plain"
               type="number"
+              defaultValue={definition.defaultPower ?? ''}
               min={0}
               max={CHANNEL_POWER_ABOVE_HIGH}
               step="any"
