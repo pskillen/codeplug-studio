@@ -306,7 +306,7 @@ export default function ChannelSetPicker() {
               }}
             />
           </FormField>
-          {definition.mode === 'dmr' ? null : (
+          {(definition.mode ?? 'fm') !== 'fm' ? null : (
             <FormField
               label="Bandwidth (kHz)"
               hint="FM channel bandwidth applied to every generated channel"

@@ -6,6 +6,7 @@ import {
   buildLinearGridHz,
   euCbCeptTemplates,
   dmr446Templates,
+  dpmr446Templates,
   pmr446Templates,
   ukCb2781Templates,
   ukUhfSimplexLegacyTemplates,
@@ -28,6 +29,20 @@ describe('PMR446', () => {
     expect(templates[0]?.rxFrequencyHz).toBe(446_006_250);
     expect(templates[15]?.rxFrequencyHz).toBe(446_193_750);
     expect(templates[0]?.name).toBe('PMR446-1');
+  });
+});
+
+describe('dPMR446', () => {
+  it('has 32 channels from 446.003125 to 446.196875 MHz, 6.25 kHz apart', () => {
+    const templates = dpmr446Templates();
+    expect(templates).toHaveLength(32);
+    expect(templates[0]).toEqual({
+      name: 'dPMR446-1',
+      rxFrequencyHz: 446_003_125,
+      txFrequencyHz: 446_003_125,
+    });
+    expect(templates[16]?.rxFrequencyHz).toBe(446_103_125);
+    expect(templates[31]).toMatchObject({ name: 'dPMR446-32', rxFrequencyHz: 446_196_875 });
   });
 });
 

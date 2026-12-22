@@ -83,6 +83,14 @@ export function dmr446Templates(): ChannelSetTemplate[] {
   return pmr446Templates().map((t, i) => ({ ...t, name: `DMR446-${i + 1}` }));
 }
 
+/** dPMR446: 32 channels, 6.25 kHz spacing from 446.003125 MHz, named `dPMR446-1`..`32`. */
+export function dpmr446Templates(): ChannelSetTemplate[] {
+  return simplexTemplates(
+    buildLinearGridHz(446_003_125, 32, 6_250),
+    (index) => `dPMR446-${index + 1}`,
+  );
+}
+
 /** UK 27/81 CB: 40 channels, 10 kHz spacing from 27.60125 MHz. */
 export function ukCb2781Templates(): ChannelSetTemplate[] {
   const startHz = Math.round(27.60125 * MHZ);

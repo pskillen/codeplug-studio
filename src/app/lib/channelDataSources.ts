@@ -25,7 +25,7 @@ export const CHANNEL_SET_SOURCE: ChannelDataSource = {
   title: 'Channel set',
   subtitle: 'Built-in grids',
   description:
-    'Import curated frequency grids such as PMR446, UK CB, and UK simplex calling channels into your library.',
+    'Import curated frequency grids such as PMR446, dPMR446, UK CB, and UK simplex calling channels into your library.',
   path: '/library/channels/add-channel-set',
   badges: [{ label: 'PMR446' }, { label: 'CB' }, { label: 'Simplex' }],
   Icon: IconPlaylistAdd,

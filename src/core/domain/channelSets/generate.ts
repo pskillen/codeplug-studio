@@ -1,9 +1,13 @@
 import { newChannel } from '../factories.ts';
 import { defaultModeProfile } from '../modeProfiles.ts';
-import type { Channel } from '../../models/library.ts';
-import type { ChannelModeProfileAnalog, ChannelModeProfileDMR } from '../../models/library.ts';
+import type {
+  Channel,
+  ChannelModeProfile,
+  ChannelModeProfileAnalog,
+  ChannelModeProfileDMR,
+} from '../../models/library.ts';
 import { channelSetDefinition } from './definitions.ts';
-import type { ChannelSetGenerateOptions, ChannelSetId } from './types.ts';
+import type { ChannelSetDefinition, ChannelSetGenerateOptions, ChannelSetId } from './types.ts';
 
 function applyNamePrefix(name: string, prefix: string | undefined): string {
   const trimmed = prefix?.trim() ?? '';
@@ -21,6 +25,15 @@ function dmrSimplexProfile(colourCode: number, timeslot: 1 | 2): ChannelModeProf
   return { ...base, dmrMode: 'dmo-simplex', colourCode, timeslot };
 }
 
+function setModeProfile(def: ChannelSetDefinition, bandwidthKHz: number): ChannelModeProfile {
+  if (def.mode === 'dmr' && def.dmr) {
+    return dmrSimplexProfile(def.dmr.colourCode, def.dmr.timeslot);
+  }
+  // The default profile is what a dPMR446 radio uses: Common ID 1, channel code from the frequency.
+  if (def.mode === 'dpmr') return defaultModeProfile('dpmr');
+  return fmNfmProfile(bandwidthKHz);
+}
+
 export function generateChannelsFromSet(
   projectId: string,
   setId: ChannelSetId,
@@ -31,10 +44,6 @@ export function generateChannelsFromSet(
     (options.forbidTransmit ?? def.defaultForbidTransmit) ? 'forbid' : 'default';
   const power = options.power !== undefined ? options.power : null;
   const bandwidthKHz = options.bandwidthKHz ?? def.defaultBandwidthKHz;
-  const modeProfiles =
-    def.mode === 'dmr' && def.dmr
-      ? [dmrSimplexProfile(def.dmr.colourCode, def.dmr.timeslot)]
-      : [fmNfmProfile(bandwidthKHz)];
 
   return def.templates().map((template) => {
     const name = applyNamePrefix(template.name, options.namePrefix);
@@ -45,7 +54,7 @@ export function generateChannelsFromSet(
       txFrequency: template.txFrequencyHz,
       power,
       forbidTransmit: forbidTransmitOverride,
-      modeProfiles,
+      modeProfiles: [setModeProfile(def, bandwidthKHz)],
     };
   });
 }

@@ -33,6 +33,24 @@ describe('generateChannelsFromSet', () => {
     });
   });
 
+  it('generates dPMR446 as dPMR channels with the default profile, RX-only by default', () => {
+    const channels = generateChannelsFromSet(PROJECT_ID, 'dpmr446');
+    expect(channels).toHaveLength(32);
+    expect(channels.every((ch) => ch.forbidTransmit === 'forbid')).toBe(true);
+    expect(channels.every((ch) => ch.txFrequency === ch.rxFrequency)).toBe(true);
+    expect(channels[0]?.modeProfiles).toEqual([
+      {
+        mode: 'dpmr',
+        addressing: null,
+        channelCode: null,
+        commonId: null,
+        calledId: null,
+        ownId: null,
+        squelchMode: null,
+      },
+    ]);
+  });
+
   it('does not dedupe DMR446 against analogue PMR446 on the same frequencies', () => {
     const existing = generateChannelsFromSet(PROJECT_ID, 'pmr446');
     const result = classifyChannelSetDedup(existing, generateChannelsFromSet(PROJECT_ID, 'dmr446'));
