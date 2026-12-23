@@ -316,6 +316,16 @@ export const TRAIT_PROFILES: Record<string, TraitProfile> = {
     'radiofoundry',
     'RadioFoundry codeplug',
   ),
+  'radio-io-at-d890uv-radiofoundry': radioFoundryTraitProfile(
+    'radio-io-at-d890uv-radiofoundry',
+    'radio-io',
+    'Anytone AT-D890UV (RadioFoundry)',
+  ),
+  'radiofoundry-at-d890uv': radioFoundryTraitProfile(
+    'radiofoundry-at-d890uv',
+    'radiofoundry',
+    'RadioFoundry codeplug',
+  ),
   /** Web Serial direct-write — OpenGD77 / OpenUV380 (MD-9600 / RT-90). */
   'radio-io-opengd77-md9600': {
     profileId: 'radio-io-opengd77-md9600',

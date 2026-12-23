@@ -9,6 +9,7 @@ import { DM1701_RADIOFOUNDRY_BOARD } from '@core/radios/baofeng/dm-1701-radiofou
 import { RT84_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt84-radiofoundry/limits.ts';
 import { MD9600_RADIOFOUNDRY_BOARD } from '@core/radios/tyt/md-9600-radiofoundry/limits.ts';
 import { RT90_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt90-radiofoundry/limits.ts';
+import { AT_D890UV_RADIOFOUNDRY_BOARD } from '@core/radios/anytone/at-d890uv-radiofoundry/limits.ts';
 import { DM32UV_RADIOFOUNDRY_BOARD } from '@core/radios/baofeng/dm-32uv-radiofoundry/limits.ts';
 import {
   DM32_RADIOFOUNDRY_BAUD_RATE,
@@ -76,6 +77,17 @@ export const RT90_RADIOFOUNDRY_CABLE_BOARD: RadioFoundryCableBoard = {
   prodWriteDisabled: true,
 };
 
+export const AT_D890UV_RADIOFOUNDRY_CABLE_BOARD: RadioFoundryCableBoard = {
+  modelId: 'AT-D890UV-RadioFoundry',
+  label: 'Anytone AT-D890UV (RadioFoundry)',
+  modelHint: 'AT-D890UV RadioFoundry',
+  radioIoProfileId: 'radio-io-at-d890uv-radiofoundry',
+  baudRate: RADIOFOUNDRY_USB_BAUD_RATE,
+  limits: AT_D890UV_RADIOFOUNDRY_BOARD,
+  versionBoardNames: ['AT-D890UV', 'd890uv'],
+  group: 'Anytone',
+};
+
 export const MD9600_RADIOFOUNDRY_CABLE_BOARD: RadioFoundryCableBoard = {
   modelId: 'MD-9600-RadioFoundry',
   label: 'TYT MD-9600 (RadioFoundry)',
@@ -108,6 +120,7 @@ export const RADIOFOUNDRY_CABLE_BOARDS: readonly RadioFoundryCableBoard[] = [
   RT84_RADIOFOUNDRY_CABLE_BOARD,
   MD9600_RADIOFOUNDRY_CABLE_BOARD,
   RT90_RADIOFOUNDRY_CABLE_BOARD,
+  AT_D890UV_RADIOFOUNDRY_CABLE_BOARD,
 ];
 
 /** The board for a radio-io profile id; throws on a non-RadioFoundry id. */

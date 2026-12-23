@@ -376,6 +376,7 @@ export const radioDebugDescriptors: readonly RadioDebugDescriptor[] = [
   radioFoundry('md-9600', 'MD-9600', 'MD-9600-RadioFoundry'),
   radioFoundry('rt84', 'RT84', 'RT84-RadioFoundry'),
   radioFoundry('rt90', 'RT90', 'RT90-RadioFoundry'),
+  radioFoundry('at-d890uv', 'AT-D890UV', 'AT-D890UV-RadioFoundry'),
   {
     slug: 'rt95',
     radio: 'rt95',

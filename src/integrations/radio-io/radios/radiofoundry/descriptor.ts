@@ -12,6 +12,7 @@ import { RadioProtocolError } from '../../kit/errors.ts';
 import type { MemoryMap, RadioDescriptor, RadioHydrationHooks } from '../../types.ts';
 import {
   DM1701_RADIOFOUNDRY_CABLE_BOARD,
+  AT_D890UV_RADIOFOUNDRY_CABLE_BOARD,
   DM32UV_RADIOFOUNDRY_CABLE_BOARD,
   MD9600_RADIOFOUNDRY_CABLE_BOARD,
   RT84_RADIOFOUNDRY_CABLE_BOARD,
@@ -88,4 +89,8 @@ export const MD9600_RADIOFOUNDRY_DESCRIPTOR: RadioDescriptor = createRadioFoundr
 
 export const RT90_RADIOFOUNDRY_DESCRIPTOR: RadioDescriptor = createRadioFoundryDescriptor(
   RT90_RADIOFOUNDRY_CABLE_BOARD,
+);
+
+export const AT_D890UV_RADIOFOUNDRY_DESCRIPTOR: RadioDescriptor = createRadioFoundryDescriptor(
+  AT_D890UV_RADIOFOUNDRY_CABLE_BOARD,
 );

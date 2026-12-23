@@ -119,6 +119,25 @@ describe('regionsFromDownload', () => {
     expect(channelRegion?.restoreRole).toBe('restorable');
   });
 
+  it('treats the RadioFoundry D890 id as a plain image, not the stock D890 map', () => {
+    const blocks = [
+      { address: D890_MAP.LocalInfo, data: new Uint8Array(D890_MAP.LocalInfoLength).fill(0x42) },
+    ];
+    const stock = regionsFromDownload({
+      modelId: 'AT-D890UV',
+      image: createMemoryMap(0x10),
+      sparseBlocks: blocks,
+    });
+    expect(stock.regions.find((r) => r.id === 'local-info')?.restoreRole).toBe('inspect-only');
+    const rf = regionsFromDownload({
+      modelId: 'AT-D890UV-RadioFoundry',
+      image: createMemoryMap(0x10),
+      sparseBlocks: blocks,
+    });
+    expect(rf.regions.find((r) => r.id === 'local-info')).toBeUndefined();
+    expect(rf.regions.every((r) => r.restoreRole === 'restorable')).toBe(true);
+  });
+
   it('marks D890 optional settings restorable and alarm inspect-only', () => {
     const image = createMemoryMap(0x10);
     const extract = regionsFromDownload({

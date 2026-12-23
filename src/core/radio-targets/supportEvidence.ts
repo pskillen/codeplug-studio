@@ -33,6 +33,7 @@ export interface SupportFacts {
   featureNotes: Readonly<Record<string, Partial<Record<SupportColumnId, string>>>>;
 }
 
+const D890_RF = 'RadioFoundry d9ce371bc (radio/d890uv-bringup plus the M17 port)';
 const RF = `RadioFoundry ${RADIOFOUNDRY_STUDIO_PIN.git}`;
 const DM1701_ON_AIR =
   'RadioFoundry\u2019s on-air tests on the DM-1701 (firmware 5a13814, 2026-10-10)';
@@ -99,6 +100,17 @@ export const SUPPORT_FACTS: SupportFacts = {
         evidence: 'unverified',
         evidenceSource:
           'No RadioFoundry record on an RT90. It runs the MD-9600 image, whose check was partial.',
+      },
+      m17: M17_MODE,
+    },
+    'anytone-at-d890uv-radiofoundry': {
+      fm: {
+        evidence: 'bench',
+        evidenceSource: `FM works on the radio, per the D890 board file's status (boards/d890uv/board.toml, ${D890_RF}).`,
+      },
+      dmr: {
+        evidence: 'bench',
+        evidenceSource: `DMR voice and data work on the radio, per the D890 board file's status (boards/d890uv/board.toml, ${D890_RF}).`,
       },
       m17: M17_MODE,
     },

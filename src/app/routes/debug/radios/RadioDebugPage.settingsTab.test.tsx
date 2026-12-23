@@ -29,6 +29,7 @@ const WITH_SETTINGS = [
   'dm-1701-radiofoundry',
   'rt84-radiofoundry',
   'rt90-radiofoundry',
+  'at-d890uv-radiofoundry',
   'rt95',
   'uv-5r-mini',
 ];

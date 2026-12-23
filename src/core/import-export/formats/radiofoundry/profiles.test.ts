@@ -3,6 +3,7 @@ import { DM1701_RADIOFOUNDRY_BOARD } from '@core/radios/baofeng/dm-1701-radiofou
 import { RT84_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt84-radiofoundry/limits.ts';
 import { MD9600_RADIOFOUNDRY_BOARD } from '@core/radios/tyt/md-9600-radiofoundry/limits.ts';
 import { RT90_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt90-radiofoundry/limits.ts';
+import { AT_D890UV_RADIOFOUNDRY_BOARD } from '@core/radios/anytone/at-d890uv-radiofoundry/limits.ts';
 import { DM32UV_RADIOFOUNDRY_BOARD } from '@core/radios/baofeng/dm-32uv-radiofoundry/limits.ts';
 import { getProfileExportLimits } from '../../profileExportLimits.ts';
 import {
@@ -35,6 +36,9 @@ describe('isRadioFoundryRadioIoProfileId', () => {
     expect(isRadioFoundryRadioIoProfileId('radio-io-rt84-radiofoundry')).toBe(true);
     expect(isRadioFoundryRadioIoProfileId('radio-io-md9600-radiofoundry')).toBe(true);
     expect(isRadioFoundryRadioIoProfileId('radio-io-rt90-radiofoundry')).toBe(true);
+    expect(isRadioFoundryRadioIoProfileId('radio-io-at-d890uv-radiofoundry')).toBe(true);
+    expect(isRadioFoundryRadioIoProfileId('radio-io-at-d890uv')).toBe(false);
+    expect(isRadioFoundryRadioIoProfileId('radio-io-at-d890uv-mm9pdy')).toBe(false);
     expect(isRadioFoundryRadioIoProfileId('radio-io-dm32uv')).toBe(false);
     expect(isRadioFoundryRadioIoProfileId('radio-io-opengd77-1701')).toBe(false);
   });
@@ -85,6 +89,17 @@ describe('RT90 RadioFoundry profile facts', () => {
       RT90_RADIOFOUNDRY_BOARD.POWER_LABELS,
     );
     expect(DEFAULT_RADIOFOUNDRY_PROFILE_ID).toBe('radiofoundry-dm32uv');
+  });
+});
+
+describe('AT-D890UV RadioFoundry profile facts', () => {
+  it('resolves from radio-io id and keeps four power wires', () => {
+    const profile = resolveRadioFoundryProfile('radio-io-at-d890uv-radiofoundry');
+    expect(profile.id).toBe('radiofoundry-at-d890uv');
+    expect(profile.powerLadder.map((e) => e.wire)).toEqual(['1', '4', '7', '10']);
+    expect(profile.powerLadder.map((e) => e.approxWatts)).toEqual(
+      AT_D890UV_RADIOFOUNDRY_BOARD.POWER_LABELS,
+    );
   });
 });
 

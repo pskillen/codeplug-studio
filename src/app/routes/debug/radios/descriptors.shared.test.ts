@@ -35,6 +35,7 @@ describe('radio and firmware addressing', () => {
       ['md-9600-opengd77', 'md-9600', 'opengd77'],
       ['rt84-radiofoundry', 'rt84', 'radiofoundry'],
       ['rt90-radiofoundry', 'rt90', 'radiofoundry'],
+      ['at-d890uv-radiofoundry', 'at-d890uv', 'radiofoundry'],
       ['rt95', 'rt95', 'stock'],
       ['uv-21-pro-v2', 'uv-21-pro-v2', 'stock'],
       ['uv-5r-mini', 'uv-5r-mini', 'stock'],
@@ -151,6 +152,7 @@ describe('descriptor fields that carry radio text for the shared page', () => {
       'rt84-radiofoundry',
       'md-9600-radiofoundry',
       'rt90-radiofoundry',
+      'at-d890uv-radiofoundry',
     ]) {
       const d = descriptor(slug);
       expect(d.capture, slug).toBeTypeOf('function');

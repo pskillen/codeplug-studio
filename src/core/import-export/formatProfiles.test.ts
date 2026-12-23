@@ -56,6 +56,7 @@ describe('formatProfiles', () => {
       'radio-io-rt84-radiofoundry',
       'radio-io-md9600-radiofoundry',
       'radio-io-rt90-radiofoundry',
+      'radio-io-at-d890uv-radiofoundry',
     ]);
     expect(profiles.find((p) => p.profileId === 'radio-io-uv21')?.nameLimit).toBe(12);
     expect(profiles.find((p) => p.profileId === 'radio-io-uv21')?.maxChannels).toBe(1000);
