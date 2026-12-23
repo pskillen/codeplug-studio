@@ -43,8 +43,6 @@ const EVERY_MODE: Record<ChannelMode, true> = {
   dpmr: true,
   m17: true,
   tetra: true,
-  other: true,
-  meshtastic: true,
 };
 
 describe('peelModeExportSuffix', () => {
