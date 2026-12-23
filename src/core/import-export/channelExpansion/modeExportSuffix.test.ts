@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { ChannelMode } from '@core/models/libraryTypes.ts';
 import {
   expansionWireKey,
+  MODE_EXPORT_NAME_SUFFIXES,
   modeExportNameSuffix,
   peelModeExportSuffix,
 } from './modeExportSuffix.ts';
@@ -17,6 +19,7 @@ describe('modeExportNameSuffix', () => {
     expect(modeExportNameSuffix('ysf')).toBe('-Y');
     expect(modeExportNameSuffix('p25')).toBe('-P25');
     expect(modeExportNameSuffix('nxdn')).toBe('-NX');
+    expect(modeExportNameSuffix('dpmr')).toBe('-DP');
     expect(modeExportNameSuffix('m17')).toBe('-M17');
     expect(modeExportNameSuffix('tetra')).toBe('-T');
   });
@@ -27,7 +30,33 @@ describe('modeExportNameSuffix', () => {
   });
 });
 
+// Keyed by ChannelMode, so a new mode does not compile until it is listed.
+const EVERY_MODE: Record<ChannelMode, true> = {
+  fm: true,
+  am: true,
+  ssb: true,
+  dmr: true,
+  ysf: true,
+  dstar: true,
+  p25: true,
+  nxdn: true,
+  dpmr: true,
+  m17: true,
+  tetra: true,
+  other: true,
+  meshtastic: true,
+};
+
 describe('peelModeExportSuffix', () => {
+  // A suffix missing from the list makes its override key unimportable.
+  it('peels the suffix of every channel mode', () => {
+    for (const id of Object.keys(EVERY_MODE) as ChannelMode[]) {
+      const suffix = modeExportNameSuffix(id);
+      expect(MODE_EXPORT_NAME_SUFFIXES).toContain(suffix);
+      expect(peelModeExportSuffix(`Hill${suffix}`)).toEqual({ stem: 'Hill', suffix });
+    }
+  });
+
   it('peels longest matching mode suffix first', () => {
     expect(peelModeExportSuffix('GB7GL Glasgow-DS')).toEqual({
       stem: 'GB7GL Glasgow',

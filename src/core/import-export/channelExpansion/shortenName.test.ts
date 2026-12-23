@@ -41,6 +41,13 @@ describe('shortenWireName channel abbreviation', () => {
     expect(shortened).not.toBe(full);
   });
 
+  it('keeps the start of a long name with a dPMR suffix', () => {
+    expect(shortenWireName('A very long channel name-DP', 16)).toBe(
+      shortenWireName('A very long channel name-NX', 16).replace(/-NX$/, '-DP'),
+    );
+    expect(shortenWireName('Repeater GB3XX Hill-DP', 16)).toBe('Rptr GB3XX-DP');
+  });
+
   it('preserves multi-mode suffix when abbreviation fits', () => {
     const shortened = shortenWireName('GB3MT Mugherafelt-D', 16, {
       recomposeWithChannelAbbreviation: () => "GB3MT M'flt",

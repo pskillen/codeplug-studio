@@ -5,6 +5,7 @@ import { isAnalogMode } from '@core/import-export/formats/opengd77/channelModes.
 export const MODE_EXPORT_NAME_SUFFIXES = [
   '-P25',
   '-M17',
+  '-DP',
   '-DS',
   '-NX',
   '-D',

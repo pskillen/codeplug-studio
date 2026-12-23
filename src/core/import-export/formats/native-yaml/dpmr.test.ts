@@ -4,7 +4,13 @@ import { newChannel } from '@core/domain/factories.ts';
 import { documentFromAggregate } from '../../projectDocument.ts';
 import { serialiseProject } from './serialise.ts';
 import { parseProjectDocument } from './parse.ts';
-import { FIXTURE_PROJECT_ID, minimalProjectAggregate } from './testFixtures.ts';
+import {
+  FIXTURE_CHANNEL_B_ID,
+  FIXTURE_PROJECT_ID,
+  minimalProjectAggregate,
+  projectWithRadioBuildAggregate,
+} from './testFixtures.ts';
+import { expansionWireKey } from '@core/import-export/channelExpansion/modeExportSuffix.ts';
 
 it('a dPMR profile round-trips at schema 34', () => {
   const profile = {
@@ -53,4 +59,28 @@ it('a schema 33 project opens unchanged, and a missing dPMR field reads as not s
       squelchMode: null,
     },
   ]);
+});
+
+it('a renamed dPMR record of a multi-mode channel survives a round trip', () => {
+  const aggregate = projectWithRadioBuildAggregate();
+  const build = aggregate.radioBuilds[0]!;
+  const key = expansionWireKey(FIXTURE_CHANNEL_B_ID, 'dpmr');
+  expect(key).toBe(`${FIXTURE_CHANNEL_B_ID}:-DP`);
+  const yaml = serialiseProject({
+    ...aggregate,
+    radioBuilds: [
+      {
+        ...build,
+        channelOverrides: [
+          ...build.channelOverrides,
+          { libraryEntityId: key, wireName: 'PMR dee' },
+        ],
+      },
+    ],
+  });
+  expect(
+    parseProjectDocument(yaml).radioBuilds[0]!.channelOverrides.find(
+      (row) => row.libraryEntityId === key,
+    )?.wireName,
+  ).toBe('PMR dee');
 });
