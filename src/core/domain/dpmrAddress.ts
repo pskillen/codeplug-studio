@@ -17,7 +17,7 @@ export const DPMR_ADDRESS_ALL_PREFIX_BASE = 0xf8339c;
 export const DPMR_OWN_ID_MAX = 0xdf61af;
 
 export const DPMR_DIALED_ERROR =
-  'A dPMR number is seven characters: three digits, then four digits or *. *******, or a digit then ******, calls every station';
+  'A dPMR number is seven characters: three digits, then four digits or *. *******, or a digit then ******, calls every station. 0000000 is not allowed';
 export const DPMR_OWN_NUMBER_ERROR = 'A dPMR own ID is seven digits, 0000001 to 9999999';
 
 const WEIGHTS = [1464100, 146410, 14641, 1331, 121, 11, 1] as const;
@@ -26,9 +26,13 @@ const DIALED = /^[0-9]{3}[0-9*]{4}$/;
 const ALL_OF_PREFIX = /^[0-9]\*{6}$/;
 const ALL_STATIONS = '*******';
 
-/** A called number: a dialed number, `n******` or `*******`. */
+/**
+ * A called number: a dialed number, `n******` or `*******`. `0000000` is refused: its address is 0,
+ * which the channel block reads as every station.
+ */
 export function isDpmrDialedNumber(text: string): boolean {
-  return DIALED.test(text) || ALL_OF_PREFIX.test(text) || text === ALL_STATIONS;
+  const address = dpmrDialedToAddress(text);
+  return address !== null && address !== 0;
 }
 
 /** An own ID: a dialed number with no `*` and a value of 0000001-9999999. */

@@ -70,7 +70,7 @@ import {
   isDpmrChannelCode,
   isDpmrCommonId,
 } from './dpmr.ts';
-import { isDpmrOwnNumber } from '@core/domain/dpmrAddress.ts';
+import { isDpmrOwnNumber, isDpmrDialedNumber } from '@core/domain/dpmrAddress.ts';
 import {
   P25_RADIO_WIDE_KEY,
   RADIOFOUNDRY_KIND_P25,
@@ -617,7 +617,10 @@ function dpmrParameterBlock(
     );
     commonId = 1;
   }
-  let calledAddress = dpmrBlockAddress(profile.calledId);
+  let calledAddress =
+    profile.calledId == null || isDpmrDialedNumber(profile.calledId)
+      ? dpmrBlockAddress(profile.calledId)
+      : null;
   if (calledAddress == null) {
     pushGeneralWarning(
       warnings,

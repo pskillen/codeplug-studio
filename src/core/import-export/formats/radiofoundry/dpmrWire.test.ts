@@ -172,6 +172,17 @@ describe('RadioFoundry dPMR export', () => {
     expect(lines.some((line) => line.includes('own ID "123456*"'))).toBe(true);
   });
 
+  it('warns for a stored 0000000, which the radio reads as every station', () => {
+    const image = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [
+          channel('Zero', [dpmrProfile({ addressing: 'configured', calledId: '0000000' })]),
+        ],
+      }),
+    );
+    expect(messages(image).some((line) => line.includes('called ID "0000000"'))).toBe(true);
+  });
+
   it('splits a multi-mode channel into one channel per mode', () => {
     const hotspot = channel('Hotspot', [FM, dpmrProfile()]);
     const image = serialiseRadioFoundryCodeplug(

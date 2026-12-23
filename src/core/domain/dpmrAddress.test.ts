@@ -38,6 +38,13 @@ describe('dPMR dialed numbers (dpmr-codeplug.md 3)', () => {
     }
   });
 
+  it('refuses the number whose address is 0, which would call every station', () => {
+    expect(dpmrDialedToAddress('0000000')).toBe(0);
+    expect(isDpmrDialedNumber('0000000')).toBe(false);
+    expect(isDpmrOwnNumber('0000000')).toBe(false);
+    expect(isDpmrDialedNumber('0000001')).toBe(true);
+  });
+
   it('allows * only in a called number, and 0000001-9999999 as an own ID', () => {
     expect(isDpmrDialedNumber('123456*')).toBe(true);
     expect(isDpmrOwnNumber('123456*')).toBe(false);
