@@ -39,7 +39,6 @@ export default function DpmrModePanel({
   }
   const configured = dpmrAddressingOf(profile) === 'configured';
   const explicitCode = profile.channelCode != null;
-  void context;
 
   return (
     <DigitalModeGroups
@@ -82,7 +81,21 @@ export default function DpmrModePanel({
             label={labels.addressing}
             data={DPMR_ADDRESSING_OPTIONS.map((o) => ({ ...o }))}
             value={dpmrAddressingOf(profile)}
-            onChange={(v) => onPatch({ addressing: v === 'configured' ? 'configured' : null })}
+            onChange={(v) => {
+              if (v === 'configured') return onPatch({ addressing: 'configured' });
+              // Initial addressing hides both IDs, so a bad entry goes back to the saved value
+              // instead of refusing the save from a field that is not shown.
+              const saved = context.savedChannel?.modeProfiles.find((m) => m.mode === 'dpmr');
+              onPatch({
+                addressing: null,
+                ...(parseDpmrNumber(called, 'called') === 'invalid'
+                  ? { calledId: saved?.calledId ?? null }
+                  : {}),
+                ...(parseDpmrNumber(own, 'own') === 'invalid'
+                  ? { ownId: saved?.ownId ?? null }
+                  : {}),
+              });
+            }}
             allowDeselect={false}
           />
           {configured ? (
@@ -97,8 +110,9 @@ export default function DpmrModePanel({
               onChange={(e) => {
                 const text = e.currentTarget.value;
                 setCalled(text);
+                // Bad text goes up too, so that validation refuses the save.
                 const parsed = parseDpmrNumber(text, 'called');
-                if (parsed !== 'invalid') onPatch({ calledId: parsed });
+                onPatch({ calledId: parsed === 'invalid' ? text : parsed });
               }}
             />
           ) : (
@@ -134,7 +148,7 @@ export default function DpmrModePanel({
               const text = e.currentTarget.value;
               setOwn(text);
               const parsed = parseDpmrNumber(text, 'own');
-              if (parsed !== 'invalid') onPatch({ ownId: parsed });
+              onPatch({ ownId: parsed === 'invalid' ? text : parsed });
             }}
           />
         ) : (

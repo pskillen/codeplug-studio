@@ -163,6 +163,38 @@ describe('ChannelEditor (new channel)', () => {
     ]);
   });
 
+  it('refuses to save a bad dPMR called or own ID', async () => {
+    renderEdit({
+      ...newChannel('p', 'PMR'),
+      modeProfiles: [
+        { ...defaultModeProfile('dpmr'), addressing: 'configured', calledId: '1234567' },
+      ] as Channel['modeProfiles'],
+    });
+    const save = screen.getByRole('button', { name: 'Save channel' });
+    const called = screen.getByLabelText('Called ID');
+    const own = screen.getByLabelText('Own ID');
+
+    fireEvent.change(called, { target: { value: '12' } });
+    fireEvent.click(save);
+    expect(mocks.putChannel).not.toHaveBeenCalled();
+    expect(called).toHaveValue('12');
+
+    fireEvent.change(called, { target: { value: '0000000' } });
+    fireEvent.click(save);
+    expect(mocks.putChannel).not.toHaveBeenCalled();
+
+    fireEvent.change(called, { target: { value: '7654321' } });
+    fireEvent.change(own, { target: { value: '12*' } });
+    fireEvent.click(save);
+    expect(mocks.putChannel).not.toHaveBeenCalled();
+
+    fireEvent.change(own, { target: { value: '0000042' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.putChannel).toHaveBeenCalledTimes(1));
+    const [row] = mocks.putChannel.mock.calls[0] as [Channel, unknown];
+    expect(row.modeProfiles[0]).toMatchObject({ calledId: '7654321', ownId: '0000042' });
+  });
+
   it('FM + DMR preset opens dual-mode layout with Main mode FM', () => {
     renderNew();
     fireEvent.click(screen.getByRole('button', { name: /FM \+ DMR/ }));

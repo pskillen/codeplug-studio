@@ -44,10 +44,10 @@ describe('dPMR panel', () => {
     expect(screen.queryByLabelText('Common ID')).toBeNull();
   });
 
-  it('a valid called number patches, an invalid one shows the message and does not', () => {
+  it('patches a called number, and passes a bad one up with the message', () => {
     const p = setup({ addressing: 'configured' });
     fireEvent.change(screen.getByLabelText('Called ID'), { target: { value: '12' } });
-    expect(p).not.toHaveBeenCalled();
+    expect(p).toHaveBeenLastCalledWith({ calledId: '12' });
     expect(screen.getByText(/seven characters/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Called ID'), { target: { value: '123456*' } });
     expect(p).toHaveBeenLastCalledWith({ calledId: '123456*' });
@@ -62,5 +62,15 @@ describe('dPMR panel', () => {
   it('an explicit channel code shows its number', () => {
     setup({ channelCode: 7 });
     expect(screen.getByLabelText('Code number')).toHaveValue('7');
+  });
+
+  it('switching to initial addressing drops a bad ID that the form would no longer show', async () => {
+    // jsdom has no scrollIntoView, which the open Select calls.
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const p = setup({ addressing: 'configured' });
+    fireEvent.change(screen.getByLabelText('Called ID'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Addressing' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Initial (Common ID)' }));
+    expect(p).toHaveBeenLastCalledWith({ addressing: null, calledId: null });
   });
 });
