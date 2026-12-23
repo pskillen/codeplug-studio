@@ -40,6 +40,17 @@ export default function DpmrModePanel({
   const configured = dpmrAddressingOf(profile) === 'configured';
   const explicitCode = profile.channelCode != null;
 
+  // The stored ID, if it is valid. Read from the library: `savedChannel` is the form's row, which
+  // already holds what has been typed.
+  function storedNumber(kind: 'called' | 'own'): string | null {
+    const stored = context.library.channels
+      .find((c) => c.id === context.savedChannel?.id)
+      ?.modeProfiles.find((m) => m.mode === 'dpmr');
+    const text = (kind === 'own' ? stored?.ownId : stored?.calledId) ?? '';
+    const parsed = parseDpmrNumber(text, kind);
+    return parsed === 'invalid' ? null : parsed;
+  }
+
   return (
     <DigitalModeGroups
       access={
@@ -83,16 +94,15 @@ export default function DpmrModePanel({
             value={dpmrAddressingOf(profile)}
             onChange={(v) => {
               if (v === 'configured') return onPatch({ addressing: 'configured' });
-              // Initial addressing hides both IDs, so a bad entry goes back to the saved value
+              // Initial addressing hides both IDs, so a bad entry goes back to the stored ID
               // instead of refusing the save from a field that is not shown.
-              const saved = context.savedChannel?.modeProfiles.find((m) => m.mode === 'dpmr');
               onPatch({
                 addressing: null,
                 ...(parseDpmrNumber(called, 'called') === 'invalid'
-                  ? { calledId: saved?.calledId ?? null }
+                  ? { calledId: storedNumber('called') }
                   : {}),
                 ...(parseDpmrNumber(own, 'own') === 'invalid'
-                  ? { ownId: saved?.ownId ?? null }
+                  ? { ownId: storedNumber('own') }
                   : {}),
               });
             }}

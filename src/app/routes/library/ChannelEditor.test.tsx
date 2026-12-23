@@ -195,6 +195,41 @@ describe('ChannelEditor (new channel)', () => {
     expect(row.modeProfiles[0]).toMatchObject({ calledId: '7654321', ownId: '0000042' });
   });
 
+  it.each([
+    ['keeps the stored IDs', '1234567', '0000042', { calledId: '1234567', ownId: '0000042' }],
+    ['unsets a stored 0000000', '0000000', '0000000', { calledId: null, ownId: null }],
+  ])(
+    'saves a dPMR channel after switching to initial addressing over a bad ID: %s',
+    async (_name, calledId, ownId, kept) => {
+      renderEdit({
+        ...newChannel('p', 'PMR'),
+        modeProfiles: [
+          { ...defaultModeProfile('dpmr'), addressing: 'configured', calledId, ownId },
+        ] as Channel['modeProfiles'],
+      });
+      const addressing = async (option: string) => {
+        fireEvent.click(screen.getByRole('combobox', { name: 'Addressing' }));
+        fireEvent.click(await screen.findByRole('option', { name: option }));
+      };
+      // A stored bad ID is left as it is; a stored good one is typed over.
+      if (calledId !== '0000000') {
+        fireEvent.change(screen.getByLabelText('Called ID'), { target: { value: '12' } });
+        fireEvent.change(screen.getByLabelText('Own ID'), { target: { value: '12*' } });
+      }
+
+      await addressing('Initial (Common ID)');
+      await addressing('Configured (called and own ID)');
+      expect(screen.getByLabelText('Called ID')).toHaveValue(kept.calledId ?? '');
+      expect(screen.getByLabelText('Own ID')).toHaveValue(kept.ownId ?? '');
+
+      await addressing('Initial (Common ID)');
+      fireEvent.click(screen.getByRole('button', { name: 'Save channel' }));
+      await waitFor(() => expect(mocks.putChannel).toHaveBeenCalledTimes(1));
+      const [row] = mocks.putChannel.mock.calls[0] as [Channel, unknown];
+      expect(row.modeProfiles[0]).toMatchObject({ addressing: null, ...kept });
+    },
+  );
+
   it('FM + DMR preset opens dual-mode layout with Main mode FM', () => {
     renderNew();
     fireEvent.click(screen.getByRole('button', { name: /FM \+ DMR/ }));
