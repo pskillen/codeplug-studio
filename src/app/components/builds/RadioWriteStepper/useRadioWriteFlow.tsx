@@ -1112,6 +1112,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             includesM17: Boolean(p.codeplug && prepared?.includesM17),
             includesNxdn: Boolean(p.codeplug && prepared?.includesNxdn),
             includesP25: Boolean(p.codeplug && prepared?.includesP25),
+            includesDpmr: Boolean(p.codeplug && prepared?.includesDpmr),
             m17ContactCount: p.codeplug ? (prepared?.m17ContactCount ?? 0) : 0,
           })
         : {

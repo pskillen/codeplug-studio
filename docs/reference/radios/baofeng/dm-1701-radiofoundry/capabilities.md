@@ -11,7 +11,7 @@
 
 Studio writes FM, conventional DMR, M17, conventional NXDN and conventional P25 to this radio. Multi-mode channels get one record per mode (`-F`, `-D`, `-NX`, `-M17`, `-P25`).
 
-A firmware build without P25 parks conventional P25 channels. They tune, stay silent and refuse PTT.
+A firmware build without P25 parks conventional P25 channels. They tune, stay silent and refuse PTT. A build without dPMR does the same with dPMR channels, and Connect shows a note before a cable write.
 
 ### Frequency ranges (Studio eligibility)
 
