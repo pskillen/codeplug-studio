@@ -676,7 +676,7 @@ export function previewWireRows(
             entityKind: 'channel',
             displayLabel:
               generatedExpansions.length > 1
-                ? `${channelDisplayLabel(channel)} (${generated.mode.toUpperCase()})`
+                ? `${channelDisplayLabel(channel)} (${generated.mode === 'dpmr' ? 'dPMR' : generated.mode.toUpperCase()})`
                 : channelDisplayLabel(channel),
             generatedWireName: sanitiseAsciiWireString(generatedWireName),
             effectiveWireName: sanitiseAsciiWireString(
