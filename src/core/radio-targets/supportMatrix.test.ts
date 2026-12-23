@@ -171,6 +171,13 @@ describe('buildSupportMatrix', () => {
     }
   });
 
+  it('says which RadioFoundry builds leave dPMR out by default', () => {
+    for (const model of ['tyt-md9600', 'retevis-rt90']) {
+      expect(row(model, 'radiofoundry').modes.dpmr?.note).toContain('leave dPMR out');
+    }
+    expect(row('baofeng-dm32uv', 'radiofoundry').modes.dpmr?.note).not.toContain('leave dPMR out');
+  });
+
   it('carries recorded evidence on RadioFoundry rows only', () => {
     const dm32 = row('baofeng-dm32uv', 'radiofoundry');
     expect(dm32.modes.fm?.evidence).toBe('bench');

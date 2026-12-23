@@ -378,6 +378,18 @@ describe('WirePreviewDataTable', () => {
     expect(screen.getByText('FM')).toBeInTheDocument();
   });
 
+  it('writes the dPMR mode badge with a small d', () => {
+    renderTable({
+      rows: [{ ...rows[0]!, key: 'ch-dpmr', channelMode: 'dpmr' }],
+      entityKind: 'channel',
+      onRowActivate: vi.fn(),
+    });
+    expect(screen.getByText('dPMR').closest('.mantine-Badge-root')).toHaveAttribute(
+      'style',
+      expect.stringContaining('text-transform: none'),
+    );
+  });
+
   it('does not show a Mode column for non-channel entity kinds', () => {
     const talkGroupRow: WirePreviewRow = {
       key: 'tg-1',

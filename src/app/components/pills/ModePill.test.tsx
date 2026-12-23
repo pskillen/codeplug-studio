@@ -32,4 +32,12 @@ describe('ModePill', () => {
     expect(container.querySelector('[class*="main"]')).toBeFalsy();
     expect(screen.queryByText(' (main mode)')).not.toBeInTheDocument();
   });
+
+  it('keeps the small d of dPMR, which the badge would upper-case', () => {
+    renderPill({ mode: 'dpmr' });
+    expect(screen.getByText('dPMR').closest('.mantine-Badge-root')).toHaveAttribute(
+      'style',
+      expect.stringContaining('text-transform: none'),
+    );
+  });
 });

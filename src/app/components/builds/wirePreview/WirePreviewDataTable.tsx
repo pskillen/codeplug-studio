@@ -11,6 +11,7 @@ import type { ZoneGroupingLayout } from '@core/models/traitLayout.ts';
 import { layoutEntry } from '@core/import-export/zoneDerivedScanLists/members.ts';
 import { findZoneGroupingSection } from '@core/domain/zoneGroupingLayout.ts';
 import { LIST_NAME_FILTER_DEBOUNCE_MS } from '@integrations/listPrefs/index.ts';
+import { modeLabel } from '../../../lib/channelModes.ts';
 import { channelWireNameStyleSuggestions } from '../../../lib/channelWireNameStyleSuggestions.ts';
 import {
   channelWireResolutionRows,
@@ -383,8 +384,13 @@ export default function WirePreviewDataTable({
                   );
                 }
                 const badge = (
-                  <Badge size="xs" variant="light" style={{ flexShrink: 0 }}>
-                    {row.channelMode.toUpperCase()}
+                  <Badge
+                    size="xs"
+                    variant="light"
+                    style={{ flexShrink: 0 }}
+                    tt={row.channelMode === 'dpmr' ? 'none' : undefined}
+                  >
+                    {row.channelMode === 'dpmr' ? modeLabel('dpmr') : row.channelMode.toUpperCase()}
                   </Badge>
                 );
                 if (row.expansionNote) {

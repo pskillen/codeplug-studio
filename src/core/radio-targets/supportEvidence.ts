@@ -49,6 +49,11 @@ const DPMR_MODE: SupportModeFact = {
   note: 'Only when the radio\u2019s build has dPMR and the board carries it; otherwise the channel tunes and stays silent.',
 };
 
+const DPMR_MODE_OFF_BY_DEFAULT: SupportModeFact = {
+  ...DPMR_MODE,
+  note: `${DPMR_MODE.note} Default MD-9600 and RT90 builds leave dPMR out.`,
+};
+
 export const SUPPORT_FACTS: SupportFacts = {
   modes: {
     'baofeng-dm32uv-radiofoundry': {
@@ -99,7 +104,7 @@ export const SUPPORT_FACTS: SupportFacts = {
         evidenceSource: `RadioFoundry\u2019s MD-9600 check was partial and needs a re-run (feature matrix, ${RF}).`,
       },
       m17: M17_MODE,
-      dpmr: DPMR_MODE,
+      dpmr: DPMR_MODE_OFF_BY_DEFAULT,
     },
     'retevis-rt90-radiofoundry': {
       fm: {
@@ -113,7 +118,7 @@ export const SUPPORT_FACTS: SupportFacts = {
           'No RadioFoundry record on an RT90. It runs the MD-9600 image, whose check was partial.',
       },
       m17: M17_MODE,
-      dpmr: DPMR_MODE,
+      dpmr: DPMR_MODE_OFF_BY_DEFAULT,
     },
     'anytone-at-d890uv-radiofoundry': {
       fm: {

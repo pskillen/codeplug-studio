@@ -429,7 +429,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     );
   }
   if (supported.length === 1) return supported[0]!;
-  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN, P25.
+  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN, P25, dPMR.
   const primary = channel.primaryMode ? asKeptMode(channel.primaryMode) : null;
   const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn', 'p25', 'dpmr'];
   const kept =

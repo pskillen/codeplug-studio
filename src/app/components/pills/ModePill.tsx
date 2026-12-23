@@ -14,6 +14,8 @@ export default function ModePill({ mode, size = 'sm', isMain = false }: ModePill
     <Badge
       size={size}
       className={isMain ? classes.main : undefined}
+      // Badges upper-case their text; dPMR is written with a small d.
+      tt={mode === 'dpmr' ? 'none' : undefined}
       style={{ backgroundColor: modeColor(mode), color: '#1a1b1e' }}
     >
       {modeLabel(mode)}

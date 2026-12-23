@@ -73,4 +73,18 @@ describe('dPMR panel', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Initial (Common ID)' }));
     expect(p).toHaveBeenLastCalledWith({ addressing: null, calledId: null });
   });
+
+  it('says under Listen what the squelch setting plays', () => {
+    setup();
+    expect(screen.getByRole('group', { name: 'Listen' })).toHaveTextContent(
+      'Plays calls to this channel, to you and to everyone.',
+    );
+  });
+
+  it('says under Listen that all calls play with squelch on every call', () => {
+    setup({ squelchMode: 'all' });
+    expect(screen.getByRole('group', { name: 'Listen' })).toHaveTextContent(
+      'Plays every call on the channel code.',
+    );
+  });
 });

@@ -56,8 +56,8 @@ export function dpmrDialedToAddress(text: string): number | null {
 }
 
 /**
- * The dialed number of a 24-bit address, or null when it is not one (the all-stations
- * anything beyond the seven-character space is not).
+ * The dialed number of a 24-bit address, including `*******` and `n******`; null when the address
+ * is beyond the seven-character space.
  */
 export function dpmrAddressToDialed(address: number): string | null {
   if (!Number.isInteger(address) || address < 0) return null;

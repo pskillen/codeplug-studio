@@ -135,7 +135,12 @@ export default function DpmrModePanel({
           )}
         </>
       }
-      listen={{ note: '' }}
+      listen={{
+        note:
+          profile.squelchMode === 'all'
+            ? 'Plays every call on the channel code.'
+            : 'Plays calls to this channel, to you and to everyone.',
+      }}
       you={
         configured ? (
           <TextInput
