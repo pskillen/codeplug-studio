@@ -296,6 +296,8 @@ describe('reading contact modes', () => {
       rxGroupLists: [row(list)],
     });
     expect(table(bytes).map(name)).toEqual(['Ops TS1', 'Alice']);
+    // No timeslot override, as on a talk group made on the radio.
+    record(bytes, 1)[0x17] = 0x01;
     setScope(bytes, 1, 2);
     setScope(bytes, 2, 2);
     const parsed = read(bytes);
@@ -462,5 +464,32 @@ describe('a scope on a number its mode cannot hold', () => {
     expect(groupRows(parsed)).toEqual([['Big Group TS1', 'dmr', 91000]]);
     expect(leftOut(parsed)).toHaveLength(1);
     expect(parsed.warnings.filter((w) => w.includes('one system'))).toEqual([]);
+  });
+});
+
+describe('a timeslot override on a record scoped without DMR', () => {
+  it('keeps the DMR group, its name and the RX list member slot', () => {
+    const tg = newTalkGroup('p', 'Ops', 100, 'dmr');
+    const list = {
+      ...newRxGroupList('p', 'Friends'),
+      members: [{ ref: ref(tg), timeSlotOverride: 2 as const }],
+    };
+    const bytes = write({
+      channels: [channel('Calls Ops', 'dmr', ref(tg))],
+      talkGroups: [row(tg)],
+      rxGroupLists: [row(list)],
+    });
+    const slot = table(bytes).findIndex((r) => name(r) === 'Ops TS2') + 1;
+    expect(slot).toBeGreaterThan(0);
+    setScope(bytes, slot, 2);
+    const parsed = read(bytes);
+    expect(groupRows(parsed)).toEqual([
+      ['Ops', 'dmr', 100],
+      ['Ops', 'p25', 100],
+    ]);
+    const dmr = parsed.talkGroups![0]!;
+    expect(parsed.rxGroupLists![0]!.members).toEqual([
+      { ref: { kind: 'talkGroup', id: dmr.id }, timeSlotOverride: 2 },
+    ]);
   });
 });
