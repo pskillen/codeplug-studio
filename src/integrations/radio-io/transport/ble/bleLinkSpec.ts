@@ -21,10 +21,16 @@ export interface BleRequestFilter {
 /** Everything the byte pipe needs to know about one radio's Bluetooth link. */
 export interface BleLinkSpec {
   /**
-   * Radio target profiles this link never writes (Write, Restore, Check write), with the copy shown instead. Reads
-   * over the link stay available.
+   * Radio target profiles whose Write and Restore over this link have never been tried on a radio. `prodDisabled` is
+   * their own prod flag, whatever the link's other flags say. Before connecting, the operator reads `warning` and
+   * ticks `label`.
    */
-  writeRefused?: { profileIds: readonly string[]; reason: string };
+  untriedWrite?: {
+    profileIds: readonly string[];
+    prodDisabled: boolean;
+    warning: string;
+    label: string;
+  };
   /**
    * The one refusal of a Write or Restore the operator may confirm past: the interlock key it throws, and the copy of
    * the unticked box offered with it.

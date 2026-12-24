@@ -5,7 +5,7 @@ import {
   saveRadioLinkPreference,
 } from '@integrations/preferences/index.ts';
 import { resolveRadioBleChoiceGate } from '../../services/radioLinkGate.ts';
-import { resolveBleWriteRefusal, resolveRadioWriteGate } from '../../services/radioWriteEnvGate.ts';
+import { resolveRadioWriteGate } from '../../services/radioWriteEnvGate.ts';
 import {
   getRadioBleUnsupportedMessage,
   getRadioSerialUnsupportedMessage,
@@ -47,7 +47,7 @@ export function useRadioLinkChoice(
      * without developer mode, so the Write dialog is cable-only there). Default `read`.
      */
     purpose?: 'read' | 'write';
-    /** With `write`: the radio target, so a link that never writes it is offered as off, with the reason. */
+    /** With `write`: the radio target, so its own prod gate on the link applies. */
     profileId?: string;
   },
 ): RadioLinkChoiceState {
@@ -60,7 +60,7 @@ export function useRadioLinkChoice(
         resolveRadioWriteGate(
           descriptor as Pick<RadioDescriptor, 'prodWriteDisabled'>,
           undefined,
-          undefined,
+          opts.profileId,
           developerMode,
           spec,
         ) === 'allowed',
@@ -82,14 +82,10 @@ export function useRadioLinkChoice(
           },
     [serialOk, bleOk],
   );
-  const refused =
-    opts?.purpose === 'write'
-      ? resolveBleWriteRefusal(descriptor?.bleLinks?.[0], opts.profileId)
-      : undefined;
-  const bluetooth = useMemo<RadioLinkOption>(() => {
-    if (refused !== undefined) return { enabled: false, reason: refused };
-    return bleOk ? { enabled: true } : { enabled: false, reason: getRadioBleUnsupportedMessage() };
-  }, [bleOk, refused]);
+  const bluetooth = useMemo<RadioLinkOption>(
+    () => (bleOk ? { enabled: true } : { enabled: false, reason: getRadioBleUnsupportedMessage() }),
+    [bleOk],
+  );
 
   const setLink = useCallback((kind: RadioLinkKind) => {
     setPicked(kind);

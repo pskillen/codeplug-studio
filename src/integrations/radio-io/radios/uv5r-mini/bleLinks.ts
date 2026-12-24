@@ -2,10 +2,7 @@
  * UV-5R Mini Bluetooth link.
  */
 import { bleUuid16, type BleLinkSpec } from '../../transport/ble/bleLinkSpec.ts';
-import {
-  UV5R_MINI_BLE_WRITE_REFUSED_REASON,
-  UV5R_MINI_BLE_ZONE_TABLE_KEY,
-} from './bluetoothWrite.ts';
+import { UV5R_MINI_BLE_ZONE_TABLE_KEY } from './bluetoothWrite.ts';
 import { UV5R_MINI_MM9PDY_PROFILE_ID } from './zoneBackup.ts';
 
 /**
@@ -38,14 +35,17 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   restoreReviewNote: 'Wireless Cps is kept on, so you can reach this radio over Bluetooth again.',
   readNote:
     "Over Bluetooth, Studio can't see the MM9PDY firmware report yet, so it recognises MM9PDY only by its zone table. If this radio runs MM9PDY with no zones, change the build's target after reading.",
-  writeRefused: {
+  untriedWrite: {
     profileIds: [UV5R_MINI_MM9PDY_PROFILE_ID],
-    reason: UV5R_MINI_BLE_WRITE_REFUSED_REASON,
+    prodDisabled: true,
+    warning:
+      'Writing MM9PDY firmware over Bluetooth has never been tried on a radio. Back up first. The programming cable is the normal way to write this radio.',
+    label: 'Write this MM9PDY radio over Bluetooth anyway',
   },
   writeConfirm: {
     interlockKey: UV5R_MINI_BLE_ZONE_TABLE_KEY,
     label: 'This radio is running stock firmware now',
-    note: 'If it runs MM9PDY firmware, use the programming cable instead.',
+    note: "If it runs MM9PDY firmware, choose MM9PDY as the build's target instead.",
   },
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,

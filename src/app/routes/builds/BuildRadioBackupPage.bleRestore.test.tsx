@@ -1,7 +1,7 @@
-/** Backup page: Restore over Bluetooth is off on the MM9PDY target, with the cable copy (D33). */
+/** Backup page: the boxes in front of a Restore over Bluetooth. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import { DesignSystemV2Provider } from '../../components/v2/index.ts';
@@ -109,16 +109,26 @@ async function backUp(profileId: string) {
 }
 
 describe('BuildRadioBackupPage restore over Bluetooth', () => {
-  it('MM9PDY target: Restore is off and points to the cable', async () => {
-    expect(await backUp('radio-io-uv5r-mini-mm9pdy')).toBeDisabled();
-    expect(screen.getByText(/Use the programming cable/)).toBeInTheDocument();
+  it('MM9PDY target: a warning, and Restore waits for the box; this page visit only', async () => {
+    const restore = await backUp('radio-io-uv5r-mini-mm9pdy');
+    const box = screen.getByRole('checkbox', {
+      name: 'Write this MM9PDY radio over Bluetooth anyway',
+    });
+    expect(screen.getByText(/never been tried on a radio/)).toBeInTheDocument();
+    expect(box).not.toBeChecked();
+    expect(restore).toBeDisabled();
+    fireEvent.click(box);
+    expect(restore).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Cable' }));
-    expect(screen.getByRole('button', { name: 'Restore to radio' })).toBeEnabled();
-  });
+    expect(screen.queryByTestId('untried-write-warning')).toBeNull();
+    cleanup();
+    localStorage.setItem(RADIO_LINK_KEY, 'ble');
+    expect(await backUp('radio-io-uv5r-mini-mm9pdy')).toBeDisabled();
+  }, 20_000);
 
   it('stock target: Restore stays on', async () => {
     expect(await backUp('radio-io-uv5r-mini')).toBeEnabled();
-    expect(screen.queryByText(/Use the programming cable/)).toBeNull();
+    expect(screen.queryByTestId('untried-write-warning')).toBeNull();
   });
 });
 
@@ -142,7 +152,7 @@ describe('BuildRadioBackupPage zone table refusal over Bluetooth', () => {
       name: 'This radio is running stock firmware now',
     });
     expect(box).not.toBeChecked();
-    expect(screen.getByText(/use the programming cable instead/)).toBeInTheDocument();
+    expect(screen.getByText(/choose MM9PDY as the build's target instead/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Restore again' })).toBeNull();
     fireEvent.click(box);
     fireEvent.click(screen.getByRole('button', { name: 'Restore again' }));

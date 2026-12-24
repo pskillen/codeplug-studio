@@ -116,6 +116,7 @@ import type {
   WriteSummary,
 } from './types.ts';
 import { estimateWriteSeconds, measuredThroughput } from './writeEstimate.ts';
+import { resolveBleUntriedWrite } from '../../../services/radioWriteEnvGate.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { clampPartsToSupport } from './writeParts.ts';
 import {
@@ -212,6 +213,10 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const linkRef = useRef<RadioLinkKind>('serial');
   linkRef.current = args.link ?? 'serial';
   const settingsPart = radioSettingsPartFor(egress.profileId);
+  const untried =
+    args.link === 'ble'
+      ? resolveBleUntriedWrite(descriptor?.bleLinks?.[0], egress.profileId)
+      : undefined;
   const writeExtras = radioWriteExtrasFor(egress.profileId);
   const shellOptions = useMemo(
     () => resolveWriteShellOptions(egress, descriptor),
@@ -463,6 +468,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   /** The grant the operator ticked the box for: the confirmation never reaches another chosen radio. */
   const confirmedGrantRef = useRef<GrantedRadioLink | null>(null);
   const [writeConfirmed, setWriteConfirmed] = useState(false);
+  /** The untried-write tick: this dialog only (cleared by `open`), never saved. */
+  const [untriedTicked, setUntriedTicked] = useState(false);
   const decisionRef = useRef<{ resolve: () => void; reject: (err: Error) => void } | null>(null);
   const reviewOpenedAtRef = useRef(0);
   const autoProceedRef = useRef(false);
@@ -1348,6 +1355,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   }
 
   async function connectAndRead(): Promise<void> {
+    // Behind the disabled button: an untried target connects to nothing until the box is ticked.
+    if (untried && !untriedTicked) return;
     const p = partsRef.current;
     resetRun();
     if (buildRefusalsRef.current.length > 0) {
@@ -1515,6 +1524,9 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     });
   }
 
+  const untriedWrite = untried
+    ? { warning: untried.warning, label: untried.label, checked: untriedTicked }
+    : undefined;
   const confirmCopy = descriptor?.bleLinks?.[0]?.writeConfirm;
   const writeConfirm =
     confirmCopy && errorOutcome?.interlockKey === confirmCopy.interlockKey
@@ -1536,6 +1548,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     errorOutcome,
     retryLabel,
     writeConfirm,
+    untriedWrite,
     notice,
     pendingWarning:
       errorOutcome && pendingBlock
@@ -1600,6 +1613,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       }
       startWriteAction(() => run({ reconnect: false }));
     },
+    onUntriedWriteChange: setUntriedTicked,
     onWriteConfirmChange: (checked) => {
       // Outside render: the grant is the one this refusal came from.
       confirmedGrantRef.current = checked ? grantedPortRef.current : null;
@@ -1657,6 +1671,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       setDirectoryStatus('checking');
       setStep('whatToWrite');
       resetRun();
+      setUntriedTicked(false);
       setIsOpen(true);
     },
     checkResult,

@@ -35,8 +35,9 @@ The build's Web Serial profile decides whether Backup and Restore carry the MM9P
   refused.
 - The MM9PDY target's Restore follows its Write and is available on every site, production included.
 - A Restore of a stock backup on the MM9PDY profile writes the clone only; the radio's table stays as it was.
-- Restore on this target is cable-only: over Bluetooth Studio refuses it, table or no table
-  ([protocol.md](protocol.md#bluetooth-le)).
+- Over Bluetooth the table goes in 128-byte frames regrouped from the backup's sector, header frame first
+  ([mm9pdy-data.md](mm9pdy-data.md)); the radio ends with the same sector. This has never been tried on a radio: Restore
+  waits for an unticked box first ([protocol.md](protocol.md#bluetooth-le)).
 
 ## Restore over Bluetooth
 
@@ -45,9 +46,9 @@ as 1 whatever the backup holds, so the Restore cannot turn Bluetooth programming
 leaves out the settings region (`mem-1`) sends no `0x9000` frame and changes nothing there. Over the cable the byte
 restores as backed up. See [settings.md](settings.md).
 
-Studio does not restore MM9PDY firmware over Bluetooth: use the cable. On the stock target, a radio that holds an
-MM9PDY zone table is refused too, until the operator confirms it runs stock firmware now
-([protocol.md](protocol.md#bluetooth-le)). A Bluetooth Restore that has this check opens with the read handshake (not
+On the stock target, a radio that holds an MM9PDY zone table is refused until the operator confirms it runs stock
+firmware now ([protocol.md](protocol.md#bluetooth-le)).
+A Bluetooth Restore that has this check opens with the read handshake (not
 `none`).
 
 ## Restore path

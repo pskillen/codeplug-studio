@@ -23,8 +23,9 @@ here, else Cable if it works, else Bluetooth. When `visible` is false, `link` is
 
 `opts.purpose` is `read` (default) or `write`. For `write`, `visible` also needs the Write gate (`resolveRadioWriteGate`
 with the link's spec, so `prodWriteDisabled`) to allow it; on prod without developer mode the Write dialog is
-cable-only. With `opts.profileId`, a target the link's spec lists in `writeRefused` has Bluetooth
-disabled with that reason, so `link` falls back to the cable. Shown on the Backup tab, Start from radio and the Write dialog (above **Read & write**).
+cable-only. With `opts.profileId`, a target the link spec lists in `untriedWrite` follows its own prod flag (on prod without
+developer mode the Write dialog is cable-only for it).
+Shown on the Backup tab, Start from radio and the Write dialog (above **Read & write**).
 
 ## Usage
 

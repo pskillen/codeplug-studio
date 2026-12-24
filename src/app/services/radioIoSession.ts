@@ -88,7 +88,6 @@ import { digitalIdDatabaseCap } from '@core/import-export/profileExportLimits.ts
 import type { FormatId } from '@core/import-export/types.ts';
 import type { ProjectPersistence } from '@integrations/persistence/index.ts';
 import {
-  resolveBleWriteRefusal,
   resolveRadioWriteGate,
   resolveRadioWriteProdDisabledMessage,
 } from './radioWriteEnvGate.ts';
@@ -345,8 +344,6 @@ export async function openRadioSessionForEgress(
 
   const wantsBle = opts?.grantedPort ? opts.grantedPort.transport === 'ble' : opts?.link === 'ble';
   const bleWrite = wantsBle && (opts?.purpose === 'write' || opts?.purpose === 'restore');
-  // Before the chooser and the link: a target this link never writes.
-  if (bleWrite) assertBleLinkWrites(descriptor, egress.profileId);
   const handshake = async (pipe: BytePipe): Promise<OpenRadioSessionResult> => {
     const radio = descriptor.protocolFactory();
     // A Bluetooth Restore that has to check the firmware first opens with the read handshake, as Write does.
@@ -359,6 +356,7 @@ export async function openRadioSessionForEgress(
     const session = createRadioSession({ descriptor, pipe, radio });
     if (checksFirmware) {
       await radio.assertBluetoothWriteFirmware!({
+        profileId: egress.profileId,
         signal: opts?.signal,
         confirmedStockFirmware: opts?.confirmedStockFirmware,
       });
@@ -428,16 +426,6 @@ export async function openRadioSessionForEgress(
   return result;
 }
 
-/** Refuse a Write-side job over Bluetooth on a target the radio's link never writes. */
-function assertBleLinkWrites(descriptor: RadioDescriptor | undefined, profileId: string): void {
-  const reason = resolveBleWriteRefusal(descriptor?.bleLinks?.[0], profileId);
-  if (reason === undefined) return;
-  throw new RadioWriteBlockedError(`${reason} Nothing was written.`, undefined, {
-    retry: 'none',
-    sent: 'nothing-sent',
-  });
-}
-
 /** How long a Bluetooth reopen waits for the radio to restart after a Write, and how often it retries. */
 export const BLE_RESTART_WAIT_MS = 20_000;
 export const BLE_RESTART_RETRY_MS = 2_000;
@@ -474,8 +462,6 @@ export async function openRadioSessionAfterRestart(
       signal: opts.signal,
     });
   if (grant.transport !== 'ble') return open();
-  // Only the Check write and other post-Write steps reopen here.
-  assertBleLinkWrites(descriptorsForEgress(egress)[0], egress.profileId);
   const started = Date.now();
   const maxSeconds = BLE_RESTART_WAIT_MS / 1000;
   for (;;) {
@@ -1250,9 +1236,6 @@ export async function uploadPreparedRadioWrite(
   /** AT-D890UV: the `[d890-write-timing]` console line (#1406), for the Done step's copy button. */
   timings?: string;
 }> {
-  if (session.pipe.link?.kind === 'ble') {
-    assertBleLinkWrites(session.descriptor, egress.profileId);
-  }
   // Defence behind the hidden UI: a Bluetooth link whose spec hides Write on prod refuses here.
   if (
     session.pipe.link?.kind === 'ble' &&

@@ -203,20 +203,22 @@ Facts from firmware decompilation and the NeonPlug and CHIRP sources. Items mark
 - **Studio's Bluetooth Write** sends `0x80` frames read from the link spec (`writeFrameBytes`): 262 frames for the
   clone, `FF` tails at the three overhang frames, each ACK awaited at least the spec's `ackTimeoutMs` (1500 ms), and
   Check write staging only the in-span bytes ([Write](#write)). The frame size, ACK floor and chunk pacing are fields
-  of `UV5R_MINI_FFE0_LINK`, so a bench result is a one-line change there. Every Bluetooth Write keeps Wireless Cps on
+  of `UV5R_MINI_FFE0_LINK`, so a bench result is a one-line change there. The MM9PDY zone table follows the clone in
+  `0x80` frames, header first ([mm9pdy-data.md](mm9pdy-data.md)), and every Bluetooth Write keeps Wireless Cps on
   ([settings.md](settings.md)). _Unconfirmed until the bench gate._
-- **MM9PDY is not written over Bluetooth.** Studio refuses Write, Restore and Check write on the MM9PDY target over
-  Bluetooth (`writeRefused` on the link spec; the protocol also refuses its `mm9pdy` profile). Reading stays
-  available. Use the cable to write.
-- **Firmware check on the stock target.** A Write or Restore reads the zone table header and the report frame in the
-  read handshake's session, before any `W` (`assertBluetoothWriteFirmware`). The report is not served over Bluetooth,
-  so MM9PDY is known by its zone table only, and an MM9PDY radio with no table is not caught.
+- **MM9PDY over Bluetooth has never been tried on a radio.** A Write or Restore to the MM9PDY target shows a warning
+  and an unticked box first, and nothing connects until it is ticked (`untriedWrite` on the link spec). The tick lasts
+  for that dialog or page visit and is not saved; Check write needs no second one. It has its own prod gate: hidden on
+  production unless developer mode is on, whatever the link's flags say for stock.
+- **Firmware check.** A Write or Restore reads the zone table header and the report frame in the read handshake's
+  session, before any `W` (`assertBluetoothWriteFirmware`). The report is not served over Bluetooth, so MM9PDY is
+  known by its zone table only, and an MM9PDY radio with no table is not caught on the stock target.
 
-  | Found                                | Result                                    |
-  | ------------------------------------ | ----------------------------------------- |
-  | Zone table magic `MMZ1`, any version | Refused. The operator may confirm past it |
-  | A firmware report                    | Refused                                   |
-  | An unrecognised or unreadable report | Refused, with its own message             |
+  | Found                                | Stock target                              | MM9PDY target |
+  | ------------------------------------ | ----------------------------------------- | ------------- |
+  | Zone table magic `MMZ1`, any version | Refused. The operator may confirm past it | Written       |
+  | An MM9PDY firmware report            | Refused: choose the MM9PDY target         | Written       |
+  | An unrecognised or unreadable report | Refused, with its own message             | Refused, same |
 
 - **Confirming past a zone table.** The table outlives a return to stock firmware, and a stock cable write does not
   clear it. With that refusal only, the Write and Restore dialogs offer an unticked box, "This radio is running stock

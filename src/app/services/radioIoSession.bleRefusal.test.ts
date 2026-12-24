@@ -1,6 +1,6 @@
 /**
- * D33: Studio never writes UV-5R Mini MM9PDY firmware over Bluetooth. Write, Restore and Check write are refused
- * before the link opens; a radio that only shows itself as MM9PDY after the read handshake is refused before any `W`.
+ * The firmware check of a Bluetooth Write or Restore to the UV-5R Mini, on both targets, against a simulated radio.
+ * Every refusal is in the read handshake's session, before any `W`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
@@ -9,6 +9,7 @@ import { radioReportFrame } from '@core/radios/baofeng/uv-5r-mini/__fixtures__/r
 import * as radioIo from '@integrations/radio-io/index.ts';
 import { RadioInterlockError } from '@integrations/radio-io/kit/errors.ts';
 import {
+  UV5R_MINI_BLE_MM9PDY_REPORTED_MESSAGE,
   UV5R_MINI_BLE_UNKNOWN_REPORT_MESSAGE,
   UV5R_MINI_BLE_ZONE_TABLE_KEY,
   UV5R_MINI_BLE_ZONE_TABLE_MESSAGE,
@@ -20,15 +21,14 @@ import {
   MMZ1_MAGIC,
   MMZ1_VERSION,
 } from '@integrations/radio-io/radios/uv5r-mini/modData/layout.ts';
+import { decodeUv5rMiniZoneTable } from '@integrations/radio-io/radios/uv5r-mini/modData/index.ts';
+import type { Uv5rMiniProtocol } from '@integrations/radio-io/radios/uv5r-mini/protocol.ts';
+import type { FakeGattBackend } from '@integrations/radio-io/transport/ble/__fixtures__/fakeGattBackend.ts';
+import { classifyWriteError } from './egress/writeErrorOutcome.ts';
 import { FAKE_DEVICE } from '@integrations/radio-io/transport/ble/__fixtures__/fakeGattBackend.ts';
 import { openBlePipe } from '@integrations/radio-io/transport/ble/blePipe.ts';
 import { backupLiveRadioSession, restoreRadioBackup } from './radioBackupRestore.ts';
-import {
-  openRadioSessionAfterRestart,
-  openRadioSessionForEgress,
-  uploadPreparedRadioWrite,
-  type GrantedRadioLink,
-} from './radioIoSession.ts';
+import { openRadioSessionForEgress, type GrantedRadioLink } from './radioIoSession.ts';
 
 const STOCK = 'radio-io-uv5r-mini';
 const MM9PDY = 'radio-io-uv5r-mini-mm9pdy';
@@ -37,12 +37,12 @@ const GRANT: GrantedRadioLink = {
   device: FAKE_DEVICE,
   specs: [UV5R_MINI_FFE0_LINK],
 };
-const REFUSED = /MM9PDY firmware over Bluetooth\. Use the programming cable/;
 const HOLDS_TABLE = /holds an MM9PDY zone table/;
 
 const egressFor = (profileId: string) => newRadioBuildForProfile('p1', profileId).egress;
 
 let radio: FakeMiniRadio;
+let gatt: FakeGattBackend;
 
 /** The radio shows an MM9PDY zone table header (the only MM9PDY sign it gives over Bluetooth). */
 function giveZoneTable(version: number = MMZ1_VERSION) {
@@ -56,71 +56,15 @@ const open = (profileId: string, purpose: 'read' | 'write' | 'restore', confirme
     ...(confirmed ? { confirmedStockFirmware: true } : {}),
   });
 
-function fakeBleSession(profileSpec = UV5R_MINI_FFE0_LINK) {
-  const upload = vi.fn();
-  const restoreFromBackup = vi.fn();
-  const session = {
-    descriptor: { bleLinks: [profileSpec], modelIds: ['UV-5R Mini'], label: 'Mini' },
-    pipe: { link: { kind: 'ble', spec: profileSpec } },
-    radio: { upload, restoreFromBackup },
-  } as never;
-  return { session, upload, restoreFromBackup };
-}
-
 beforeEach(() => {
   radio = new FakeMiniRadio();
-  vi.spyOn(radioIo, 'openBleLink').mockImplementation((device) =>
-    openBlePipe(createFakeMiniGatt(radio), device, [UV5R_MINI_FFE0_LINK], {
-      interChunkDelayMs: 0,
-    }),
-  );
+  vi.spyOn(radioIo, 'openBleLink').mockImplementation((device) => {
+    gatt = createFakeMiniGatt(radio);
+    return openBlePipe(gatt, device, [UV5R_MINI_FFE0_LINK], { interChunkDelayMs: 0 });
+  });
   vi.spyOn(radioIo, 'requestWebBluetoothDevice').mockResolvedValue(FAKE_DEVICE);
 });
 afterEach(() => vi.restoreAllMocks());
-
-describe('MM9PDY target over Bluetooth: refused before the link opens', () => {
-  it.each(['write', 'restore'] as const)('%s: no chooser, no link, no byte', async (purpose) => {
-    await expect(
-      openRadioSessionForEgress(egressFor(MM9PDY), { link: 'ble', purpose }),
-    ).rejects.toThrow(REFUSED);
-    expect(radioIo.requestWebBluetoothDevice).not.toHaveBeenCalled();
-    expect(radioIo.openBleLink).not.toHaveBeenCalled();
-    expect(radio.writes).toHaveLength(0);
-  });
-
-  it('Check write (reopen on the held grant): no link, no byte', async () => {
-    await expect(
-      openRadioSessionAfterRestart(egressFor(MM9PDY), GRANT, { purpose: 'read' }),
-    ).rejects.toThrow(REFUSED);
-    expect(radioIo.openBleLink).not.toHaveBeenCalled();
-    expect(radio.writes).toHaveLength(0);
-  });
-
-  it('Write on a session already open: nothing is sent', async () => {
-    const { session, upload } = fakeBleSession();
-    await expect(uploadPreparedRadioWrite(session, egressFor(MM9PDY), undefined)).rejects.toThrow(
-      REFUSED,
-    );
-    expect(upload).not.toHaveBeenCalled();
-  });
-
-  it('Restore on a session already open: nothing is sent', async () => {
-    const { session, restoreFromBackup } = fakeBleSession();
-    await expect(
-      restoreRadioBackup(session, {} as never, { profileId: MM9PDY, buildEnv: 'staging' }),
-    ).rejects.toThrow(REFUSED);
-    expect(restoreFromBackup).not.toHaveBeenCalled();
-  });
-
-  it('reading is still allowed', async () => {
-    const { session } = await openRadioSessionForEgress(egressFor(MM9PDY), {
-      grantedPort: GRANT,
-      purpose: 'read',
-    });
-    expect(radioIo.openBleLink).toHaveBeenCalledTimes(1);
-    await session.pipe.close();
-  });
-});
 
 describe('stock target, the radio holds an MM9PDY zone table', () => {
   it.each(['write', 'restore'] as const)('%s is refused with no W frame', async (purpose) => {
@@ -149,23 +93,23 @@ describe('stock target, the radio holds an MM9PDY zone table', () => {
     await session.pipe.close();
   });
 
-  it('the MM9PDY target stays refused with the confirmation, before the link opens', async () => {
-    giveZoneTable();
-    await expect(open(MM9PDY, 'write', true)).rejects.toThrow(REFUSED);
-    await expect(
-      openRadioSessionAfterRestart(egressFor(MM9PDY), GRANT, {
-        purpose: 'write',
-        confirmedStockFirmware: true,
-      }),
-    ).rejects.toThrow(REFUSED);
-    expect(radioIo.openBleLink).not.toHaveBeenCalled();
+  it('a radio that reports MM9PDY: choose the MM9PDY target, nothing to confirm', async () => {
+    radio.flash.set(radioReportFrame(), UV5RMINI_RADIO_REPORT_ADDRESS);
+    const err = await open(STOCK, 'write', true).catch((e: unknown) => e);
+    expect(err).toMatchObject({ message: UV5R_MINI_BLE_MM9PDY_REPORTED_MESSAGE });
+    expect(err).not.toBeInstanceOf(RadioInterlockError);
+    expect(radio.wAddresses()).toEqual([]);
   });
 });
 
 describe('unrecognised firmware report: its own message, nothing to confirm', () => {
-  it.each([false, true])('confirmed %s', async (confirmed) => {
+  it.each([
+    [STOCK, false],
+    [STOCK, true],
+    [MM9PDY, false],
+  ])('%s, confirmed %s', async (profileId, confirmed) => {
     radio.flash.set(radioReportFrame({ format: 9 }), UV5RMINI_RADIO_REPORT_ADDRESS);
-    const err = await open(STOCK, 'write', confirmed).catch((e: unknown) => e);
+    const err = await open(profileId, 'write', confirmed).catch((e: unknown) => e);
     expect(err).toMatchObject({ message: UV5R_MINI_BLE_UNKNOWN_REPORT_MESSAGE });
     expect(err).not.toBeInstanceOf(RadioInterlockError);
     expect(radio.wAddresses()).toEqual([]);
@@ -218,5 +162,92 @@ describe('confirmed stock firmware: an ordinary stock write', () => {
     expect(radio.wAddresses().filter((a) => a >= 0xb000)).toEqual([]);
     expect(kept()).toEqual(before);
     await session.pipe.close();
+  });
+});
+
+describe('MM9PDY target over Bluetooth', () => {
+  /** Channels, VFO, settings (the clone) and the zone table: everything an MM9PDY Write may address. */
+  const WRITABLE: readonly [number, number][] = [
+    [0x0000, 0x8040],
+    [0x9000, 0x9040],
+    [0xa000, 0xa1c0],
+    [0xc000, 0xd000],
+  ];
+  /** The clone's 0x80 plan, before the first zone table frame. */
+  const CLONE_FRAMES = 262;
+  const ZONES = {
+    writeScanSets: true,
+    zones: Array.from({ length: 24 }, (_, i) => ({ name: `Zone ${i + 1}`, slotIndexes: [i] })),
+  };
+  const UNTOUCHED: readonly [number, number][] = [
+    [0xb000, 0xc000],
+    [0xd000, 0x10000],
+  ];
+
+  async function openMm9pdy() {
+    const { session } = await open(MM9PDY, 'write');
+    const image = await session.radio.download({});
+    (session.radio as Uv5rMiniProtocol).setZoneIntent(ZONES);
+    radio.writes.length = 0;
+    return { session, image };
+  }
+
+  it.each(['write', 'restore'] as const)(
+    '%s opens, with or without a table on the radio',
+    async (purpose) => {
+      giveZoneTable();
+      const { session } = await open(MM9PDY, purpose);
+      expect(radio.wAddresses()).toEqual([]);
+      await session.pipe.close();
+    },
+  );
+
+  it('writes channels, settings and the zone table only, in 132-byte frames', async () => {
+    for (const [from, to] of UNTOUCHED) radio.flash.fill(0x5a, from, to);
+    const { session, image } = await openMm9pdy();
+    await session.radio.upload(image, {});
+    const ws = radio.writes.filter((w) => w[0] === 0x57);
+    expect(ws.every((w) => w.length === 132)).toBe(true);
+    const addrs = radio.wAddresses();
+    // By start address: the VFO, settings and last names frames run past their span with an `FF` tail.
+    expect(addrs.filter((a) => !WRITABLE.some(([from, to]) => a >= from && a < to))).toEqual([]);
+    expect(addrs.slice(0, CLONE_FRAMES).every((a) => a < 0xc000)).toBe(true);
+    expect(addrs[CLONE_FRAMES]).toBe(0xc000);
+    for (const [from, to] of UNTOUCHED) {
+      expect(radio.flash.slice(from, to).every((b) => b === 0x5a)).toBe(true);
+    }
+    await session.pipe.close();
+  });
+
+  it('one frame in flight: with no ACK in the zone table, nothing more is sent', async () => {
+    const { session, image } = await openMm9pdy();
+    radio.ackLimit = CLONE_FRAMES + 2;
+    await expect(session.radio.upload(image, {})).rejects.toThrow(/timed out/);
+    expect(radio.wAddresses()).toHaveLength(CLONE_FRAMES + 3);
+    await session.pipe.close();
+  }, 20_000);
+
+  it('link dropped during the zone table: the screen says so, and no table is left', async () => {
+    const { session, image } = await openMm9pdy();
+    const write = radio.write.bind(radio);
+    vi.spyOn(radio, 'write').mockImplementation(async (data) => {
+      await write(data);
+      // The third zone table frame reaches the radio; its ACK never comes back.
+      if (data[0] === 0x57 && radio.wAddresses().length === CLONE_FRAMES + 3) gatt.cut();
+    });
+    const err = await session.radio.upload(image, {}).catch((e: unknown) => e);
+    const outcome = classifyWriteError(err, {
+      phase: 'write',
+      transmitStarted: true,
+      userCancelled: false,
+      radioLabel: 'UV-5R Mini',
+      profileId: MM9PDY,
+      link: 'ble',
+    });
+    expect(outcome).toMatchObject({ sent: 'may-hold-part', retry: 'rewrite' });
+    expect(outcome.message).toBe(
+      'The Bluetooth link dropped during the write. The radio holds part of the new codeplug and restarts in a few seconds. Move closer and press Write again: a new Write rewrites every block. Or restore your backup.',
+    );
+    expect('reject' in decodeUv5rMiniZoneTable(radio.sector())).toBe(true);
   });
 });

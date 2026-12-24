@@ -41,7 +41,7 @@ import {
   restoreRegionUnavailableReason,
   type RadioBackupSession,
 } from '../../services/radioBackupRestore.ts';
-import { resolveBleWriteRefusal } from '../../services/radioWriteEnvGate.ts';
+import { resolveBleUntriedWrite } from '../../services/radioWriteEnvGate.ts';
 import {
   classifyWriteError,
   reportWriteError,
@@ -53,6 +53,7 @@ import { useRadioRestoreFlow } from '../../components/builds/RadioRestoreDialog/
 import { ErrorPanel } from '../../components/egress/index.ts';
 import { Button, Checkbox } from '../../components/v2/index.ts';
 import RadioLinkChoice from '../../components/radio-io/RadioLinkChoice.tsx';
+import UntriedWriteWarning from '../../components/radio-io/UntriedWriteWarning.tsx';
 import { useRadioLinkChoice } from '../../components/radio-io/useRadioLinkChoice.ts';
 import {
   backupAtD890Vital,
@@ -150,6 +151,7 @@ export default function BuildRadioBackupPage() {
   const [selectedRegionIds, setSelectedRegionIds] = useState<ReadonlySet<string>>(new Set());
   const [vital, setVital] = useState<AtD890VitalSession | null>(null);
   const [safety, setSafety] = useState<Rt95SafetyBackupResult | null>(null);
+  const [untriedTickedFor, setUntriedTickedFor] = useState<string | null>(null);
   const restoreEgress = radioEgress ?? egressPaths[0]!;
   const restoreFlow = useRadioRestoreFlow({
     egress: restoreEgress,
@@ -187,12 +189,13 @@ export default function BuildRadioBackupPage() {
   const supportsReadIntoLibrary =
     descriptor != null && descriptorSupportsReadIntoLibrary(descriptor);
   const restoreLink: 'serial' | 'ble' = linkChoice.visible ? linkChoice.link : 'serial';
-  const restoreBleRefusal =
+  // An untried target over Bluetooth: nothing connects until the box is ticked, for this build on this page visit.
+  const restoreUntried =
     restoreLink === 'ble'
-      ? resolveBleWriteRefusal(linkChoice.spec, radioEgress.profileId)
+      ? resolveBleUntriedWrite(linkChoice.spec, radioEgress.profileId)
       : undefined;
-  const restoreLinkOk =
-    restoreBleRefusal === undefined && (linkChoice.visible ? linkChoice.linkSupported : serialOk);
+  const untriedTicked = untriedTickedFor === radioEgress.id;
+  const restoreLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
   const restoreProdHidden = isRestoreHiddenForProfile(
     descriptor,
     radioEgress.profileId,
@@ -605,6 +608,14 @@ export default function BuildRadioBackupPage() {
               </Alert>
             ) : null}
             <FormSection title="Restore">
+              {restoreUntried && !restoreProdHidden ? (
+                <UntriedWriteWarning
+                  warning={restoreUntried.warning}
+                  label={restoreUntried.label}
+                  checked={untriedTicked}
+                  onChange={(checked) => setUntriedTickedFor(checked ? radioEgress.id : null)}
+                />
+              ) : null}
               <Button
                 size="sm"
                 variant="destructive"
@@ -613,6 +624,7 @@ export default function BuildRadioBackupPage() {
                   restoreDialogOpen ||
                   restoreFlow.view.busy ||
                   !restoreLinkOk ||
+                  (restoreUntried !== undefined && !untriedTicked) ||
                   !restoreAvailable ||
                   selectedRegionIds.size === 0
                 }
@@ -623,11 +635,9 @@ export default function BuildRadioBackupPage() {
               <Text size="sm" mt="sm" c="dimmed">
                 {restoreProdHidden
                   ? RADIO_RESTORE_PROD_DISABLED_MESSAGE
-                  : restoreBleRefusal !== undefined
-                    ? restoreBleRefusal
-                    : restoreAvailable
-                      ? 'Restore writes selected restorable regions from this zip. Inspect-only regions are never sent.'
-                      : 'Restore not available for this radio yet. Backup and inspect are available.'}
+                  : restoreAvailable
+                    ? 'Restore writes selected restorable regions from this zip. Inspect-only regions are never sent.'
+                    : 'Restore not available for this radio yet. Backup and inspect are available.'}
               </Text>
             </FormSection>
             <FormSection title="Archive">

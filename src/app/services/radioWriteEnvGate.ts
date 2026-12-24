@@ -28,7 +28,7 @@ export function resolveRadioWriteGate(
   profileId?: string,
   developerMode?: boolean,
   /** The Bluetooth link in play: its `prodWriteDisabled` hides Write over it on prod (no native-app exemption). */
-  linkSpec?: Pick<BleLinkSpec, 'prodWriteDisabled'>,
+  linkSpec?: Pick<BleLinkSpec, 'prodWriteDisabled' | 'untriedWrite'>,
 ): RadioWriteGate {
   // Per-profile flag: no native-platform exemption (for a profile whose firmware is unreleased).
   const profileDisabled =
@@ -38,22 +38,23 @@ export function resolveRadioWriteGate(
     );
   const descriptorDisabled =
     descriptor?.prodWriteDisabled === true && !isCapacitorSerialSupported();
-  const linkDisabled = linkSpec?.prodWriteDisabled === true;
+  // An untried target has its own flag: clearing the link's flags for stock does not open it.
+  const linkDisabled =
+    linkSpec?.prodWriteDisabled === true ||
+    resolveBleUntriedWrite(linkSpec, profileId)?.prodDisabled === true;
   return resolveProdFeatureGate(profileDisabled || descriptorDisabled || linkDisabled, {
     buildEnv,
     developerMode,
   });
 }
 
-/** Why this Bluetooth link never writes this radio target, or `undefined` when it may. */
-export function resolveBleWriteRefusal(
-  linkSpec: Pick<BleLinkSpec, 'writeRefused'> | undefined,
+/** The link's untried-write entry for this radio target, or `undefined`. */
+export function resolveBleUntriedWrite(
+  linkSpec: Pick<BleLinkSpec, 'untriedWrite'> | undefined,
   profileId: string | undefined,
-): string | undefined {
-  const refused = linkSpec?.writeRefused;
-  return profileId !== undefined && refused?.profileIds.includes(profileId)
-    ? refused.reason
-    : undefined;
+): BleLinkSpec['untriedWrite'] {
+  const untried = linkSpec?.untriedWrite;
+  return profileId !== undefined && untried?.profileIds.includes(profileId) ? untried : undefined;
 }
 
 export const RADIO_WRITE_PROD_DISABLED_MESSAGE =

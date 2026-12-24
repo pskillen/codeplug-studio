@@ -13,13 +13,11 @@ import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 function Harness({
   descriptor,
   purpose,
-  profileId,
 }: {
   descriptor: RadioDescriptor;
   purpose?: 'read' | 'write';
-  profileId?: string;
 }) {
-  const choice = useRadioLinkChoice(descriptor, { purpose, profileId });
+  const choice = useRadioLinkChoice(descriptor, { purpose });
   return (
     <DesignSystemV2Provider>
       <span data-testid="link">{choice.link}</span>
@@ -150,33 +148,5 @@ describe('RadioLinkChoice', () => {
     setEnv('staging');
     render(<Harness descriptor={readable} purpose="write" />);
     expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
-  });
-
-  it('write purpose: MM9PDY target has Bluetooth off with the cable copy; reads and stock keep it', () => {
-    platform(true, true);
-    localStorage.setItem(RADIO_LINK_KEY, 'ble');
-    const mm9pdy = 'radio-io-uv5r-mini-mm9pdy';
-    const write = render(
-      <Harness descriptor={UV5R_MINI_DESCRIPTOR} purpose="write" profileId={mm9pdy} />,
-    );
-    expect(screen.getByRole('button', { name: 'Bluetooth' })).toBeDisabled();
-    expect(screen.getByText(/Use the programming cable/)).toBeTruthy();
-    expect(screen.getByTestId('link').textContent).toBe('serial');
-    write.unmount();
-    const read = render(
-      <Harness descriptor={UV5R_MINI_DESCRIPTOR} purpose="read" profileId={mm9pdy} />,
-    );
-    expect(screen.getByTestId('link').textContent).toBe('ble');
-    read.unmount();
-    render(
-      <Harness descriptor={UV5R_MINI_DESCRIPTOR} purpose="write" profileId="radio-io-uv5r-mini" />,
-    );
-    expect(screen.getByRole('button', { name: 'Bluetooth' })).toBeEnabled();
-    expect(screen.getByTestId('link').textContent).toBe('ble');
-  });
-
-  it('the Mini Bluetooth link stays closed on prod for both read and write', () => {
-    expect(UV5R_MINI_DESCRIPTOR.bleLinks![0]!.prodDisabled).toBe(true);
-    expect(UV5R_MINI_DESCRIPTOR.bleLinks![0]!.prodWriteDisabled).toBe(true);
   });
 });

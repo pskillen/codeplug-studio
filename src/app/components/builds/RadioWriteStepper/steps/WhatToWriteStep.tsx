@@ -11,6 +11,7 @@ import type { DigitalContactsWriteSource } from '@core/domain/digitalIdDirectory
 import KepsLastUpdated from '../../../library/KepsLastUpdated.tsx';
 import { Button, FormField, SegmentedControl } from '../../../v2/index.ts';
 import RadioLinkChoice from '../../../radio-io/RadioLinkChoice.tsx';
+import UntriedWriteWarning from '../../../radio-io/UntriedWriteWarning.tsx';
 import WritePartRow from '../WritePartRow.tsx';
 import classes from '../RadioWriteStepper.module.css';
 import type { WriteFlowActions, WriteFlowView, WriteStepperConfig } from '../types.ts';
@@ -216,6 +217,13 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
       {config.linkChoice?.visible ? (
         <RadioLinkChoice choice={config.linkChoice} disabled={view.busy} />
       ) : null}
+      {view.untriedWrite ? (
+        <UntriedWriteWarning
+          {...view.untriedWrite}
+          disabled={view.busy}
+          onChange={(checked) => actions.onUntriedWriteChange?.(checked)}
+        />
+      ) : null}
       <Text size="sm" c="dimmed" data-testid="write-radio-one-go-note">
         Read &amp; write reads the radio, then writes it. Studio stops to ask you first only when
         something needs your attention.
@@ -230,6 +238,7 @@ export function WhatToWriteFooter({ config, view, actions }: StepProps) {
     config.writeHidden ||
     tickedPartCount(view.parts) === 0 ||
     view.busy ||
+    view.untriedWrite?.checked === false ||
     view.buildChecks.refusals.length > 0 ||
     (view.contactDirectoryStatus != null && view.contactDirectoryStatus !== 'ready');
   return (

@@ -67,11 +67,11 @@ const GRANT = {
   specs: [UV5R_MINI_FFE0_LINK],
 };
 
-function mount(link: 'serial' | 'ble' = 'ble') {
+function mount(link: 'serial' | 'ble' = 'ble', profileId = 'radio-io-uv5r-mini') {
   return renderHook(() =>
     useRadioWriteFlow({
       build: { id: 'b1' } as RadioBuild,
-      egress: { id: 'e1', profileId: 'radio-io-uv5r-mini' } as EgressPath,
+      egress: { id: 'e1', profileId } as EgressPath,
       descriptor: DESCRIPTOR,
       activeProjectId: 'p1',
       link,
@@ -215,5 +215,31 @@ describe('useRadioWriteFlow over Bluetooth', () => {
     await act(async () => result.current.actions.onConnectAndRead());
     expect(result.current.view.errorOutcome).not.toBeNull();
     expect(result.current.view.writeConfirm).toBeUndefined();
+  });
+
+  it('MM9PDY target: nothing connects until the box is ticked; Check write needs no second tick', async () => {
+    const { result } = mount('ble', 'radio-io-uv5r-mini-mm9pdy');
+    act(() => result.current.open(PARTS));
+    expect(result.current.view.untriedWrite).toMatchObject({ checked: false });
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(grantRadioLink).not.toHaveBeenCalled();
+    expect(openRadioSessionForEgress).not.toHaveBeenCalled();
+    act(() => result.current.actions.onUntriedWriteChange!(true));
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(openRadioSessionForEgress).toHaveBeenCalledTimes(1);
+    await act(async () => result.current.actions.onCheckWrite());
+    expect(openRadioSessionAfterRestart).toHaveBeenCalledTimes(1);
+    expect(result.current.view.step).toBe('done');
+    act(() => result.current.open(PARTS));
+    expect(result.current.view.untriedWrite).toMatchObject({ checked: false });
+  });
+
+  it.each([
+    ['ble', 'radio-io-uv5r-mini'],
+    ['serial', 'radio-io-uv5r-mini-mm9pdy'],
+  ] as const)('no warning over %s on %s', (link, profileId) => {
+    const { result } = mount(link, profileId);
+    act(() => result.current.open(PARTS));
+    expect(result.current.view.untriedWrite).toBeUndefined();
   });
 });

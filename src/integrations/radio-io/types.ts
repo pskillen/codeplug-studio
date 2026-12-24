@@ -380,6 +380,8 @@ export interface CloneImageRadio {
    * any write.
    */
   assertBluetoothWriteFirmware?(opts?: {
+    /** The radio target being written. */
+    profileId?: string;
     signal?: AbortSignal;
     /** The operator confirmed past the refusal the link spec's `writeConfirm` describes. */
     confirmedStockFirmware?: boolean;
