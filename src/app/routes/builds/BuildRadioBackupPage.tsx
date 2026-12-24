@@ -182,11 +182,10 @@ export default function BuildRadioBackupPage() {
 
   const descriptors = descriptorsForEgress(radioEgress);
   const serialOk = isRadioSerialSupported();
-  // Back up and Read into library follow the chosen link; Restore, Vital and Safety stay on the cable.
+  // Back up, Read into library and Restore follow the chosen link; Vital and Safety stay on the cable.
   const readLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
   const supportsReadIntoLibrary =
     descriptor != null && descriptorSupportsReadIntoLibrary(descriptor);
-  // Restore follows the page's link choice; Vital and Safety stay on the cable.
   const restoreLink: 'serial' | 'ble' = linkChoice.visible ? linkChoice.link : 'serial';
   const restoreBleRefusal =
     restoreLink === 'ble'
