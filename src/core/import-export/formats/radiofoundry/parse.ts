@@ -87,6 +87,8 @@ import {
   p25TxNacDefault,
 } from './p25.ts';
 import {
+  contactGroupNumber,
+  contactNumberFits,
   contactScopeModes,
   isSystemScope,
   readContactScope,
@@ -146,6 +148,14 @@ function systemScopedContactsWarning(count: number): string {
   const subject = count === 1 ? '1 contact is' : `${count} contacts are`;
   const them = count === 1 ? 'It was' : 'Each was';
   return `${subject} for one system only on the radio. Studio cannot hold that. ${them} imported for every system of the same mode, and writing stores it that way.`;
+}
+
+function contactModeLeftOutWarning(count: number): string {
+  const subject =
+    count === 1
+      ? '1 contact has a mode that its number'
+      : `${count} contacts have a mode that their number`;
+  return `${subject} cannot be used in. That mode was left out.`;
 }
 
 function settingsAreaBadWarning(): string {
@@ -216,6 +226,8 @@ interface ParsedContacts {
   scoped: Map<string, ScopedContact>;
   /** Records for one system, imported for its mode. */
   systemScopedContacts: number;
+  /** Records with a mode that their number cannot be used in. */
+  modeLeftOutContacts: number;
 }
 
 export function parseRadioFoundryCodeplug(
@@ -243,6 +255,9 @@ export function parseRadioFoundryCodeplug(
   const warnings: string[] = [];
   if (contacts.systemScopedContacts > 0) {
     warnings.push(systemScopedContactsWarning(contacts.systemScopedContacts));
+  }
+  if (contacts.modeLeftOutContacts > 0) {
+    warnings.push(contactModeLeftOutWarning(contacts.modeLeftOutContacts));
   }
   if (contacts.unknownKindContacts > 0) {
     warnings.push(unknownKindContactsWarning(contacts.unknownKindContacts));
@@ -364,6 +379,7 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
   const systemType = settingsSystemTypes(settingsAreaSector(image));
   let unknownKindContacts = 0;
   let systemScopedContacts = 0;
+  let modeLeftOutContacts = 0;
   for (let index = 0; index < LIMITS.CONTACTS_MAX; index++) {
     const offset = CONTACT_BASE + index * CONTACT_RECORD_SIZE;
     const first = image[offset] ?? 0xff;
@@ -388,8 +404,14 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
     const number = callType === CALL_ALL ? ALL_CALL_DMR_ID : readBcd(image, offset + 0x10, 4);
     if (number == null) continue;
     const scope = readContactScope(record, systemType);
+    const isGroup = callType !== CALL_PRIVATE;
+    const scopeModes = contactScopeModes(scope, systemType);
+    // A mode the number cannot be written in is left out, or the next write would drop the row.
+    const modes = scopeModes.filter((mode) =>
+      contactNumberFits(mode, isGroup, isGroup ? contactGroupNumber(mode, number) : number),
+    );
+    if (modes.length < scopeModes.length) modeLeftOutContacts += 1;
     // Empty: the record is for every mode, so it is read as it always was, as DMR.
-    const modes = contactScopeModes(scope, systemType);
     if (isSystemScope(scope) && modes.length > 0) systemScopedContacts += 1;
 
     if (callType === CALL_PRIVATE) {
@@ -445,6 +467,7 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
     unknownKindContacts,
     scoped,
     systemScopedContacts,
+    modeLeftOutContacts,
   };
 }
 
@@ -458,8 +481,7 @@ function scopedTalkGroup(
 ): string {
   let group = entry.talkGroups[mode];
   if (!group) {
-    // A P25 or NXDN group calls everyone with 65535, not the DMR all call.
-    const number = mode !== 'dmr' && entry.number === ALL_CALL_DMR_ID ? 0xffff : entry.number;
+    const number = contactGroupNumber(mode, entry.number);
     group = newTalkGroup(projectId, entry.name, number, mode);
     entry.talkGroups[mode] = group;
     talkGroups.push(group);

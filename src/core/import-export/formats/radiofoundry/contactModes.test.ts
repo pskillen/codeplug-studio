@@ -371,3 +371,96 @@ describe('reading contact modes', () => {
     ]);
   });
 });
+
+describe('a scope on a number its mode cannot hold', () => {
+  const leftOut = (parsed: ReturnType<typeof read>) =>
+    parsed.warnings.filter((w) => w.includes('cannot be used in'));
+
+  /** A radio table holding one DMR record with no timeslot override, with its scope changed. */
+  function scoped(entity: TalkGroup | DigitalContact, scope: number): Uint8Array {
+    const bytes = write(
+      'modes' in entity ? { digitalContacts: [row(entity)] } : { talkGroups: [row(entity)] },
+    );
+    record(bytes, 1)[0x17] = 0x01;
+    setScope(bytes, 1, scope);
+    return bytes;
+  }
+
+  /** The number of the first record, from its BCD bytes. */
+  const storedNumber = (bytes: Uint8Array) =>
+    Number(
+      [...record(bytes, 1).subarray(0x10, 0x14)]
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join(''),
+    );
+
+  it.each([
+    ['NXDN', 4],
+    ['DMR and NXDN', 5],
+  ])('keeps a talk group and a contact scoped %s', (_label, scope) => {
+    for (const entity of [
+      newTalkGroup('p', 'Big Group', 91000, 'dmr'),
+      contact('Big Unit', 2_340_001, ['dmr']),
+    ]) {
+      const bytes = scoped(entity, scope);
+      const parsed = read(bytes);
+      expect([...parsed.talkGroups!, ...parsed.digitalContacts!]).toHaveLength(1);
+      expect(parsed.talkGroups!.map((t) => t.mode)).not.toContain('nxdn');
+      expect(parsed.digitalContacts!.flatMap((c) => c.modes)).not.toContain('nxdn');
+      expect(leftOut(parsed)).toEqual([
+        '1 contact has a mode that its number cannot be used in. That mode was left out.',
+      ]);
+      const again = rewrite(bytes);
+      expect(table(again)).toHaveLength(1);
+      expect(storedNumber(again)).toBe(storedNumber(bytes));
+    }
+  });
+
+  const SCOPE = { p25: 2, nxdn: 4 } as const;
+
+  it.each([
+    ['p25', 'group', 0, null],
+    ['p25', 'group', 1, 1],
+    ['p25', 'group', 65535, 65535],
+    ['p25', 'group', 65536, null],
+    ['p25', 'group', 16_777_215, 65535],
+    ['p25', 'unit', 0, null],
+    ['p25', 'unit', 1, 1],
+    ['p25', 'unit', 16_777_214, 16_777_214],
+    ['nxdn', 'group', 0, null],
+    ['nxdn', 'group', 1, 1],
+    ['nxdn', 'group', 65535, 65535],
+    ['nxdn', 'group', 65536, null],
+    ['nxdn', 'group', 16_777_215, 65535],
+    ['nxdn', 'unit', 0, null],
+    ['nxdn', 'unit', 1, 1],
+    ['nxdn', 'unit', 65519, 65519],
+    ['nxdn', 'unit', 65520, null],
+  ] as const)('%s %s %i reads as %s and survives a write', (mode, kind, number, asMode) => {
+    const bytes = scoped(
+      kind === 'group'
+        ? newTalkGroup('p', 'Edge', number, 'dmr')
+        : contact('Edge', number, ['dmr']),
+      SCOPE[mode],
+    );
+    const parsed = read(bytes);
+    const rows = [...parsed.talkGroups!, ...parsed.digitalContacts!];
+    expect(rows).toHaveLength(1);
+    const got = rows[0]!;
+    expect('modes' in got ? got.modes : [got.mode]).toEqual([asMode == null ? 'dmr' : mode]);
+    expect(leftOut(parsed)).toHaveLength(asMode == null ? 1 : 0);
+    const again = rewrite(bytes);
+    expect(table(again)).toHaveLength(1);
+    expect(storedNumber(again)).toBe(asMode ?? number);
+  });
+
+  it('treats a system scope the same way', () => {
+    const bytes = scoped(newTalkGroup('p', 'Big Group', 91000, 'dmr'), 1);
+    setSystems(bytes, { 0: 4 });
+    setScope(bytes, 1, 0x40);
+    const parsed = read(bytes);
+    expect(groupRows(parsed)).toEqual([['Big Group TS1', 'dmr', 91000]]);
+    expect(leftOut(parsed)).toHaveLength(1);
+    expect(parsed.warnings.filter((w) => w.includes('one system'))).toEqual([]);
+  });
+});

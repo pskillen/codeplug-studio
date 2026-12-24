@@ -37,7 +37,6 @@ import {
   contactIdForMode,
   contactModes,
 } from '@core/domain/digitalContactModes.ts';
-import { NXDN_ALL_CALL_ID, NXDN_ID_MAX } from '@core/domain/validation.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import {
   RADIOFOUNDRY_LIMITS,
@@ -83,6 +82,7 @@ import {
   describeContactPool,
   type ContactPoolRow,
 } from './contactPool.ts';
+import { contactNumberFits, RADIOFOUNDRY_TALK_TARGET_RANGE } from './contactScope.ts';
 import { encodeM17ContactAddress } from './contactRecords.ts';
 import {
   encodeM17CallsignRecord,
@@ -1405,7 +1405,7 @@ function collectContacts(
     });
     for (const clone of cloneIndex.clones) {
       const callType = clone.digitalId === ALL_CALL_DMR_ID ? 2 : 0;
-      if (!fitsContactId(clone.digitalId)) {
+      if (!contactNumberFits('dmr', true, clone.digitalId)) {
         pushGeneralWarning(
           warnings,
           `Talk group "${clone.wireName}" ID ${clone.digitalId} was dropped.`,
@@ -1429,7 +1429,7 @@ function collectContacts(
     for (const row of assembled.talkGroups) {
       if (!isDmrDigitalEntity(row.entity)) continue;
       const callType = row.entity.digitalId === ALL_CALL_DMR_ID ? 2 : 0;
-      if (!fitsContactId(row.entity.digitalId)) {
+      if (!contactNumberFits('dmr', true, row.entity.digitalId)) {
         pushGeneralWarning(
           warnings,
           `Talk group "${row.wireName}" ID ${row.entity.digitalId} was dropped.`,
@@ -1467,7 +1467,7 @@ function collectContacts(
     if (!contactHasMode(row.entity, 'dmr')) continue;
     const dmrId = contactIdForMode(row.entity, 'dmr');
     const callType = dmrId === ALL_CALL_DMR_ID ? 2 : 1;
-    if (!fitsContactId(dmrId)) {
+    if (!contactNumberFits('dmr', false, dmrId)) {
       pushGeneralWarning(warnings, `Contact "${row.wireName}" ID ${dmrId} was dropped.`);
       continue;
     }
@@ -1486,16 +1486,6 @@ function collectContacts(
 /** The modes whose channels read a numeric contact as their talk target, besides DMR. */
 function numericPoolMode(mode: string | null | undefined): 'nxdn' | 'p25' | null {
   return mode === 'nxdn' || mode === 'p25' ? mode : null;
-}
-
-/** ID ranges the radio accepts as a talk target (nxdn-codeplug.md 2, p25-codeplug.md 2). */
-export const RADIOFOUNDRY_TALK_TARGET_RANGE = {
-  nxdn: { label: 'NXDN', group: NXDN_ALL_CALL_ID, unit: NXDN_ID_MAX },
-  p25: { label: 'P25', group: 0xffff, unit: 0xfffffe },
-} as const;
-
-function inRange(id: number, max: number): boolean {
-  return Number.isInteger(id) && id >= 1 && id <= max;
 }
 
 /**
@@ -1523,7 +1513,7 @@ function collectP25AndNxdnContacts(
     const mode = numericPoolMode(row.entity.mode);
     if (mode == null) continue;
     const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
-    if (!inRange(row.entity.digitalId, range.group)) {
+    if (!contactNumberFits(mode, true, row.entity.digitalId)) {
       pushGeneralWarning(
         warnings,
         `${range.label} talk group "${row.wireName}" was dropped: ID ${row.entity.digitalId} is outside 1-${range.group}.`,
@@ -1551,7 +1541,7 @@ function collectP25AndNxdnContacts(
       if (!contactHasMode(row.entity, mode)) continue;
       const unitId = contactIdForMode(row.entity, mode);
       const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
-      if (!inRange(unitId, range.unit)) {
+      if (!contactNumberFits(mode, false, unitId)) {
         pushGeneralWarning(
           warnings,
           `${range.label} contact "${row.wireName}" was dropped: ID ${unitId} is outside 1-${range.unit}.`,
@@ -1568,10 +1558,6 @@ function collectP25AndNxdnContacts(
     }
   }
   return rows;
-}
-
-function fitsContactId(id: number): boolean {
-  return Number.isInteger(id) && id >= 0 && id <= ALL_CALL_DMR_ID;
 }
 
 function writeRxLists(

@@ -5,6 +5,8 @@
  * types 0-2 only: an M17 record keeps its address in the two bytes.
  */
 
+import { NXDN_ALL_CALL_ID, NXDN_ID_MAX } from '@core/domain/validation.ts';
+import { ALL_CALL_DMR_ID } from './layout.ts';
 import {
   crc32,
   firstSettingsEntry,
@@ -15,6 +17,28 @@ import {
 /** Scope bits, one per mode. */
 export const CONTACT_SCOPE_BITS = { dmr: 0x01, p25: 0x02, nxdn: 0x04 } as const;
 export type ContactScopeMode = keyof typeof CONTACT_SCOPE_BITS;
+
+/** ID ranges the radio accepts as a talk target (nxdn-codeplug.md 2, p25-codeplug.md 2). */
+export const RADIOFOUNDRY_TALK_TARGET_RANGE = {
+  nxdn: { label: 'NXDN', group: NXDN_ALL_CALL_ID, unit: NXDN_ID_MAX },
+  p25: { label: 'P25', group: 0xffff, unit: 0xfffffe },
+} as const;
+
+/**
+ * Whether a record of this mode can hold the number. The writer drops a row that cannot, so the
+ * reader takes a mode from a scope only when it can.
+ */
+export function contactNumberFits(mode: ContactScopeMode, isGroup: boolean, id: number): boolean {
+  if (!Number.isInteger(id)) return false;
+  if (mode === 'dmr') return id >= 0 && id <= ALL_CALL_DMR_ID;
+  const range = RADIOFOUNDRY_TALK_TARGET_RANGE[mode];
+  return id >= 1 && id <= (isGroup ? range.group : range.unit);
+}
+
+/** A talk group's number in one mode: P25 and NXDN call everyone with 65535, not the DMR all call. */
+export function contactGroupNumber(mode: ContactScopeMode, id: number): number {
+  return mode !== 'dmr' && id === ALL_CALL_DMR_ID ? 0xffff : id;
+}
 
 /** Every mode. It means the same as no scope, so a writer stores 0. */
 const SCOPE_ALL = 0x07;
