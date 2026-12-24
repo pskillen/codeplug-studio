@@ -10,7 +10,7 @@ describe('DM1701_RADIOFOUNDRY_BOARD', () => {
     ]);
     expect(DM1701_RADIOFOUNDRY_BOARD.POWER_LEVELS).toBe(5);
     expect(DM1701_RADIOFOUNDRY_BOARD.POWER_LABELS).toEqual([
-      '100 mW',
+      '250 mW',
       '500 mW',
       '1 W',
       '2.5 W',
