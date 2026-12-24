@@ -4,7 +4,8 @@
  * its own `buildEnv === 'prod'` check.
  *
  * Rule: a feature marked prod-hidden is hidden on the prod build unless developer mode is on for this device. On every
- * other build (local, next, dev, staging) it is shown. Developer mode changes visibility only: the safety interlocks
+ * other build (local, next, dev, staging) it is shown. A feature may also ask to be hidden on the next build
+ * (`hideOnNext`); only dPMR does. Developer mode changes visibility only: the safety interlocks
  * inside a feature are the feature's own code and never read it.
  *
  * Uses Vite-injected {@link __BUILD_ENV__} (see docs/build/README.md). See docs/features/developer-mode/README.md.
@@ -19,7 +20,12 @@ export interface ProdFeatureGateOptions {
   buildEnv?: string;
   /** Developer mode on this device. Default: read from local storage at call time; pass it in tests. */
   developerMode?: boolean;
+  /** Also hide on the next build. Default false: hidden on prod only. */
+  hideOnNext?: boolean;
 }
+
+/** The next site's `BUILD_ENV`: `.github/workflows/main.yaml` builds it as `main`. */
+const NEXT_BUILD_ENV = 'main';
 
 export function isProdBuildEnv(buildEnv: string = __BUILD_ENV__): boolean {
   return buildEnv === 'prod';
@@ -31,7 +37,10 @@ export function resolveProdFeatureGate(
   options: ProdFeatureGateOptions = {},
 ): ProdFeatureGate {
   if (!prodHidden) return 'allowed';
-  if (!isProdBuildEnv(options.buildEnv ?? __BUILD_ENV__)) return 'allowed';
+  const buildEnv = options.buildEnv ?? __BUILD_ENV__;
+  const hiddenHere =
+    isProdBuildEnv(buildEnv) || (!!options.hideOnNext && buildEnv === NEXT_BUILD_ENV);
+  if (!hiddenHere) return 'allowed';
   if (options.developerMode ?? isDeveloperModeOn()) return 'allowed';
   return 'hidden';
 }
@@ -39,4 +48,12 @@ export function resolveProdFeatureGate(
 /** The Debug pages (`/debug/*`) and their nav entry are prod-hidden. */
 export function resolveDebugPagesGate(options: ProdFeatureGateOptions = {}): ProdFeatureGate {
   return resolveProdFeatureGate(true, options);
+}
+
+/**
+ * dPMR is offered (mode picker, filters, channel set, support tables, copy) on staging, dev and local only, unless
+ * developer mode is on. Visibility only: dPMR channels in a project open, edit, export and write the same.
+ */
+export function resolveDpmrGate(options: ProdFeatureGateOptions = {}): ProdFeatureGate {
+  return resolveProdFeatureGate(true, { ...options, hideOnNext: true });
 }

@@ -20,12 +20,16 @@ export interface ChannelDataSource {
   Icon: TablerIcon;
 }
 
+function channelSetDescription(dpmrOffered: boolean): string {
+  const grids = ['PMR446', ...(dpmrOffered ? ['dPMR446'] : []), 'UK CB'].join(', ');
+  return `Import curated frequency grids such as ${grids}, and UK simplex calling channels into your library.`;
+}
+
 export const CHANNEL_SET_SOURCE: ChannelDataSource = {
   id: 'channel-set',
   title: 'Channel set',
   subtitle: 'Built-in grids',
-  description:
-    'Import curated frequency grids such as PMR446, dPMR446, UK CB, and UK simplex calling channels into your library.',
+  description: channelSetDescription(true),
   path: '/library/channels/add-channel-set',
   badges: [{ label: 'PMR446' }, { label: 'CB' }, { label: 'Simplex' }],
   Icon: IconPlaylistAdd,
@@ -113,3 +117,12 @@ export const CHANNEL_ADD_SOURCES: readonly ChannelDataSource[] = [
   CHANNEL_SET_SOURCE,
   PUBLIC_SERVICE_SOURCE,
 ];
+
+/** {@link CHANNEL_ADD_SOURCES} with copy that names only what this build offers. */
+export function channelAddSources(dpmrOffered: boolean): readonly ChannelDataSource[] {
+  return CHANNEL_ADD_SOURCES.map((source) =>
+    source.id === CHANNEL_SET_SOURCE.id
+      ? { ...source, description: channelSetDescription(dpmrOffered) }
+      : source,
+  );
+}

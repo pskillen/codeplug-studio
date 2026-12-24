@@ -82,6 +82,18 @@ export function isDmrMode(mode: ChannelMode): boolean {
   return mode === 'dmr';
 }
 
+/**
+ * Whether a list of modes to choose from includes this one. dPMR is left out where the build doesn't offer it
+ * (`useDpmrOffered`), except when it is already in use: on the channel, or chosen in the filter.
+ */
+export function isModeOffered(
+  mode: string,
+  dpmrOffered: boolean,
+  inUse: readonly string[] = [],
+): boolean {
+  return mode !== 'dpmr' || dpmrOffered || inUse.includes(mode);
+}
+
 export function modeFilterOptions(): { value: ChannelMode; label: string }[] {
   return CHANNEL_MODES.filter((m) => m.category !== 'mesh').map((m) => ({
     value: m.id,

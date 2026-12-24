@@ -10,7 +10,8 @@ import {
   type SupportModelRow,
   type SupportState,
 } from '@core/radio-targets/index.ts';
-import { modeLabel } from '@app/lib/channelModes.ts';
+import { isModeOffered, modeLabel } from '@app/lib/channelModes.ts';
+import { useDpmrOffered } from '@app/hooks/useDpmrOffered.ts';
 import { SegmentedControl } from '../v2/index.ts';
 import { FirmwareKindPill, RadioClassPill } from '../builds/RadioModelPills.tsx';
 import SupportCellMark from './SupportCellMark.tsx';
@@ -54,7 +55,11 @@ const PROGRAM_COL_COUNT = SUPPORT_COLUMNS.filter((c) => c.group === 'program').l
 export default function RadioSupportMatrix({ rows }: { rows: readonly SupportModelRow[] }) {
   const [filter, setFilter] = useState<ClassFilter>('all');
   const visible = filterSupportMatrix(rows, filter);
-  const modeColumns = useMemo(() => listSupportModeColumns(), []);
+  const dpmrOffered = useDpmrOffered();
+  const modeColumns = useMemo(
+    () => listSupportModeColumns().filter((mode) => isModeOffered(mode, dpmrOffered)),
+    [dpmrOffered],
+  );
   const columns = useMemo(() => matrixColumns(modeColumns), [modeColumns]);
   const totalCols = SUPPORT_COLUMNS.length + modeColumns.length + 1;
 

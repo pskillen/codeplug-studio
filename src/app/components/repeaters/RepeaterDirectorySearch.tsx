@@ -29,7 +29,8 @@ import { isOperationalStatus } from '../../lib/repeaters.ts';
 import { repeaterSearchCapabilities } from '../../lib/repeaterSearchCapabilities.ts';
 import { REPEATERBOOK_TOKEN_GUIDE } from '../../lib/credentialGuides.tsx';
 import CredentialMissingNotice from '../settings/CredentialMissingNotice.tsx';
-import { modeFilterOptions } from '../../lib/channelModes.ts';
+import { isModeOffered, modeFilterOptions } from '../../lib/channelModes.ts';
+import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 import { hzToMhzString } from '../../lib/units.ts';
 import { persistence } from '../../state/persistence.ts';
 import { useLibrary } from '../../state/useLibrary.ts';
@@ -116,8 +117,6 @@ const SOURCE_META: Record<
   },
 };
 
-const UK_MODE_FILTER_OPTIONS = modeFilterOptions().filter((o) => o.value !== 'other');
-
 const GATED_SELECTION_CAPTION =
   "Already-in-library rows are dimmed and can't be re-added — use Update to refresh their frequency/tone from the directory.";
 
@@ -158,6 +157,10 @@ export default function RepeaterDirectorySearch({
   const { activeProjectId } = useProjects();
   const { library } = useLibrary();
   const search = useRepeaterDirectorySearch(source);
+  const dpmrOffered = useDpmrOffered();
+  const ukModeFilterOptions = modeFilterOptions().filter(
+    (o) => o.value !== 'other' && isModeOffered(o.value, dpmrOffered, search.modeFilter),
+  );
   const { mapboxToken } = useMapSettings();
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [added, setAdded] = useState<Set<string>>(new Set());
@@ -674,7 +677,7 @@ export default function RepeaterDirectorySearch({
           <FormField label="Mode filter" className={pageClasses.filterField}>
             <MultiSelect
               placeholder="Any mode"
-              data={UK_MODE_FILTER_OPTIONS}
+              data={ukModeFilterOptions}
               value={search.modeFilter}
               onChange={search.setModeFilter}
               clearable
@@ -820,7 +823,7 @@ export default function RepeaterDirectorySearch({
         (value) => bandOptions.find((option) => option.value === value)?.label,
       ),
       ...search.modeFilter.map(
-        (value) => UK_MODE_FILTER_OPTIONS.find((option) => option.value === value)?.label,
+        (value) => ukModeFilterOptions.find((option) => option.value === value)?.label,
       ),
       search.geometryFilter === 'all' ? null : search.geometryFilter,
       search.operationalOnly ? 'Operational' : null,
@@ -888,7 +891,7 @@ export default function RepeaterDirectorySearch({
               <MultiSelect
                 aria-label="Mode filter"
                 placeholder={search.modeFilter.length ? undefined : 'Any mode'}
-                data={UK_MODE_FILTER_OPTIONS}
+                data={ukModeFilterOptions}
                 value={search.modeFilter}
                 onChange={search.setModeFilter}
                 clearable

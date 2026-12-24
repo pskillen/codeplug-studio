@@ -36,6 +36,17 @@ vi.mock('../../components/library/ChannelAprsBindingSection.tsx', async (importO
   return { ...actual, default: () => null };
 });
 
+// The build env the dPMR gate sees; 'local' (vitest's own) offers it.
+const gateEnv = vi.hoisted(() => ({ buildEnv: 'local' }));
+vi.mock('../../services/prodFeatureGate.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/prodFeatureGate.ts')>();
+  return {
+    ...actual,
+    resolveDpmrGate: (options: { developerMode?: boolean } = {}) =>
+      actual.resolveDpmrGate({ ...options, buildEnv: gateEnv.buildEnv }),
+  };
+});
+
 function renderNew(library = emptyLibrary()) {
   const router = createMemoryRouter(
     [
@@ -161,6 +172,23 @@ describe('ChannelEditor (new channel)', () => {
     expect(row.modeProfiles).toEqual([
       { mode: 'm17', can: 3, playEveryCan: true, destination: 'ECHO' },
     ]);
+  });
+
+  it('opens, shows and saves a dPMR channel unchanged where dPMR is not offered', async () => {
+    gateEnv.buildEnv = 'prod';
+    const profile = {
+      ...defaultModeProfile('dpmr'),
+      addressing: 'configured',
+      calledId: '1234567',
+    } as Channel['modeProfiles'][number];
+    renderEdit({ ...newChannel('p', 'PMR'), modeProfiles: [profile] });
+    expect(screen.getByRole('radio', { name: 'dPMR' })).toBeChecked();
+    expect(screen.getByLabelText('Called ID')).toHaveValue('1234567');
+    fireEvent.click(screen.getByRole('button', { name: 'Save channel' }));
+    await waitFor(() => expect(mocks.putChannel).toHaveBeenCalledTimes(1));
+    const [row] = mocks.putChannel.mock.calls[0] as [Channel, unknown];
+    expect(row.modeProfiles).toEqual([profile]);
+    gateEnv.buildEnv = 'local';
   });
 
   it('refuses to save a bad dPMR called or own ID', async () => {
