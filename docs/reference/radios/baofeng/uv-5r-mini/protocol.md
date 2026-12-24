@@ -206,10 +206,22 @@ Facts from firmware decompilation and the NeonPlug and CHIRP sources. Items mark
   of `UV5R_MINI_FFE0_LINK`, so a bench result is a one-line change there. Every Bluetooth Write keeps Wireless Cps on
   ([settings.md](settings.md)). _Unconfirmed until the bench gate._
 - **MM9PDY is not written over Bluetooth.** Studio refuses Write, Restore and Check write on the MM9PDY target over
-  Bluetooth (`writeRefused` on the link spec; the protocol also refuses its `mm9pdy` profile), and on any target when
-  the radio's zone table shows MM9PDY in the read handshake's session (`assertBluetoothWriteFirmware`). Reading stays
-  available. Use the cable to write. Because the report is not served over Bluetooth, an MM9PDY radio with no zone
-  table looks like stock and is not caught; a stock radio that still holds a zone table from MM9PDY is refused.
+  Bluetooth (`writeRefused` on the link spec; the protocol also refuses its `mm9pdy` profile). Reading stays
+  available. Use the cable to write.
+- **Firmware check on the stock target.** A Write or Restore reads the zone table header and the report frame in the
+  read handshake's session, before any `W` (`assertBluetoothWriteFirmware`). The report is not served over Bluetooth,
+  so MM9PDY is known by its zone table only, and an MM9PDY radio with no table is not caught.
+
+  | Found                                | Result                                    |
+  | ------------------------------------ | ----------------------------------------- |
+  | Zone table magic `MMZ1`, any version | Refused. The operator may confirm past it |
+  | A firmware report                    | Refused                                   |
+  | An unrecognised or unreadable report | Refused, with its own message             |
+
+- **Confirming past a zone table.** The table outlives a return to stock firmware, and a stock cable write does not
+  clear it. With that refusal only, the Write and Restore dialogs offer an unticked box, "This radio is running stock
+  firmware now" (`writeConfirm` on the link spec). Ticked, the next attempt on the same radio is an ordinary stock
+  write: the zone sector, calibration and logs are not touched. The tick is not saved.
 - **Session end.** The clone session ends about 2 s after the last byte (each Bluetooth write restarts that timer). After a write session the radio restarts and the link drops.
 - **MM9PDY firmware report.** The report at `0xEFC0` is not served over Bluetooth until a firmware update adds it.
 - **Open-UV5R-Mini firmware** uses a different service (Nordic UART) with passkey pairing. Studio does not support it over Bluetooth yet.

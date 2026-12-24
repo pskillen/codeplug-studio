@@ -45,8 +45,10 @@ as 1 whatever the backup holds, so the Restore cannot turn Bluetooth programming
 leaves out the settings region (`mem-1`) sends no `0x9000` frame and changes nothing there. Over the cable the byte
 restores as backed up. See [settings.md](settings.md).
 
-Studio does not restore MM9PDY firmware over Bluetooth: on the MM9PDY target, or when the radio's zone table shows
-MM9PDY. Use the cable. A Bluetooth Restore that has this check opens with the read handshake (not `none`).
+Studio does not restore MM9PDY firmware over Bluetooth: use the cable. On the stock target, a radio that holds an
+MM9PDY zone table is refused too, until the operator confirms it runs stock firmware now
+([protocol.md](protocol.md#bluetooth-le)). A Bluetooth Restore that has this check opens with the read handshake (not
+`none`).
 
 ## Restore path
 

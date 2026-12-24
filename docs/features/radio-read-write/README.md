@@ -163,7 +163,7 @@ What this doesn't do yet. Delete a line when its gap is fixed.
 ### Bluetooth LE
 
 - Bluetooth is a second link beside the cable, for the Baofeng UV-5R Mini only. Back up, Read into library, Start from radio, Write and Restore use it (the Backup tab, Start from radio and the Write dialog offer a **Connect with: Cable | Bluetooth** choice). Write and Restore leave the radio's Wireless Cps on, so Bluetooth still reaches it afterwards; the Done step says so. **Check write** reuses the radio chosen for the Write (no second chooser) and waits up to 20 seconds for it to restart.
-- Studio does not write MM9PDY firmware over Bluetooth (Write, Restore, Check write): use the cable. It can't recognise an MM9PDY radio that has no zone table over Bluetooth, and it refuses a stock radio that still holds one.
+- Studio does not write MM9PDY firmware over Bluetooth (Write, Restore, Check write): use the cable. It can't recognise an MM9PDY radio that has no zone table over Bluetooth. A radio that holds a table is refused, even one since returned to stock; tick **This radio is running stock firmware now** in the Write or Restore dialog to go ahead.
 - Bluetooth is hidden on the prod site until it has been bench-tested, and Bluetooth Write and Restore are hidden there separately until they have been too; [developer mode](../developer-mode/README.md) shows it there.
 - Not on iOS: WebKit has no Web Bluetooth and there is no iOS app. Firefox has no Web Bluetooth either. Desktop Linux Chrome may need a browser flag (to be confirmed on the bench).
 - The radio's own setting (Wireless Cps) must be On. Radio facts and protocol: [UV-5R Mini protocol](../../reference/radios/baofeng/uv-5r-mini/protocol.md#bluetooth-le).
