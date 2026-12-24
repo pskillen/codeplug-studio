@@ -19,6 +19,6 @@ Satellite keps: over the debug link when the build has satellite tracking on; se
 
 ## Board revisions
 
-One RadioFoundry image serves every MD-9600 revision. Upstream tested V1–V3 on the bench; V4 was never run on hardware. One V4A/V5 report noted DMR transmit dropping out. Transmit stays off on the radio until enabled under Settings → Advanced → Hardware; V1–V4 radios may ask for their revision first. Studio does not read or set the revision.
+One RadioFoundry image serves every MD-9600 revision. Upstream tested V1–V3 on the bench; V4 was never run on hardware. One V4A/V5 report noted DMR transmit dropping out. The radio detects a V4A/V5 board itself and asks nothing. It cannot tell V1–V3 from V4, so on those it does not transmit until the revision is set under Settings → Advanced → Hardware → Board revision (receive works meanwhile; the installers normally set it). Studio does not read or set the revision.
 
 Studio's bench radio: not yet recorded.
