@@ -19,4 +19,4 @@ Satellite keps: over the debug link when the build has satellite tracking on; se
 
 ## Board revisions
 
-RT90 stock firmware identifies V5 boards; RadioFoundry also detects V4A/V5. Upstream reports DMR transmit dropout on some V4A/V5 units until transmit is enabled on the radio (Settings → Advanced → Hardware).
+RT90 stock firmware identifies V5 boards; RadioFoundry also detects V4A/V5. One V4A/V5 report has DMR transmit dropping out. A V4A/V5 board is detected and asks nothing; a V1–V4 board that asks for its revision does not transmit until it is set under Settings → Advanced → Hardware → Board revision.
