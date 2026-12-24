@@ -13,11 +13,13 @@ import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 function Harness({
   descriptor,
   purpose,
+  profileId,
 }: {
   descriptor: RadioDescriptor;
   purpose?: 'read' | 'write';
+  profileId?: string;
 }) {
-  const choice = useRadioLinkChoice(descriptor, { purpose });
+  const choice = useRadioLinkChoice(descriptor, { purpose, profileId });
   return (
     <DesignSystemV2Provider>
       <span data-testid="link">{choice.link}</span>
@@ -117,6 +119,23 @@ describe('RadioLinkChoice', () => {
     setEnv('staging');
     render(<Harness descriptor={UV5R_MINI_DESCRIPTOR} />);
     expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+  });
+
+  it('write purpose: MM9PDY stays hidden on prod after the link is opened for stock', () => {
+    platform(true, true);
+    setEnv('prod');
+    const link = UV5R_MINI_DESCRIPTOR.bleLinks![0]!;
+    const opened = {
+      ...UV5R_MINI_DESCRIPTOR,
+      bleLinks: [{ ...link, prodDisabled: false, prodWriteDisabled: false }],
+    } as RadioDescriptor;
+    const stock = render(
+      <Harness descriptor={opened} purpose="write" profileId="radio-io-uv5r-mini" />,
+    );
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+    stock.unmount();
+    render(<Harness descriptor={opened} purpose="write" profileId="radio-io-uv5r-mini-mm9pdy" />);
+    expect(screen.queryByTestId('radio-link-choice')).toBeNull();
   });
 
   it('renders nothing for a radio without bleLinks', () => {

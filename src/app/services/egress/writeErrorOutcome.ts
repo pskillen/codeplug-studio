@@ -102,7 +102,10 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
   const e = errShape(err);
   let message = e?.message ?? String(err);
   if (ctx.link === 'ble' && !ctx.transmitStarted) {
-    if (e?.name === 'RadioClosedError') {
+    if ((e as { linkNeverOpened?: boolean } | null)?.linkNeverOpened) {
+      message =
+        "Studio couldn't connect over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.";
+    } else if (e?.name === 'RadioClosedError') {
       message =
         'The Bluetooth link dropped. Nothing was written. Move closer to the radio, keep this screen on, and try again.';
     } else if (e?.name === 'RadioWrongIdentError' && e.cause instanceof RadioTimeoutError) {

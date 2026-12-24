@@ -184,6 +184,8 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   /** The grant the operator ticked the box for: the confirmation never reaches another chosen radio. */
   const confirmedGrantRef = useRef<GrantedRadioLink | null>(null);
   const [writeConfirmed, setWriteConfirmed] = useState(false);
+  /** Set once a restore stops part way: the reconnects of this dialog go to the Bluetooth radio already chosen. */
+  const resumeGrantRef = useRef<GrantedRadioLink | null>(null);
 
   useEffect(() => {
     rangeMismatchRef.current = rangeMismatch;
@@ -267,7 +269,9 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       signal,
       ...(confirmed
         ? { grantedPort: confirmed, confirmedStockFirmware: true }
-        : { onGrant: (grant) => (grantRef.current = grant) }),
+        : resumeGrantRef.current
+          ? { grantedPort: resumeGrantRef.current }
+          : { onGrant: (grant) => (grantRef.current = grant) }),
     });
     sessionRef.current = session;
     const identityResult = await assertRestoreIdentity(session, archive.manifest, { signal });
@@ -457,7 +461,10 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
         void runConnect();
         return;
       }
-      void beginRestoreAfterReview();
+      // The restore stopped part way and its session is gone: connect again and go back to Review.
+      if (linkRef.current === 'ble') resumeGrantRef.current = grantRef.current;
+      setStep('connect');
+      void runConnect();
     },
     onWriteConfirmChange: (checked) => {
       confirmedGrantRef.current = checked ? grantRef.current : null;
@@ -479,6 +486,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       linkRef.current = link;
       grantRef.current = null;
       confirmedGrantRef.current = null;
+      resumeGrantRef.current = null;
       backupRef.current = nextBackup;
       regionIdsRef.current = initialRegionIds;
       setBackup(nextBackup);

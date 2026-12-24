@@ -114,7 +114,7 @@ describe('BuildRadioBackupPage restore over Bluetooth', () => {
     const box = screen.getByRole('checkbox', {
       name: 'Write this MM9PDY radio over Bluetooth anyway',
     });
-    expect(screen.getByText(/never been tried on a radio/)).toBeInTheDocument();
+    expect(screen.getByText(/may be left with part of the new codeplug/)).toBeInTheDocument();
     expect(box).not.toBeChecked();
     expect(restore).toBeDisabled();
     fireEvent.click(box);
@@ -152,7 +152,7 @@ describe('BuildRadioBackupPage zone table refusal over Bluetooth', () => {
       name: 'This radio is running stock firmware now',
     });
     expect(box).not.toBeChecked();
-    expect(screen.getByText(/choose MM9PDY as the build's target instead/)).toBeInTheDocument();
+    expect(screen.getByText(/its zones may show the wrong channels/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Restore again' })).toBeNull();
     fireEvent.click(box);
     fireEvent.click(screen.getByRole('button', { name: 'Restore again' }));

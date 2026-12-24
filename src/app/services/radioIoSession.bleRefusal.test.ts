@@ -7,7 +7,7 @@ import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import { UV5RMINI_RADIO_REPORT_ADDRESS } from '@core/radios/baofeng/uv-5r-mini/radioReport.ts';
 import { radioReportFrame } from '@core/radios/baofeng/uv-5r-mini/__fixtures__/radioReportFrame.ts';
 import * as radioIo from '@integrations/radio-io/index.ts';
-import { RadioInterlockError } from '@integrations/radio-io/kit/errors.ts';
+import { RadioClosedError, RadioInterlockError } from '@integrations/radio-io/kit/errors.ts';
 import {
   UV5R_MINI_BLE_MM9PDY_REPORTED_MESSAGE,
   UV5R_MINI_BLE_UNKNOWN_REPORT_MESSAGE,
@@ -249,5 +249,49 @@ describe('MM9PDY target over Bluetooth', () => {
       'The Bluetooth link dropped during the write. The radio holds part of the new codeplug and restarts in a few seconds. Move closer and press Write again: a new Write rewrites every block. Or restore your backup.',
     );
     expect('reject' in decodeUv5rMiniZoneTable(radio.sector())).toBe(true);
+  });
+});
+
+describe('the restore service holds MM9PDY behind its own prod flag', () => {
+  /** The link once stock is opened on prod: both of its own flags cleared. */
+  const opened = { ...UV5R_MINI_FFE0_LINK, prodDisabled: false, prodWriteDisabled: false };
+
+  it.each([
+    [MM9PDY, true],
+    [STOCK, false],
+  ])('%s refused on prod: %s', async (profileId, refused) => {
+    vi.spyOn(radioIo, 'openBleLink').mockImplementation((device) =>
+      openBlePipe(createFakeMiniGatt(radio), device, [opened], { interChunkDelayMs: 0 }),
+    );
+    const { session } = await open(profileId, 'restore');
+    const err = (await restoreRadioBackup(
+      session,
+      { manifest: { radioModelId: 'none', regions: [] } as never, image: {} as never },
+      { profileId, buildEnv: 'prod' },
+    ).catch((e: unknown) => e)) as { code?: string };
+    expect(err.code === 'prod-disabled').toBe(refused);
+    expect(radio.wAddresses()).toEqual([]);
+    await session.pipe.close();
+  });
+});
+
+describe('a connection that was never made', () => {
+  it.each([
+    new RadioClosedError('Could not connect over Bluetooth: Connection timeout.'),
+    Object.assign(new Error('Connection attempt failed.'), { name: 'NetworkError' }),
+  ])("says Studio couldn't connect, not that the link dropped (%s)", async (failure) => {
+    vi.spyOn(radioIo, 'openBleLink').mockRejectedValue(failure);
+    const err = await open(STOCK, 'write').catch((e: unknown) => e);
+    const outcome = classifyWriteError(err, {
+      phase: 'connect',
+      transmitStarted: false,
+      userCancelled: false,
+      radioLabel: 'UV-5R Mini',
+      profileId: STOCK,
+      link: 'ble',
+    });
+    expect(outcome.message).toBe(
+      "Studio couldn't connect over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.",
+    );
   });
 });

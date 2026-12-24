@@ -383,7 +383,14 @@ export async function openRadioSessionForEgress(
             { transport: 'ble' }
           >);
     if (!opts?.grantedPort) opts?.onGrant?.(granted);
-    const pipe = await openBleLink(granted.device, granted.specs);
+    const pipe = await openBleLink(granted.device, granted.specs).catch((err: unknown) => {
+      // No link was ever made: the error copy says "couldn't connect", not "dropped".
+      const name = (err as { name?: unknown } | null)?.name;
+      if (name === 'RadioClosedError' || name === 'NetworkError') {
+        Object.assign(err as object, { linkNeverOpened: true });
+      }
+      throw err;
+    });
     try {
       return await handshake(pipe);
     } catch (err) {

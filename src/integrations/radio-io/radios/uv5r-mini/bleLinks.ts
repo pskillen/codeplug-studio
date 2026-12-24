@@ -39,13 +39,13 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
     profileIds: [UV5R_MINI_MM9PDY_PROFILE_ID],
     prodDisabled: true,
     warning:
-      'Writing MM9PDY firmware over Bluetooth has never been tried on a radio. Back up first. The programming cable is the normal way to write this radio.',
+      'Writing to a radio that runs MM9PDY firmware has never been tried over Bluetooth. If it fails, the radio may be left with part of the new codeplug. Back up first, so you can restore it. The programming cable is the normal way to write this radio.',
     label: 'Write this MM9PDY radio over Bluetooth anyway',
   },
   writeConfirm: {
     interlockKey: UV5R_MINI_BLE_ZONE_TABLE_KEY,
     label: 'This radio is running stock firmware now',
-    note: "If it runs MM9PDY firmware, choose MM9PDY as the build's target instead.",
+    note: 'If it runs MM9PDY and you tick this, its zones may show the wrong channels until you write it again with the MM9PDY target.',
   },
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,

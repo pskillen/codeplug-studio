@@ -240,7 +240,7 @@ export async function restoreRadioBackup(
       resolveRadioWriteGate(
         session.descriptor,
         opts?.buildEnv,
-        opts?.profileId,
+        undefined,
         undefined,
         session.pipe.link.spec,
       ) === 'hidden')
