@@ -21,6 +21,16 @@ import {
   M17_DESTINATION_ERROR,
   normalizeM17Destination,
 } from './m17Address.ts';
+import {
+  DPMR_CHANNEL_CODE_MAX,
+  DPMR_COMMON_ID_ALL_CALL,
+  DPMR_COMMON_ID_MAX,
+  DPMR_COMMON_ID_MIN,
+  DPMR_DIALED_ERROR,
+  DPMR_OWN_NUMBER_ERROR,
+  isDpmrDialedNumber,
+  isDpmrOwnNumber,
+} from './dpmrAddress.ts';
 import { channelOwnIdOverride } from './ownDigitalIds.ts';
 
 export const P25_NAC_DEFAULT = 0x293;
@@ -119,6 +129,16 @@ export function defaultModeProfile(
         contactRef: null,
         rxGroupListId: null,
       };
+    case 'dpmr':
+      return {
+        mode,
+        addressing: null,
+        channelCode: null,
+        commonId: null,
+        calledId: null,
+        ownId: null,
+        squelchMode: null,
+      };
     default: {
       const _exhaustive: never = mode;
       return _exhaustive;
@@ -206,6 +226,17 @@ export function normalizeModeProfile(profile: ChannelModeProfile): ChannelModePr
     return normalizeNxdnProfile(profile as ChannelModeProfileNxdn);
   }
   if (profile.mode === 'p25') return normalizeP25Profile(profile);
+  if (profile.mode === 'dpmr') {
+    return {
+      ...profile,
+      addressing: profile.addressing ?? null,
+      channelCode: profile.channelCode ?? null,
+      commonId: profile.commonId ?? null,
+      calledId: profile.calledId ?? null,
+      ownId: profile.ownId ?? null,
+      squelchMode: profile.squelchMode ?? null,
+    };
+  }
   if (profile.mode === 'm17') {
     const destination = profile.destination ?? '';
     return {
@@ -510,6 +541,32 @@ export function validateModeProfiles(
       const kind = profile.contactRef?.kind;
       if (kind != null && kind !== 'talkGroup' && kind !== 'digitalContact')
         errors.push('P25 call must be a talk group or a digital contact');
+    }
+    if (profile.mode === 'dpmr') {
+      const code = profile.channelCode;
+      if (code != null && (!Number.isInteger(code) || code < 0 || code > DPMR_CHANNEL_CODE_MAX)) {
+        errors.push(`dPMR channel code must be 0–${DPMR_CHANNEL_CODE_MAX}`);
+      }
+      // Only the fields the addressing puts on screen are checked: a hidden one can't block Save.
+      const configured = profile.addressing === 'configured';
+      const common = profile.commonId;
+      if (
+        !configured &&
+        common != null &&
+        !(
+          Number.isInteger(common) &&
+          ((common >= DPMR_COMMON_ID_MIN && common <= DPMR_COMMON_ID_MAX) ||
+            common === DPMR_COMMON_ID_ALL_CALL)
+        )
+      ) {
+        errors.push('dPMR Common ID must be 1–254, or 255 for all call');
+      }
+      if (configured && profile.calledId != null && !isDpmrDialedNumber(profile.calledId)) {
+        errors.push(DPMR_DIALED_ERROR);
+      }
+      if (configured && profile.ownId != null && !isDpmrOwnNumber(profile.ownId)) {
+        errors.push(DPMR_OWN_NUMBER_ERROR);
+      }
     }
     if (profile.mode === 'nxdn') {
       for (const [label, ran] of [

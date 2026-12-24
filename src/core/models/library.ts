@@ -126,6 +126,31 @@ export interface ChannelModeProfileM17 {
   destinationRef?: EntityRef | null;
 }
 
+export type DpmrAddressing = 'initial' | 'configured';
+export type DpmrSquelch = 'address' | 'all';
+
+/**
+ * dPMR (ETSI TS 102 490 peer to peer voice, 6.25 kHz). RadioFoundry radios only
+ * (RadioFoundry docs/spec/dpmr-codeplug.md). Every field's null is the codeplug's zero value.
+ * Addresses are dialed numbers: seven characters, the first three digits, the last four a digit
+ * or `*`.
+ */
+export interface ChannelModeProfileDpmr {
+  mode: 'dpmr';
+  /** Null is initial addressing (a Common ID). Configured addressing uses 24-bit addresses. */
+  addressing: DpmrAddressing | null;
+  /** TS 102 658 table 6.1 code number 0-63. Null follows the transmit frequency. */
+  channelCode: number | null;
+  /** Initial addressing: Common ID 1-254, or 255 for all call. Null is 1. */
+  commonId: number | null;
+  /** Configured addressing: the dialed number PTT calls. Null calls every station (`*******`). */
+  calledId: string | null;
+  /** Configured addressing: this channel's own dialed number. Null uses the radio's own ID. */
+  ownId: string | null;
+  /** Null plays calls by address. */
+  squelchMode: DpmrSquelch | null;
+}
+
 export type DigitalSquelchMode = 'all' | 'selective';
 export type P25OperatingMode = 'direct' | 'repeater';
 export interface ChannelModeProfileP25 {
@@ -153,7 +178,8 @@ export type ChannelModeProfile =
   | ChannelModeProfileNxdn
   | ChannelModeProfileTetra
   | ChannelModeProfileM17
-  | ChannelModeProfileP25;
+  | ChannelModeProfileP25
+  | ChannelModeProfileDpmr;
 
 export const CHANNEL_POWER_ABOVE_HIGH = 101;
 

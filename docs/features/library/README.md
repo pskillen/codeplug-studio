@@ -164,6 +164,7 @@ Generate curated frequency inventories into the library:
 | ---------------------------------------------- | -------- | ------------------------------------------------ |
 | PMR446                                         | 16       | Default `forbidTransmit`                         |
 | DMR446 (16)                                    | 16       | DMR simplex, CC1 / TS1; default `forbidTransmit` |
+| dPMR446 (UK / EU)                              | 32       | dPMR simplex; default `forbidTransmit`           |
 | UK VHF simplex (V-channels or legacy S08–S23)  | 30 / 16  | Pick naming scheme                               |
 | UK UHF simplex (U272–U288 or legacy SU16–SU32) | 17       | Pick naming scheme                               |
 | UK CB / EU CEPT CB                             | 40 each  |                                                  |

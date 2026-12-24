@@ -2,7 +2,13 @@ import { Slider, Stack, Text } from '@mantine/core';
 import { useMemo, useState } from 'react';
 import { DISTANCE_FILTER_MARKS_KM } from '../../lib/channels.ts';
 import { ALL_BANDS, bandsFromFrequencies, type BandDefinition } from '../../lib/bands.ts';
-import { modeFilterOptions, modeLabel, type ChannelMode } from '../../lib/channelModes.ts';
+import {
+  isModeOffered,
+  modeFilterOptions,
+  modeLabel,
+  type ChannelMode,
+} from '../../lib/channelModes.ts';
+import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 import { useChannelListQuery } from '../../hooks/useChannelListQuery.ts';
 import { useFilteredChannels } from '../../hooks/useChannelListFilters.ts';
 import { CHANNEL_ZONE_FILTER_NONE } from '../../routes/library/lists/channelListZoneFilter.ts';
@@ -64,7 +70,10 @@ export default function ChannelListFilters() {
 
   const bandOptions = useBandOptions();
   const zoneOptions = useZoneOptions();
-  const modeOptions = useMemo(() => modeFilterOptions(), []);
+  const dpmrOffered = useDpmrOffered();
+  const modeOptions = modeFilterOptions().filter((o) =>
+    isModeOffered(o.value, dpmrOffered, query.modeFilter),
+  );
 
   const distanceFilterPending = query.distanceFilterEnabled && !position;
   const distanceFilterMarks = DISTANCE_FILTER_MARKS_KM.map((km) => ({

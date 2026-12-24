@@ -24,6 +24,7 @@ const CHANNEL_MODES = new Set<ChannelMode>([
   'ysf',
   'p25',
   'nxdn',
+  'dpmr',
   'm17',
   'tetra',
 ]);

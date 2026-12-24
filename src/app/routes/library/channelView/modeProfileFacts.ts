@@ -1,4 +1,5 @@
 import { P25_NAC_ANY_RX, P25_NAC_DEFAULT } from '@core/domain/modeProfiles.ts';
+import { dpmrAddressingOf, dpmrCommonIdLabel } from '../../../lib/dpmrProfileFields.ts';
 import { formatNac } from '../../../lib/p25ProfileFields.ts';
 import { m17DestinationLabel } from '@core/domain/m17Contacts.ts';
 import type { ChannelModeProfile, ChannelTone, Library } from '@core/models/library.ts';
@@ -163,6 +164,23 @@ export function modeProfileFacts(profile: ChannelModeProfile, library: Library):
       );
       push(facts, 'talkGroup', 'Talk group', entityRefDisplayName(profile.contactRef, library));
       push(facts, 'ownId', 'Your ID', ownIdName(library, profile.ownDigitalIdId));
+      break;
+    }
+    case 'dpmr': {
+      push(
+        facts,
+        'channelCode',
+        'Channel code',
+        profile.channelCode == null ? 'Automatic' : profile.channelCode,
+        true,
+      );
+      if (dpmrAddressingOf(profile) === 'configured') {
+        push(facts, 'calledId', 'Called ID', profile.calledId ?? '*******', true);
+        push(facts, 'ownId', 'Your ID', profile.ownId ?? 'Radio default', true);
+      } else {
+        push(facts, 'commonId', 'Common ID', dpmrCommonIdLabel(profile.commonId), true);
+      }
+      push(facts, 'squelch', 'Squelch', profile.squelchMode === 'all' ? 'All calls' : 'By address');
       break;
     }
   }

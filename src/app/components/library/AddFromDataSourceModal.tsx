@@ -1,7 +1,8 @@
 import { SimpleGrid } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
 import { DesignSystemV2Provider, ModalShell } from '../v2/index.ts';
-import { CHANNEL_ADD_SOURCES, type ChannelDataSource } from '../../lib/channelDataSources.ts';
+import { channelAddSources, type ChannelDataSource } from '../../lib/channelDataSources.ts';
+import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 import type { ContactDataSource } from '../../lib/contactDataSources.ts';
 import classes from './AddFromDataSourceModal.module.css';
 
@@ -17,9 +18,10 @@ export interface AddFromDataSourceModalProps {
 export default function AddFromDataSourceModal({
   opened,
   onClose,
-  sources = CHANNEL_ADD_SOURCES,
+  sources,
 }: AddFromDataSourceModalProps) {
   const navigate = useNavigate();
+  const dpmrOffered = useDpmrOffered();
 
   function openSource(path: string) {
     onClose();
@@ -30,7 +32,7 @@ export default function AddFromDataSourceModal({
     <DesignSystemV2Provider>
       <ModalShell open={opened} onClose={onClose} title="Add from…" size="lg">
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-          {sources.map((source) => (
+          {(sources ?? channelAddSources(dpmrOffered)).map((source) => (
             <button
               key={source.id}
               title={source.description}

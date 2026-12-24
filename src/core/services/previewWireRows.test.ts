@@ -289,6 +289,31 @@ describe('previewWireRows', () => {
     expect(multiModeRows[1]?.effectiveWireName).toBe('GB7GL Scot');
   });
 
+  it('labels the dPMR row of a multi-mode channel "dPMR"', () => {
+    const { build } = newRadioBuildForProfile('p1', 'radiofoundry-dm32uv');
+    const channel = {
+      ...newChannel('p1', 'PMR', ''),
+      rxFrequency: 446_003_125,
+      txFrequency: 446_003_125,
+      modeProfiles: [
+        defaultModeProfile('fm'),
+        defaultModeProfile('dpmr'),
+      ] as Channel['modeProfiles'],
+    };
+    const library = {
+      channels: [channel],
+      zones: [],
+      talkGroups: [],
+      digitalContacts: [],
+      analogContacts: [],
+      rxGroupLists: [],
+      scanLists: [],
+    };
+
+    const rows = previewWireRows(build, library, 'channel');
+    expect(rows.map((row) => row.displayLabel)).toEqual(['PMR (FM)', 'PMR (dPMR)']);
+  });
+
   it('marks only the skipped multi-mode projection as excluded', () => {
     const yaml = readFileSync(join(fixtureDir, 'with-radio-build.yaml'), 'utf8');
     const aggregate = parseProjectDocument(yaml);

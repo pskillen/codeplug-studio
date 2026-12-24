@@ -5,13 +5,22 @@ import {
   type RadioFrequencyRange,
 } from '@core/radio-targets/rfCapabilities.ts';
 import { FormSection } from '../ui/index.ts';
+import { isModeOffered } from '../../lib/channelModes.ts';
+import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 
 function formatMode(mode: ChannelMode): string {
   return mode.toUpperCase();
 }
 
-function formatRangeLabel(range: RadioFrequencyRange): string {
-  const modes = range.modes.map(formatMode).join(', ');
+function formatModes(modes: readonly ChannelMode[], dpmrOffered: boolean): string {
+  return modes
+    .filter((mode) => isModeOffered(mode, dpmrOffered))
+    .map(formatMode)
+    .join(', ');
+}
+
+function formatRangeLabel(range: RadioFrequencyRange, dpmrOffered: boolean): string {
+  const modes = formatModes(range.modes, dpmrOffered);
   const band = `${range.minMhz}–${range.maxMhz} MHz`;
   if (range.txAllowed === false) return `${band} · ${modes} · receive-only`;
   return `${band} · ${modes}`;
@@ -25,6 +34,7 @@ export default function RadioRfCapabilitiesSection({
   radioTargetId,
 }: RadioRfCapabilitiesSectionProps) {
   const caps = getRadioRfCapabilities(radioTargetId);
+  const dpmrOffered = useDpmrOffered();
   if (!caps) {
     return (
       <FormSection
@@ -46,7 +56,7 @@ export default function RadioRfCapabilitiesSection({
       <Text size="sm" mb="xs">
         Supported modes:{' '}
         <Text span fw={600}>
-          {caps.supportedModes.map(formatMode).join(', ')}
+          {formatModes(caps.supportedModes, dpmrOffered)}
         </Text>
       </Text>
       <Table.ScrollContainer minWidth={360}>
@@ -59,7 +69,7 @@ export default function RadioRfCapabilitiesSection({
           <Table.Tbody>
             {caps.frequencyRanges.map((range) => (
               <Table.Tr key={`${range.minMhz}-${range.maxMhz}-${range.modes.join('-')}`}>
-                <Table.Td>{formatRangeLabel(range)}</Table.Td>
+                <Table.Td>{formatRangeLabel(range, dpmrOffered)}</Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>

@@ -761,3 +761,55 @@ it('P25 profile naming a DMR Digital ID is an error', () =>
       ],
     ),
   ).toContain("This channel's P25 ID is not in Digital IDs"));
+
+describe('dPMR profile', () => {
+  const base = defaultModeProfile('dpmr');
+
+  it('defaults to every zero value', () => {
+    expect(base).toEqual({
+      mode: 'dpmr',
+      addressing: null,
+      channelCode: null,
+      commonId: null,
+      calledId: null,
+      ownId: null,
+      squelchMode: null,
+    });
+  });
+
+  it('upgrades a bare stub to the full shape', () => {
+    expect(normalizeModeProfile({ mode: 'dpmr' } as never)).toEqual(base);
+  });
+
+  it('accepts the codeplug limits', () => {
+    expect(
+      validateModeProfiles([
+        { ...base, channelCode: 63, commonId: 254, calledId: '999****', ownId: '9999999' },
+        ...[],
+      ] as never),
+    ).toEqual([]);
+    expect(
+      validateModeProfiles([{ ...base, commonId: 255, calledId: '*******' }] as never),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [{ channelCode: 64 }, 'dPMR channel code must be 0–63'],
+    [{ channelCode: -1 }, 'dPMR channel code must be 0–63'],
+    [{ commonId: 0 }, 'dPMR Common ID must be 1–254, or 255 for all call'],
+    [{ commonId: 256 }, 'dPMR Common ID must be 1–254, or 255 for all call'],
+    [{ addressing: 'configured', calledId: '12345' }, expect.stringContaining('seven characters')],
+    [{ addressing: 'configured', ownId: '123456*' }, expect.stringContaining('own ID')],
+    [{ addressing: 'configured', ownId: '0000000' }, expect.stringContaining('own ID')],
+  ])('refuses %j', (patch, message) => {
+    expect(validateModeProfiles([{ ...base, ...patch }] as never)).toEqual([message]);
+  });
+
+  it.each([
+    { addressing: 'initial', calledId: '12345', ownId: '0000000' },
+    { addressing: null, calledId: '0000000', ownId: '123456*' },
+    { addressing: 'configured', commonId: 300 },
+  ])('ignores a field the addressing hides: %j', (patch) => {
+    expect(validateModeProfiles([{ ...base, ...patch }] as never)).toEqual([]);
+  });
+});

@@ -124,6 +124,25 @@ function p25Preflight(
   return { row: { label: 'P25', value: 'not in this build', status: 'warn' }, findings };
 }
 
+/** The VERSION `features=` token of a build that runs dPMR. */
+const RADIOFOUNDRY_DPMR_FEATURE = 'DPMR';
+
+export const RADIOFOUNDRY_DPMR_PARKED_NOTE =
+  "This radio's build doesn't run dPMR: its dPMR channels will be parked (they tune but stay silent).";
+
+function dpmrPreflight(
+  features: readonly string[] | undefined,
+  includesDpmr: boolean,
+): { row?: RadioPreflightRow; findings: ExportWarning[] } {
+  if (!includesDpmr) return { findings: [] };
+  if (features?.includes(RADIOFOUNDRY_DPMR_FEATURE)) {
+    return { row: { label: 'dPMR', value: 'runs', status: 'ok' }, findings: [] };
+  }
+  const findings: ExportWarning[] = [];
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_DPMR_PARKED_NOTE);
+  return { row: { label: 'dPMR', value: 'not in this build', status: 'warn' }, findings };
+}
+
 function m17ContactsPreflight(
   features: readonly string[] | undefined,
   count: number,
@@ -175,6 +194,7 @@ export async function radioFoundryWritePreflight(
     includesM17?: boolean;
     includesNxdn?: boolean;
     includesP25?: boolean;
+    includesDpmr?: boolean;
     m17ContactCount?: number;
   },
 ): Promise<RadioPreflightResult> {
@@ -193,6 +213,7 @@ export async function radioFoundryWritePreflight(
   const m17 = m17Preflight(version?.features, ctx.includesM17 === true);
   const nxdn = nxdnPreflight(version?.features, ctx.includesNxdn === true);
   const p25 = p25Preflight(version?.features, ctx.includesP25 === true);
+  const dpmr = dpmrPreflight(version?.features, ctx.includesDpmr === true);
   const m17Contacts = m17ContactsPreflight(version?.features, ctx.m17ContactCount ?? 0);
   const rows = [
     { label: 'Model', value: radio.board.label, status: 'ok' as const },
@@ -204,9 +225,16 @@ export async function radioFoundryWritePreflight(
     ...(m17.row ? [m17.row] : []),
     ...(nxdn.row ? [nxdn.row] : []),
     ...(p25.row ? [p25.row] : []),
+    ...(dpmr.row ? [dpmr.row] : []),
     ...(m17Contacts.row ? [m17Contacts.row] : []),
   ];
-  const allFindings = [...m17.findings, ...nxdn.findings, ...p25.findings, ...m17Contacts.findings];
+  const allFindings = [
+    ...m17.findings,
+    ...nxdn.findings,
+    ...p25.findings,
+    ...dpmr.findings,
+    ...m17Contacts.findings,
+  ];
   const findings = allFindings.length > 0 ? allFindings : undefined;
   const writable = radio.storageWritable();
   if (writable === true) {

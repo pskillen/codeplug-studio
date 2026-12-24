@@ -43,7 +43,7 @@ describe('native YAML M17', () => {
       channels: [{ ...channel, modeProfiles: [profile] }],
       ownDigitalIds: [operator],
     });
-    expect(yaml).toContain('studioSchemaVersion: 33');
+    expect(yaml).toContain('studioSchemaVersion: 34');
     const parsed = parseProjectDocument(yaml);
     expect(parsed.channels[0]).toMatchObject({
       callsign: 'GB7ABC',
@@ -190,7 +190,7 @@ describe('native YAML contacts with several modes (schema 32)', () => {
     };
     const current = serialiseProject({ ...minimalProjectAggregate(), digitalContacts: [contact] });
     const legacy = current
-      .replace('studioSchemaVersion: 33', 'studioSchemaVersion: 31')
+      .replace('studioSchemaVersion: 34', 'studioSchemaVersion: 31')
       .replace('      modes:\n        - dmr\n', `      mode: ${mode}\n`);
     expect(legacy).toContain(`mode: ${mode}`);
     expect(legacy).not.toContain('modes:');

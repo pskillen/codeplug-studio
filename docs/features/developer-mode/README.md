@@ -4,8 +4,9 @@
 
 A hidden, per-device switch, like Android's "tap the build number", on every build, prod and the Android app
 included. On the production site it shows the features prod hides: the Debug pages, firmware flashing for radios whose
-updater is still prod-gated, and Write on radio profiles marked prod-only-hidden. On every other build (local, next, dev, staging) those features are always shown, so
-developer mode changes nothing there except the badge, the [detail it shows](#detail-it-shows), and, in the Android
+updater is still prod-gated, and Write on radio profiles marked prod-only-hidden. On every other build (local, next, dev, staging) those features are always shown. One
+feature, [dPMR](#dpmr-prod-and-next), is hidden on next as well as prod. Apart from that, developer mode changes
+nothing on those builds except the badge, the [detail it shows](#detail-it-shows), and, in the Android
 app on any build, the firmware flashers marked for it (the one exception under
 [What it never changes](#what-it-never-changes)).
 
@@ -40,6 +41,7 @@ when the page opened so a running flash is never cut off. On prod, turning it of
 | Bluetooth radio links       | `prodDisabled` on every `BleLinkSpec` of the radio                  | `resolveRadioBleChoiceGate` |
 | Bluetooth Write and Restore | `prodWriteDisabled` on the radio's `BleLinkSpec`                    | `resolveRadioWriteGate`     |
 | MM9PDY Write over Bluetooth | `untriedWrite.prodDisabled` on the radio's `BleLinkSpec`            | `resolveRadioWriteGate`     |
+| [dPMR](#dpmr-prod-and-next) | always, on prod and next                                            | `resolveDpmrGate`           |
 
 Bluetooth radio links (the Cable / Bluetooth choice on Backup and Start from my radio) are prod-hidden until each
 radio's link has been bench-tested; developer mode shows them on prod, and the other builds (next, dev, staging) show
@@ -48,6 +50,21 @@ shows it. There is no native-app exemption for either. Writing MM9PDY
 firmware over Bluetooth has its own flag, so opening the link for stock does not open it.
 
 Nothing else changes for anyone who never taps.
+
+### dPMR (prod and next)
+
+On the production and next sites Studio does not offer dPMR unless developer mode is on. Staging, dev and local
+builds show it. The next site's build environment is `main`.
+
+Hidden: dPMR in the channel mode picker (More, and adding another mode), the mode filters of the channel list and the
+repeater directory, the dPMR446 [channel set](../../reference/channel-sets.md#dpmr446) and its mention in **Add
+from…**, the dPMR column of the landing page's radio finder and support table, and dPMR in a build's list of
+supported modes.
+
+Never hidden: dPMR channels already in a project. They open, show, edit, save, export and write to a radio the same
+with developer mode off. The picker still shows dPMR on a channel that has it, a dPMR filter already chosen stays
+listed, and YAML import does not read the gate. Switching a channel to another mode takes dPMR out of its picker, so
+cancel the edit to get it back.
 
 ## Detail it shows
 
@@ -62,16 +79,16 @@ On every build, developer mode also shows internal detail an ordinary user never
 
 ## The gate
 
-Every prod-hidden feature asks one function, `resolveProdFeatureGate(prodHidden, { buildEnv?, developerMode? })` in
+Every prod-hidden feature asks one function, `resolveProdFeatureGate(prodHidden, { buildEnv?, developerMode?, hideOnNext? })` in
 `src/app/services/prodFeatureGate.ts`, directly or through its resolver in the table above. No feature keeps its own
 `buildEnv === 'prod'` check. The rule:
 
 - not prod-hidden → shown;
-- not the prod build → shown;
-- prod build, developer mode on → shown;
+- not the prod build (nor, for a feature with `hideOnNext`, the next build) → shown;
+- developer mode on → shown;
 - otherwise hidden.
 
-Both options default to the live values (`__BUILD_ENV__`, and developer mode read from storage at call time); tests
+`buildEnv` and `developerMode` default to the live values (`__BUILD_ENV__`, and developer mode read from storage at call time); tests
 pass them. Components that show a gated feature call `useDeveloperMode()` so they re-render when it flips, and pass the
 value on.
 

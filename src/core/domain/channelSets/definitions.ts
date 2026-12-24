@@ -1,6 +1,7 @@
 import {
   euCbCeptTemplates,
   dmr446Templates,
+  dpmr446Templates,
   pmr446Templates,
   ukCb2781Templates,
   ukUhfSimplexLegacyTemplates,
@@ -30,6 +31,18 @@ export const CHANNEL_SET_DEFINITIONS: readonly ChannelSetDefinition[] = [
     mode: 'dmr',
     dmr: { colourCode: 1, timeslot: 1 },
     templates: dmr446Templates,
+  },
+  {
+    id: 'dpmr446',
+    label: 'dPMR446',
+    description:
+      '32 licence-free dPMR446 simplex channels for the UK and Europe (446.003125–446.196875 MHz, 6.25 kHz). Common ID 1, channel code from the frequency. Channels 17–32 are channels 1–16 on radios made before 2018. RX-only typical on ham rigs.',
+    defaultForbidTransmit: true,
+    defaultBandwidthKHz: 6.25,
+    // The limit is 500 mW ERP, and a radio's own default can be its highest level.
+    defaultPower: 10,
+    mode: 'dpmr',
+    templates: dpmr446Templates,
   },
   {
     id: 'uk-vhf-simplex-v',

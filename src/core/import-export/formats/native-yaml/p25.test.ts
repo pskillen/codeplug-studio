@@ -34,7 +34,7 @@ it('schema 32 P25 stub loads as the typed profile', () => {
   expect(parseProjectDocument(yaml).channels[0].modeProfiles).toEqual([defaults]);
 });
 
-it('schema 33 P25 profile round-trips', () => {
+it('schema 34 P25 profile round-trips', () => {
   const id = { ...newOwnDigitalId(FIXTURE_PROJECT_ID, 'p25', 'Unit', 123), isDefault: true };
   const tg = newTalkGroup(FIXTURE_PROJECT_ID, 'P25 group', 1, 'p25');
   const list = newRxGroupList(FIXTURE_PROJECT_ID, 'P25 RX');
@@ -55,7 +55,7 @@ it('schema 33 P25 profile round-trips', () => {
     talkGroups: [tg],
     rxGroupLists: [list],
   });
-  expect(yaml).toContain('studioSchemaVersion: 33');
+  expect(yaml).toContain('studioSchemaVersion: 34');
   expect(parseProjectDocument(yaml).channels[0].modeProfiles).toEqual([profile]);
 });
 
@@ -93,10 +93,10 @@ it('P25 profile calling a missing talk group is refused', () => {
   expect(() => parseProjectDocument(yaml)).toThrow(/not found/i);
 });
 
-it('studioSchemaVersion 34 is refused', () => {
+it('studioSchemaVersion 35 is refused', () => {
   const yaml = serialiseProject(minimalProjectAggregate()).replace(
-    'studioSchemaVersion: 33',
     'studioSchemaVersion: 34',
+    'studioSchemaVersion: 35',
   );
-  expect(() => parseProjectDocument(yaml)).toThrow(/Unsupported studioSchemaVersion: 34/);
+  expect(() => parseProjectDocument(yaml)).toThrow(/Unsupported studioSchemaVersion: 35/);
 });

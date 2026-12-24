@@ -12,6 +12,7 @@ Band pill classification for generated channels: [bands.md](./bands.md).
 | ------------------ | --------------------------------- | -------- | ---------------------- |
 | `pmr446`           | PMR446                            | 16       | yes (`forbidTransmit`) |
 | `dmr446`           | DMR446 (16 channels)              | 16       | yes (`forbidTransmit`) |
+| `dpmr446`          | dPMR446                           | 32       | yes (`forbidTransmit`) |
 | `uk-vhf-simplex-v` | UK VHF simplex (V-channels)       | 30       | no                     |
 | `uk-vhf-simplex-s` | UK VHF simplex (legacy S08–S23)   | 16       | no                     |
 | `uk-uhf-simplex-u` | UK UHF simplex (U-channels)       | 17       | no                     |
@@ -19,7 +20,7 @@ Band pill classification for generated channels: [bands.md](./bands.md).
 | `uk-cb-2781`       | UK CB (27/81)                     | 40       | no                     |
 | `eu-cb-cept`       | EU / CEPT CB                      | 40       | no                     |
 
-All analogue sets default to **12.5 kHz** FM bandwidth in the library model; the UI allows **25 kHz** override (hidden for the DMR set `dmr446`, which is fixed 12.5 kHz TDMA). VHF and UHF simplex grids are also available under **legacy naming** — pick one set per band when adding to the library.
+All analogue sets default to **12.5 kHz** FM bandwidth in the library model; the UI allows **25 kHz** override (hidden for the digital sets: `dmr446` is fixed 12.5 kHz TDMA, `dpmr446` fixed 6.25 kHz FDMA). VHF and UHF simplex grids are also available under **legacy naming** — pick one set per band when adding to the library.
 
 ## PMR446
 
@@ -33,9 +34,16 @@ DMR446 (DMR Tier 1, licence-free, TDMA): the same 16 channels as analogue PMR446
 
 **Dedup:** RX frequency is compared **per mode family**: DMR446 channels are not skipped because analogue PMR446 channels sit on the same frequencies.
 
-dPMR446 (FDMA, 6.25 kHz) is deliberately **not** offered: it is not DMR/TDMA, the target radios cannot do it and the library model has no dPMR mode. Do not re-add it as FM-style channels.
-
 Sources: [PMR446 (Wikipedia)](https://en.wikipedia.org/wiki/PMR446), [DMR446 notes](http://dmr446.hamstation.eu/index_en.htm).
+
+## dPMR446
+
+dPMR446 (ETSI TS 102 490, licence-free, FDMA) for the UK and Europe: 32 channels, 6.25 kHz spacing, 446.003125–446.196875 MHz, named `dPMR446-1`…`32`. Imported as **dPMR** channels with the default profile: Common ID 1, channel code from the transmit frequency, calls played by address, RX = TX. Default `forbidTransmit`, like PMR446. Default power **10%**, the lowest level on every RadioFoundry radio: the limit is 500 mW ERP, and **Radio default** would use the radio's own power setting, which can be its highest. Only RadioFoundry radios can store dPMR channels. The production and next sites list this set only with [developer mode](../features/developer-mode/README.md#dpmr-prod-and-next) on.
+
+- **Numbering:** all 32 channels have been available since January 2018. Before that only the upper half (446.103125–446.196875 MHz) was, and those radios number it 1–16, so an older radio's channel 1 is `dPMR446-17` here.
+- **Frequency on the radio:** RadioFoundry codeplugs store frequencies in 10 Hz steps, so 446.003125 MHz is written as 446.00313. The channel code worked out from the frequency is the same.
+
+Sources: [Ofcom IR 2009](https://www.ofcom.org.uk/__data/assets/pdf_file/0025/85156/ir_2009_analogue_and_digita1.pdf), [BAKOM RIR0507-35](https://www.bakom.admin.ch/externallinks/bakom/en/rechtliche-grundlagen/rir/rir0507-35.html), [Kenwood PMR446 white paper](https://kenwoodcommunications.co.uk/files/file/comms/uk/pmr446/PMR446-White-Paper-V6_18AUG2016_JT_KB.pdf).
 
 ## UK 2 m FM simplex (V-channels)
 

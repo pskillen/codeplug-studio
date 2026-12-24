@@ -6,10 +6,12 @@ import {
   MODE_PICKER_COMMON,
   MODE_PICKER_MORE,
   MODE_PRESETS,
+  isModeOffered,
   modeColor,
   modeLabel,
   type ModePreset,
 } from '../../lib/channelModes.ts';
+import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 import classes from './ChannelModePicker.module.css';
 
 const PRESET_COVERED = new Set<CoreChannelMode>(['fm', 'dmr']);
@@ -104,6 +106,10 @@ function MoreModesMenu({
 }) {
   const fill = current != null && checked ? modeColor(current) : undefined;
   const label = current != null && checked ? modeLabel(current) : 'More';
+  const dpmrOffered = useDpmrOffered();
+  const items = MODE_PICKER_MORE.filter((mode) =>
+    isModeOffered(mode, dpmrOffered, current ? [current] : []),
+  );
   return (
     <Menu withinPortal position="bottom-start" width={200}>
       <Menu.Target>
@@ -125,7 +131,7 @@ function MoreModesMenu({
         </button>
       </Menu.Target>
       <Menu.Dropdown>
-        {MODE_PICKER_MORE.map((mode) => (
+        {items.map((mode) => (
           <Menu.Item key={mode} onClick={() => onSwitch(mode)}>
             {modeLabel(mode)}
           </Menu.Item>
@@ -136,7 +142,8 @@ function MoreModesMenu({
 }
 
 export function AddModeMenu({ modes, onAdd, variant }: AddModeMenuProps): ReactNode {
-  const available = pickerModesNotOnChannel(modes);
+  const dpmrOffered = useDpmrOffered();
+  const available = pickerModesNotOnChannel(modes).filter((m) => isModeOffered(m, dpmrOffered));
   if (available.length === 0) {
     return null;
   }

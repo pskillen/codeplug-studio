@@ -7,6 +7,7 @@ import { pushGeneralWarning } from '@core/import-export/exportWarning.ts';
 import type { RadioDescriptor, RadioPreflightResult } from '@integrations/radio-io/types.ts';
 import {
   openRadioSessionForEgress,
+  prepareRadioWriteImage,
   uploadPreparedRadioWrite,
 } from '../../../services/radioIoSession.ts';
 import { useRadioWriteFlow } from './useRadioWriteFlow.tsx';
@@ -182,5 +183,32 @@ describe('useRadioWriteFlow pre-flight', () => {
     });
     expect(vi.mocked(openRadioSessionForEgress)).toHaveBeenCalled();
     expect(result.current.view.preflight.status).toBe('passed');
+  });
+
+  it('passes a dPMR channel in the write on to the pre-flight', async () => {
+    vi.mocked(prepareRadioWriteImage).mockResolvedValue({
+      warnings: [],
+      contactWarnings: [],
+      organisation: {},
+      channels: [],
+      includesDpmr: true,
+    } as never);
+    const descriptor = descriptorWithPreflight({ identity: { model: 'Test' }, rows: [] });
+    const writePreflight = vi.fn(descriptor.writePreflight!);
+    descriptor.writePreflight = writePreflight;
+    const { result } = renderHook(() =>
+      useRadioWriteFlow({ build, egress, descriptor, activeProjectId: 'p1' }),
+    );
+    act(() =>
+      result.current.open({ codeplug: true, contacts: false, settings: false, keps: false }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+      await result.current.actions.onConnectAndRead();
+    });
+    expect(writePreflight).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ includesDpmr: true }),
+    );
   });
 });

@@ -13,7 +13,7 @@ Canonical reference for channel mode labels, categories, UI pill colours, and fo
 
 ## Colour design
 
-**One colour per mode.** Analog modes share a warm yellow family; digital modes use distinct hues so DMR, YSF, D-STAR, P25, NXDN, M17, and Tetra are distinguishable at a glance.
+**One colour per mode.** Analog modes share a warm yellow family; digital modes use distinct hues so DMR, YSF, D-STAR, P25, NXDN, dPMR, M17, and Tetra are distinguishable at a glance.
 
 ## Mode table
 
@@ -27,6 +27,7 @@ Canonical reference for channel mode labels, categories, UI pill colours, and fo
 | `dstar`      | D-STAR     | digital  | `#7950f2` | `violet.6` |
 | `p25`        | P25        | digital  | `#12b886` | `teal.6`   |
 | `nxdn`       | NXDN       | digital  | `#868e96` | `gray.6`   |
+| `dpmr`       | dPMR       | digital  | `#4263eb` | `indigo.5` |
 | `m17`        | M17        | digital  | `#20c997` | `teal.5`   |
 | `tetra`      | Tetra      | digital  | `#6741d9` | `indigo.6` |
 | `other`      | Other      | other    | `#9c36b5` | `grape.6`  |
@@ -51,7 +52,7 @@ OpenGD77 `Channel Type` wire mapping (`Analogue` / `Digital` / passthrough): [op
 | CAN, Play every CAN, destination, radio-wide default callsign | `m17` profile only. Find M17 under **More** in the channel editor.                       |
 | (hidden) tones                                                | `isDigitalMode(mode)` — all digital modes                                                |
 
-YSF, D-STAR, P25, NXDN, M17, and Tetra are digital but may lack format-specific CPS columns for some adapters. OpenGD77 mode wire rules: [opengd77/channels.md](formats/opengd77/channels.md).
+YSF, D-STAR, P25, NXDN, dPMR, M17, and Tetra are digital but may lack format-specific CPS columns for some adapters. OpenGD77 mode wire rules: [opengd77/channels.md](formats/opengd77/channels.md).
 
 M17 uses a Channel Access Number from 0 to 15. The receiver can filter by matching CAN. Destinations include callsigns, reflector modules and broadcast. See the [M17 Protocol Specification](https://spec.m17project.org/files/M17_spec.pdf) and the [library editor guide](../features/library/channel-modes.md#access-call-listen-you).
 

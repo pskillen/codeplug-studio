@@ -5,6 +5,7 @@ import { isAnalogMode } from '@core/import-export/formats/opengd77/channelModes.
 export const MODE_EXPORT_NAME_SUFFIXES = [
   '-P25',
   '-M17',
+  '-DP',
   '-DS',
   '-NX',
   '-D',
@@ -36,6 +37,8 @@ export function modeExportNameSuffix(mode: ChannelMode): string {
       return '-P25';
     case 'nxdn':
       return '-NX';
+    case 'dpmr':
+      return '-DP';
     case 'm17':
       return '-M17';
     case 'tetra':

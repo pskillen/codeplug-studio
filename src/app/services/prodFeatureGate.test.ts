@@ -4,6 +4,7 @@ import { DEVELOPER_MODE_KEY, setDeveloperMode } from '@integrations/preferences/
 import {
   isProdBuildEnv,
   resolveDebugPagesGate,
+  resolveDpmrGate,
   resolveProdFeatureGate,
 } from './prodFeatureGate.ts';
 
@@ -56,5 +57,32 @@ describe('resolveDebugPagesGate', () => {
     for (const env of PRE_PROD) {
       expect(resolveDebugPagesGate({ buildEnv: env, developerMode: false })).toBe('allowed');
     }
+  });
+});
+
+describe('resolveDpmrGate', () => {
+  afterEach(() => localStorage.removeItem(DEVELOPER_MODE_KEY));
+
+  it('hides dPMR on prod and next (BUILD_ENV main) only, unless developer mode is on', () => {
+    for (const buildEnv of ['prod', 'main', 'staging', 'dev', 'local']) {
+      const hidden = buildEnv === 'prod' || buildEnv === 'main';
+      expect(resolveDpmrGate({ buildEnv, developerMode: false })).toBe(
+        hidden ? 'hidden' : 'allowed',
+      );
+      expect(resolveDpmrGate({ buildEnv, developerMode: true })).toBe('allowed');
+    }
+  });
+
+  it('reads developer mode from this device when the caller does not pass it', () => {
+    expect(resolveDpmrGate({ buildEnv: 'main' })).toBe('hidden');
+    setDeveloperMode(true);
+    expect(resolveDpmrGate({ buildEnv: 'main' })).toBe('allowed');
+  });
+
+  it('leaves the other prod-hidden features shown on next', () => {
+    expect(resolveDebugPagesGate({ buildEnv: 'main', developerMode: false })).toBe('allowed');
+    expect(resolveProdFeatureGate(true, { buildEnv: 'main', developerMode: false })).toBe(
+      'allowed',
+    );
   });
 });

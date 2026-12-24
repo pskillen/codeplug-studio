@@ -35,11 +35,8 @@ import {
   formatChannelSetImportMessage,
   persistChannelSetImport,
 } from '../../lib/channelSetImport.ts';
-
-const SET_OPTIONS = CHANNEL_SET_DEFINITIONS.map((def) => ({
-  value: def.id,
-  label: `${def.label} (${def.templates().length} ch)`,
-}));
+import { isModeOffered } from '../../lib/channelModes.ts';
+import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 
 const BANDWIDTH_OPTIONS = [
   { value: '12.5', label: '12.5 kHz (NFM)' },
@@ -93,7 +90,9 @@ export default function ChannelSetPicker() {
 
   const [setId, setSetId] = useState<ChannelSetId>('pmr446');
   const [namePrefix, setNamePrefix] = useState('');
-  const [power, setPower] = useState<number | null>(null);
+  const [power, setPower] = useState<number | null>(
+    () => channelSetDefinition('pmr446').defaultPower ?? null,
+  );
   const [bandwidthKHz, setBandwidthKHz] = useState('12.5');
   const [forbidTransmit, setForbidTransmit] = useState<boolean | null>(null);
   const [alsoCreateZone, setAlsoCreateZone] = useState(false);
@@ -106,6 +105,11 @@ export default function ChannelSetPicker() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const definition = channelSetDefinition(setId);
+  // The set already chosen stays listed if developer mode is switched off on this page.
+  const dpmrOffered = useDpmrOffered();
+  const setOptions = CHANNEL_SET_DEFINITIONS.filter((def) =>
+    isModeOffered(def.mode ?? 'fm', dpmrOffered, [definition.mode ?? 'fm']),
+  ).map((def) => ({ value: def.id, label: `${def.label} (${def.templates().length} ch)` }));
 
   const effectiveForbidTransmit = forbidTransmit ?? definition.defaultForbidTransmit;
   const powerValid = isValidChannelPower(power);
@@ -256,13 +260,14 @@ export default function ChannelSetPicker() {
       <Panel title="Channel set">
         <FormField label="Set" hint={definition.description}>
           <Select
-            data={SET_OPTIONS}
+            data={setOptions}
             value={setId}
             onChange={(value) => {
               if (value) {
                 const id = value as ChannelSetId;
                 setSetId(id);
                 setForbidTransmit(null);
+                setPower(channelSetDefinition(id).defaultPower ?? null);
                 setSelectedIndices(allIndices(channelSetDefinition(id).templates().length));
               }
             }}
@@ -291,8 +296,10 @@ export default function ChannelSetPicker() {
             className={pageClasses.filterField}
           >
             <TextInput
+              key={setId}
               variant="plain"
               type="number"
+              defaultValue={definition.defaultPower ?? ''}
               min={0}
               max={CHANNEL_POWER_ABOVE_HIGH}
               step="any"
@@ -306,7 +313,7 @@ export default function ChannelSetPicker() {
               }}
             />
           </FormField>
-          {definition.mode === 'dmr' ? null : (
+          {(definition.mode ?? 'fm') !== 'fm' ? null : (
             <FormField
               label="Bandwidth (kHz)"
               hint="FM channel bandwidth applied to every generated channel"

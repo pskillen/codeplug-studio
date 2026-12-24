@@ -9,7 +9,8 @@ import {
   type SupportFirmwareRow,
   type SupportModelRow,
 } from '@core/radio-targets/index.ts';
-import { modeLabel } from '@app/lib/channelModes.ts';
+import { isModeOffered, modeLabel } from '@app/lib/channelModes.ts';
+import { useDpmrOffered } from '@app/hooks/useDpmrOffered.ts';
 import { Button } from '../v2/index.ts';
 import { FirmwareKindPill, RadioClassPill } from '../builds/RadioModelPills.tsx';
 import SupportCellMark from './SupportCellMark.tsx';
@@ -121,7 +122,11 @@ function FirmwareCard({
 /** "What radio have you got?": chips for every catalog model, then one card per firmware variant. */
 export default function RadioFinder({ rows, onStartProject }: RadioFinderProps) {
   const [selectedId, setSelectedId] = useState<string | undefined>(rows[0]?.model.id);
-  const modeColumns = useMemo(() => listSupportModeColumns(), []);
+  const dpmrOffered = useDpmrOffered();
+  const modeColumns = useMemo(
+    () => listSupportModeColumns().filter((mode) => isModeOffered(mode, dpmrOffered)),
+    [dpmrOffered],
+  );
   const selected = useMemo(
     () => rows.find((r) => r.model.id === selectedId) ?? rows[0],
     [rows, selectedId],

@@ -10,7 +10,7 @@ const MAX_SANE_FLOAT = 300_000;
 
 export function hzToMhzString(hz: number | null): string {
   if (hz === null) return '';
-  return (hz / 1_000_000).toFixed(5).replace(/0+$/, '').replace(/\.$/, '');
+  return (hz / 1_000_000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 /** Parses a MHz frequency from a form field; blank, non-numeric, or out of `(0, 300 GHz]` → null. */
