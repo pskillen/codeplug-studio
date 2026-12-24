@@ -9,7 +9,7 @@
 | M17         | Yes. The channel stores a CAN and a destination; the radio sends the CAN on air and filters on it (firmware M6 and later). |
 | NXDN        | Yes. A conventional NXDN channel is a receive-only DMR stand-in plus a kind tag; see the RadioFoundry NXDN notes.          |
 
-Studio writes FM, conventional DMR, M17, conventional NXDN and conventional P25 to this radio. Multi-mode channels get one record per mode (`-F`, `-D`, `-NX`, `-M17`, `-P25`).
+Studio writes FM, conventional DMR, M17, conventional NXDN, conventional P25 and dPMR to this radio. Multi-mode channels get one record per mode (`-F`, `-D`, `-NX`, `-M17`, `-P25`, `-DP`).
 
 A firmware build without P25 parks conventional P25 channels. They tune, stay silent and refuse PTT. A build without dPMR does the same with dPMR channels, and Connect shows a note before a cable write.
 
