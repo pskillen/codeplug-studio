@@ -32,8 +32,15 @@ import {
   openWebSerialPipe,
   requestCapacitorSerialPort,
   requestWebSerialPort,
+  requestCapacitorBleDevice,
+  requestWebBluetoothDevice,
+  openBleLink,
+  isCapacitorBleSupported,
   setCachedImage,
   type MemoryMap,
+  type BleLinkSpec,
+  type BytePipe,
+  type GrantedBleDevice,
   type ProgressFn,
   type RadioDescriptor,
   type RadioSession,
@@ -41,8 +48,10 @@ import {
   type UsbDeviceLike,
   isCapacitorSerialSupported,
   isRadioSerialSupported,
+  isRadioBleSupported,
   isWebSerialSupported,
   getRadioSerialUnsupportedMessage,
+  getRadioBleUnsupportedMessage,
   getWebSerialUnsupportedMessage,
 } from '@integrations/radio-io/index.ts';
 import type { PlannedStage, RadioPlanContext } from '@integrations/radio-io/types.ts';
@@ -117,7 +126,9 @@ import {
   type Rt95ChipGuardResult,
 } from '@integrations/radio-io/radios/rt95/modData/index.ts';
 import {
+  RadioClosedError,
   RadioIoError,
+  RadioTimeoutError,
   type RadioRetryAdvice,
   type RadioSentState,
 } from '@integrations/radio-io/kit/errors.ts';
@@ -152,8 +163,10 @@ type RadioFoundryWritePrepared = Omit<RadioFoundryWriteSource, 'warnings'>;
 
 export {
   isRadioSerialSupported,
+  isRadioBleSupported,
   isWebSerialSupported,
   getRadioSerialUnsupportedMessage,
+  getRadioBleUnsupportedMessage,
   getWebSerialUnsupportedMessage,
 };
 
@@ -202,6 +215,49 @@ export async function grantRadioSerialPortForEgress(opts?: {
   }
   const port = await requestWebSerialPort(opts?.forcePortSelection ?? true);
   return { transport: 'web', port };
+}
+
+/** How the operator reaches the radio: the cable or a Bluetooth link. */
+export type RadioLinkKind = 'serial' | 'ble';
+
+/** A granted link: a serial port or a Bluetooth device with the specs it was requested with. */
+export type GrantedRadioLink =
+  | GrantedRadioSerialPort
+  | { transport: 'ble'; device: GrantedBleDevice; specs: readonly BleLinkSpec[] };
+
+/**
+ * Request (or reuse) a link without opening it. Call inside the click so the chooser keeps user activation.
+ * `serial` is today's {@link grantRadioSerialPortForEgress}; `ble` asks for the descriptor's Bluetooth links.
+ */
+export async function grantRadioLink(
+  kind: RadioLinkKind,
+  descriptor: Pick<RadioDescriptor, 'bleLinks' | 'label'>,
+  opts?: { forcePortSelection?: boolean },
+): Promise<GrantedRadioLink> {
+  if (kind === 'serial') return grantRadioSerialPortForEgress(opts);
+  const specs = descriptor.bleLinks;
+  if (!specs || specs.length === 0) {
+    throw new Error(`${descriptor.label} has no Bluetooth link.`);
+  }
+  const device = isCapacitorBleSupported()
+    ? await requestCapacitorBleDevice(specs)
+    : await requestWebBluetoothDevice(specs);
+  return { transport: 'ble', device, specs };
+}
+
+/** The backup manifest's `capturedVia` for a pipe. */
+export function capturedViaForPipe(
+  pipe: Pick<BytePipe, 'link'>,
+): 'web-serial' | 'android-usb-serial' | 'web-bluetooth' | 'android-ble' {
+  if (pipe.link?.kind === 'ble') {
+    return isCapacitorBleSupported() ? 'android-ble' : 'web-bluetooth';
+  }
+  return isCapacitorSerialSupported() ? 'android-usb-serial' : 'web-serial';
+}
+
+/** The hydration bag's `capturedVia` for a pipe. */
+export function hydrationCapturedViaForPipe(pipe: Pick<BytePipe, 'link'>): 'ble' | 'web-serial' {
+  return pipe.link?.kind === 'ble' ? 'ble' : 'web-serial';
 }
 
 export function withBaudsTriedMessage(err: unknown, baudsTried: readonly number[]): Error {
@@ -253,7 +309,9 @@ export async function openRadioSessionForEgress(
     forcePortSelection?: boolean;
     signal?: AbortSignal;
     /** When set, skip requestPort / requestPermission — use a prior {@link grantRadioSerialPortForEgress}. */
-    grantedPort?: GrantedRadioSerialPort;
+    grantedPort?: GrantedRadioLink;
+    /** Which link to open when nothing is granted yet. Default `serial`; `ble` needs the descriptor's `bleLinks`. */
+    link?: RadioLinkKind;
     /**
      * Restore opens without read handshake; restoreFromBackup supplies upload handshake.
      * Write uses the read handshake so ident runs before in-session pre-write download
@@ -265,6 +323,13 @@ export async function openRadioSessionForEgress(
      * Write and Restore leave it unset. Other radios ignore it.
      */
     captureFactorySector?: boolean;
+    /**
+     * The operator confirmed that the radio on this grant runs stock firmware, past the link's `writeConfirm`
+     * refusal. Write and Restore over Bluetooth only.
+     */
+    confirmedStockFirmware?: boolean;
+    /** Called with a Bluetooth grant made here, so the caller can reuse the same device even if the open fails. */
+    onGrant?: (grant: GrantedRadioLink) => void;
   },
 ): Promise<OpenRadioSessionResult> {
   const candidates = descriptorsForEgress(egress);
@@ -277,6 +342,66 @@ export async function openRadioSessionForEgress(
     (opts?.modelId ? candidates.find((d) => d.modelIds.includes(opts.modelId!)) : undefined) ??
     candidates[0]!;
 
+  const wantsBle = opts?.grantedPort ? opts.grantedPort.transport === 'ble' : opts?.link === 'ble';
+  const bleWrite = wantsBle && (opts?.purpose === 'write' || opts?.purpose === 'restore');
+  const handshake = async (pipe: BytePipe): Promise<OpenRadioSessionResult> => {
+    const radio = descriptor.protocolFactory();
+    // A Bluetooth Restore that has to check the firmware first opens with the read handshake, as Write does.
+    const checksFirmware = bleWrite && radio.assertBluetoothWriteFirmware !== undefined;
+    await radio.connect(pipe, {
+      signal: opts?.signal,
+      handshake: opts?.purpose === 'restore' && !checksFirmware ? 'none' : 'read',
+      ...(opts?.captureFactorySector ? { captureFactorySector: true as const } : {}),
+    });
+    const session = createRadioSession({ descriptor, pipe, radio });
+    if (checksFirmware) {
+      await radio.assertBluetoothWriteFirmware!({
+        profileId: egress.profileId,
+        signal: opts?.signal,
+        confirmedStockFirmware: opts?.confirmedStockFirmware,
+      });
+    }
+    if (radio instanceof AtD890uvProtocol && radio.mustNotEnd()) {
+      // #1288: END would clear a stun/kill flag and rewrite LocalInfo, and an unreadable LocalInfo
+      // leaves the state unknown. `disconnect()` leaves without END; nothing is read or written.
+      try {
+        radio.assertNoStunKillFlag();
+      } finally {
+        await closeRadioSession(session).catch(() => undefined);
+      }
+    }
+    return { session, descriptor };
+  };
+
+  if (wantsBle) {
+    // One open, no baud ladder: a Bluetooth link has no line rate.
+    const granted: Extract<GrantedRadioLink, { transport: 'ble' }> =
+      opts?.grantedPort?.transport === 'ble'
+        ? opts.grantedPort
+        : ((await grantRadioLink('ble', descriptor)) as Extract<
+            GrantedRadioLink,
+            { transport: 'ble' }
+          >);
+    if (!opts?.grantedPort) opts?.onGrant?.(granted);
+    const pipe = await openBleLink(granted.device, granted.specs).catch((err: unknown) => {
+      // No link was ever made: the error copy says "couldn't connect", not "dropped".
+      const name = (err as { name?: unknown } | null)?.name;
+      if (name === 'RadioClosedError' || name === 'NetworkError') {
+        Object.assign(err as object, { linkNeverOpened: true });
+      }
+      throw err;
+    });
+    try {
+      return await handshake(pipe);
+    } catch (err) {
+      await pipe.close().catch(() => undefined);
+      throw err;
+    }
+  }
+
+  const grantedSerial =
+    opts?.grantedPort && opts.grantedPort.transport !== 'ble' ? opts.grantedPort : undefined;
+
   const bauds = descriptor.baudRateFallback
     ? ([descriptor.baudRate, descriptor.baudRateFallback] as const)
     : ([descriptor.baudRate] as const);
@@ -284,11 +409,11 @@ export async function openRadioSessionForEgress(
   const isNative = isCapacitorSerialSupported();
   let nativeDevice: UsbDeviceLike | null = null;
   let webPort: SerialPortLike | null = null;
-  if (opts?.grantedPort) {
-    if (opts.grantedPort.transport === 'capacitor') {
-      nativeDevice = opts.grantedPort.device;
+  if (grantedSerial) {
+    if (grantedSerial.transport === 'capacitor') {
+      nativeDevice = grantedSerial.device;
     } else {
-      webPort = opts.grantedPort.port;
+      webPort = grantedSerial.port;
     }
   } else {
     nativeDevice = isNative ? await requestCapacitorSerialPort() : null;
@@ -302,28 +427,79 @@ export async function openRadioSessionForEgress(
       if (webPort) return openWebSerialPipe(webPort, baud);
       throw new Error('No available serial transport found.');
     },
-    handshake: async (pipe) => {
-      const radio = descriptor.protocolFactory();
-      await radio.connect(pipe, {
-        signal: opts?.signal,
-        handshake: opts?.purpose === 'restore' ? 'none' : 'read',
-        ...(opts?.captureFactorySector ? { captureFactorySector: true as const } : {}),
-      });
-      const session = createRadioSession({ descriptor, pipe, radio });
-      if (radio instanceof AtD890uvProtocol && radio.mustNotEnd()) {
-        // #1288: END would clear a stun/kill flag and rewrite LocalInfo, and an unreadable LocalInfo
-        // leaves the state unknown. `disconnect()` leaves without END; nothing is read or written.
-        try {
-          radio.assertNoStunKillFlag();
-        } finally {
-          await closeRadioSession(session).catch(() => undefined);
-        }
-      }
-      return { session, descriptor };
-    },
+    handshake,
     mapError: withBaudsTriedMessage,
   });
   return result;
+}
+
+/** How long a Bluetooth reopen waits for the radio to restart after a Write, and how often it retries. */
+export const BLE_RESTART_WAIT_MS = 20_000;
+export const BLE_RESTART_RETRY_MS = 2_000;
+
+function isRestartRetryable(err: unknown): boolean {
+  if (err instanceof RadioClosedError || err instanceof RadioTimeoutError) return true;
+  return (
+    typeof DOMException !== 'undefined' &&
+    err instanceof DOMException &&
+    err.name === 'NetworkError'
+  );
+}
+
+/**
+ * Open a session on a link granted earlier, after the radio restarted (Check write). A serial grant opens as today.
+ * A Bluetooth grant retries until the radio is back or {@link BLE_RESTART_WAIT_MS} runs out, then throws the last
+ * error. Abort stops it.
+ */
+export async function openRadioSessionAfterRestart(
+  egress: RadioEgressProfile,
+  grant: GrantedRadioLink,
+  opts: {
+    purpose?: 'read' | 'write' | 'restore';
+    onProgress?: ProgressFn;
+    signal?: AbortSignal;
+    confirmedStockFirmware?: boolean;
+  },
+): Promise<OpenRadioSessionResult> {
+  const open = () =>
+    openRadioSessionForEgress(egress, {
+      grantedPort: grant,
+      confirmedStockFirmware: opts.confirmedStockFirmware,
+      purpose: opts.purpose,
+      signal: opts.signal,
+    });
+  if (grant.transport !== 'ble') return open();
+  const started = Date.now();
+  const maxSeconds = BLE_RESTART_WAIT_MS / 1000;
+  for (;;) {
+    opts.signal?.throwIfAborted();
+    try {
+      return await open();
+    } catch (err) {
+      opts.signal?.throwIfAborted();
+      const elapsed = Date.now() - started;
+      if (!isRestartRetryable(err) || elapsed + BLE_RESTART_RETRY_MS > BLE_RESTART_WAIT_MS) {
+        throw err;
+      }
+      opts.onProgress?.({
+        waiting: true,
+        cur: Math.min(maxSeconds, Math.round(elapsed / 1000)),
+        max: maxSeconds,
+        msg: 'Waiting for the radio to restart…',
+      });
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          opts.signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, BLE_RESTART_RETRY_MS);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(opts.signal!.reason);
+        };
+        opts.signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    }
+  }
 }
 
 /** @deprecated Prefer {@link openRadioSessionForEgress}. */
@@ -361,6 +537,7 @@ export async function readRadioHydrationForBuild(
   const hydration = session.descriptor.hydration.extractHydration(image, {
     sourceFileName: `web-serial:${modelId}`,
     protocol: session.radio,
+    capturedVia: hydrationCapturedViaForPipe(session.pipe),
   });
 
   return {
@@ -1066,6 +1243,23 @@ export async function uploadPreparedRadioWrite(
   /** AT-D890UV: the `[d890-write-timing]` console line (#1406), for the Done step's copy button. */
   timings?: string;
 }> {
+  // Defence behind the hidden UI: a Bluetooth link whose spec hides Write on prod refuses here.
+  if (
+    session.pipe.link?.kind === 'ble' &&
+    resolveRadioWriteGate(
+      session.descriptor,
+      undefined,
+      egress.profileId,
+      undefined,
+      session.pipe.link.spec,
+    ) === 'hidden'
+  ) {
+    throw new RadioWriteBlockedError(
+      resolveRadioWriteProdDisabledMessage(egress.profileId),
+      undefined,
+      { retry: 'none', sent: 'nothing-sent' },
+    );
+  }
   // Per-stage timings with frame counts; the Review pause is excluded (#1406).
   const timing = startAtD890WriteTiming(session, opts?.onProgress);
   const onProgress = timing ? timing.timeline.onProgress : opts?.onProgress;

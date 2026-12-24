@@ -59,7 +59,6 @@ const { build, egress } = newRadioBuildForProfile('p1', 'radio-io-at-d890uv', 'K
 const descriptor = {
   label: 'Anytone AT-D890UV',
   modelIds: ['AT-D890UV'],
-  supportsBle: false,
   protocolFactory: () => {
     throw new Error('not used');
   },

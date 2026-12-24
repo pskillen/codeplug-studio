@@ -36,6 +36,7 @@ writeDialog.open({ codeplug: false, contacts: false, settings: false, keps: true
 ## Behaviour
 
 - Builds `WriteStepperConfig` (keps summary, channel location note, AT-D890/RT95 settings rows, TG step keys) the same way `BuildRadioIoPanel` did before extraction.
+- Shows the Cable / Bluetooth choice (`useRadioLinkChoice(descriptor, { purpose: 'write' })`) above **Read & write** for a radio with a Bluetooth link; passes the chosen `link` to `useRadioWriteFlow` and `linkOk` / `linkChoice` to the stepper config.
 - Opens the verify-report modal when the flow finishes with a check result.
 - `busy` tracks the stepper session for navigation guards.
 

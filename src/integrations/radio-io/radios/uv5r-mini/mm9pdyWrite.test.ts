@@ -17,6 +17,11 @@ import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
 import { UV5R_MINI_LAYOUT as layout } from '../uv17pro-family/layout.ts';
 import type { Uv17ProExtraUploadFrames } from '../uv17pro-family/protocol.ts';
 import { FakeMiniRadio as FakeRadio } from './__fixtures__/fakeMiniRadio.ts';
+import { createFakeMiniGatt } from './__fixtures__/fakeMiniGatt.ts';
+import { FAKE_DEVICE } from '../../transport/ble/__fixtures__/fakeGattBackend.ts';
+import { openBlePipe } from '../../transport/ble/blePipe.ts';
+import { UV5R_MINI_FFE0_LINK } from './bleLinks.ts';
+import { uv17ProCrypt } from '../uv17pro-family/crypt.ts';
 import { decodeMiniScanSets } from './modData/scanSetsDecode.ts';
 import { UV5R_MINI_DESCRIPTOR } from './descriptor.ts';
 import {
@@ -72,6 +77,20 @@ async function writeZones(intent: Uv5rMiniZoneTableInput | null, pipe = new Fake
   await proto.upload(createMemoryMap(layout.memTotal), { onProgress: (p) => events.push(p) });
   return { pipe, proto, events };
 }
+
+describe('UV-5R Mini data-sent signal', () => {
+  it('announces the first W once, before any W is on the pipe; the handshake event says none sent', async () => {
+    const pipe = new FakeRadio();
+    const { proto } = await connected(new Uv5rMiniProtocol(), pipe);
+    const seen: { dataSent: boolean | undefined; wSent: number }[] = [];
+    await proto.upload(createMemoryMap(layout.memTotal), {
+      onProgress: (p) => seen.push({ dataSent: p.dataSent, wSent: pipe.wAddresses().length }),
+    });
+    expect(seen[0]).toEqual({ dataSent: false, wSent: 0 });
+    const announced = seen.filter((s) => s.dataSent === true);
+    expect(announced).toEqual([{ dataSent: true, wSent: 0 }]);
+  });
+});
 
 describe('UV-5R Mini MM9PDY Write frame plan', () => {
   it.each([0, 1, 24])(
@@ -265,7 +284,7 @@ describe('UV-5R Mini MM9PDY write safety', () => {
 
   it('the mm9pdy profile allows the stock spans plus 0xC000-0xCFC0 and nothing else, write and restore', () => {
     for (const operation of ['write', 'restore'] as const) {
-      const ctx = { profile: 'mm9pdy', operation } as const;
+      const ctx = { profile: 'mm9pdy', operation, frameBytes: 0x40, link: 'serial' } as const;
       const got = every64.filter((a) => allowed(a, ctx));
       expect(got).toEqual(every64.filter((a) => inSpans(a, MM9PDY_SPANS)));
       expect(got.filter((a) => a >= 0xc000)).toEqual(range(0xc000, 0x1000));
@@ -274,7 +293,7 @@ describe('UV-5R Mini MM9PDY write safety', () => {
 
   it('the stock profile is unchanged: the stock spans only', () => {
     for (const operation of ['write', 'restore'] as const) {
-      const ctx = { profile: 'stock', operation } as const;
+      const ctx = { profile: 'stock', operation, frameBytes: 0x40, link: 'serial' } as const;
       expect(every64.filter((a) => allowed(a, ctx))).toEqual(
         every64.filter((a) => inSpans(a, STOCK_SPANS)),
       );
@@ -283,10 +302,10 @@ describe('UV-5R Mini MM9PDY write safety', () => {
 
   it('never 0xF000 and up, never 0xE000-0xEFFF, never the log sectors beyond the stock frames', () => {
     const contexts: Uv5rMiniWriteContext[] = [
-      { profile: 'mm9pdy', operation: 'write' },
-      { profile: 'mm9pdy', operation: 'restore' },
-      { profile: 'stock', operation: 'write' },
-      { profile: 'stock', operation: 'restore' },
+      { profile: 'mm9pdy', operation: 'write', frameBytes: 0x40, link: 'serial' },
+      { profile: 'mm9pdy', operation: 'restore', frameBytes: 0x40, link: 'serial' },
+      { profile: 'stock', operation: 'write', frameBytes: 0x40, link: 'serial' },
+      { profile: 'stock', operation: 'restore', frameBytes: 0x40, link: 'serial' },
     ];
     for (const ctx of contexts) {
       for (const a of range(0xe000, 0x4000)) expect(allowed(a, ctx)).toBe(false);
@@ -358,7 +377,12 @@ describe('UV-5R Mini MM9PDY write safety', () => {
   });
 
   it('a Restore outside the spans is refused on the mm9pdy profile', () => {
-    const ctx = { profile: 'mm9pdy', operation: 'restore' } as const;
+    const ctx = {
+      profile: 'mm9pdy',
+      operation: 'restore',
+      frameBytes: 0x40,
+      link: 'serial',
+    } as const;
     for (const a of [0xb000, 0xd000, 0xe000, 0xf000, 0x8040, 0x9040, 0xa1c0, 0xbfc0]) {
       expect(() => assertUv5rMiniWriteAllowed(a, 0x40, ctx)).toThrow(Uv5rMiniWriteRefusedError);
     }
@@ -674,7 +698,12 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
         expect(f.address).toBeGreaterThanOrEqual(0xc000);
         expect(f.address).toBeLessThanOrEqual(0xcfc0);
         expect(f.bytes).toHaveLength(0x40);
-        assertUv5rMiniWriteAllowed(f.address, 0x40, { profile: 'mm9pdy', operation: 'restore' });
+        assertUv5rMiniWriteAllowed(f.address, 0x40, {
+          profile: 'mm9pdy',
+          operation: 'restore',
+          frameBytes: 0x40,
+          link: 'serial',
+        });
       }
     }
   });
@@ -716,5 +745,105 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
       proto.restoreFromBackup({ manifest, image }, { regionIds: ['zones'] }),
     ).rejects.toThrow(Uv5rMiniWriteRefusedError);
     expect(pipe.writes).toHaveLength(0);
+  });
+});
+
+describe('UV-5R Mini MM9PDY zone table over Bluetooth (0x80 frames)', () => {
+  /** The clone's 0x80 plan: 257 + 1 + 4 frames. */
+  const CLONE_FRAMES_80 = 262;
+
+  async function bleConnected(radio: FakeRadio) {
+    const pipe = await openBlePipe(createFakeMiniGatt(radio), FAKE_DEVICE, [UV5R_MINI_FFE0_LINK], {
+      interChunkDelayMs: 0,
+    });
+    const proto = new Uv5rMiniProtocol();
+    await proto.connect(pipe, { settleScale: 0 });
+    radio.writes.length = 0;
+    return { pipe, proto };
+  }
+
+  async function bleWriteZones(intent: Uv5rMiniZoneTableInput, radio = new FakeRadio()) {
+    const { pipe, proto } = await bleConnected(radio);
+    proto.setZoneIntent(intent);
+    await proto.upload(createMemoryMap(layout.memTotal), {});
+    return { pipe, proto, radio };
+  }
+
+  it.each([0, 1, 5, 24])(
+    '%i zones: 132-byte W frames, header first after the clone, at most 32, the encoded sector',
+    async (n) => {
+      const intent = zones(n);
+      const { pipe, radio } = await bleWriteZones(intent);
+      await pipe.close();
+      const ws = radio.writes.filter((w) => w[0] === 0x57);
+      expect(ws.every((w) => w.length === 132)).toBe(true);
+      const table = radio.wAddresses().slice(CLONE_FRAMES_80);
+      expect(
+        radio
+          .wAddresses()
+          .slice(0, CLONE_FRAMES_80)
+          .every((a) => a < 0xc000),
+      ).toBe(true);
+      expect(table[0]).toBe(0xc000);
+      expect(table.length).toBeLessThanOrEqual(32);
+      expect(table.every((a) => a % 0x80 === 0 && a >= 0xc000 && a < 0xd000)).toBe(true);
+      expect(radio.sector()).toEqual(encodeUv5rMiniZoneWrite(intent).sector);
+    },
+  );
+
+  it('Check write passes, Zone table included', async () => {
+    const radio = new FakeRadio();
+    const { pipe, proto } = await bleWriteZones(zones(5), radio);
+    const session = { radio: proto, pipe, descriptor: UV5R_MINI_DESCRIPTOR } as RadioSession;
+    const hooks = UV5R_MINI_DESCRIPTOR.writeVerify!;
+    const captured = hooks.captureAfterUpload(session);
+    const result = await hooks.runVerify(session, captured!, {});
+    expect(result.staging.mismatches).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.regions.find((r) => r.id === 'mm9pdy-zone-table')?.status).toBe('match');
+    await pipe.close();
+  });
+
+  it("a cable Write still sends the encoder's 64-byte frames, byte for byte", async () => {
+    const intent = zones(5);
+    const { pipe } = await writeZones(intent);
+    const ws = pipe.writes.filter((w) => w[0] === 0x57).slice(STOCK_PLAN.length);
+    const sent = ws.map((w) => ({
+      address: (w[1]! << 8) | w[2]!,
+      bytes: uv17ProCrypt(w.subarray(4), layout.defaultEncrsym),
+    }));
+    expect(ws.every((w) => w.length === 68)).toBe(true);
+    expect(sent).toEqual(encodeUv5rMiniZoneWrite(intent).frames);
+  });
+
+  it('interrupted after the header frame: the radio holds no table', async () => {
+    const radio = new FakeRadio();
+    await writeZones(zones(24), radio);
+    const { pipe, proto } = await bleConnected(radio);
+    radio.ackLimit = CLONE_FRAMES_80 + 1;
+    proto.setZoneIntent(zones(3));
+    await expect(proto.upload(createMemoryMap(layout.memTotal), {})).rejects.toThrow();
+    await pipe.close();
+    expect(radio.wAddresses()[CLONE_FRAMES_80]).toBe(0xc000);
+    expect('reject' in decodeUv5rMiniZoneTable(radio.sector())).toBe(true);
+  });
+
+  it('Restore of a backup with zones: header first, the radio ends with the backup sector', async () => {
+    const radio = new FakeRadio();
+    await writeZones(zones(12), radio);
+    const backup = encodeUv5rMiniZoneWrite(zones(3)).sector;
+    const { pipe, proto } = await bleConnected(radio);
+    proto.setBackupRestoreProfile('mm9pdy');
+    const { manifest, image } = archiveFor(backup, { withZones: true });
+    await proto.restoreFromBackup(
+      { manifest, image },
+      { regionIds: ['mem-0', 'mem-1', 'mem-2', 'zones'] },
+    );
+    await pipe.close();
+    const table = radio.wAddresses().slice(CLONE_FRAMES_80);
+    expect(table[0]).toBe(0xc000);
+    expect(table.every((a) => a % 0x80 === 0)).toBe(true);
+    expect(radio.writes.filter((w) => w[0] === 0x57).every((w) => w.length === 132)).toBe(true);
+    expect(radio.sector()).toEqual(backup);
   });
 });

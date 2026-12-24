@@ -3,6 +3,7 @@
  * See docs/features/radio-read-write/protocol-kit-architecture.md §2.
  */
 
+import type { BleLinkSpec } from './transport/ble/bleLinkSpec.ts';
 import type { RadioReadIntoLibraryHooks } from './readIntoLibrary.ts';
 import type { RadioChannelDto } from './radioChannelDto.ts';
 import type { RadioWriteOrganisation } from './radioWriteProjection.ts';
@@ -17,8 +18,14 @@ export interface MemoryMap {
   fill(offset: number, length: number, value: number): void;
 }
 
+/** How a pipe reaches the radio: a serial port (the default) or a Bluetooth LE link described by its spec. */
+export type RadioLink =
+  { readonly kind: 'serial' } | { readonly kind: 'ble'; readonly spec: BleLinkSpec };
+
 /** Browser-agnostic byte pipe — Web Serial and BLE both implement this. */
 export interface BytePipe {
+  /** How this pipe reaches the radio. Unset means serial. */
+  readonly link?: RadioLink;
   readonly baudRate?: number;
   /**
    * Cumulative bytes handed to the transport since the pipe opened (the Web Serial and Capacitor pipes). For radio
@@ -66,6 +73,13 @@ export interface ProgressUpdate {
    * and keeps it out of the rate and the time-left estimate.
    */
   waiting?: boolean;
+  /**
+   * Whether a write-class frame has been handed to the pipe. A protocol that knows sets `false` on its
+   * handshake event and `true` on the event emitted just before the first `W`; the shell then counts the
+   * transmit from that, not from the first stage event. Unset (every other event, and radios that do not say):
+   * a stage event of the write phase counts as data sent.
+   */
+  dataSent?: boolean;
 }
 
 export type ProgressFn = (p: ProgressUpdate) => void;
@@ -138,7 +152,6 @@ export interface RadioCapabilities {
   supportsZones: boolean;
   supportsScanLists: boolean;
   analogOnly: boolean;
-  supportsBle?: boolean;
   supportsBulkRead?: boolean;
 }
 
@@ -167,6 +180,8 @@ export interface RadioHydrationHooks {
     meta?: {
       sourceFileName?: string;
       capturedAt?: string;
+      /** How the image was read; hydration records it. Default `web-serial`. */
+      capturedVia?: 'web-serial' | 'ble' | 'import';
       /** Active protocol — sparse radios may read download cache from here. */
       protocol?: CloneImageRadio;
     },
@@ -232,7 +247,8 @@ export interface RadioDescriptor {
   modelIds: readonly string[];
   label: string;
   group?: string;
-  supportsBle: boolean;
+  /** The Bluetooth links this radio can use, in the order to try. Unset: cable only. */
+  bleLinks?: readonly BleLinkSpec[];
   protocolFactory: () => CloneImageRadio;
   capabilities: RadioCapabilities;
   /** Keys into Studio attributions lib (#597). */
@@ -359,6 +375,17 @@ export interface CloneImageRadio {
     image: MemoryMap;
     findings: readonly import('@core/import-export/exportWarning.ts').ExportWarning[];
   }>;
+  /**
+   * Over a Bluetooth link, throw unless the connected firmware may be written. Called in the read session, before
+   * any write.
+   */
+  assertBluetoothWriteFirmware?(opts?: {
+    /** The radio target being written. */
+    profileId?: string;
+    signal?: AbortSignal;
+    /** The operator confirmed past the refusal the link spec's `writeConfirm` describes. */
+    confirmedStockFirmware?: boolean;
+  }): Promise<void>;
   /**
    * Replay restorable backup regions onto the live pipe. Missing → Backup/Restore
    * inspect only. Must not call assemble / prepareRadioWriteImage.

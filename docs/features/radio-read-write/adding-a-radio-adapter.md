@@ -1,6 +1,6 @@
 # Adding a browser radio adapter
 
-Canonical checklist for contributors shipping a **Web Serial (or BLE) radio module** under `src/integrations/radio-io/radios/<id>/`.
+Canonical checklist for contributors shipping a **Web Serial (or Bluetooth LE) radio module** under `src/integrations/radio-io/radios/<id>/`.
 
 Sibling concern to [adding a CPS file format](../import-export/adding-a-new-format.md): file adapters live in `src/core/import-export/formats/`; **binary protocols and clone images** live in integrations. Both ultimately feed the same operator story — **library + RadioBuild + active EgressPath** — but radio I/O must also preserve **unmodelled radio state** so a write-back remains a valid codeplug.
 
@@ -16,7 +16,7 @@ Sibling concern to [adding a CPS file format](../import-export/adding-a-new-form
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `radios/<id>/` module | Descriptor, ident/handshake, memory layout, crypt, encode/decode of modelled regions, safe write strategy, firmware string parse                   | React; library CRUD; `assemble`; `RadioBuild` mutations |
 | `kit/` codecs         | Shared framing (PROGRAM+R/W, OpenGD77 serial, V-probe, …)                                                                                          | Per-radio `MEM_*`, XOR tables, model idents             |
-| `transport/`          | `BytePipe` (Web Serial today)                                                                                                                      | Handshake or memory maps                                |
+| `transport/`          | `BytePipe` (Web Serial, Bluetooth LE)                                                                                                              | Handshake or memory maps                                |
 | Registry              | Descriptor list / lookup by model or compatible profile                                                                                            | Framing details                                         |
 | App services + UI     | Port request, progress, Write-codeplug (`assemble` → encode → upload), Backup/Restore (zip pack/parse + optional `restoreFromBackup`), attribution | Frame bytes, CPS column names; zip parsing ad hoc       |
 
@@ -157,6 +157,18 @@ UV-5R Mini (PROGRAM+R/W): treat as **read-cached image + encode channels + uploa
 - [ ] No personal codeplug dumps in the repo
 - [ ] **Pathway parity:** Web Serial Write projection agrees with sibling CPS CSV (and NeonPlug when present) for the catalog target — shared harness in [`pathwayParity.ts`](../../../src/core/import-export/channelExpansion/__testUtils__/pathwayParity.ts); see [pathway-parity tests](../../build/testing/pathway-parity.md) and [export-pathway-parity.md](../import-export/export-pathway-parity.md)
 
+### 6a. Bluetooth link (only if the radio has Bluetooth)
+
+- [ ] Write a `BleLinkSpec` in the radio's folder (`radios/<id>/bleLinks.ts`), never in `transport/`; list it in the descriptor's `bleLinks`
+- [ ] Subscribe to notifications before the first write (a radio may drop replies while they are off)
+- [ ] One frame in flight at a time; chunk each write to the spec's chunk size
+- [ ] Set `maxWriteBytes` to the radio's own receive buffer
+- [ ] No baud fallback on Bluetooth: the link opens once
+- [ ] Frame size comes from the link (`pipe.link` hints), never assumed from the cable protocol
+- [ ] Set `prodDisabled` / `prodWriteDisabled` until the radio has been bench-tested
+- [ ] Test through the fake GATT backend in `transport/ble/__fixtures__/`
+- [ ] Record the GATT facts in the radio's tier-3 protocol doc, not in `docs/features/`
+
 ### 7. Documentation deliverables
 
 - [ ] Update [radio-read-write hub](README.md) status
@@ -211,7 +223,7 @@ Each radio's protocol doc under `docs/reference/radios/<manufacturer>/<model>/` 
 
 ## Errors: what was sent and whether a retry helps
 
-Radio I/O errors carry two optional fields: `retry` (`'reconnect'`, `'rewrite'`, or `'none'`) and `sent` (`'nothing-sent'`, `'nothing-saved'`, or `'may-hold-part'`). Set them on the error where you throw it. Leave them unset only when the Write dialog's default is correct: before the first write frame, nothing was sent and reconnect may help; after a write-class frame has gone out, the radio may hold part of the write and the operator should try writing again.
+Radio I/O errors carry two optional fields: `retry` (`'reconnect'`, `'rewrite'`, or `'none'`) and `sent` (`'nothing-sent'`, `'nothing-saved'`, `'may-hold-part'`, or `'write-complete'`). Set them on the error where you throw it. Leave them unset only when the Write dialog's default is correct: before the first write frame, nothing was sent and reconnect may help; after a write-class frame has gone out (a protocol can say exactly when with `ProgressUpdate.dataSent`: `false` on its handshake event, `true` just before the first `W`; without it Studio counts from the first stage event), the radio may hold part of the write and the operator should try writing again.
 
 Claim `nothing-saved` only when the module can prove no bytes were kept on the radio. Every refusal in tests should assert both fields.
 

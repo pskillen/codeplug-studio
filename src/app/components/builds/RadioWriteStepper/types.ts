@@ -16,6 +16,7 @@ import type { WriteVerifyResult } from '@integrations/radio-io/writeVerify.ts';
 import type { SatelliteKepsWriteResult } from '../../../services/satelliteKepsWriteAdapters.ts';
 import type { WriteErrorOutcome } from '../../../services/egress/writeErrorOutcome.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
+import type { RadioLinkChoiceState } from '../../radio-io/useRadioLinkChoice.ts';
 import type { WriteParts } from './writeParts.ts';
 
 export type WriteStep =
@@ -59,7 +60,10 @@ export type CheckStatus = 'none' | 'available' | 'running' | 'passed' | 'failed'
 export interface WriteStepperConfig {
   radioLabel: string;
   buildId: string;
-  serialOk: boolean;
+  /** The chosen link (cable or Bluetooth) works on this device. */
+  linkOk: boolean;
+  /** The Cable / Bluetooth choice for this radio. Absent: cable only. */
+  linkChoice?: RadioLinkChoiceState;
   writeHidden: boolean;
   options: WriteShellOptions;
   /** Part summaries. */
@@ -150,6 +154,10 @@ export interface WriteFlowView {
   busy: boolean;
   errorOutcome: WriteErrorOutcome | null;
   retryLabel: string | null;
+  /** The chosen link has never written this target: warning and box on step 1, nothing connects until ticked. */
+  untriedWrite?: { warning: string; label: string; checked: boolean };
+  /** The box offered with the link's confirmable refusal; unset for every other error. */
+  writeConfirm?: { label: string; note: string; checked: boolean };
   /** Quiet return line (picker dismissed, read cancelled) on step 1. */
   notice: string | null;
   /** AT-D890: a pending-units record sits behind the error; offers "I have rewritten this radio". */
@@ -203,6 +211,10 @@ export interface WriteFlowActions {
   /** Review → Cancel: nothing is written. */
   onCancelReview: () => void;
   onRetry: () => void;
+  /** Tick or untick {@link WriteFlowView.untriedWrite}. */
+  onUntriedWriteChange?: (checked: boolean) => void;
+  /** Tick or untick {@link WriteFlowView.writeConfirm}; the next retry writes to the same radio with it. */
+  onWriteConfirmChange?: (checked: boolean) => void;
   onChangeTicks: () => void;
   /** The operator confirmed the radio was rewritten (CPS or Studio): clear the pending-units warning. */
   onClearPendingWarning: () => void;

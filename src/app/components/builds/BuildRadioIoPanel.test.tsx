@@ -33,7 +33,8 @@ vi.mock('../../services/radioIoSession.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/radioIoSession.ts')>();
   return {
     ...actual,
-    isRadioSerialSupported: () => true,
+    isRadioSerialSupported: vi.fn(() => true),
+    isRadioBleSupported: vi.fn(() => false),
     getRadioSerialUnsupportedMessage: () => 'Web Serial not supported.',
     openRadioSessionForEgress: vi.fn(() => new Promise(() => {})),
     closeRadioSession: vi.fn(async () => {}),
@@ -942,5 +943,24 @@ describe('BuildRadioIoPanel — Danger zone card (#1369)', () => {
       expect(screen.queryByRole('region', { name: 'Danger zone' })).toBeNull();
       unmount();
     }
+  });
+});
+
+describe('BuildRadioIoPanel without a cable', () => {
+  afterEach(() => {
+    vi.mocked(radioIoSession.isRadioSerialSupported).mockReturnValue(true);
+    vi.mocked(radioIoSession.isRadioBleSupported).mockReturnValue(false);
+  });
+
+  it('lets a Mini write over Bluetooth with no alert; a D890 still gets the serial alert', () => {
+    vi.mocked(radioIoSession.isRadioSerialSupported).mockReturnValue(false);
+    vi.mocked(radioIoSession.isRadioBleSupported).mockReturnValue(true);
+    const { unmount } = renderPanel('radio-io-uv5r-mini');
+    expect(screen.queryByText('Web Serial not supported.')).toBeNull();
+    expect(screen.queryByText(/work over Bluetooth/)).toBeNull();
+    unmount();
+    renderPanel('radio-io-at-d890uv');
+    expect(screen.queryByText(/work over Bluetooth/)).toBeNull();
+    expect(screen.getAllByText('Web Serial not supported.').length).toBeGreaterThan(0);
   });
 });

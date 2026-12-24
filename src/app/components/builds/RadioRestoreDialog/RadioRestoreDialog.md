@@ -4,6 +4,8 @@
 
 Modal dialog for **Restore** on the Backup / Restore tab: the same `EgressShell` frame as Write (Connect → Review → Restoring → optional Restart → Done).
 
+> **Bluetooth.** `open(backup, regionIds, link)` opens the session on the chosen link. Over Bluetooth, Review shows the radio's `restoreReviewNote` and Done its `doneNote` (`view.linkReviewNote`, `view.linkDoneNote`). A drop or Cancel after the first `W` shows the partial-restore copy ("press Restore again", retry button **Restore again**); before it, "Nothing was written". **Restore again** after a part restore connects again (over Bluetooth to the radio already chosen, with no chooser) and goes back to Review.
+
 ## Props
 
 | Prop      | Type                 | Description                                      |

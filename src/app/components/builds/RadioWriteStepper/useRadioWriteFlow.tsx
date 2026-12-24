@@ -62,7 +62,9 @@ import {
 } from '../../../services/egress/radioSettingsParts.ts';
 import {
   closeRadioSession,
+  grantRadioLink,
   grantRadioSerialPortForEgress,
+  openRadioSessionAfterRestart,
   openRadioSessionForEgress,
   prepareRadioWriteImage,
   uploadPreparedRadioWrite,
@@ -72,7 +74,8 @@ import {
   type AtD890PreTransmitContext,
   type AtD890PreTransmitResult,
   type BeforeTransmitContext,
-  type GrantedRadioSerialPort,
+  type GrantedRadioLink,
+  type RadioLinkKind,
   type Rt95PreTransmitContext,
   type Rt95PreTransmitResult,
 } from '../../../services/radioIoSession.ts';
@@ -113,6 +116,7 @@ import type {
   WriteSummary,
 } from './types.ts';
 import { estimateWriteSeconds, measuredThroughput } from './writeEstimate.ts';
+import { resolveBleUntriedWrite } from '../../../services/radioWriteEnvGate.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { clampPartsToSupport } from './writeParts.ts';
 import {
@@ -159,6 +163,8 @@ export interface UseRadioWriteFlowArgs {
   egress: EgressPath;
   descriptor: RadioDescriptor | undefined;
   activeProjectId: string | null;
+  /** How the operator reaches the radio: the cable (default) or a Bluetooth link. */
+  link?: RadioLinkKind;
   /** AT-D890 only: open the settings page (Edit on the part row, Review its settings). */
   onOpenSettingsPage?: () => void;
 }
@@ -204,7 +210,13 @@ function errorMessage(err: unknown): string {
 
 export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const { build, egress, descriptor, activeProjectId, onOpenSettingsPage } = args;
+  const linkRef = useRef<RadioLinkKind>('serial');
+  linkRef.current = args.link ?? 'serial';
   const settingsPart = radioSettingsPartFor(egress.profileId);
+  const untried =
+    args.link === 'ble'
+      ? resolveBleUntriedWrite(descriptor?.bleLinks?.[0], egress.profileId)
+      : undefined;
   const writeExtras = radioWriteExtrasFor(egress.profileId);
   const shellOptions = useMemo(
     () => resolveWriteShellOptions(egress, descriptor),
@@ -452,7 +464,12 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const writeActionPendingRef = useRef(false);
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const grantedPortRef = useRef<GrantedRadioSerialPort | null>(null);
+  const grantedPortRef = useRef<GrantedRadioLink | null>(null);
+  /** The grant the operator ticked the box for: the confirmation never reaches another chosen radio. */
+  const confirmedGrantRef = useRef<GrantedRadioLink | null>(null);
+  const [writeConfirmed, setWriteConfirmed] = useState(false);
+  /** The untried-write tick: this dialog only (cleared by `open`), never saved. */
+  const [untriedTicked, setUntriedTicked] = useState(false);
   const decisionRef = useRef<{ resolve: () => void; reject: (err: Error) => void } | null>(null);
   const reviewOpenedAtRef = useRef(0);
   const autoProceedRef = useRef(false);
@@ -460,6 +477,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const readStartRef = useRef(0);
   const readPlanRef = useRef<PlannedStage[]>([]);
   const transmitStartedRef = useRef(false);
+  const uploadFinishedRef = useRef(false);
   const userCancelledRef = useRef(false);
   const lastStageRef = useRef<string | undefined>(undefined);
   const stepRef = useRef(step);
@@ -492,10 +510,16 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     return {
       phase,
       transmitStarted: transmitStartedRef.current,
+      uploadFinished: uploadFinishedRef.current,
       userCancelled: userCancelledRef.current,
       radioLabel: descriptor?.label ?? 'radio',
       profileId: egress.profileId,
       stage: lastStageRef.current,
+      link: grantedPortRef.current
+        ? grantedPortRef.current.transport === 'ble'
+          ? 'ble'
+          : 'serial'
+        : linkRef.current,
       build: { version: __BUILD_VERSION__, env: __BUILD_ENV__ },
     };
   }
@@ -579,7 +603,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         readLabelsRef.current.add(stage);
         readTrackRef.current = trackWithEvent(readTrackRef.current, p);
       } else {
-        if (phaseRef.current === 'write') transmitStartedRef.current = true;
+        // Data is sent from the first W (`dataSent`); a radio that does not say counts from its first stage event.
+        if (phaseRef.current === 'write' && p.dataSent !== false) transmitStartedRef.current = true;
         // The read's stages are not part of the write list (DM-32 re-emits 'Discover memory map').
         if (!readLabelsRef.current.has(stage)) {
           writeTrackRef.current = trackWithEvent(writeTrackRef.current, p);
@@ -601,13 +626,30 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
 
   async function ensureSession(
     forWrite: boolean,
-    grantedPort?: GrantedRadioSerialPort,
+    grantedPort?: GrantedRadioLink,
   ): Promise<RadioSession> {
     if (sessionRef.current) return sessionRef.current;
+    const held = grantedPortRef.current;
+    const grant = grantedPort ?? held;
+    const confirmed = grant && grant === confirmedGrantRef.current;
+    const confirm = confirmed ? { confirmedStockFirmware: true as const } : {};
+    // After the radio restarted over Bluetooth, reuse the device the operator already chose (no second chooser)
+    // and wait for it to come back. A cable keeps today's picker.
+    if (!grantedPort && held?.transport === 'ble') {
+      const { session } = await openRadioSessionAfterRestart(egress, held, {
+        purpose: forWrite ? 'write' : 'read',
+        ...confirm,
+        onProgress,
+        signal: abortRef.current?.signal,
+      });
+      sessionRef.current = session;
+      return session;
+    }
     const { session } = await openRadioSessionForEgress(egress, {
       forcePortSelection: !grantedPort,
       grantedPort,
       purpose: forWrite ? 'write' : 'read',
+      ...confirm,
     });
     sessionRef.current = session;
     return session;
@@ -640,9 +682,12 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     factsRef.current = { ...EMPTY_FACTS };
     readLabelsRef.current = new Set();
     transmitStartedRef.current = false;
+    uploadFinishedRef.current = false;
     userCancelledRef.current = false;
     lastStageRef.current = undefined;
     autoProceedRef.current = false;
+    confirmedGrantRef.current = null;
+    setWriteConfirmed(false);
     settingsAppliedRef.current = null;
     settingsControllerRef.current = null;
     reviewUnsubscribeRef.current?.();
@@ -728,9 +773,18 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     settingsControllerRef.current = settingsPart
       ? settingsPart.createReviewController(tx, ctx.channels ?? [], settingsDeps)
       : null;
+    // A Bluetooth read rate says nothing about its write speed: use the link's own nominal rate and no measurement.
+    const bleHeld = grantedPortRef.current;
+    const bleSpec = bleHeld?.transport === 'ble' ? bleHeld.specs[0] : undefined;
     const estimateSeconds = ctx.identityOnly
       ? null
-      : estimateWriteSeconds(writeOnly, rate, descriptor?.nominalBytesPerSecond);
+      : bleSpec
+        ? estimateWriteSeconds(
+            writeOnly,
+            null,
+            bleSpec.nominalBytesPerSecond ?? descriptor?.nominalBytesPerSecond,
+          )
+        : estimateWriteSeconds(writeOnly, rate, descriptor?.nominalBytesPerSecond);
     let radioBindings: Record<string, unknown> = {};
     if (settingsControllerRef.current && settingsPart) {
       radioBindings = settingsPart.reviewSectionBindings(
@@ -942,9 +996,11 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       }
       if (!grantedPortRef.current) {
         try {
-          grantedPortRef.current = await grantRadioSerialPortForEgress({
-            forcePortSelection: true,
-          });
+          // Serial keeps its own grant path; Bluetooth asks for the descriptor's links. Both run in the click.
+          grantedPortRef.current =
+            linkRef.current === 'ble'
+              ? await grantRadioLink('ble', descriptor ?? { label: 'radio' })
+              : await grantRadioSerialPortForEgress({ forcePortSelection: true });
         } catch (err) {
           // Cancelling the browser picker is not a failed radio read. Scope this to the picker:
           // a NotFoundError from an established session must still be reported.
@@ -1142,6 +1198,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             return decision;
           },
         });
+        uploadFinishedRef.current = true;
         factsRef.current = {
           ...factsRef.current,
           codeplugWritten: p.codeplug,
@@ -1172,6 +1229,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             return decision;
           },
         });
+        uploadFinishedRef.current = true;
         factsRef.current = {
           ...factsRef.current,
           settingsChanged: settingsAppliedRef.current,
@@ -1297,6 +1355,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   }
 
   async function connectAndRead(): Promise<void> {
+    // Behind the disabled button: an untried target connects to nothing until the box is ticked.
+    if (untried && !untriedTicked) return;
     const p = partsRef.current;
     resetRun();
     if (buildRefusalsRef.current.length > 0) {
@@ -1367,6 +1427,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       })();
     if (!pending) return;
     userCancelledRef.current = false;
+    // A pending check exists only because an upload finished (this run's, or one stored before a reload).
+    uploadFinishedRef.current = true;
     setNotice(null);
     setErrorOutcome(null);
     setRetryLabel(null);
@@ -1462,6 +1524,15 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     });
   }
 
+  const untriedWrite = untried
+    ? { warning: untried.warning, label: untried.label, checked: untriedTicked }
+    : undefined;
+  const confirmCopy = descriptor?.bleLinks?.[0]?.writeConfirm;
+  const writeConfirm =
+    confirmCopy && errorOutcome?.interlockKey === confirmCopy.interlockKey
+      ? { label: confirmCopy.label, note: confirmCopy.note, checked: writeConfirmed }
+      : undefined;
+
   const readFinished = step !== 'connectRead';
   const view: WriteFlowView = {
     open: isOpen,
@@ -1476,6 +1547,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     busy,
     errorOutcome,
     retryLabel,
+    writeConfirm,
+    untriedWrite,
     notice,
     pendingWarning:
       errorOutcome && pendingBlock
@@ -1540,6 +1613,12 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       }
       startWriteAction(() => run({ reconnect: false }));
     },
+    onUntriedWriteChange: setUntriedTicked,
+    onWriteConfirmChange: (checked) => {
+      // Outside render: the grant is the one this refusal came from.
+      confirmedGrantRef.current = checked ? grantedPortRef.current : null;
+      setWriteConfirmed(checked);
+    },
     onChangeTicks: () => {
       setErrorOutcome(null);
       setRetryLabel(null);
@@ -1592,6 +1671,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       setDirectoryStatus('checking');
       setStep('whatToWrite');
       resetRun();
+      setUntriedTicked(false);
       setIsOpen(true);
     },
     checkResult,

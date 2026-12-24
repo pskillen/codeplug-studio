@@ -10,6 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { Text } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { EgressShell, ErrorPanel } from '../../egress/index.ts';
+import StockFirmwareConfirm from '../../radio-io/StockFirmwareConfirm.tsx';
 import { Button } from '../../v2/index.ts';
 import classes from './RadioWriteStepper.module.css';
 import { type WriteFlowActions, type WriteFlowView, type WriteStepperConfig } from './types.ts';
@@ -128,9 +129,19 @@ export default function RadioWriteStepper({ config, view, actions }: RadioWriteS
       <PendingWarningClear warning={view.pendingWarning} onClear={actions.onClearPendingWarning} />
     ) : null;
 
+  const writeConfirm = view.writeConfirm ? (
+    <StockFirmwareConfirm
+      {...view.writeConfirm}
+      onChange={(checked) => actions.onWriteConfirmChange?.(checked)}
+      retryLabel="Write again"
+      onRetry={actions.onRetry}
+    />
+  ) : null;
+
   const wayOut =
-    storageUnlock || wayOutExtra ? (
+    storageUnlock || wayOutExtra || writeConfirm ? (
       <>
+        {writeConfirm}
         {storageUnlock}
         {wayOutExtra}
       </>

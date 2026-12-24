@@ -145,6 +145,13 @@ describe('UV-5R Mini Restore by profile', () => {
     expect(target.sector()).toEqual(before);
   });
 
+  it('Restore over the Bluetooth link is prod-hidden with its spec, open on other builds', () => {
+    const spec = UV5R_MINI_DESCRIPTOR.bleLinks![0]!;
+    expect(isRestoreHiddenForProfile(UV5R_MINI_DESCRIPTOR, MM9PDY, 'prod', spec)).toBe(true);
+    expect(isRestoreHiddenForProfile(UV5R_MINI_DESCRIPTOR, MM9PDY, 'staging', spec)).toBe(false);
+    expect(isRestoreHiddenForProfile(UV5R_MINI_DESCRIPTOR, MM9PDY, 'prod')).toBe(false);
+  });
+
   it('MM9PDY Restore is open on prod like its Write; stock Restore too', async () => {
     for (const env of ['prod', 'staging']) {
       expect(isRestoreHiddenForProfile(UV5R_MINI_DESCRIPTOR, MM9PDY, env)).toBe(false);

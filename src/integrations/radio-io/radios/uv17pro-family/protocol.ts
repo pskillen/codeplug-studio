@@ -15,6 +15,7 @@ import {
 import { createMemoryMap, memoryMapFromBytes } from '../../kit/memoryMap.ts';
 import {
   RadioClosedError,
+  RadioLinkAuthError,
   RadioProtocolError,
   RadioTimeoutError,
   RadioWrongIdentError,
@@ -25,15 +26,24 @@ import { captureWriteVerifyStaging } from '../../writeVerifyCompare.ts';
 import type { Uv17ProLayout, Uv17ProWriteContext } from './layout.ts';
 import { uv17ProBackupMemSpans } from './backupRestoreRoles.ts';
 import { uv17ProCrypt } from './crypt.ts';
+import { intendedUv17ProRestoreImage, listUv17ProRestoreWriteFrames } from './restoreFromBackup.ts';
 import {
-  intendedUv17ProRestoreImage,
-  listUv17ProRestoreWriteAddresses,
-} from './restoreFromBackup.ts';
+  listWriteFrames,
+  packedOffsetForRadioAddr,
+  stagingChunksForFrame,
+  uv17ProCloneSpans,
+  writeAckTimeoutFor,
+  writeFrameBytesFor,
+  writeFramePayload,
+  type Uv17ProWriteFrame,
+} from './writeFrames.ts';
 import {
   decodeChannelsFromImage,
   encodeChannelsIntoImage,
   readFirmwareFromImage,
 } from './channelCodec.ts';
+
+export { packedOffsetForRadioAddr };
 
 type HandshakeMode = 'read' | 'upload';
 
@@ -41,7 +51,7 @@ type HandshakeMode = 'read' | 'upload';
 export interface Uv17ProExtraUploadFrames {
   /** Progress stage label; the descriptor's plan names it too. */
   stage: string;
-  /** In write order. Each is one `blockSize` frame at a radio address outside the clone. */
+  /** In write order. Each is one frame of the upload's frame size at a radio address outside the clone. */
   frames: readonly { address: number; bytes: Uint8Array }[];
 }
 
@@ -52,6 +62,11 @@ export interface Uv17ProConnectOptions {
 }
 
 type HandshakeOpts = Uv17ProConnectOptions;
+
+/** A frame of a Write or Restore plan with its plain payload, built before the handshake. */
+interface PlannedWriteFrame extends Uv17ProWriteFrame {
+  readonly payload: Uint8Array;
+}
 
 function scaledMs(baseMs: number, scale: number): number {
   if (scale <= 0) return 0;
@@ -79,19 +94,6 @@ async function flushPipe(pipe: BytePipe): Promise<void> {
   if (pipe.flush) {
     await pipe.flush();
   }
-}
-
-export function packedOffsetForRadioAddr(layout: Uv17ProLayout, radioAddr: number): number {
-  let packed = 0;
-  for (let i = 0; i < layout.memStarts.length; i++) {
-    const start = layout.memStarts[i]!;
-    const size = layout.memSizes[i]!;
-    if (radioAddr >= start && radioAddr < start + size) {
-      return packed + (radioAddr - start);
-    }
-    packed += size;
-  }
-  throw new RangeError(`Radio address 0x${radioAddr.toString(16)} not in MEM_* regions`);
 }
 
 function listRadioBlockAddresses(layout: Uv17ProLayout): number[] {
@@ -181,13 +183,15 @@ async function handshake(
     await sendIdent(pipe, layout.ident, layout.identTimeoutMs);
   } catch (err) {
     // A closed port is not a wrong ident: leave it unwrapped so the baud fallback does not reopen and send it again.
-    if (err instanceof RadioClosedError) {
+    if (err instanceof RadioClosedError || err instanceof RadioLinkAuthError) {
       throw err;
     }
+    // The cause is kept so the app can tell "the radio never answered" from a real wrong ident.
     throw new RadioWrongIdentError(
       err instanceof Error
         ? `${layout.protocolLabel} ident failed: ${err.message}`
         : `${layout.protocolLabel} ident failed`,
+      { cause: err },
     );
   }
   await runMagics(layout, pipe, mode, signal);
@@ -196,6 +200,8 @@ async function handshake(
 export class Uv17ProProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
   private lastUploadStaging: WriteVerifyStagingSnapshot | undefined;
+  /** Set once the first W of the current Write or Restore has been announced on the progress stream. */
+  private firstWriteAnnounced = false;
   /** Live packed image from the most recent {@link download} in this session. */
   private priorImage: MemoryMap | null = null;
   /** True after ident + read magics this session. Upload then skips a second handshake. */
@@ -261,6 +267,11 @@ export class Uv17ProProtocol implements CloneImageRadio {
     this.markExchange();
   }
 
+  /** The kind of the connected link; `serial` for a pipe that does not say. */
+  protected linkKind(): 'serial' | 'ble' {
+    return this.requirePipe().link?.kind ?? 'serial';
+  }
+
   private requirePipe(): BytePipe {
     if (!this.pipe) {
       throw new RadioProtocolError(
@@ -299,25 +310,46 @@ export class Uv17ProProtocol implements CloneImageRadio {
   }
 
   /**
-   * Frames to write after the clone blocks, or `null`. Called once per upload before the first frame, so an
-   * encode error refuses the Write before the radio sees anything. Restore never calls it.
+   * Frames to write after the clone blocks, or `null`. Called once per upload before the first frame with the
+   * upload's frame size (the link's), so an encode error refuses the Write before the radio sees anything. Each
+   * frame must be `frameBytes` long. Restore never calls it.
    */
-  protected extraUploadFrames(): Uv17ProExtraUploadFrames | null {
+  protected extraUploadFrames(frameBytes: number): Uv17ProExtraUploadFrames | null {
+    void frameBytes;
     return null;
   }
 
   /**
    * Restore frames outside the clone (the UV-5R Mini MM9PDY zone table), or `null`. Called once per Restore before
-   * the first frame with the region ids the caller selected; it names the ids it consumes, and may throw to refuse
-   * the Restore. Written after the clone blocks, in the order given, under the same interlock.
+   * the first frame with the region ids the caller selected and the Restore's frame size; it names the ids it
+   * consumes, and may throw to refuse the Restore. Each frame must be `frameBytes` long. Written after the clone
+   * blocks, in the order given, under the same interlock.
    */
   protected restoreExtraFrames(
     archive: { manifest: RadioBackupManifestV1; image: MemoryMap },
     regionIds: readonly string[],
+    frameBytes: number,
   ): (Uv17ProExtraUploadFrames & { regionIds: readonly string[] }) | null {
     void archive;
     void regionIds;
+    void frameBytes;
     return null;
+  }
+
+  /**
+   * The packed clone a Write or Restore actually sends, from the caller's image (Write) or the Restore's intended
+   * image. Called once per plan before payloads and the plan check, so staging and Check write follow the result.
+   * Only frames already in the plan are sent: changing bytes outside them sends nothing. Never mutate `image`:
+   * return a copy when changing a byte. The default returns `image`.
+   */
+  protected adjustWriteImage(
+    image: MemoryMap,
+    pipe: BytePipe,
+    operation: Uv17ProWriteContext['operation'],
+  ): MemoryMap {
+    void pipe;
+    void operation;
+    return image;
   }
 
   /** Read arbitrary 64-byte blocks by radio address (write verify of frames outside the clone). */
@@ -334,37 +366,128 @@ export class Uv17ProProtocol implements CloneImageRadio {
     return out;
   }
 
-  /** Refuse the whole plan before any frame (handshake included) when the layout has an interlock. */
+  /**
+   * Refuse the whole plan before any frame (handshake included) when the layout has an interlock. Every payload is
+   * known by now, so the per-frame byte rules refuse before the first byte too.
+   */
   private assertPlanAllowed(
-    addrs: readonly number[],
+    frames: readonly PlannedWriteFrame[],
     operation: Uv17ProWriteContext['operation'],
+    frameBytes: number,
   ): void {
     const guard = this.layout.assertWriteAllowed;
     if (!guard) return;
-    for (const addr of addrs) {
-      guard(addr, this.layout.blockSize, { profile: this.writeProfile, operation });
+    const link = this.requirePipe().link?.kind ?? 'serial';
+    for (const { address, payload } of frames) {
+      guard(address, payload.length, {
+        profile: this.writeProfile,
+        operation,
+        frameBytes,
+        link,
+        payload,
+      });
     }
+  }
+
+  /** Clone frames at `frameBytes` with their payloads from `image` (a packed clone). */
+  private planFrames(
+    frames: readonly Uv17ProWriteFrame[],
+    image: MemoryMap,
+    frameBytes: number,
+  ): PlannedWriteFrame[] {
+    return frames.map((f) => ({
+      ...f,
+      payload: writeFramePayload(this.layout, image, f, frameBytes),
+    }));
+  }
+
+  /** Extra frames as planned frames; each must be one whole `frameBytes` frame. */
+  private planExtraFrames(
+    frames: readonly { address: number; bytes: Uint8Array }[],
+    frameBytes: number,
+  ): PlannedWriteFrame[] {
+    return frames.map(({ address, bytes }) => {
+      if (bytes.length !== frameBytes) {
+        throw new RangeError(`Block must be ${frameBytes} bytes`);
+      }
+      return { address, inSpanBytes: frameBytes, payload: bytes };
+    });
   }
 
   private async writeBlock(
     pipe: BytePipe,
     radioAddr: number,
-    plain: Uint8Array,
+    payload: Uint8Array,
     operation: Uv17ProWriteContext['operation'],
+    frameBytes: number,
   ): Promise<void> {
-    this.layout.assertWriteAllowed?.(radioAddr, plain.length, {
+    this.layout.assertWriteAllowed?.(radioAddr, payload.length, {
       profile: this.writeProfile,
       operation,
+      frameBytes,
+      link: pipe.link?.kind ?? 'serial',
+      payload,
     });
-    if (plain.length !== this.layout.blockSize) {
-      throw new RangeError(`Block must be ${this.layout.blockSize} bytes`);
+    if (payload.length !== frameBytes) {
+      throw new RangeError(`Block must be ${frameBytes} bytes`);
     }
     await flushPipe(pipe);
-    const encrypted = uv17ProCrypt(plain, this.layout.defaultEncrsym);
-    const frame = makeProgramRwWriteFrame(radioAddr, this.layout.blockSize, encrypted);
+    const encrypted = uv17ProCrypt(payload, this.layout.defaultEncrsym);
+    const frame = makeProgramRwWriteFrame(radioAddr, frameBytes, encrypted);
     await pipe.write(frame);
-    await expectAck(pipe, this.layout.writeAckTimeoutMs);
+    await expectAck(pipe, writeAckTimeoutFor(this.layout, pipe));
     this.markExchange();
+  }
+
+  /** Send planned frames in order under one progress stage, staging each frame's in-span bytes. */
+  private async sendFrames(
+    pipe: BytePipe,
+    frames: readonly PlannedWriteFrame[],
+    staging: { address: number; data: Uint8Array }[],
+    run: {
+      operation: Uv17ProWriteContext['operation'];
+      frameBytes: number;
+      stage: string;
+      verb: string;
+      done: number;
+      max: number;
+      onProgress?: ProgressFn;
+      signal?: AbortSignal;
+    },
+  ): Promise<number> {
+    let done = run.done;
+    for (const frame of frames) {
+      throwIfAborted(run.signal);
+      if (!this.firstWriteAnnounced) {
+        // The stepper counts "data sent" from this event: the next thing out is the first W.
+        this.firstWriteAnnounced = true;
+        reportProgress(
+          run.onProgress,
+          {
+            cur: done,
+            max: run.max,
+            msg: `${run.verb} 0x${frame.address.toString(16)}`,
+            stage: run.stage,
+            dataSent: true,
+          },
+          run.signal,
+        );
+      }
+      await this.writeBlock(pipe, frame.address, frame.payload, run.operation, run.frameBytes);
+      staging.push(...stagingChunksForFrame(frame, frame.payload, this.layout.blockSize));
+      done += 1;
+      reportProgress(
+        run.onProgress,
+        {
+          cur: done,
+          max: run.max,
+          msg: `${run.verb} 0x${frame.address.toString(16)}`,
+          stage: run.stage,
+        },
+        run.signal,
+      );
+    }
+    return done;
   }
 
   async download(
@@ -405,60 +528,42 @@ export class Uv17ProProtocol implements CloneImageRadio {
       throw new RangeError(`Upload image must be at least 0x${this.layout.memTotal.toString(16)}`);
     }
     const pipe = this.requirePipe();
-    const addrs = listRadioBlockAddresses(this.layout);
-    const extra = this.extraUploadFrames();
-    const extraFrames = extra?.frames ?? [];
-    for (const f of extraFrames) {
-      if (f.bytes.length !== this.layout.blockSize) {
-        throw new RangeError(`Block must be ${this.layout.blockSize} bytes`);
-      }
-    }
-    this.assertPlanAllowed([...addrs, ...extraFrames.map((f) => f.address)], 'write');
+    const frameBytes = writeFrameBytesFor(this.layout, pipe);
+    const frames = this.planFrames(
+      listWriteFrames(frameBytes, uv17ProCloneSpans(this.layout)),
+      this.adjustWriteImage(image, pipe, 'write'),
+      frameBytes,
+    );
+    const extra = this.extraUploadFrames(frameBytes);
+    const extraFrames = this.planExtraFrames(extra?.frames ?? [], frameBytes);
+    this.assertPlanAllowed([...frames, ...extraFrames], 'write', frameBytes);
     reportProgress(
       opts.onProgress,
-      { cur: 0, max: addrs.length, msg: 'Upload handshake', stage: 'Upload' },
+      { cur: 0, max: frames.length, msg: 'Upload handshake', stage: 'Upload', dataSent: false },
       opts.signal,
     );
+    this.firstWriteAnnounced = false;
     await this.ensureWriteSession(pipe, opts.signal);
-    let done = 0;
-    const max = addrs.length;
     const stagingChunks: { address: number; data: Uint8Array }[] = [];
-    for (const addr of addrs) {
-      throwIfAborted(opts.signal);
-      const packed = packedOffsetForRadioAddr(this.layout, addr);
-      const plain = image.get(packed, this.layout.blockSize);
-      await this.writeBlock(pipe, addr, plain, 'write');
-      stagingChunks.push({ address: addr, data: plain.slice() });
-      done += 1;
-      reportProgress(
-        opts.onProgress,
-        { cur: done, max, msg: `Writing 0x${addr.toString(16)}`, stage: 'Upload' },
-        opts.signal,
-      );
-    }
+    const common = { operation: 'write' as const, frameBytes, verb: 'Writing', ...opts };
+    await this.sendFrames(pipe, frames, stagingChunks, {
+      ...common,
+      stage: 'Upload',
+      done: 0,
+      max: frames.length,
+    });
     if (extra && extraFrames.length > 0) {
-      let extraDone = 0;
       reportProgress(
         opts.onProgress,
         { cur: 0, max: extraFrames.length, msg: extra.stage, stage: extra.stage },
         opts.signal,
       );
-      for (const { address, bytes } of extraFrames) {
-        throwIfAborted(opts.signal);
-        await this.writeBlock(pipe, address, bytes, 'write');
-        stagingChunks.push({ address, data: bytes.slice() });
-        extraDone += 1;
-        reportProgress(
-          opts.onProgress,
-          {
-            cur: extraDone,
-            max: extraFrames.length,
-            msg: `Writing 0x${address.toString(16)}`,
-            stage: extra.stage,
-          },
-          opts.signal,
-        );
-      }
+      await this.sendFrames(pipe, extraFrames, stagingChunks, {
+        ...common,
+        stage: extra.stage,
+        done: 0,
+        max: extraFrames.length,
+      });
     }
     this.lastUploadStaging = captureWriteVerifyStaging(stagingChunks);
   }
@@ -472,10 +577,10 @@ export class Uv17ProProtocol implements CloneImageRadio {
     opts: { regionIds: readonly string[]; onProgress?: ProgressFn; signal?: AbortSignal },
   ): Promise<void> {
     const pipe = this.requirePipe();
+    const frameBytes = writeFrameBytesFor(this.layout, pipe);
     const memIds = new Set(uv17ProBackupMemSpans(this.layout).map((s) => s.id));
-    const extra = this.restoreExtraFrames(archive, opts.regionIds);
+    const extra = this.restoreExtraFrames(archive, opts.regionIds, frameBytes);
     const extraIds = new Set(extra?.regionIds ?? []);
-    const extraFrames = extra?.frames ?? [];
     if (this.layout.assertWriteAllowed) {
       const unknown = opts.regionIds.filter((id) => !memIds.has(id) && !extraIds.has(id));
       if (unknown.length > 0) {
@@ -484,53 +589,41 @@ export class Uv17ProProtocol implements CloneImageRadio {
         );
       }
     }
-    for (const f of extraFrames) {
-      if (f.bytes.length !== this.layout.blockSize) {
-        throw new RangeError(`Block must be ${this.layout.blockSize} bytes`);
-      }
-    }
+    const extraFrames = this.planExtraFrames(extra?.frames ?? [], frameBytes);
     const cloneIds = opts.regionIds.filter((id) => memIds.has(id));
     // A Restore of only the extra frames writes no clone block; otherwise the clone rules apply as before.
     const cloneOnlyExtra = cloneIds.length === 0 && extraFrames.length > 0;
-    const intended = cloneOnlyExtra
-      ? null
-      : intendedUv17ProRestoreImage(this.layout, archive, cloneIds);
-    const addrs = cloneOnlyExtra
+    const frames = cloneOnlyExtra
       ? []
-      : listUv17ProRestoreWriteAddresses(this.layout, archive, cloneIds);
-    this.assertPlanAllowed([...addrs, ...extraFrames.map((f) => f.address)], 'restore');
-    const max = addrs.length + extraFrames.length;
+      : this.planFrames(
+          listUv17ProRestoreWriteFrames(this.layout, archive, cloneIds, frameBytes),
+          this.adjustWriteImage(
+            intendedUv17ProRestoreImage(this.layout, archive, cloneIds),
+            pipe,
+            'restore',
+          ),
+          frameBytes,
+        );
+    const all = [...frames, ...extraFrames];
+    this.assertPlanAllowed(all, 'restore', frameBytes);
     reportProgress(
       opts.onProgress,
-      { cur: 0, max, msg: 'Restore handshake', stage: 'Restore' },
+      { cur: 0, max: all.length, msg: 'Restore handshake', stage: 'Restore', dataSent: false },
       opts.signal,
     );
+    this.firstWriteAnnounced = false;
     await this.ensureWriteSession(pipe, opts.signal);
-    let done = 0;
     const stagingChunks: { address: number; data: Uint8Array }[] = [];
-    const frames = [
-      ...addrs.map((addr) => ({
-        address: addr,
-        bytes: intended!.get(packedOffsetForRadioAddr(this.layout, addr), this.layout.blockSize),
-      })),
-      ...extraFrames,
-    ];
-    for (const { address, bytes } of frames) {
-      throwIfAborted(opts.signal);
-      await this.writeBlock(pipe, address, bytes, 'restore');
-      stagingChunks.push({ address, data: bytes.slice() });
-      done += 1;
-      reportProgress(
-        opts.onProgress,
-        {
-          cur: done,
-          max,
-          msg: `Restoring 0x${address.toString(16)}`,
-          stage: 'Restore',
-        },
-        opts.signal,
-      );
-    }
+    await this.sendFrames(pipe, all, stagingChunks, {
+      operation: 'restore',
+      frameBytes,
+      stage: 'Restore',
+      verb: 'Restoring',
+      done: 0,
+      max: all.length,
+      onProgress: opts.onProgress,
+      signal: opts.signal,
+    });
     this.lastUploadStaging = captureWriteVerifyStaging(stagingChunks);
   }
 

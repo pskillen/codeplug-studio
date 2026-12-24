@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Alert, Stack, Text } from '@mantine/core';
 import { EgressShell, ErrorPanel, PreflightCard, StageProgress } from '../../egress/index.ts';
 import RestartCountdown from '../../radio-io/RestartCountdown.tsx';
+import StockFirmwareConfirm from '../../radio-io/StockFirmwareConfirm.tsx';
 import { Button } from '../../v2/index.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { RESTORE_RANGE_MISMATCH_NOTE } from '../../../services/radioBackupRestore.ts';
@@ -94,6 +95,11 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
             </Text>
           ) : null}
           <Text size="sm">Regions to restore: {regionSummary(view)}</Text>
+          {view.linkReviewNote ? (
+            <Text size="sm" data-testid="restore-link-review-note">
+              {view.linkReviewNote}
+            </Text>
+          ) : null}
           <Text size="xs" c="dimmed">
             {options.restartAfterEndSeconds > 0
               ? `Nothing has been written yet. Cancel writes nothing, but the radio restarts (about ${options.restartAfterEndSeconds} s).`
@@ -164,6 +170,11 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
           <Alert color="green" title="Restore complete">
             <Text size="sm">The selected regions are on the radio.</Text>
           </Alert>
+          {view.linkDoneNote ? (
+            <Text size="sm" data-testid="restore-link-done-note">
+              {view.linkDoneNote}
+            </Text>
+          ) : null}
           {view.successNote ? (
             <Text size="sm" data-testid="restore-success-note">
               {view.successNote}
@@ -194,6 +205,16 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
             outcome={view.errorOutcome}
             retryLabel={view.retryLabel}
             onRetry={view.retryLabel ? actions.onRetry : undefined}
+            wayOut={
+              view.writeConfirm ? (
+                <StockFirmwareConfirm
+                  {...view.writeConfirm}
+                  onChange={(checked) => actions.onWriteConfirmChange?.(checked)}
+                  retryLabel="Restore again"
+                  onRetry={actions.onRetry}
+                />
+              ) : null
+            }
           />
         ) : null
       }

@@ -34,8 +34,19 @@ export {
 export {
   intendedUv17ProRestoreImage,
   listUv17ProRestoreWriteAddresses,
+  listUv17ProRestoreWriteFrames,
   type Uv17ProRestoreArchive,
 } from './restoreFromBackup.ts';
+export {
+  listWriteFrames,
+  stagingChunksForFrame,
+  uv17ProCloneSpans,
+  writeAckTimeoutFor,
+  writeFrameBytesFor,
+  writeFramePayload,
+  type Uv17ProWriteFrame,
+  type Uv17ProWriteSpan,
+} from './writeFrames.ts';
 export {
   extractUv17ProHydration,
   memoryMapFromUv17ProHydration,

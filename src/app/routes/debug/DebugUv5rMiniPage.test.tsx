@@ -4,12 +4,31 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DesignSystemV2Provider } from '@app/components/v2/index.ts';
+import { setDeveloperMode } from '@integrations/preferences/developerMode.ts';
 import { hashUv5rMiniDebugSpans } from '@integrations/radio-io/radios/uv5r-mini/debugRead/index.ts';
 
 import DebugUv5rMiniPage from './DebugUv5rMiniPage.tsx';
 import { uv5rMiniDebugReadStore } from './uv5rMiniDebugReads.ts';
 
 vi.mock('@integrations/platform/isNativeApp.ts', () => ({ isNativeApp: vi.fn(() => false) }));
+
+const { bleSupported, grantLink, probeWrite } = vi.hoisted(() => ({
+  bleSupported: vi.fn(() => false),
+  grantLink: vi.fn(),
+  probeWrite: vi.fn(),
+}));
+
+vi.mock('@app/services/radioIoSession.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@app/services/radioIoSession.ts')>()),
+  isRadioSerialSupported: () => true,
+  isRadioBleSupported: bleSupported,
+}));
+
+vi.mock('@app/services/uv5rMiniDebugRead.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@app/services/uv5rMiniDebugRead.ts')>()),
+  grantUv5rMiniDebugLink: grantLink,
+  probeUv5rMiniBluetoothWrite: probeWrite,
+}));
 
 vi.mock('@integrations/download/browserDownload.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@integrations/download/browserDownload.ts')>()),
@@ -164,5 +183,77 @@ describe('DebugUv5rMiniPage leave warning', () => {
     expect(screen.getByText('1 read not downloaded')).toBeTruthy();
     expect(leaveIsBlocked()).toBe(true);
     expect(screen.getByRole('button', { name: 'Download all (1)' })).toBeTruthy();
+  });
+});
+
+describe('DebugUv5rMiniPage Bluetooth write probe', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    bleSupported.mockReturnValue(true);
+    grantLink.mockReset();
+    probeWrite.mockReset();
+  });
+  afterEach(() => {
+    setDeveloperMode(false);
+    bleSupported.mockReturnValue(false);
+    localStorage.clear();
+  });
+
+  function renderPage() {
+    render(
+      <MemoryRouter>
+        <DesignSystemV2Provider>
+          <DebugUv5rMiniPage />
+        </DesignSystemV2Provider>
+      </MemoryRouter>,
+    );
+  }
+
+  it('offers Bluetooth beside Read, but no probe or gap field outside developer mode', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    expect(screen.getByTestId('radio-link-choice')).toBeTruthy();
+    expect(screen.queryByTestId('uv5r-mini-ble-probe')).toBeNull();
+    expect(screen.queryByLabelText('Gap between chunks (ms)')).toBeNull();
+    expect(screen.queryByRole('button', { name: /write|restore/i })).toBeNull();
+  });
+
+  it('shows no probe in developer mode over the cable', () => {
+    setDeveloperMode(true);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Cable' }));
+    expect(screen.queryByTestId('uv5r-mini-ble-probe')).toBeNull();
+    expect(screen.queryByLabelText('Gap between chunks (ms)')).toBeNull();
+  });
+
+  it('in developer mode with Bluetooth: gap field, probe disabled until the backup box is ticked, then runs', async () => {
+    setDeveloperMode(true);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth' }));
+    const gap = screen.getByLabelText('Gap between chunks (ms)') as HTMLInputElement;
+    expect(gap.value).toBe('30');
+    const button = screen.getByRole('button', { name: 'Probe Bluetooth write' });
+    expect(button).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByLabelText('I have a cable backup of this radio'));
+    expect(button).toHaveProperty('disabled', false);
+
+    const grant = {
+      transport: 'ble',
+      device: { backend: 'capacitor-ble', deviceId: 'x' },
+      specs: [],
+    };
+    grantLink.mockResolvedValue(grant);
+    const before = new Uint8Array(128).fill(0x11);
+    const after = before.slice();
+    after[3] = 0x12;
+    probeWrite.mockResolvedValue({ ackMs: 42, before, after, equal: false });
+    fireEvent.click(button);
+    await screen.findByTestId('uv5r-mini-ble-probe-result');
+    expect(grantLink).toHaveBeenCalledWith('ble');
+    expect(probeWrite).toHaveBeenCalledWith(grant, { interChunkDelayMs: 30 });
+    expect(screen.getByText('42 ms')).toBeTruthy();
+    expect(screen.getByText('no')).toBeTruthy();
+    expect(screen.getByText('Before')).toBeTruthy();
+    expect(screen.getByText('After')).toBeTruthy();
   });
 });

@@ -1,3 +1,4 @@
+import { UV5R_MINI_FFE0_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEVELOPER_MODE_KEY, setDeveloperMode } from '@integrations/preferences/developerMode.ts';
 import { OPENGD77_MD9600_DESCRIPTOR } from '@integrations/radio-io/radios/opengd77/md9600/descriptor.ts';
@@ -138,5 +139,56 @@ describe('radioWriteEnvGate', () => {
   it('exports a prod-disabled operator message', () => {
     expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toMatch(/production/i);
     expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toMatch(/file export/i);
+  });
+});
+
+describe('Bluetooth Write gate', () => {
+  const spec = { prodWriteDisabled: true as const };
+
+  it('hides Bluetooth Write on prod, allows it with developer mode and on other builds', () => {
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, false, spec)).toBe(
+      'hidden',
+    );
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, true, spec)).toBe(
+      'allowed',
+    );
+    for (const env of ['next', 'dev', 'staging', 'local']) {
+      expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, env, undefined, false, spec)).toBe(
+        'allowed',
+      );
+    }
+  });
+
+  it('is unchanged with no spec and has no native-app exemption', () => {
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, false)).toBe('allowed');
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
+    expect(resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, 'prod', undefined, false, spec)).toBe(
+      'hidden',
+    );
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(false);
+  });
+
+  it('the prod message does not say serial', () => {
+    expect(RADIO_WRITE_PROD_DISABLED_MESSAGE).toBe(
+      'Direct Write to this radio is disabled on the production site. Use the radio target file export route instead.',
+    );
+  });
+});
+
+describe('UV-5R Mini MM9PDY over Bluetooth has its own prod gate', () => {
+  const MM9PDY = 'radio-io-uv5r-mini-mm9pdy';
+  /** The link once stock is opened on prod: both of its own flags cleared. */
+  const open = { ...UV5R_MINI_FFE0_LINK, prodDisabled: false, prodWriteDisabled: false };
+  const gate = (env: string, profileId: string, developerMode = false) =>
+    resolveRadioWriteGate(UV5R_MINI_DESCRIPTOR, env, profileId, developerMode, open);
+
+  it('stays hidden on prod when the link is opened for stock', () => {
+    expect(gate('prod', 'radio-io-uv5r-mini')).toBe('allowed');
+    expect(gate('prod', MM9PDY)).toBe('hidden');
+  });
+
+  it('is shown on prod in developer mode, and on staging, next and dev', () => {
+    expect(gate('prod', MM9PDY, true)).toBe('allowed');
+    for (const env of ['staging', 'next', 'dev']) expect(gate(env, MM9PDY)).toBe('allowed');
   });
 });

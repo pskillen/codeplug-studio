@@ -43,6 +43,9 @@ vi.mock('../../../services/radioIoSession.ts', () => ({
     },
   ],
   isRadioSerialSupported: () => true,
+  isRadioBleSupported: () => false,
+  getRadioSerialUnsupportedMessage: () => 'no serial',
+  getRadioBleUnsupportedMessage: () => 'no ble',
 }));
 
 vi.mock('../../../services/egress/writeShellOptions.ts', () => ({

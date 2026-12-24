@@ -17,6 +17,11 @@ export type Uv5rMiniFirmwareDetection =
     }
   | { kind: 'unsupported'; reason: string };
 
+/** A zone table header of any version. */
+export function hasUv5rMiniZoneTableMagic(header: Uint8Array): boolean {
+  return [...MMZ1_MAGIC].every((c, i) => header[i] === c.charCodeAt(0));
+}
+
 /** Classify the decoded header and report frames without reading or changing the radio. */
 export function classifyUv5rMiniFirmware(input: {
   header: Uint8Array;
@@ -36,8 +41,7 @@ export function classifyUv5rMiniFirmware(input: {
         reason: `The radio's firmware report is unreadable: ${report.reason}. Nothing was changed.`,
       };
     case 'stock':
-      return [...MMZ1_MAGIC].every((c, i) => input.header[i] === c.charCodeAt(0)) &&
-        input.header[4] === MMZ1_VERSION
+      return hasUv5rMiniZoneTableMagic(input.header) && input.header[4] === MMZ1_VERSION
         ? { kind: 'mm9pdy', evidence: 'zone-table' }
         : { kind: 'stock' };
   }

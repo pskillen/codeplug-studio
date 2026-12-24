@@ -388,6 +388,55 @@ describe('RadioWriteStepper — steps 4 to 6', () => {
   });
 });
 
+describe('RadioWriteStepper — Bluetooth', () => {
+  const choice = (link: 'serial' | 'ble') =>
+    ({
+      visible: true,
+      link,
+      setLink: vi.fn(),
+      cable: { enabled: true },
+      bluetooth: { enabled: true },
+      spec: link === 'ble' ? { doneNote: 'Wireless Cps is still on.' } : undefined,
+      linkSupported: true,
+    }) as never;
+
+  it('step 1 shows the Cable / Bluetooth choice above Read & write only when the radio offers it', () => {
+    renderStepper({}, { linkChoice: choice('serial') });
+    expect(screen.getByTestId('radio-link-choice')).toBeInTheDocument();
+  });
+
+  it('step 1 has no choice for a radio without Bluetooth', () => {
+    renderStepper();
+    expect(screen.queryByTestId('radio-link-choice')).toBeNull();
+  });
+
+  it('Done shows the link note after a Bluetooth Write', () => {
+    const summary = {
+      codeplugWritten: true,
+      contactsWritten: false,
+      settingsChanged: null,
+      settingsTicked: false,
+      channelCount: 3,
+      kepsResult: null,
+      kepsUnitNoun: null,
+      kepsTicked: false,
+      kepsError: null,
+      warnings: [],
+      checkStatus: 'skipped',
+      checkResult: null,
+      identity: { model: 'UV-5R Mini' },
+      writeTimings: null,
+    } as never;
+    renderStepper({ step: 'done', summary }, { linkChoice: choice('ble') });
+    expect(screen.getByText('Wireless Cps is still on.')).toBeInTheDocument();
+  });
+
+  it('Read & write is disabled when the chosen link does not work here', () => {
+    renderStepper({}, { linkOk: false });
+    expect(screen.getByRole('button', { name: /Read & write/ })).toBeDisabled();
+  });
+});
+
 describe('RadioWriteStepper — AT-D890 contacts hint (#1433)', () => {
   it('says contacts ride with the codeplug and the part writes the ID database', () => {
     renderStepper(

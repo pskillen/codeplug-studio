@@ -101,6 +101,19 @@ Still **per-build** because that is the only radio I/O door today (egress + desc
 
 ## Operator workflows
 
+### Cable or Bluetooth
+
+For a radio with a Bluetooth link (the UV-5R Mini), the Backup tab shows **Connect with: Cable | Bluetooth** above
+**Backup radio** and **Read into library**. A choice that cannot work on this device is disabled with its reason. Restore follows the same choice (it
+keeps the radio's Wireless Cps on, so you can reach it over Bluetooth again; see the
+[UV-5R Mini protocol](../../reference/radios/baofeng/uv-5r-mini/protocol.md#bluetooth-le)). On the UV-5R Mini (MM9PDY) target, Restore
+over Bluetooth has never been tried on a radio: a warning and an unticked box come first. If a Restore stops part way,
+**Restore again** reconnects (over Bluetooth to the same radio) and goes back to Review; a new Restore rewrites every
+selected block. On the stock target, a radio that holds an
+MM9PDY zone table is refused before anything is written; if it runs stock firmware now, tick the box in the Restore
+dialog and press **Restore again**. Vital and Safety backups stay on the cable. Start from my radio offers the
+same choice before **Connect and read**.
+
 ### Empty page
 
 Two actions:
@@ -205,7 +218,7 @@ interface RadioBackupManifestV1 {
   format: 'codeplug-studio-radio-backup';
   version: 1;
   capturedAt: string; // ISO
-  capturedVia: 'web-serial' | 'android-usb-serial' | 'file';
+  capturedVia: 'web-serial' | 'android-usb-serial' | 'web-bluetooth' | 'android-ble' | 'file';
   app: { buildEnv: string; buildVersion: string }; // __BUILD_ENV__ / __BUILD_VERSION__
   radioModelId: string; // descriptor.modelIds[0]
   descriptorLabel: string;
@@ -225,6 +238,12 @@ interface RadioBackupManifestV1 {
 ```
 
 Reject unknown `format` / `version`, missing manifest, missing or truncated region bins.
+
+`capturedVia` says how the image reached Studio: `web-serial` (a cable in a desktop browser), `android-usb-serial` (the
+Android app's USB-OTG cable), `web-bluetooth` (Web Bluetooth in a browser), `android-ble` (the Android app's Bluetooth)
+or `file` (a debug-page import). A live read sets it from the link it used, so a backup from the Android app's cable
+now says `android-usb-serial` (the value existed but was never set). Bluetooth values appear only for radios with a
+Bluetooth link, behind the [developer-mode](../developer-mode/README.md) gate on prod.
 
 ### Radio name, label and description
 

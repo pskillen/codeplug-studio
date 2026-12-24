@@ -4,6 +4,7 @@ import {
   listDescriptorsForProfile,
   listRadioDescriptors,
 } from '../../registry.ts';
+import { UV5R_MINI_FFE0_LINK } from './bleLinks.ts';
 import { UV5R_MINI_MODEL_ID } from './descriptor.ts';
 import { createUv5rMiniProtocol } from './protocol.ts';
 
@@ -29,6 +30,13 @@ describe('UV-5R Mini descriptor / registry', () => {
     expect(listDescriptorsForProfile('neonplug', 'neonplug-uv5rmini')).toHaveLength(0);
     expect(listDescriptorsForProfile('chirp', 'chirp-uv5r')).toHaveLength(0);
     expect(listDescriptorsForProfile('opengd77', 'opengd77-1701')).toHaveLength(0);
+  });
+
+  it('has the FFE0 Bluetooth link, and no other descriptor has any', () => {
+    expect(getRadioDescriptor(UV5R_MINI_MODEL_ID)?.bleLinks).toEqual([UV5R_MINI_FFE0_LINK]);
+    const others = listRadioDescriptors().filter((d) => !d.modelIds.includes(UV5R_MINI_MODEL_ID));
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.filter((d) => d.bleLinks !== undefined)).toEqual([]);
   });
 
   it('is the only registered read into library adapter', () => {

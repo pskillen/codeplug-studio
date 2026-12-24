@@ -16,7 +16,11 @@ import { encodeChannelsIntoImage, readFirmwareFromImage } from './channelCodec.t
 export function extractUv17ProHydration(
   layout: Uv17ProLayout,
   image: MemoryMap,
-  meta?: { sourceFileName?: string; capturedAt?: string },
+  meta?: {
+    sourceFileName?: string;
+    capturedAt?: string;
+    capturedVia?: 'web-serial' | 'ble' | 'import';
+  },
 ): RadioCloneHydrationBag {
   const bytes = memoryMapToBytes(image);
   if (bytes.length < layout.memTotal) {
@@ -28,7 +32,7 @@ export function extractUv17ProHydration(
     radioModelId: layout.radioModelId,
     imageBytes: bytes,
     firmware: readFirmwareFromImage(layout, image),
-    capturedVia: 'web-serial',
+    capturedVia: meta?.capturedVia ?? 'web-serial',
     sourceFileName: meta?.sourceFileName,
     capturedAt: meta?.capturedAt,
   });
