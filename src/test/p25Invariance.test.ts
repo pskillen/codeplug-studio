@@ -106,8 +106,9 @@ describe('P25 export invariance', () => {
     });
   });
   it('RadioFoundry', () => {
+    // Re-pinned for #2075: the two DMR contact records gained their scope and check.
     expect(sha(exportBuildBinary(fileExport('radiofoundry-dm32uv')).bytes)).toBe(
-      '44d53b948e8f187d7f439f7c4cb72420ecf9d49f8fc96d0cd9106f07f6d980b7',
+      '9d304f6d49cb0a7beaf29d2f6a392451160315f86c020fdca57427490f450c37',
     );
   });
 });

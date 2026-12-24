@@ -5,7 +5,11 @@
  */
 
 import { isM17Contact } from '@core/domain/m17Contacts.ts';
-import { contactIdFieldsForMode, contactWithMode } from '@core/domain/digitalContactModes.ts';
+import {
+  contactHasMode,
+  contactIdFieldsForMode,
+  contactWithMode,
+} from '@core/domain/digitalContactModes.ts';
 import type { SendTalkerAliasOverride } from '@core/models/channelBehaviourDefaults.ts';
 import {
   newChannel,
@@ -82,6 +86,15 @@ import {
   isP25UnitId,
   p25TxNacDefault,
 } from './p25.ts';
+import {
+  contactGroupNumber,
+  contactNumberFits,
+  contactScopeModes,
+  isSystemScope,
+  readContactScope,
+  settingsSystemTypes,
+  type ContactScopeMode,
+} from './contactScope.ts';
 import { M17_FIXED_DESTINATIONS } from '@core/domain/m17Address.ts';
 import { radioFoundryByteToLevel } from './power.ts';
 import {
@@ -129,6 +142,20 @@ function unknownKindContactsWarning(count: number): string {
   const subject = count === 1 ? '1 contact is' : `${count} contacts are`;
   const them = count === 1 ? 'It was' : 'They were';
   return `${subject} of a kind Studio does not know (not DMR, P25, NXDN or M17). ${them} not imported. Writing to the radio over the cable keeps such contacts where there is room; writing a codeplug file does not.`;
+}
+
+function systemScopedContactsWarning(count: number): string {
+  const subject = count === 1 ? '1 contact is' : `${count} contacts are`;
+  const them = count === 1 ? 'It was' : 'Each was';
+  return `${subject} for one system only on the radio. Studio cannot hold that. ${them} imported for every system of the same mode, and writing stores it that way.`;
+}
+
+function contactModeLeftOutWarning(count: number): string {
+  const subject =
+    count === 1
+      ? '1 contact has a mode that its number'
+      : `${count} contacts have a mode that their number`;
+  return `${subject} cannot be used in. That mode was left out.`;
 }
 
 function settingsAreaBadWarning(): string {
@@ -180,6 +207,14 @@ interface ImportedRecord {
   record: Uint8Array;
 }
 
+/** One contact record that carries a mode scope. Its talk groups, one per mode, share one of these. */
+interface ScopedContact {
+  name: string;
+  /** The record's number. An all call's is the DMR one. */
+  number: number;
+  talkGroups: Partial<Record<ContactScopeMode, TalkGroup>>;
+}
+
 interface ParsedContacts {
   talkGroups: TalkGroup[];
   digitalContacts: DigitalContact[];
@@ -187,6 +222,12 @@ interface ParsedContacts {
   rxMemberSlotByContactIndex: Map<number, DMRTimeSlot>;
   /** Contact records of a kind Studio cannot read (type bit 7, not a valid M17 contact). */
   unknownKindContacts: number;
+  /** Library id to the scoped record it came from. Records with no scope have no entry. */
+  scoped: Map<string, ScopedContact>;
+  /** Records for one system, imported for its mode. */
+  systemScopedContacts: number;
+  /** Records with a mode that their number cannot be used in. */
+  modeLeftOutContacts: number;
 }
 
 export function parseRadioFoundryCodeplug(
@@ -212,6 +253,12 @@ export function parseRadioFoundryCodeplug(
     contacts.rxMemberSlotByContactIndex,
   );
   const warnings: string[] = [];
+  if (contacts.systemScopedContacts > 0) {
+    warnings.push(systemScopedContactsWarning(contacts.systemScopedContacts));
+  }
+  if (contacts.modeLeftOutContacts > 0) {
+    warnings.push(contactModeLeftOutWarning(contacts.modeLeftOutContacts));
+  }
   if (contacts.unknownKindContacts > 0) {
     warnings.push(unknownKindContactsWarning(contacts.unknownKindContacts));
   }
@@ -235,6 +282,8 @@ export function parseRadioFoundryCodeplug(
     warnings,
     { contacts, rxGroupLists: rxGroupLists.rows },
   );
+  // After the channel tags: until then a P25 or NXDN stand-in looks like a DMR channel.
+  giveDmrTargets(channels.rows, rxGroupLists.rows, contacts, projectId);
   linkM17Destinations(channels.rows, contacts.digitalContacts);
 
   return {
@@ -326,7 +375,11 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
   const bySlot = new Map<number, EntityRef>();
   const rxMemberSlotByContactIndex = new Map<number, DMRTimeSlot>();
   const foldedGroups = new Map<number, TalkGroup>();
+  const scoped = new Map<string, ScopedContact>();
+  const systemType = settingsSystemTypes(settingsAreaSector(image));
   let unknownKindContacts = 0;
+  let systemScopedContacts = 0;
+  let modeLeftOutContacts = 0;
   for (let index = 0; index < LIMITS.CONTACTS_MAX; index++) {
     const offset = CONTACT_BASE + index * CONTACT_RECORD_SIZE;
     const first = image[offset] ?? 0xff;
@@ -344,40 +397,143 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
       digitalContacts.push({ ...newDigitalContact(projectId, name, 0, 'm17'), callsign });
       continue;
     }
+    if (callType !== CALL_GROUP && callType !== CALL_PRIVATE && callType !== CALL_ALL) continue;
     const name = readAscii(image, offset, LIMITS.NAME_MAX);
     const tsByte = image[offset + 0x17] ?? 0x01;
     const slot = index + 1;
-    if (callType === CALL_ALL) {
-      const row = newTalkGroup(projectId, name, ALL_CALL_DMR_ID, 'dmr');
-      talkGroups.push(row);
-      bySlot.set(slot, { kind: 'talkGroup', id: row.id });
-      continue;
-    }
-    const digitalId = readBcd(image, offset + 0x10, 4);
-    if (digitalId == null) continue;
-    if (callType === CALL_GROUP) {
-      const cloneSlot = readContactTimeslotOverride(tsByte);
-      if (cloneSlot != null) {
-        let row = foldedGroups.get(digitalId);
-        if (!row) {
-          row = newTalkGroup(projectId, stripTimeslotCloneSuffix(name), digitalId, 'dmr');
-          foldedGroups.set(digitalId, row);
-          talkGroups.push(row);
-        }
-        bySlot.set(slot, { kind: 'talkGroup', id: row.id });
-        rxMemberSlotByContactIndex.set(slot, cloneSlot);
-      } else {
-        const row = newTalkGroup(projectId, name, digitalId, 'dmr');
-        talkGroups.push(row);
-        bySlot.set(slot, { kind: 'talkGroup', id: row.id });
-      }
-    } else if (callType === CALL_PRIVATE) {
-      const row = newDigitalContact(projectId, name, digitalId, 'dmr');
+    const number = callType === CALL_ALL ? ALL_CALL_DMR_ID : readBcd(image, offset + 0x10, 4);
+    if (number == null) continue;
+    const scope = readContactScope(record, systemType);
+    const isGroup = callType !== CALL_PRIVATE;
+    const scopeModes = contactScopeModes(scope, systemType);
+    // A mode the number cannot be written in is left out, or the next write would drop the row.
+    const modes = scopeModes.filter((mode) =>
+      contactNumberFits(mode, isGroup, isGroup ? contactGroupNumber(mode, number) : number),
+    );
+    if (modes.length < scopeModes.length) modeLeftOutContacts += 1;
+    // Empty: the record is for every mode, so it is read as it always was, as DMR.
+    if (isSystemScope(scope) && modes.length > 0) systemScopedContacts += 1;
+
+    if (callType === CALL_PRIVATE) {
+      const [main = 'dmr', ...others] = modes;
+      let row = newDigitalContact(projectId, name, number, main);
+      for (const mode of others) row = contactWithMode(row, mode, number);
       digitalContacts.push(row);
       bySlot.set(slot, { kind: 'digitalContact', id: row.id });
+      if (modes.length > 0) scoped.set(row.id, { name, number, talkGroups: {} });
+      continue;
+    }
+
+    let dmr: TalkGroup | null = null;
+    // A timeslot override is DMR's, so it keeps the DMR form whatever the scope says.
+    const cloneSlot = callType === CALL_GROUP ? readContactTimeslotOverride(tsByte) : null;
+    if (modes.length === 0 || modes.includes('dmr') || cloneSlot != null) {
+      if (cloneSlot != null) {
+        dmr = foldedGroups.get(number) ?? null;
+        if (!dmr) {
+          dmr = newTalkGroup(projectId, stripTimeslotCloneSuffix(name), number, 'dmr');
+          foldedGroups.set(number, dmr);
+          talkGroups.push(dmr);
+        }
+        rxMemberSlotByContactIndex.set(slot, cloneSlot);
+      } else {
+        dmr = newTalkGroup(projectId, name, number, 'dmr');
+        talkGroups.push(dmr);
+      }
+      bySlot.set(slot, { kind: 'talkGroup', id: dmr.id });
+    }
+    if (modes.length === 0) continue;
+
+    // A talk group has one mode, so a record for several is one talk group each.
+    const entry = (dmr && scoped.get(dmr.id)) ?? {
+      name: dmr?.name ?? name,
+      number,
+      talkGroups: {},
+    };
+    if (dmr) {
+      entry.talkGroups.dmr = dmr;
+      scoped.set(dmr.id, entry);
+    }
+    for (const mode of modes) {
+      if (mode === 'dmr') continue;
+      const id = scopedTalkGroup(entry, mode, projectId, talkGroups, scoped);
+      if (!dmr && !bySlot.has(slot)) bySlot.set(slot, { kind: 'talkGroup', id });
     }
   }
-  return { talkGroups, digitalContacts, bySlot, rxMemberSlotByContactIndex, unknownKindContacts };
+  return {
+    talkGroups,
+    digitalContacts,
+    bySlot,
+    rxMemberSlotByContactIndex,
+    unknownKindContacts,
+    scoped,
+    systemScopedContacts,
+    modeLeftOutContacts,
+  };
+}
+
+/** The id of a scoped record's talk group in `mode`, made on first use. */
+function scopedTalkGroup(
+  entry: ScopedContact,
+  mode: ContactScopeMode,
+  projectId: string,
+  talkGroups: TalkGroup[],
+  scoped: Map<string, ScopedContact>,
+): string {
+  let group = entry.talkGroups[mode];
+  if (!group) {
+    const number = contactGroupNumber(mode, entry.number);
+    group = newTalkGroup(projectId, entry.name, number, mode);
+    entry.talkGroups[mode] = group;
+    talkGroups.push(group);
+    scoped.set(group.id, entry);
+  }
+  return group.id;
+}
+
+/**
+ * What a channel or RX list of `mode` points at, for a scoped record. A scope never overrules
+ * a channel: a mode it leaves out is added.
+ */
+function scopedTarget(
+  contacts: ParsedContacts,
+  ref: EntityRef,
+  mode: ContactScopeMode,
+  projectId: string,
+): EntityRef {
+  const entry = contacts.scoped.get(ref.id);
+  if (!entry) return ref;
+  if (ref.kind === 'talkGroup') {
+    const id = scopedTalkGroup(entry, mode, projectId, contacts.talkGroups, contacts.scoped);
+    return { kind: 'talkGroup', id };
+  }
+  const found = contacts.digitalContacts.find((row) => row.id === ref.id);
+  if (found && !contactHasMode(found, mode)) {
+    Object.assign(found, contactWithMode(found, mode, entry.number));
+  }
+  return ref;
+}
+
+/** Point DMR channels and RX lists at the DMR form of a scoped record, adding it if need be. */
+function giveDmrTargets(
+  channels: readonly Channel[],
+  rxLists: readonly RxGroupList[],
+  contacts: ParsedContacts,
+  projectId: string,
+): void {
+  for (const channel of channels) {
+    channel.modeProfiles = channel.modeProfiles.map((profile) =>
+      profile.mode === 'dmr' && profile.contactRef
+        ? { ...profile, contactRef: scopedTarget(contacts, profile.contactRef, 'dmr', projectId) }
+        : profile,
+    );
+  }
+  for (const list of rxLists) {
+    list.members = list.members.map((member) => ({
+      ...member,
+      ref: scopedTarget(contacts, member.ref, 'dmr', projectId),
+    }));
+  }
 }
 
 function readRxLists(
@@ -651,9 +807,10 @@ function applyLiveM17(
 
 /**
  * NXDN channels (kind 4, nxdn-codeplug.md 2). The base record is the stand-in: its contact is
- * the talk target and its per-channel ID the unit ID. The contact table has no mode, so the
+ * the talk target and its per-channel ID the unit ID. A record with no scope has no mode, so the
  * contact an NXDN channel calls becomes an NXDN talk group or contact here; when a DMR channel
- * or RX list uses the same record, the DMR one stays and the NXDN channel gets a copy.
+ * or RX list uses the same record, the DMR one stays and the NXDN channel gets a copy. A scoped
+ * record gains NXDN instead (`scopedTarget`).
  */
 function applyLiveNxdn(
   area: SettingsArea,
@@ -686,6 +843,7 @@ function applyLiveNxdn(
   const { contacts } = library;
   const nxdnTarget = (ref: EntityRef | undefined): EntityRef | null => {
     if (!ref) return null;
+    if (contacts.scoped.has(ref.id)) return scopedTarget(contacts, ref, 'nxdn', projectId);
     const known = copies.get(ref.id);
     if (known) return known;
     if (ref.kind === 'talkGroup') {
@@ -784,7 +942,8 @@ function applyLiveP25(
       if (!ref) return null;
       const known = copies.get(ref.id);
       if (known) return known;
-      const number = numbers.get(ref.id);
+      const scopedNumber = contacts.scoped.get(ref.id)?.number;
+      const number = scopedNumber ?? numbers.get(ref.id);
       if (number == null) return null;
       if (ref.kind === 'talkGroup') {
         const found = contacts.talkGroups.find((row) => row.id === ref.id);
@@ -796,6 +955,7 @@ function applyLiveP25(
           );
           return null;
         }
+        if (scopedNumber != null) return scopedTarget(contacts, ref, 'p25', projectId);
         let target = found;
         if (used.has(ref.id)) {
           target = newTalkGroup(projectId, found.name, id, 'p25');
@@ -816,6 +976,7 @@ function applyLiveP25(
         );
         return null;
       }
+      if (scopedNumber != null) return scopedTarget(contacts, ref, 'p25', projectId);
       Object.assign(
         found,
         used.has(ref.id)
