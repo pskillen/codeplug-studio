@@ -14,6 +14,11 @@ import {
   BLE_RESTART_RETRY_MS,
   BLE_RESTART_WAIT_MS,
 } from './radioIoSession.ts';
+import { openBlePipe } from '@integrations/radio-io/transport/ble/blePipe.ts';
+import {
+  capacitorGattBackend,
+  type BleClientLike,
+} from '@integrations/radio-io/transport/ble/capacitorBleBackend.ts';
 import { resolveRadioBleChoiceGate } from './radioLinkGate.ts';
 
 const SPECS = [UV5R_MINI_FFE0_LINK];
@@ -158,6 +163,37 @@ describe('openRadioSessionAfterRestart', () => {
     expect(onProgress).toHaveBeenCalledWith(
       expect.objectContaining({ waiting: true, max: 20, msg: 'Waiting for the radio to restart…' }),
     );
+  });
+
+  it('keeps trying through the Android backend while its connect is rejected', async () => {
+    vi.useFakeTimers();
+    let attempts = 0;
+    const client = {
+      initialize: async () => undefined,
+      isEnabled: async () => true,
+      connect: async () => {
+        attempts += 1;
+        if (attempts < 3) throw new Error('Connection timeout.');
+      },
+      getServices: async () => [{ uuid: UV5R_MINI_FFE0_LINK.serviceUuid }],
+      startNotifications: async () => undefined,
+      disconnect: async () => undefined,
+    } as unknown as BleClientLike;
+    vi.spyOn(radioIo, 'openBleLink').mockImplementation(() =>
+      openBlePipe(
+        capacitorGattBackend(client),
+        { backend: 'capacitor-ble', deviceId: 'dev1' },
+        SPECS,
+      ),
+    );
+    vi.spyOn(radioIo, 'listDescriptorsForProfile').mockReturnValue([
+      { ...UV5R_MINI_DESCRIPTOR, protocolFactory: () => ({ connect: vi.fn() }) as never },
+    ]);
+    const p = openRadioSessionAfterRestart(egress, grant, { purpose: 'read' });
+    const settled = expect(p).resolves.toBeTruthy();
+    await vi.advanceTimersByTimeAsync(BLE_RESTART_RETRY_MS * 3);
+    await settled;
+    expect(attempts).toBe(3);
   });
 
   it('gives up after the wait and throws the last error', async () => {

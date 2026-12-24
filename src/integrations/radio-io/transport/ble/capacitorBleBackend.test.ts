@@ -196,6 +196,64 @@ describe('capacitorGattBackend', () => {
     expect(s.client.disconnect).toHaveBeenCalledWith('dev1');
   });
 
+  // The plugin's own Android rejections (Device.kt).
+  it.each([
+    'Connection timeout.',
+    'Connection failed with GATT_ERROR (133).',
+    'Service discovery failed.',
+    'Starting service discovery failed.',
+    'Starting requestMtu failed.',
+  ])('a rejected connect (%s) throws RadioClosedError with the cause', async (text) => {
+    const cause = new Error(text);
+    const s = stub({
+      connect: vi.fn(async () => {
+        throw cause;
+      }),
+    });
+    const err = await capacitorGattBackend(s.client)
+      .connect(device, [spec])
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RadioClosedError);
+    expect((err as Error).message).toBe(`Could not connect over Bluetooth: ${text}`);
+    expect((err as Error).cause).toBe(cause);
+  });
+
+  it('a rejected connect with Bluetooth off says so, not a dropped link', async () => {
+    const s = stub({
+      isEnabled: vi.fn(async () => false),
+      connect: vi.fn(async () => {
+        throw new Error('Connection timeout.');
+      }),
+    });
+    const err = await capacitorGattBackend(s.client)
+      .connect(device, [spec])
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RadioUnsupportedError);
+    expect((err as Error).message).toBe(BLUETOOTH_OFF_MESSAGE);
+  });
+
+  it('a refused permission or a cancelled pairing is passed on as it is', async () => {
+    const denied = new Error('Permission denied.');
+    const s = stub({
+      initialize: vi.fn(async () => {
+        throw denied;
+      }),
+    });
+    await expect(capacitorGattBackend(s.client).connect(device, [spec])).rejects.toBe(denied);
+    const cancelled = new Error('Pairing request was cancelled by the user.');
+    const s2 = stub();
+    const client = {
+      ...s2.client,
+      createBond: vi.fn(async () => {
+        throw cancelled;
+      }),
+    };
+    await expect(
+      capacitorGattBackend(client).connect(device, [{ ...spec, pairing: 'passkey' }]),
+    ).rejects.toBe(cancelled);
+    expect(client.connect).not.toHaveBeenCalled();
+  });
+
   it('a failed service listing disconnects and throws RadioClosedError', async () => {
     const s = stub({
       getServices: vi.fn(async () => {

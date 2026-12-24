@@ -115,10 +115,19 @@ export function capacitorGattBackend(client?: BleClientLike): GattBackend {
       }
       let disconnectCb: (() => void) | undefined;
       let dropped = false;
-      await c.connect(deviceId, () => {
-        dropped = true;
-        disconnectCb?.();
-      });
+      try {
+        await c.connect(deviceId, () => {
+          dropped = true;
+          disconnectCb?.();
+        });
+      } catch (err) {
+        // The plugin rejects with a plain Error. Bluetooth switched off is not a dropped link: say so, no retry.
+        if (!(await c.isEnabled().catch(() => true))) {
+          throw new RadioUnsupportedError(BLUETOOTH_OFF_MESSAGE);
+        }
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new RadioClosedError(`Could not connect over Bluetooth: ${reason}`, { cause: err });
+      }
       let services: string[];
       try {
         services = (await c.getServices(deviceId)).map((s) => s.uuid.toLowerCase());
