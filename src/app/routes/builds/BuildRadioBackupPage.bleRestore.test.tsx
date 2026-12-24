@@ -7,6 +7,9 @@ import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import { DesignSystemV2Provider } from '../../components/v2/index.ts';
 import { BuildLayoutProvider } from './BuildLayoutContext.tsx';
 import BuildRadioBackupPage from './BuildRadioBackupPage.tsx';
+import { RadioInterlockError } from '@integrations/radio-io/kit/errors.ts';
+import { UV5R_MINI_FFE0_LINK } from '@integrations/radio-io/radios/uv5r-mini/bleLinks.ts';
+import { openRadioSessionForEgress } from '../../services/radioIoSession.ts';
 import { RADIO_LINK_KEY } from '@integrations/preferences/index.ts';
 import { resetBackupsThisSession } from '../../state/radioSessionBackups.ts';
 
@@ -116,5 +119,44 @@ describe('BuildRadioBackupPage restore over Bluetooth', () => {
   it('stock target: Restore stays on', async () => {
     expect(await backUp('radio-io-uv5r-mini')).toBeEnabled();
     expect(screen.queryByText(/Use the programming cable/)).toBeNull();
+  });
+});
+
+describe('BuildRadioBackupPage zone table refusal over Bluetooth', () => {
+  const GRANT = { transport: 'ble', device: {}, specs: [UV5R_MINI_FFE0_LINK] } as never;
+
+  it('offers the unticked box; ticked, Restore again goes to the same radio confirmed', async () => {
+    const restore = await backUp('radio-io-uv5r-mini');
+    const open = vi.mocked(openRadioSessionForEgress);
+    open.mockClear();
+    open.mockImplementationOnce(async (_egress, opts) => {
+      opts!.onGrant!(GRANT);
+      throw new RadioInterlockError(
+        'This radio holds an MM9PDY zone table.',
+        UV5R_MINI_FFE0_LINK.writeConfirm!.interlockKey,
+      );
+    });
+    expect(screen.queryByTestId('stock-firmware-confirm')).toBeNull();
+    fireEvent.click(restore);
+    const box = await screen.findByRole('checkbox', {
+      name: 'This radio is running stock firmware now',
+    });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/use the programming cable instead/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restore again' })).toBeNull();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Restore again' }));
+    await screen.findByRole('button', { name: 'Restore to this radio' });
+    expect(open.mock.calls[1]![1]).toMatchObject({
+      grantedPort: GRANT,
+      confirmedStockFirmware: true,
+    });
+
+    // Another visit to the dialog starts unconfirmed.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(restore).toBeEnabled());
+    fireEvent.click(restore);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+    expect(open.mock.calls[2]![1]!.confirmedStockFirmware).toBeUndefined();
   });
 });

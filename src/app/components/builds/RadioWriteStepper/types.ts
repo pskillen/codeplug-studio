@@ -154,6 +154,8 @@ export interface WriteFlowView {
   busy: boolean;
   errorOutcome: WriteErrorOutcome | null;
   retryLabel: string | null;
+  /** The box offered with the link's confirmable refusal; unset for every other error. */
+  writeConfirm?: { label: string; note: string; checked: boolean };
   /** Quiet return line (picker dismissed, read cancelled) on step 1. */
   notice: string | null;
   /** AT-D890: a pending-units record sits behind the error; offers "I have rewritten this radio". */
@@ -207,6 +209,8 @@ export interface WriteFlowActions {
   /** Review → Cancel: nothing is written. */
   onCancelReview: () => void;
   onRetry: () => void;
+  /** Tick or untick {@link WriteFlowView.writeConfirm}; the next retry writes to the same radio with it. */
+  onWriteConfirmChange?: (checked: boolean) => void;
   onChangeTicks: () => void;
   /** The operator confirmed the radio was rewritten (CPS or Studio): clear the pending-units warning. */
   onClearPendingWarning: () => void;

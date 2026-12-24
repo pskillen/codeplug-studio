@@ -30,6 +30,7 @@ import { resolveWriteShellOptions } from '../../../services/egress/writeShellOpt
 import {
   closeRadioSession,
   openRadioSessionForEgress,
+  type GrantedRadioLink,
   type RadioLinkKind,
 } from '../../../services/radioIoSession.ts';
 import { createProgressCoalescer } from '../../../lib/progressCoalescer.ts';
@@ -72,6 +73,8 @@ export interface RestoreFlowView {
   restoreRows: WriteStageRow[];
   restartSecondsLeft: number;
   successNote?: string;
+  /** The box offered with the link's confirmable refusal; unset for every other error. */
+  writeConfirm?: { label: string; note: string; checked: boolean };
   /** Over Bluetooth: what Review says about the link (the radio's `restoreReviewNote`). */
   linkReviewNote?: string;
   /** Over Bluetooth: what Done says about the link (the radio's `doneNote`). */
@@ -84,6 +87,8 @@ export interface RestoreFlowActions {
   onCancelReview: () => void;
   onRestore: () => void;
   onRetry: () => void;
+  /** Tick or untick {@link RestoreFlowView.writeConfirm}; the next retry restores to the same radio with it. */
+  onWriteConfirmChange?: (checked: boolean) => void;
   onBackToExport: () => void;
 }
 
@@ -175,6 +180,10 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   const rangeMismatchRef = useRef(false);
   const regionIdsRef = useRef<readonly string[]>([]);
   const linkRef = useRef<RadioLinkKind>('serial');
+  const grantRef = useRef<GrantedRadioLink | null>(null);
+  /** The grant the operator ticked the box for: the confirmation never reaches another chosen radio. */
+  const confirmedGrantRef = useRef<GrantedRadioLink | null>(null);
+  const [writeConfirmed, setWriteConfirmed] = useState(false);
 
   useEffect(() => {
     rangeMismatchRef.current = rangeMismatch;
@@ -217,6 +226,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     setProgress(null);
     setRestoreStartedAt(null);
     setRestoreTrack(newTrack());
+    setWriteConfirmed(false);
     transmitStartedRef.current = false;
     uploadFinishedRef.current = false;
     userCancelledRef.current = false;
@@ -249,11 +259,15 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     if (!archive) return;
     setPreflight({ status: 'checking', rows: [] });
     // First await in the click: a Bluetooth chooser (granted inside openRadioSessionForEgress) keeps its activation.
+    const confirmed = confirmedGrantRef.current;
     const { session } = await openRadioSessionForEgress(egress, {
       forcePortSelection: true,
       link: linkRef.current,
       purpose: 'restore',
       signal,
+      ...(confirmed
+        ? { grantedPort: confirmed, confirmedStockFirmware: true }
+        : { onGrant: (grant) => (grantRef.current = grant) }),
     });
     sessionRef.current = session;
     const identityResult = await assertRestoreIdentity(session, archive.manifest, { signal });
@@ -387,6 +401,12 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     startActive: step === 'restoring',
   });
 
+  const confirmCopy = bleSpec?.writeConfirm;
+  const writeConfirm =
+    confirmCopy && errorOutcome?.interlockKey === confirmCopy.interlockKey
+      ? { label: confirmCopy.label, note: confirmCopy.note, checked: writeConfirmed }
+      : undefined;
+
   const view: RestoreFlowView = {
     open: isOpen,
     step,
@@ -403,6 +423,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     restoreRows,
     restartSecondsLeft,
     successNote: shellOptions.successNote,
+    writeConfirm,
     ...(linkRef.current === 'ble' && bleSpec?.restoreReviewNote
       ? { linkReviewNote: bleSpec.restoreReviewNote }
       : {}),
@@ -438,6 +459,10 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       }
       void beginRestoreAfterReview();
     },
+    onWriteConfirmChange: (checked) => {
+      confirmedGrantRef.current = checked ? grantRef.current : null;
+      setWriteConfirmed(checked);
+    },
     onBackToExport: () => {
       setIsOpen(false);
     },
@@ -452,6 +477,8 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       link: RadioLinkKind = 'serial',
     ) => {
       linkRef.current = link;
+      grantRef.current = null;
+      confirmedGrantRef.current = null;
       backupRef.current = nextBackup;
       regionIdsRef.current = initialRegionIds;
       setBackup(nextBackup);

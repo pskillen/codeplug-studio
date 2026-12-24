@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Alert, Stack, Text } from '@mantine/core';
 import { EgressShell, ErrorPanel, PreflightCard, StageProgress } from '../../egress/index.ts';
 import RestartCountdown from '../../radio-io/RestartCountdown.tsx';
+import StockFirmwareConfirm from '../../radio-io/StockFirmwareConfirm.tsx';
 import { Button } from '../../v2/index.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { RESTORE_RANGE_MISMATCH_NOTE } from '../../../services/radioBackupRestore.ts';
@@ -204,6 +205,16 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
             outcome={view.errorOutcome}
             retryLabel={view.retryLabel}
             onRetry={view.retryLabel ? actions.onRetry : undefined}
+            wayOut={
+              view.writeConfirm ? (
+                <StockFirmwareConfirm
+                  {...view.writeConfirm}
+                  onChange={(checked) => actions.onWriteConfirmChange?.(checked)}
+                  retryLabel="Restore again"
+                  onRetry={actions.onRetry}
+                />
+              ) : null
+            }
           />
         ) : null
       }

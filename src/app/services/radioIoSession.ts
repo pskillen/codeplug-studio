@@ -324,6 +324,13 @@ export async function openRadioSessionForEgress(
      * Write and Restore leave it unset. Other radios ignore it.
      */
     captureFactorySector?: boolean;
+    /**
+     * The operator confirmed that the radio on this grant runs stock firmware, past the link's `writeConfirm`
+     * refusal. Write and Restore over Bluetooth only.
+     */
+    confirmedStockFirmware?: boolean;
+    /** Called with a Bluetooth grant made here, so the caller can reuse the same device even if the open fails. */
+    onGrant?: (grant: GrantedRadioLink) => void;
   },
 ): Promise<OpenRadioSessionResult> {
   const candidates = descriptorsForEgress(egress);
@@ -350,7 +357,12 @@ export async function openRadioSessionForEgress(
       ...(opts?.captureFactorySector ? { captureFactorySector: true as const } : {}),
     });
     const session = createRadioSession({ descriptor, pipe, radio });
-    if (checksFirmware) await radio.assertBluetoothWriteFirmware!({ signal: opts?.signal });
+    if (checksFirmware) {
+      await radio.assertBluetoothWriteFirmware!({
+        signal: opts?.signal,
+        confirmedStockFirmware: opts?.confirmedStockFirmware,
+      });
+    }
     if (radio instanceof AtD890uvProtocol && radio.mustNotEnd()) {
       // #1288: END would clear a stun/kill flag and rewrite LocalInfo, and an unreadable LocalInfo
       // leaves the state unknown. `disconnect()` leaves without END; nothing is read or written.
@@ -372,6 +384,7 @@ export async function openRadioSessionForEgress(
             GrantedRadioLink,
             { transport: 'ble' }
           >);
+    if (!opts?.grantedPort) opts?.onGrant?.(granted);
     const pipe = await openBleLink(granted.device, granted.specs);
     try {
       return await handshake(pipe);
@@ -446,11 +459,17 @@ function isRestartRetryable(err: unknown): boolean {
 export async function openRadioSessionAfterRestart(
   egress: RadioEgressProfile,
   grant: GrantedRadioLink,
-  opts: { purpose?: 'read' | 'write' | 'restore'; onProgress?: ProgressFn; signal?: AbortSignal },
+  opts: {
+    purpose?: 'read' | 'write' | 'restore';
+    onProgress?: ProgressFn;
+    signal?: AbortSignal;
+    confirmedStockFirmware?: boolean;
+  },
 ): Promise<OpenRadioSessionResult> {
   const open = () =>
     openRadioSessionForEgress(egress, {
       grantedPort: grant,
+      confirmedStockFirmware: opts.confirmedStockFirmware,
       purpose: opts.purpose,
       signal: opts.signal,
     });

@@ -13,6 +13,7 @@ import {
   uploadPreparedRadioWrite,
   verifyRadioWrite,
 } from '../../../services/radioIoSession.ts';
+import { RadioInterlockError } from '@integrations/radio-io/kit/errors.ts';
 import { useRadioWriteFlow, ReconnectRequiredError } from './useRadioWriteFlow.tsx';
 
 vi.mock('../../../state/persistence.ts', () => ({
@@ -164,5 +165,55 @@ describe('useRadioWriteFlow over Bluetooth', () => {
     expect(result.current.view.notice).toBe(
       'No radio chosen, so nothing happened. Press Read & write to choose again.',
     );
+  });
+
+  const refusal = () =>
+    new RadioInterlockError(
+      'This radio holds an MM9PDY zone table.',
+      UV5R_MINI_FFE0_LINK.writeConfirm!.interlockKey,
+    );
+  const openOpts = (call: number) => vi.mocked(openRadioSessionForEgress).mock.calls[call]![1]!;
+
+  it('zone table refusal: an unticked box; ticked, Write again goes to the same radio confirmed', async () => {
+    vi.mocked(openRadioSessionForEgress).mockRejectedValueOnce(refusal());
+    const { result } = mount();
+    act(() => result.current.open(PARTS));
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(result.current.view.writeConfirm).toMatchObject({ checked: false });
+    expect(result.current.view.retryLabel).toBeNull();
+    expect(openOpts(0).confirmedStockFirmware).toBeUndefined();
+    act(() => result.current.actions.onWriteConfirmChange!(true));
+    expect(result.current.view.writeConfirm).toMatchObject({ checked: true });
+    await act(async () => result.current.actions.onRetry());
+    expect(openOpts(1)).toMatchObject({ confirmedStockFirmware: true, grantedPort: GRANT });
+    expect(grantRadioLink).toHaveBeenCalledTimes(1);
+    expect(uploadPreparedRadioWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['the dialog is opened again', 'another radio is chosen'])(
+    'the tick is dropped when %s',
+    async (how) => {
+      vi.mocked(openRadioSessionForEgress).mockRejectedValueOnce(refusal());
+      const { result } = mount();
+      act(() => result.current.open(PARTS));
+      await act(async () => result.current.actions.onConnectAndRead());
+      act(() => result.current.actions.onWriteConfirmChange!(true));
+      vi.mocked(grantRadioLink).mockResolvedValueOnce({ ...GRANT });
+      if (how === 'the dialog is opened again') act(() => result.current.open(PARTS));
+      else act(() => result.current.actions.onChangeTicks());
+      await act(async () => result.current.actions.onConnectAndRead());
+      expect(openOpts(1).confirmedStockFirmware).toBeUndefined();
+    },
+  );
+
+  it('any other refusal has no box', async () => {
+    vi.mocked(openRadioSessionForEgress).mockRejectedValueOnce(
+      new RadioInterlockError('Something else.', 'rf-storage-foreign'),
+    );
+    const { result } = mount();
+    act(() => result.current.open(PARTS));
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(result.current.view.errorOutcome).not.toBeNull();
+    expect(result.current.view.writeConfirm).toBeUndefined();
   });
 });

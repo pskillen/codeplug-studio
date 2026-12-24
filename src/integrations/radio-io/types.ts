@@ -379,7 +379,11 @@ export interface CloneImageRadio {
    * Over a Bluetooth link, throw unless the connected firmware may be written. Called in the read session, before
    * any write.
    */
-  assertBluetoothWriteFirmware?(opts?: { signal?: AbortSignal }): Promise<void>;
+  assertBluetoothWriteFirmware?(opts?: {
+    signal?: AbortSignal;
+    /** The operator confirmed past the refusal the link spec's `writeConfirm` describes. */
+    confirmedStockFirmware?: boolean;
+  }): Promise<void>;
   /**
    * Replay restorable backup regions onto the live pipe. Missing → Backup/Restore
    * inspect only. Must not call assemble / prepareRadioWriteImage.

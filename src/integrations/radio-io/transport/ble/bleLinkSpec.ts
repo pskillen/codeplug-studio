@@ -25,6 +25,11 @@ export interface BleLinkSpec {
    * over the link stay available.
    */
   writeRefused?: { profileIds: readonly string[]; reason: string };
+  /**
+   * The one refusal of a Write or Restore the operator may confirm past: the interlock key it throws, and the copy of
+   * the unticked box offered with it.
+   */
+  writeConfirm?: { interlockKey: string; label: string; note: string };
   readonly id: string;
   readonly requestFilters: readonly BleRequestFilter[] | 'accept-all';
   /** Found after connect, or the spec does not match. */

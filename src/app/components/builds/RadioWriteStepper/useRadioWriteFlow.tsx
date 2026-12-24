@@ -460,6 +460,9 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const grantedPortRef = useRef<GrantedRadioLink | null>(null);
+  /** The grant the operator ticked the box for: the confirmation never reaches another chosen radio. */
+  const confirmedGrantRef = useRef<GrantedRadioLink | null>(null);
+  const [writeConfirmed, setWriteConfirmed] = useState(false);
   const decisionRef = useRef<{ resolve: () => void; reject: (err: Error) => void } | null>(null);
   const reviewOpenedAtRef = useRef(0);
   const autoProceedRef = useRef(false);
@@ -620,11 +623,15 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   ): Promise<RadioSession> {
     if (sessionRef.current) return sessionRef.current;
     const held = grantedPortRef.current;
+    const grant = grantedPort ?? held;
+    const confirmed = grant && grant === confirmedGrantRef.current;
+    const confirm = confirmed ? { confirmedStockFirmware: true as const } : {};
     // After the radio restarted over Bluetooth, reuse the device the operator already chose (no second chooser)
     // and wait for it to come back. A cable keeps today's picker.
     if (!grantedPort && held?.transport === 'ble') {
       const { session } = await openRadioSessionAfterRestart(egress, held, {
         purpose: forWrite ? 'write' : 'read',
+        ...confirm,
         onProgress,
         signal: abortRef.current?.signal,
       });
@@ -635,6 +642,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       forcePortSelection: !grantedPort,
       grantedPort,
       purpose: forWrite ? 'write' : 'read',
+      ...confirm,
     });
     sessionRef.current = session;
     return session;
@@ -671,6 +679,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     userCancelledRef.current = false;
     lastStageRef.current = undefined;
     autoProceedRef.current = false;
+    confirmedGrantRef.current = null;
+    setWriteConfirmed(false);
     settingsAppliedRef.current = null;
     settingsControllerRef.current = null;
     reviewUnsubscribeRef.current?.();
@@ -1505,6 +1515,12 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     });
   }
 
+  const confirmCopy = descriptor?.bleLinks?.[0]?.writeConfirm;
+  const writeConfirm =
+    confirmCopy && errorOutcome?.interlockKey === confirmCopy.interlockKey
+      ? { label: confirmCopy.label, note: confirmCopy.note, checked: writeConfirmed }
+      : undefined;
+
   const readFinished = step !== 'connectRead';
   const view: WriteFlowView = {
     open: isOpen,
@@ -1519,6 +1535,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     busy,
     errorOutcome,
     retryLabel,
+    writeConfirm,
     notice,
     pendingWarning:
       errorOutcome && pendingBlock
@@ -1582,6 +1599,11 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         return;
       }
       startWriteAction(() => run({ reconnect: false }));
+    },
+    onWriteConfirmChange: (checked) => {
+      // Outside render: the grant is the one this refusal came from.
+      confirmedGrantRef.current = checked ? grantedPortRef.current : null;
+      setWriteConfirmed(checked);
     },
     onChangeTicks: () => {
       setErrorOutcome(null);
