@@ -180,6 +180,8 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   const rangeMismatchRef = useRef(false);
   const regionIdsRef = useRef<readonly string[]>([]);
   const linkRef = useRef<RadioLinkKind>('serial');
+  /** The same choice for the view: refs are not read during render. */
+  const [viewLink, setViewLink] = useState<RadioLinkKind>('serial');
   const grantRef = useRef<GrantedRadioLink | null>(null);
   /** The grant the operator ticked the box for: the confirmation never reaches another chosen radio. */
   const confirmedGrantRef = useRef<GrantedRadioLink | null>(null);
@@ -382,6 +384,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     } catch (err) {
       await releaseSession().catch(() => undefined);
       coalescerRef.current?.flush();
+      if (linkRef.current === 'ble') resumeGrantRef.current = grantRef.current;
       showError(err, 'restore');
     }
   }
@@ -428,10 +431,10 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     restartSecondsLeft,
     successNote: shellOptions.successNote,
     writeConfirm,
-    ...(linkRef.current === 'ble' && bleSpec?.restoreReviewNote
+    ...(viewLink === 'ble' && bleSpec?.restoreReviewNote
       ? { linkReviewNote: bleSpec.restoreReviewNote }
       : {}),
-    ...(linkRef.current === 'ble' && bleSpec?.doneNote ? { linkDoneNote: bleSpec.doneNote } : {}),
+    ...(viewLink === 'ble' && bleSpec?.doneNote ? { linkDoneNote: bleSpec.doneNote } : {}),
   };
 
   const actions: RestoreFlowActions = {
@@ -462,7 +465,6 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
         return;
       }
       // The restore stopped part way and its session is gone: connect again and go back to Review.
-      if (linkRef.current === 'ble') resumeGrantRef.current = grantRef.current;
       setStep('connect');
       void runConnect();
     },
@@ -484,6 +486,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       link: RadioLinkKind = 'serial',
     ) => {
       linkRef.current = link;
+      setViewLink(link);
       grantRef.current = null;
       confirmedGrantRef.current = null;
       resumeGrantRef.current = null;
