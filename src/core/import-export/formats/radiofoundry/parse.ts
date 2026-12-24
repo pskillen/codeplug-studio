@@ -425,8 +425,9 @@ function readContacts(image: Uint8Array, projectId: string): ParsedContacts {
     }
 
     let dmr: TalkGroup | null = null;
-    if (modes.length === 0 || modes.includes('dmr')) {
-      const cloneSlot = callType === CALL_GROUP ? readContactTimeslotOverride(tsByte) : null;
+    // A timeslot override is DMR's, so it keeps the DMR form whatever the scope says.
+    const cloneSlot = callType === CALL_GROUP ? readContactTimeslotOverride(tsByte) : null;
+    if (modes.length === 0 || modes.includes('dmr') || cloneSlot != null) {
       if (cloneSlot != null) {
         dmr = foldedGroups.get(number) ?? null;
         if (!dmr) {
