@@ -45,6 +45,17 @@ export function resolveRadioWriteGate(
   });
 }
 
+/** Why this Bluetooth link never writes this radio target, or `undefined` when it may. */
+export function resolveBleWriteRefusal(
+  linkSpec: Pick<BleLinkSpec, 'writeRefused'> | undefined,
+  profileId: string | undefined,
+): string | undefined {
+  const refused = linkSpec?.writeRefused;
+  return profileId !== undefined && refused?.profileIds.includes(profileId)
+    ? refused.reason
+    : undefined;
+}
+
 export const RADIO_WRITE_PROD_DISABLED_MESSAGE =
   'Direct Write to this radio is disabled on the production site. Use the radio target file export route instead.';
 

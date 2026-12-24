@@ -376,6 +376,11 @@ export interface CloneImageRadio {
     findings: readonly import('@core/import-export/exportWarning.ts').ExportWarning[];
   }>;
   /**
+   * Over a Bluetooth link, throw unless the connected firmware may be written. Called in the read session, before
+   * any write.
+   */
+  assertBluetoothWriteFirmware?(opts?: { signal?: AbortSignal }): Promise<void>;
+  /**
    * Replay restorable backup regions onto the live pipe. Missing → Backup/Restore
    * inspect only. Must not call assemble / prepareRadioWriteImage.
    */

@@ -2,6 +2,8 @@
  * UV-5R Mini Bluetooth link.
  */
 import { bleUuid16, type BleLinkSpec } from '../../transport/ble/bleLinkSpec.ts';
+import { UV5R_MINI_BLE_WRITE_REFUSED_REASON } from './bluetoothWrite.ts';
+import { UV5R_MINI_MM9PDY_PROFILE_ID } from './zoneBackup.ts';
 
 /**
  * Stock and MM9PDY firmware: GATT FFE0, write + notify on FFE1, no pairing, name `walkie-talkie`.
@@ -33,6 +35,10 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
   restoreReviewNote: 'Wireless Cps is kept on, so you can reach this radio over Bluetooth again.',
   readNote:
     "Over Bluetooth, Studio can't see the MM9PDY firmware report yet, so it recognises MM9PDY only by its zone table. If this radio runs MM9PDY with no zones, change the build's target after reading.",
+  writeRefused: {
+    profileIds: [UV5R_MINI_MM9PDY_PROFILE_ID],
+    reason: UV5R_MINI_BLE_WRITE_REFUSED_REASON,
+  },
   prodDisabled: true, // cleared after the owner's bench gates
   prodWriteDisabled: true,
 };

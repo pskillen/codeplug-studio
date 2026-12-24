@@ -27,7 +27,7 @@ import {
 } from '@integrations/radio-io/kit/errors.ts';
 import { readAtD890ConnectedRadioIdentity } from './radioIoSession.ts';
 import type { BleLinkSpec } from '@integrations/radio-io/transport/ble/bleLinkSpec.ts';
-import { resolveRadioWriteGate } from './radioWriteEnvGate.ts';
+import { resolveBleWriteRefusal, resolveRadioWriteGate } from './radioWriteEnvGate.ts';
 export * from './radioBackupRead.ts';
 
 export type RadioRestoreErrorCode =
@@ -36,7 +36,8 @@ export type RadioRestoreErrorCode =
   | 'address-map-mismatch'
   | 'no-restore-hook'
   | 'no-restorable-regions'
-  | 'prod-disabled';
+  | 'prod-disabled'
+  | 'ble-refused';
 
 export class RadioRestoreError extends Error {
   readonly code: RadioRestoreErrorCode;
@@ -246,6 +247,16 @@ export async function restoreRadioBackup(
       ) === 'hidden')
   ) {
     throw new RadioRestoreError('prod-disabled', RADIO_RESTORE_PROD_DISABLED_MESSAGE);
+  }
+  const bleRefusal =
+    session.pipe.link?.kind === 'ble'
+      ? resolveBleWriteRefusal(session.pipe.link.spec, opts?.profileId)
+      : undefined;
+  if (bleRefusal !== undefined) {
+    throw adviseRadioError(
+      new RadioRestoreError('ble-refused', `${bleRefusal} Nothing was written.`),
+      { retry: 'none', sent: 'nothing-sent' },
+    );
   }
   if (session.radio instanceof Uv5rMiniProtocol) {
     session.radio.setBackupRestoreProfile(uv5rMiniBackupRestoreProfile(opts?.profileId));

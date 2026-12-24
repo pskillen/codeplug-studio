@@ -20,6 +20,11 @@ export interface BleRequestFilter {
 
 /** Everything the byte pipe needs to know about one radio's Bluetooth link. */
 export interface BleLinkSpec {
+  /**
+   * Radio target profiles this link never writes (Write, Restore, Check write), with the copy shown instead. Reads
+   * over the link stay available.
+   */
+  writeRefused?: { profileIds: readonly string[]; reason: string };
   readonly id: string;
   readonly requestFilters: readonly BleRequestFilter[] | 'accept-all';
   /** Found after connect, or the spec does not match. */

@@ -267,6 +267,11 @@ export class Uv17ProProtocol implements CloneImageRadio {
     this.markExchange();
   }
 
+  /** The kind of the connected link; `serial` for a pipe that does not say. */
+  protected linkKind(): 'serial' | 'ble' {
+    return this.requirePipe().link?.kind ?? 'serial';
+  }
+
   private requirePipe(): BytePipe {
     if (!this.pipe) {
       throw new RadioProtocolError(

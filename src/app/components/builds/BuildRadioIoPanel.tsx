@@ -74,7 +74,10 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
   const serialOk = isRadioSerialSupported();
   const descriptor = descriptors[0];
   const linkChoice = useRadioLinkChoice(descriptor);
-  const writeChoice = useRadioLinkChoice(descriptor, { purpose: 'write' });
+  const writeChoice = useRadioLinkChoice(descriptor, {
+    purpose: 'write',
+    profileId: egress.profileId,
+  });
   // Write works over the cable, or over Bluetooth when the Write choice is offered and Bluetooth works here.
   const writeLinkOk = serialOk || (writeChoice.visible && writeChoice.bluetooth.enabled);
   const writeGate = resolveRadioWriteGate(descriptor, undefined, egress.profileId);

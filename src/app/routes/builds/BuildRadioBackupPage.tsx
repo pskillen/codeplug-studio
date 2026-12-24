@@ -41,6 +41,7 @@ import {
   restoreRegionUnavailableReason,
   type RadioBackupSession,
 } from '../../services/radioBackupRestore.ts';
+import { resolveBleWriteRefusal } from '../../services/radioWriteEnvGate.ts';
 import {
   classifyWriteError,
   reportWriteError,
@@ -187,7 +188,12 @@ export default function BuildRadioBackupPage() {
     descriptor != null && descriptorSupportsReadIntoLibrary(descriptor);
   // Restore follows the page's link choice; Vital and Safety stay on the cable.
   const restoreLink: 'serial' | 'ble' = linkChoice.visible ? linkChoice.link : 'serial';
-  const restoreLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
+  const restoreBleRefusal =
+    restoreLink === 'ble'
+      ? resolveBleWriteRefusal(linkChoice.spec, radioEgress.profileId)
+      : undefined;
+  const restoreLinkOk =
+    restoreBleRefusal === undefined && (linkChoice.visible ? linkChoice.linkSupported : serialOk);
   const restoreProdHidden = isRestoreHiddenForProfile(
     descriptor,
     radioEgress.profileId,
@@ -618,9 +624,11 @@ export default function BuildRadioBackupPage() {
               <Text size="sm" mt="sm" c="dimmed">
                 {restoreProdHidden
                   ? RADIO_RESTORE_PROD_DISABLED_MESSAGE
-                  : restoreAvailable
-                    ? 'Restore writes selected restorable regions from this zip. Inspect-only regions are never sent.'
-                    : 'Restore not available for this radio yet. Backup and inspect are available.'}
+                  : restoreBleRefusal !== undefined
+                    ? restoreBleRefusal
+                    : restoreAvailable
+                      ? 'Restore writes selected restorable regions from this zip. Inspect-only regions are never sent.'
+                      : 'Restore not available for this radio yet. Backup and inspect are available.'}
               </Text>
             </FormSection>
             <FormSection title="Archive">

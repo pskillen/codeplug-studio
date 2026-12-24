@@ -5,7 +5,7 @@
 import { UV5RMINI_RADIO_REPORT_ADDRESS } from '@core/radios/baofeng/uv-5r-mini/radioReport.ts';
 
 import type { RadioBackupManifestV1 } from '../../backup/types.ts';
-import { RadioProtocolError } from '../../kit/errors.ts';
+import { adviseRadioError, RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import type { BytePipe, CloneImageRadio, MemoryMap, ProgressFn } from '../../types.ts';
 import { uv17ProBackupMemSpans } from '../uv17pro-family/backupRestoreRoles.ts';
@@ -15,6 +15,7 @@ import {
   type Uv17ProConnectOptions,
   type Uv17ProExtraUploadFrames,
 } from '../uv17pro-family/protocol.ts';
+import { UV5R_MINI_BLE_WRITE_REFUSED_MESSAGE } from './bluetoothWrite.ts';
 import { classifyUv5rMiniFirmware, type Uv5rMiniFirmwareDetection } from './firmwareDetect.ts';
 import { MMZ1_HEADER_ADDR } from './modData/layout.ts';
 import {
@@ -81,6 +82,32 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     return this.backupRestoreProfile;
   }
 
+  /**
+   * Over Bluetooth, refuse unless the radio reads as stock. Run in the open session straight after the read
+   * handshake, before any `W`. Over Bluetooth the radio does not serve the MM9PDY report, so MM9PDY is known by its
+   * zone table only.
+   */
+  async assertBluetoothWriteFirmware(opts: { signal?: AbortSignal } = {}): Promise<void> {
+    if (this.linkKind() !== 'ble') return;
+    const detection = await this.detectFirmware(opts);
+    if (detection.kind !== 'stock') throw bluetoothWriteRefused();
+  }
+
+  /** Backstop for a caller that skipped the app's gates: the MM9PDY profile sends nothing over Bluetooth. */
+  private assertProfileWritesOverLink(): void {
+    if (this.linkKind() === 'ble' && this.getWriteProfile() === 'mm9pdy') {
+      throw bluetoothWriteRefused();
+    }
+  }
+
+  override async upload(
+    image: MemoryMap,
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+  ): Promise<void> {
+    this.assertProfileWritesOverLink();
+    await super.upload(image, opts);
+  }
+
   /** Read both detection frames in the open session straight after download(), before the radio times out. */
   async detectFirmware(opts: { signal?: AbortSignal } = {}): Promise<Uv5rMiniFirmwareDetection> {
     const blocks = await this.readBlocks([MMZ1_HEADER_ADDR, UV5RMINI_RADIO_REPORT_ADDRESS], opts);
@@ -143,6 +170,7 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
     this.setWriteProfile(this.backupRestoreProfile);
     this.restoreRegionIds = opts.regionIds;
     try {
+      this.assertProfileWritesOverLink();
       await super.restoreFromBackup(archive, opts);
     } finally {
       this.restoreRegionIds = [];
@@ -200,6 +228,13 @@ export class Uv5rMiniProtocol extends Uv17ProProtocol {
       frames: regroupUv5rMiniZoneFrames(frames, sector, frameBytes),
     };
   }
+}
+
+function bluetoothWriteRefused(): RadioProtocolError {
+  return adviseRadioError(new RadioProtocolError(UV5R_MINI_BLE_WRITE_REFUSED_MESSAGE), {
+    retry: 'none',
+    sent: 'nothing-sent',
+  });
 }
 
 export function createUv5rMiniProtocol(): CloneImageRadio {

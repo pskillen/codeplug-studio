@@ -2,17 +2,22 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
+import { RADIO_LINK_KEY } from '@integrations/preferences/index.ts';
 import { useRadioWriteDialog } from './useRadioWriteDialog.tsx';
 
 const openMock = vi.fn();
+const flowArgs = vi.hoisted(() => ({ link: undefined as string | undefined }));
 
 vi.mock('../RadioWriteStepper/useRadioWriteFlow.tsx', () => ({
-  useRadioWriteFlow: () => ({
-    view: { open: false, busy: false, step: 'whatToWrite' },
-    actions: {},
-    open: openMock,
-    checkResult: null,
-  }),
+  useRadioWriteFlow: (args: { link?: string }) => {
+    flowArgs.link = args.link;
+    return {
+      view: { open: false, busy: false, step: 'whatToWrite' },
+      actions: {},
+      open: openMock,
+      checkResult: null,
+    };
+  },
 }));
 
 vi.mock('../../../state/useProjects.ts', () => ({
@@ -40,10 +45,13 @@ vi.mock('../../../services/radioIoSession.ts', () => ({
       label: 'D890',
       modelIds: ['AT-D890UV'],
       writeVerify: undefined,
+      bleLinks: [
+        { writeRefused: { profileIds: ['radio-io-uv5r-mini-mm9pdy'], reason: 'Use the cable.' } },
+      ],
     },
   ],
   isRadioSerialSupported: () => true,
-  isRadioBleSupported: () => false,
+  isRadioBleSupported: () => true,
   getRadioSerialUnsupportedMessage: () => 'no serial',
   getRadioBleUnsupportedMessage: () => 'no ble',
 }));
@@ -62,7 +70,11 @@ vi.mock('../../../services/egress/writeShellOptions.ts', () => ({
 }));
 
 vi.mock('../../../services/radioWriteEnvGate.ts', () => ({
-  resolveRadioWriteGate: () => 'enabled',
+  resolveRadioWriteGate: () => 'allowed',
+  resolveBleWriteRefusal: (
+    spec: { writeRefused?: { profileIds: string[]; reason: string } } | undefined,
+    profileId: string,
+  ) => (spec?.writeRefused?.profileIds.includes(profileId) ? spec.writeRefused.reason : undefined),
 }));
 
 vi.mock('../../../state/persistence.ts', () => ({
@@ -101,5 +113,19 @@ describe('useRadioWriteDialog', () => {
       settings: false,
       keps: true,
     });
+  });
+
+  it('a saved Bluetooth choice writes by cable on a target the link never writes', () => {
+    localStorage.setItem(RADIO_LINK_KEY, 'ble');
+    renderHook(() => useRadioWriteDialog({ build, egress }));
+    expect(flowArgs.link).toBe('ble');
+    renderHook(() =>
+      useRadioWriteDialog({
+        build,
+        egress: { ...egress, profileId: 'radio-io-uv5r-mini-mm9pdy' } as EgressPath,
+      }),
+    );
+    expect(flowArgs.link).toBe('serial');
+    localStorage.clear();
   });
 });

@@ -32,6 +32,7 @@ import {
   MMZ1_END,
   type Uv5rMiniZoneTableInput,
 } from './modData/index.ts';
+import { UV5R_MINI_BLE_WRITE_REFUSED_MESSAGE } from './bluetoothWrite.ts';
 import { UV5R_MINI_ZONE_TABLE_STAGE, Uv5rMiniProtocol } from './protocol.ts';
 import {
   assertUv5rMiniWriteAllowed,
@@ -748,10 +749,7 @@ describe('UV-5R Mini MM9PDY Backup and Restore of the zone table', () => {
   });
 });
 
-describe('UV-5R Mini MM9PDY zone table over Bluetooth (0x80 frames)', () => {
-  /** The clone's 0x80 plan: 257 + 1 + 4 frames. */
-  const CLONE_FRAMES_80 = 262;
-
+describe('UV-5R Mini MM9PDY over Bluetooth is not written (D33)', () => {
   async function bleConnected(radio: FakeRadio) {
     const pipe = await openBlePipe(createFakeMiniGatt(radio), FAKE_DEVICE, [UV5R_MINI_FFE0_LINK], {
       interChunkDelayMs: 0,
@@ -762,46 +760,56 @@ describe('UV-5R Mini MM9PDY zone table over Bluetooth (0x80 frames)', () => {
     return { pipe, proto };
   }
 
-  async function bleWriteZones(intent: Uv5rMiniZoneTableInput, radio = new FakeRadio()) {
-    const { pipe, proto } = await bleConnected(radio);
-    proto.setZoneIntent(intent);
-    await proto.upload(createMemoryMap(layout.memTotal), {});
-    return { pipe, proto, radio };
-  }
-
-  it.each([0, 1, 5, 24])(
-    '%i zones: 132-byte W frames, header first after the clone, at most 32, the encoded sector',
-    async (n) => {
-      const intent = zones(n);
-      const { pipe, radio } = await bleWriteZones(intent);
-      await pipe.close();
-      const ws = radio.writes.filter((w) => w[0] === 0x57);
-      expect(ws.every((w) => w.length === 132)).toBe(true);
-      const table = radio.wAddresses().slice(CLONE_FRAMES_80);
-      expect(
-        radio
-          .wAddresses()
-          .slice(0, CLONE_FRAMES_80)
-          .every((a) => a < 0xc000),
-      ).toBe(true);
-      expect(table[0]).toBe(0xc000);
-      expect(table.length).toBeLessThanOrEqual(32);
-      expect(table.every((a) => a % 0x80 === 0 && a >= 0xc000 && a < 0xd000)).toBe(true);
-      expect(radio.sector()).toEqual(encodeUv5rMiniZoneWrite(intent).sector);
-    },
-  );
-
-  it('Check write passes, Zone table included', async () => {
+  it('an MM9PDY Write is refused before any byte', async () => {
     const radio = new FakeRadio();
-    const { pipe, proto } = await bleWriteZones(zones(5), radio);
-    const session = { radio: proto, pipe, descriptor: UV5R_MINI_DESCRIPTOR } as RadioSession;
-    const hooks = UV5R_MINI_DESCRIPTOR.writeVerify!;
-    const captured = hooks.captureAfterUpload(session);
-    const result = await hooks.runVerify(session, captured!, {});
-    expect(result.staging.mismatches).toEqual([]);
-    expect(result.ok).toBe(true);
-    expect(result.regions.find((r) => r.id === 'mm9pdy-zone-table')?.status).toBe('match');
+    const { pipe, proto } = await bleConnected(radio);
+    proto.setZoneIntent(zones(5));
+    await expect(proto.upload(createMemoryMap(layout.memTotal), {})).rejects.toThrow(
+      UV5R_MINI_BLE_WRITE_REFUSED_MESSAGE,
+    );
+    expect(radio.writes).toHaveLength(0);
     await pipe.close();
+  });
+
+  it('an MM9PDY Restore is refused before any byte', async () => {
+    const radio = new FakeRadio();
+    const { pipe, proto } = await bleConnected(radio);
+    proto.setBackupRestoreProfile('mm9pdy');
+    const { manifest, image } = archiveFor(encodeUv5rMiniZoneWrite(zones(3)).sector, {
+      withZones: true,
+    });
+    await expect(
+      proto.restoreFromBackup(
+        { manifest, image },
+        { regionIds: ['mem-0', 'mem-1', 'mem-2', 'zones'] },
+      ),
+    ).rejects.toThrow(UV5R_MINI_BLE_WRITE_REFUSED_MESSAGE);
+    expect(radio.writes).toHaveLength(0);
+    await pipe.close();
+  });
+
+  it('the firmware check refuses a radio with a zone table, reading only', async () => {
+    const radio = new FakeRadio();
+    await writeZones(zones(5), radio);
+    const { pipe, proto } = await bleConnected(radio);
+    await expect(proto.assertBluetoothWriteFirmware()).rejects.toThrow(
+      UV5R_MINI_BLE_WRITE_REFUSED_MESSAGE,
+    );
+    expect(radio.wAddresses()).toEqual([]);
+    await pipe.close();
+  });
+
+  it('the firmware check passes a stock radio', async () => {
+    const { pipe, proto } = await bleConnected(new FakeRadio());
+    await expect(proto.assertBluetoothWriteFirmware()).resolves.toBeUndefined();
+    await pipe.close();
+  });
+
+  it('the firmware check reads nothing on the cable', async () => {
+    const { pipe, proto } = await connected(new Uv5rMiniProtocol(), new FakeRadio());
+    pipe.writes.length = 0;
+    await proto.assertBluetoothWriteFirmware();
+    expect(pipe.writes).toHaveLength(0);
   });
 
   it("a cable Write still sends the encoder's 64-byte frames, byte for byte", async () => {
@@ -814,36 +822,5 @@ describe('UV-5R Mini MM9PDY zone table over Bluetooth (0x80 frames)', () => {
     }));
     expect(ws.every((w) => w.length === 68)).toBe(true);
     expect(sent).toEqual(encodeUv5rMiniZoneWrite(intent).frames);
-  });
-
-  it('interrupted after the header frame: the radio holds no table', async () => {
-    const radio = new FakeRadio();
-    await writeZones(zones(24), radio);
-    const { pipe, proto } = await bleConnected(radio);
-    radio.ackLimit = CLONE_FRAMES_80 + 1;
-    proto.setZoneIntent(zones(3));
-    await expect(proto.upload(createMemoryMap(layout.memTotal), {})).rejects.toThrow();
-    await pipe.close();
-    expect(radio.wAddresses()[CLONE_FRAMES_80]).toBe(0xc000);
-    expect('reject' in decodeUv5rMiniZoneTable(radio.sector())).toBe(true);
-  });
-
-  it('Restore of a backup with zones: header first, the radio ends with the backup sector', async () => {
-    const radio = new FakeRadio();
-    await writeZones(zones(12), radio);
-    const backup = encodeUv5rMiniZoneWrite(zones(3)).sector;
-    const { pipe, proto } = await bleConnected(radio);
-    proto.setBackupRestoreProfile('mm9pdy');
-    const { manifest, image } = archiveFor(backup, { withZones: true });
-    await proto.restoreFromBackup(
-      { manifest, image },
-      { regionIds: ['mem-0', 'mem-1', 'mem-2', 'zones'] },
-    );
-    await pipe.close();
-    const table = radio.wAddresses().slice(CLONE_FRAMES_80);
-    expect(table[0]).toBe(0xc000);
-    expect(table.every((a) => a % 0x80 === 0)).toBe(true);
-    expect(radio.writes.filter((w) => w[0] === 0x57).every((w) => w.length === 132)).toBe(true);
-    expect(radio.sector()).toEqual(backup);
   });
 });
