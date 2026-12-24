@@ -205,7 +205,8 @@ describe('parseRadioFoundryCodeplug', () => {
 
     const dmr = parsed.channels[1];
     expect(dmr?.rxFrequency).toBe(438_500_000);
-    expect(dmr?.power).toBe(13);
+    // Byte 2 is still the lowest of the DM-32UV's five levels.
+    expect(dmr?.power).toBe(1);
     expect(dmr?.forbidTransmit).toBe('forbid');
     expect(dmr?.scanInclusion).toBe('skip');
     expect(dmr?.useLocation).toBe(true);

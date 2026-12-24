@@ -40,7 +40,7 @@ export interface RadioFoundryBoardLimits {
   readonly BANDS_HZ: readonly RadioFoundryBand[];
   /**
    * Power levels the board drives (0 in the byte is the radio default). Boards with fewer than
-   * nine get the byte scale spread over them.
+   * seven get the byte scale spread over them.
    */
   readonly POWER_LEVELS: number;
   /**

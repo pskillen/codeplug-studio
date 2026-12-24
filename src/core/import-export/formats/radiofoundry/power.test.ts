@@ -14,6 +14,19 @@ describe('radioFoundryLevelToByte', () => {
     }
   });
 
+  it('writes one byte per level from seven levels, the top at 9', () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map((level) => radioFoundryLevelToByte(level, 7))).toEqual([
+      3, 4, 5, 6, 7, 8, 9,
+    ]);
+    expect([0, 7].map((level) => radioFoundryLevelToByte(level, 8))).toEqual([2, 9]);
+  });
+
+  it('still spreads six levels', () => {
+    expect([0, 1, 2, 3, 4, 5].map((level) => radioFoundryLevelToByte(level, 6))).toEqual([
+      1, 3, 5, 6, 8, 10,
+    ]);
+  });
+
   it('has vectors for two and three levels', () => {
     expect([0, 1].map((level) => radioFoundryLevelToByte(level, 2))).toEqual([1, 10]);
     expect([0, 1, 2].map((level) => radioFoundryLevelToByte(level, 3))).toEqual([1, 6, 10]);
@@ -29,6 +42,13 @@ describe('radioFoundryByteToLevel', () => {
     const bytes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 200, 255];
     expect(bytes.map((byte) => radioFoundryByteToLevel(byte, 5))).toEqual([
       0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4,
+    ]);
+  });
+
+  it('clamps seven-level bytes below and above the levels', () => {
+    const bytes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 255];
+    expect(bytes.map((byte) => radioFoundryByteToLevel(byte, 7))).toEqual([
+      0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 6,
     ]);
   });
 

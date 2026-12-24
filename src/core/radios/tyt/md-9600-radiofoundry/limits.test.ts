@@ -8,13 +8,15 @@ describe('MD9600_RADIOFOUNDRY_BOARD', () => {
       { minHz: 136_000_000, maxHz: 174_000_000 },
       { minHz: 400_000_000, maxHz: 480_000_000 },
     ]);
-    expect(MD9600_RADIOFOUNDRY_BOARD.POWER_LEVELS).toBe(5);
+    expect(MD9600_RADIOFOUNDRY_BOARD.POWER_LEVELS).toBe(7);
     expect(MD9600_RADIOFOUNDRY_BOARD.POWER_LABELS).toEqual([
-      '250 mW VHF / 100 mW UHF',
       '1 W',
+      '2.5 W',
       '5 W',
+      '10 W',
+      '20 W VHF / 15 W UHF',
       '25 W',
-      '50 W VHF / 45 W UHF',
+      '40 W VHF / 35 W UHF',
     ]);
     expect(MD9600_RADIOFOUNDRY_BOARD.ID_DATABASE_MAX).toBe(520_646);
     expect(MD9600_RADIOFOUNDRY_BOARD.PHYSICAL_CODEPLUG_BASE).toBe(0);

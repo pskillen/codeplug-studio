@@ -34,8 +34,8 @@ export interface RadioFoundryRadioProfile {
   /** Board facts: bands, power steps, ID database, physical base, image end. */
   board: RadioFoundryBoardLimits;
   /**
-   * Nine steps, no watt labels. The encoder maps percent with equal steps
-   * (`radioFoundryPowerByte`), not nearest-ladder lookup. Watts are unmeasured.
+   * One entry per board level, labelled with the firmware's names. The encoder maps percent with
+   * equal steps (`radioFoundryPowerByte`), not nearest-ladder lookup. Watts are nominal.
    */
   powerLadder: readonly PowerLadderEntry[];
 }
@@ -54,7 +54,8 @@ export function radioFoundryPowerLadder(
     );
   }
   return Array.from({ length: powerLevels }, (_, index) => ({
-    percent: index === powerLevels - 1 ? 100 : Math.floor((index * 100) / powerLevels) + 1,
+    // The lowest percent the encoder maps to this level (100 for the top).
+    percent: index === powerLevels - 1 ? 100 : Math.ceil((index * 100) / powerLevels) + 1,
     wire: String(radioFoundryLevelToByte(index, powerLevels)),
     ...(labels ? { approxWatts: labels[index]! } : {}),
   }));

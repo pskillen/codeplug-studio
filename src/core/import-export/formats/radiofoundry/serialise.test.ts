@@ -596,14 +596,6 @@ describe('serialiseRadioFoundryCodeplug', () => {
     ).toThrow(String(LIMITS.DMR_ID_MAX));
   });
 
-  it('maps power percent onto the nine levels', () => {
-    expect(radioFoundryPowerByte(null, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(0);
-    expect(radioFoundryPowerByte(1, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(1);
-    expect(radioFoundryPowerByte(100, DM32UV_RADIOFOUNDRY_BOARD.POWER_LEVELS)).toBe(
-      LIMITS.POWER_LEVELS,
-    );
-  });
-
   it('downloads through the binary export path and refuses a zip', () => {
     const { build, egressPaths } = newRadioBuildWithEgresses('p', 'baofeng-dm32uv-radiofoundry');
     const egress = egressPaths[0]!;
@@ -697,15 +689,15 @@ describe('RadioFoundry codec follows the radio profile', () => {
     );
 
     const powerOffset = channelSlotAddress(1).record + 0x19;
-    expect(high.bytes[powerOffset]).toBe(9);
-    expect(aboveHigh.bytes[powerOffset]).toBe(9);
+    expect(high.bytes[powerOffset]).toBe(10);
+    expect(aboveHigh.bytes[powerOffset]).toBe(10);
     expect(aboveHigh.warnings).toEqual(high.warnings);
   });
 
-  it('keeps the old nine-level bytes for every percent', () => {
+  it('writes one byte per level for nine levels', () => {
     for (let percent = 1; percent <= 100; percent++) {
-      const old = Math.min(8, Math.floor(((percent - 1) * 9) / 100)) + 1;
-      expect(radioFoundryPowerByte(percent, 9)).toBe(old);
+      const expected = Math.min(8, Math.floor(((percent - 1) * 9) / 100)) + 1;
+      expect(radioFoundryPowerByte(percent, 9)).toBe(expected);
     }
   });
 
@@ -927,5 +919,57 @@ describe('DM-1701 RadioFoundry serialise', () => {
       profile,
     );
     expect(parseRadioFoundryCodeplug(topBytes, '', profile).channels[0]?.power).toBe(100);
+  });
+});
+
+/**
+ * Expected bytes worked out from RadioFoundry d138b46b8, not from the encoder: the level counts and
+ * names in boards/<radio>/board.c, and power_to_byte in core/codeplug/codeplug.c (seven levels or
+ * more: level + 1 + (9 - count); fewer: (level * 9 + (count - 1) / 2) / (count - 1) + 1, integer
+ * division). `starts` is the lowest percent of each level under equal shares of 1-100.
+ */
+const SEVEN_LEVELS = { bytes: [3, 4, 5, 6, 7, 8, 9], starts: [1, 16, 30, 44, 59, 73, 87] };
+const FIVE_LEVELS = { bytes: [1, 3, 6, 8, 10], starts: [1, 21, 41, 61, 81] };
+
+describe.each([
+  ['radiofoundry-md9600', SEVEN_LEVELS],
+  ['radiofoundry-rt90', SEVEN_LEVELS],
+  ['radiofoundry-dm32uv', FIVE_LEVELS],
+  ['radiofoundry-dm1701', FIVE_LEVELS],
+  ['radiofoundry-rt84', FIVE_LEVELS],
+  ['radiofoundry-at-d890uv', { bytes: [1, 4, 7, 10], starts: [1, 26, 51, 76] }],
+])('power bytes for %s', (profileId, { bytes, starts }) => {
+  const profile = resolveRadioFoundryProfile(profileId);
+
+  const write = (powers: readonly (number | null)[]) => {
+    const image = serialiseRadioFoundryCodeplugWithProfile(
+      assembled({ channels: powers.map((power, i) => fmChannel(`P${i}`, power)) }),
+      profile,
+    ).bytes;
+    return {
+      image,
+      written: powers.map((_, i) => image[channelSlotAddress(i + 1).record + 0x19]),
+    };
+  };
+
+  it('writes each level on both sides of every percent boundary', () => {
+    const percents = starts.flatMap((start, level) => [start, (starts[level + 1] ?? 101) - 1]);
+    expect(write(percents).written).toEqual(bytes.flatMap((byte) => [byte, byte]));
+  });
+
+  it('writes 0 for no power', () => {
+    expect(write([null]).written).toEqual([0]);
+  });
+
+  it('reads every level back and writes the same byte again', () => {
+    const { image } = write(starts);
+    const read = parseRadioFoundryCodeplug(image, '', profile).channels.map((c) => c.power);
+    expect(read).toEqual([...starts.slice(0, -1), 100]);
+    expect(write(read).written).toEqual(bytes);
+  });
+
+  it('shows a ladder percent that selects its own level', () => {
+    expect(profile.powerLadder.map((entry) => entry.wire)).toEqual(bytes.map(String));
+    expect(write(profile.powerLadder.map((entry) => entry.percent)).written).toEqual(bytes);
   });
 });
