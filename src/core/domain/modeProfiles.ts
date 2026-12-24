@@ -547,8 +547,11 @@ export function validateModeProfiles(
       if (code != null && (!Number.isInteger(code) || code < 0 || code > DPMR_CHANNEL_CODE_MAX)) {
         errors.push(`dPMR channel code must be 0–${DPMR_CHANNEL_CODE_MAX}`);
       }
+      // Only the fields the addressing puts on screen are checked: a hidden one can't block Save.
+      const configured = profile.addressing === 'configured';
       const common = profile.commonId;
       if (
+        !configured &&
         common != null &&
         !(
           Number.isInteger(common) &&
@@ -558,10 +561,10 @@ export function validateModeProfiles(
       ) {
         errors.push('dPMR Common ID must be 1–254, or 255 for all call');
       }
-      if (profile.calledId != null && !isDpmrDialedNumber(profile.calledId)) {
+      if (configured && profile.calledId != null && !isDpmrDialedNumber(profile.calledId)) {
         errors.push(DPMR_DIALED_ERROR);
       }
-      if (profile.ownId != null && !isDpmrOwnNumber(profile.ownId)) {
+      if (configured && profile.ownId != null && !isDpmrOwnNumber(profile.ownId)) {
         errors.push(DPMR_OWN_NUMBER_ERROR);
       }
     }

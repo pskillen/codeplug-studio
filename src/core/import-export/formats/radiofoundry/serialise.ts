@@ -622,21 +622,25 @@ function dpmrParameterBlock(
       ? dpmrBlockAddress(profile.calledId)
       : null;
   if (calledAddress == null) {
-    pushGeneralWarning(
-      warnings,
-      `Channel "${label}" called ID "${profile.calledId}" is not a dPMR number, so the channel calls every station.`,
-    );
+    // An Initial channel doesn't use the two IDs, so a bad one is nothing to warn about.
+    if (configured) {
+      pushGeneralWarning(
+        warnings,
+        `Channel "${label}" called ID "${profile.calledId}" is not a dPMR number, so the channel calls every station.`,
+      );
+    }
     calledAddress = 0;
   }
   let ownAddress = 0;
   if (profile.ownId != null) {
     const address = isDpmrOwnNumber(profile.ownId) ? dpmrBlockAddress(profile.ownId) : null;
-    if (address == null) {
+    if (address != null) ownAddress = address;
+    else if (configured) {
       pushGeneralWarning(
         warnings,
         `Channel "${label}" own ID "${profile.ownId}" is not a dPMR own ID, so it uses the radio-wide one.`,
       );
-    } else ownAddress = address;
+    }
   }
   return encodeDpmrChannelBlock({
     addressing: configured ? 'configured' : 'initial',

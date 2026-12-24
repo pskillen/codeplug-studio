@@ -798,10 +798,18 @@ describe('dPMR profile', () => {
     [{ channelCode: -1 }, 'dPMR channel code must be 0–63'],
     [{ commonId: 0 }, 'dPMR Common ID must be 1–254, or 255 for all call'],
     [{ commonId: 256 }, 'dPMR Common ID must be 1–254, or 255 for all call'],
-    [{ calledId: '12345' }, expect.stringContaining('seven characters')],
-    [{ ownId: '123456*' }, expect.stringContaining('own ID')],
-    [{ ownId: '0000000' }, expect.stringContaining('own ID')],
+    [{ addressing: 'configured', calledId: '12345' }, expect.stringContaining('seven characters')],
+    [{ addressing: 'configured', ownId: '123456*' }, expect.stringContaining('own ID')],
+    [{ addressing: 'configured', ownId: '0000000' }, expect.stringContaining('own ID')],
   ])('refuses %j', (patch, message) => {
     expect(validateModeProfiles([{ ...base, ...patch }] as never)).toEqual([message]);
+  });
+
+  it.each([
+    { addressing: 'initial', calledId: '12345', ownId: '0000000' },
+    { addressing: null, calledId: '0000000', ownId: '123456*' },
+    { addressing: 'configured', commonId: 300 },
+  ])('ignores a field the addressing hides: %j', (patch) => {
+    expect(validateModeProfiles([{ ...base, ...patch }] as never)).toEqual([]);
   });
 });

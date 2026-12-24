@@ -172,6 +172,19 @@ describe('RadioFoundry dPMR export', () => {
     expect(lines.some((line) => line.includes('own ID "123456*"'))).toBe(true);
   });
 
+  it('does not warn about the two IDs of an Initial channel', () => {
+    const image = serialiseRadioFoundryCodeplug(
+      assembled({
+        channels: [
+          channel('Initial', [
+            dpmrProfile({ addressing: 'initial', calledId: '0000000', ownId: 'abc' }),
+          ]),
+        ],
+      }),
+    );
+    expect(messages(image).filter((line) => line.includes('ID'))).toEqual([]);
+  });
+
   it('warns for a stored 0000000, which the radio reads as every station', () => {
     const image = serialiseRadioFoundryCodeplug(
       assembled({
