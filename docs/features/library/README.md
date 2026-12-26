@@ -68,16 +68,16 @@ Above High uses the extra level on radios that offer one. Other radios use their
 
 `/library` redirects to `/library/channels`. Each entity kind has a dedicated list page; section nav order matches `routes/library/nav.ts`:
 
-| List route                   | UI                                                                                                                                                        | Map |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| `/library/channels`          | Compact phone rows, detailed table or grouped cards with coloured mode pills. The desktop split can be resized or switched to List or Map.                | Yes |
-| `/library/channels/defaults` | Library-wide channel behavioural defaults (TX deny, TX permit, talker alias, analog squelch) — nested under Channels in section nav                       | No  |
-| `/library/zones`             | v2 `DataTable` — `reorderMode` grip + `Zone.order`; Sort zones…; members, comment; split map via `ListMapLayout`                                          | Yes |
-| `/library/talk-groups`       | v2 `DataTable` — mode, ID, Abbrev, channels/RX lists using, comment, `RowActionIcon` delete                                                               | No  |
-| `/library/contacts`          | Collapsible digital and analog lists. Digital contacts have a compact phone view, **Table & sorting**, a virtualised table and Delete all below the list. | No  |
-| `/library/rx-group-lists`    | v2 `DataTable` — members, channels using, row delete                                                                                                      | No  |
-| `/library/scan-lists`        | v2 `DataTable` — members, channels-using ref count, row delete                                                                                            | No  |
-| `/library/digital-ids`       | Your own DMR, NXDN and P25 IDs and M17 and YSF callsigns, grouped by protocol — Default badge, Set as default, channels using, row delete; notice when a protocol has no default    | No  |
+| List route                   | UI                                                                                                                                                                               | Map |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| `/library/channels`          | Compact phone rows, detailed table or grouped cards with coloured mode pills. The desktop split can be resized or switched to List or Map.                                       | Yes |
+| `/library/channels/defaults` | Library-wide channel behavioural defaults (TX deny, TX permit, talker alias, analog squelch) — nested under Channels in section nav                                              | No  |
+| `/library/zones`             | v2 `DataTable` — `reorderMode` grip + `Zone.order`; Sort zones…; members, comment; split map via `ListMapLayout`                                                                 | Yes |
+| `/library/talk-groups`       | v2 `DataTable` — mode, ID, Abbrev, channels/RX lists using, comment, `RowActionIcon` delete                                                                                      | No  |
+| `/library/contacts`          | Collapsible digital and analog lists. Digital contacts have a compact phone view, **Table & sorting**, a virtualised table and Delete all below the list.                        | No  |
+| `/library/rx-group-lists`    | v2 `DataTable` — members, channels using, row delete                                                                                                                             | No  |
+| `/library/scan-lists`        | v2 `DataTable` — members, channels-using ref count, row delete                                                                                                                   | No  |
+| `/library/digital-ids`       | Your own DMR, NXDN and P25 IDs and M17 and YSF callsigns, grouped by protocol — Default badge, Set as default, channels using, row delete; notice when a protocol has no default | No  |
 
 Shared L1 chrome: `LibraryInventoryHeader`, optional `FilterPopover` (channels — tabbed flyout on desktop, edge-to-edge on mobile, `≤48em`), `ListMapLayout` (map+list: sticky map on desktop, list | map swipe panes with filters and actions in a bottom controls sheet on mobile). List tables use `components/v2/DataTable` — see [design-system-v2](../design-system-v2/README.md).
 

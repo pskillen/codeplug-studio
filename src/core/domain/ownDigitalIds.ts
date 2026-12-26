@@ -130,7 +130,9 @@ export function validateOwnDigitalId(
         other.protocol === protocol &&
         normalizeOwnCallsign(protocol, other.callsign) === callsign,
     );
-    return duplicate ? [`${ownDigitalIdProtocolLabel(protocol)} callsign ${callsign} is already in Digital IDs`] : [];
+    return duplicate
+      ? [`${ownDigitalIdProtocolLabel(protocol)} callsign ${callsign} is already in Digital IDs`]
+      : [];
   }
   const rangeError = ownDigitalIdRangeError(row.protocol, row.number);
   if (rangeError) errors.push(rangeError);

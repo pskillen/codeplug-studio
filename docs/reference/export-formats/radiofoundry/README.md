@@ -147,14 +147,14 @@ A called or own number in the library is a seven-character dialed number: three 
 
 YSF (System Fusion, C4FM) follows RadioFoundry's `docs/spec/ysf-codeplug.md` (commit `9fe59ad11`). Each YSF mode profile produces one channel record.
 
-| Where | What |
-| --- | --- |
-| Base record | Receive-only DMR stand-in at 12.5 kHz with the channel's name, frequencies and power. The contact, per-channel ID and RX list are 0: the radio does not read them for YSF. |
-| Tag `0x0400 + channel − 1` | Kind 103 (`0x67`), no system, the name check, and flag bit 0 for transmit allowed, followed by the three-byte block. Studio always writes all three bytes. |
-| Block byte 0 | TX DG-ID, 0–99. Unset writes 0. |
-| Block byte 1 | RX DG-ID, 0–99. 0 hears every DG-ID; any other number hears only that one. Unset writes 0. |
-| Block byte 2 | Bit 0: PTT sends VW (voice wide). Clear is DN (digital narrow). The other bits are 0. |
-| Radio-wide record `0x0A67` | The default YSF Digital ID: up to 10 characters `0`–`9`, `A`–`Z`, `-` and `/`, `0x00` padded to 10 bytes. |
+| Where                      | What                                                                                                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base record                | Receive-only DMR stand-in at 12.5 kHz with the channel's name, frequencies and power. The contact, per-channel ID and RX list are 0: the radio does not read them for YSF. |
+| Tag `0x0400 + channel − 1` | Kind 103 (`0x67`), no system, the name check, and flag bit 0 for transmit allowed, followed by the three-byte block. Studio always writes all three bytes.                 |
+| Block byte 0               | TX DG-ID, 0–99. Unset writes 0.                                                                                                                                            |
+| Block byte 1               | RX DG-ID, 0–99. 0 hears every DG-ID; any other number hears only that one. Unset writes 0.                                                                                 |
+| Block byte 2               | Bit 0: PTT sends VW (voice wide). Clear is DN (digital narrow). The other bits are 0.                                                                                      |
+| Radio-wide record `0x0A67` | The default YSF Digital ID: up to 10 characters `0`–`9`, `A`–`Z`, `-` and `/`, `0x00` padded to 10 bytes.                                                                  |
 
 - **Callsign.** The radio takes its YSF callsign from `0x0A67` and nowhere else, and refuses to transmit YSF without one. Studio therefore warns when a YSF channel is written and the project has no default YSF Digital ID. It never fills the record from another mode's ID. A cable write then keeps the radio's own record; with a default set it replaces the first 10 bytes and keeps any after them.
 - **Out of range.** A DG-ID outside 0–99 is written as 0, with a warning naming the channel.

@@ -18,6 +18,7 @@ import {
   RADIOFOUNDRY_NXDN_PARKED_NOTE,
   RADIOFOUNDRY_P25_PARKED_NOTE,
   RADIOFOUNDRY_DPMR_PARKED_NOTE,
+  RADIOFOUNDRY_YSF_PARKED_NOTE,
   radioFoundryWritePreflight,
 } from './writePreflight.ts';
 import { radioFoundryM17ContactsLeftOutNote } from './writeSource.ts';
@@ -333,6 +334,34 @@ describe('RadioFoundry write pre-flight', () => {
       finding.kind === 'general' ? [finding.message] : [],
     );
     expect(notes.includes(RADIOFOUNDRY_DPMR_PARKED_NOTE)).toBe(parked);
+    expect((result.findings ?? []).every((finding) => finding.severity === 'info')).toBe(true);
+  });
+
+  it.each([
+    ['features=NXDN,YSF', 'runs', false],
+    ['features=NXDN', 'not in this build', true],
+  ])('YSF token %s is %s', async (features, value, parked) => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.infoFlags = 0x02;
+    pipe.versionText = `proto=1\nboard=DM-32UV\n${features}\n`;
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    const session = createRadioSession({
+      descriptor: DM32_RADIOFOUNDRY_DESCRIPTOR,
+      pipe,
+      radio: proto,
+    });
+    const result = await radioFoundryWritePreflight(session, { includesYsf: true });
+    expect(result.refusal).toBeUndefined();
+    expect(result.rows.find((row) => row.label === 'YSF')).toEqual({
+      label: 'YSF',
+      value,
+      status: parked ? 'warn' : 'ok',
+    });
+    const notes = (result.findings ?? []).flatMap((finding) =>
+      finding.kind === 'general' ? [finding.message] : [],
+    );
+    expect(notes.includes(RADIOFOUNDRY_YSF_PARKED_NOTE)).toBe(parked);
     expect((result.findings ?? []).every((finding) => finding.severity === 'info')).toBe(true);
   });
 });

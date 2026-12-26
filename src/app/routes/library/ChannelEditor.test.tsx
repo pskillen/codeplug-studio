@@ -509,7 +509,7 @@ describe('ChannelEditor (saved channel)', () => {
     expect(ysfItem).toBeTruthy();
     fireEvent.click(ysfItem!);
     const ysfSection = document.getElementById('mode-ysf') as HTMLElement;
-    expect(within(ysfSection).getByLabelText('DG-ID')).toBeTruthy();
+    expect(within(ysfSection).getByLabelText('TX DG-ID')).toBeTruthy();
   });
 
   it('passes main mode to the first remaining profile when the main mode is removed', async () => {

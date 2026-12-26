@@ -448,9 +448,15 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     primary && supported.includes(primary)
       ? primary
       : order.find((mode) => supported.includes(mode))!;
-  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN', p25: 'P25', dpmr: 'dPMR', ysf: 'YSF' }[
-    kept
-  ];
+  const keptLabel = {
+    dmr: 'DMR',
+    fm: 'FM',
+    m17: 'M17',
+    nxdn: 'NXDN',
+    p25: 'P25',
+    dpmr: 'dPMR',
+    ysf: 'YSF',
+  }[kept];
   pushGeneralInfoWarning(warnings, `Channel "${label}" has more than one mode; kept ${keptLabel}.`);
   return kept;
 }
@@ -512,7 +518,9 @@ function writeChannelRecord(
   record[0x26] = 0;
   record[0x27] = 0x00;
   record[0x28] =
-    mode === 'm17' || mode === 'nxdn' || mode === 'p25' || mode === 'dpmr' || mode === 'ysf' ? 0x00 : 0x16;
+    mode === 'm17' || mode === 'nxdn' || mode === 'p25' || mode === 'dpmr' || mode === 'ysf'
+      ? 0x00
+      : 0x16;
   record[0x29] = 0x00;
   record[0x33] = 0;
   record[0x37] = 0;

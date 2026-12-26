@@ -43,7 +43,7 @@ A channel's modes show as one chip each: the mode label on its colour, then a on
 | DMR    | Colour code, timeslot, talk group (`TG`) or private contact (`PC`)                              | `CC1 TS2 TG2351`       |
 | NXDN   | RAN (`RAN1/2` when RX and TX differ), `NXDN96`, talk group or contact                           | `RAN1 TG65000`         |
 | D-STAR | UR call, then RPT1                                                                              | `→ CQCQCQ via GB7XX B` |
-| YSF    | TX DG-ID, `RX DG` when set and different, `VW` when PTT sends it | `DG12 RX DG34 VW` |
+| YSF    | TX DG-ID, `RX DG` when set and different, `VW` when PTT sends it                                | `DG12 RX DG34 VW`      |
 | M17    | CAN and destination, with `ALL` for broadcast                                                   | `CAN 3 → ECHO`         |
 | Tetra  | MCC-MNC, then talk group (or GSSI)                                                              | `234-1 TG9`            |
 

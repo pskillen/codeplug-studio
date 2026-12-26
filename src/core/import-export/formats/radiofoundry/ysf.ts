@@ -51,7 +51,10 @@ export function decodeYsfCallsignRecord(bytes: Uint8Array | null | undefined): s
   if (!bytes) return null;
   const field = bytes.subarray(0, CALLSIGN_BYTES);
   const end = field.indexOf(0);
-  const text = String.fromCharCode(...(end < 0 ? field : field.subarray(0, end))).replace(/ +$/, '');
+  const text = String.fromCharCode(...(end < 0 ? field : field.subarray(0, end))).replace(
+    / +$/,
+    '',
+  );
   return /^[A-Z0-9/-]{1,10}$/.test(text) ? text : null;
 }
 

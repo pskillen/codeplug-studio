@@ -16,8 +16,8 @@ A firmware build without P25 parks conventional P25 channels. They tune, stay si
 
 Inclusive MHz bands used when filtering build lists and export. See [channel-eligibility.md](../../../../features/builds/channel-eligibility.md).
 
-| Band (MHz) | Modes                         | TX  |
-| ---------- | ----------------------------- | --- |
+| Band (MHz) | Modes                              | TX  |
+| ---------- | ---------------------------------- | --- |
 | 136–174    | FM, DMR, M17, NXDN, P25, dPMR, YSF | Yes |
 | 400–480    | FM, DMR, M17, NXDN, P25, dPMR, YSF | Yes |
 

@@ -187,11 +187,15 @@ export function OwnDigitalIdEditor({
                 <TextInput
                   variant="plain"
                   value={value}
-                  onChange={(e) => (callsignProtocol ? setCallsign : setNumber)(e.currentTarget.value)}
+                  onChange={(e) =>
+                    (callsignProtocol ? setCallsign : setNumber)(e.currentTarget.value)
+                  }
                   onBlur={
                     callsignProtocol
                       ? () =>
-                          setCallsign((draft) => normalizeOwnCallsign(callsignProtocol, draft) ?? draft)
+                          setCallsign(
+                            (draft) => normalizeOwnCallsign(callsignProtocol, draft) ?? draft,
+                          )
                       : undefined
                   }
                   mono
