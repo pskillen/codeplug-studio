@@ -322,6 +322,8 @@ export interface RadioDescriptor {
       includesP25?: boolean;
       /** This write includes a channel with a dPMR mode profile. */
       includesDpmr?: boolean;
+      /** This write includes a channel with a YSF mode profile. */
+      includesYsf?: boolean;
       /** M17 contacts this write would store. */
       m17ContactCount?: number;
     },

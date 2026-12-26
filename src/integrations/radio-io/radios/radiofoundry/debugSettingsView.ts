@@ -94,7 +94,7 @@ export function radioFoundrySettingsView(archive: SettingsArchive): SettingsView
     status: { kind: 'ok' },
     summary: `Settings area version ${area.version} · ${area.entries.length} entries`,
     intro:
-      'Entries as stored. M17 channel tags and the M17 callsign are named; other keys stay numbered. Secret and traffic-key values are masked.',
+      'Entries as stored. M17 and YSF channel tags and callsigns are named; other keys stay numbered. Secret and traffic-key values are masked.',
     groups: [{ id: 'entries', label: 'Settings area entries', rows }],
   };
 }
