@@ -75,9 +75,17 @@ export interface ChannelModeProfileDstar {
   rpt2Call: string;
 }
 
+/** YSF PTT voice: DN sends voice with data, VW sends wide-band voice only. */
+export type YsfVoiceMode = 'dn' | 'vw';
+
 export interface ChannelModeProfileYsf {
   mode: 'ysf';
+  /** The DG-ID this channel sends, 0–99. `null` = not set (0). */
   dgId: number | null;
+  /** The DG-ID it hears, 0–99. 0, `null` or absent = every DG-ID. */
+  rxDgId?: number | null;
+  /** PTT voice. `null` or absent = DN. */
+  voiceMode?: YsfVoiceMode | null;
   wiresDtmfId: string;
 }
 
@@ -223,7 +231,9 @@ export interface TalkGroup extends PersistableRow {
 
 /** The protocols that have an operator-owned ID: what the radio sends. */
 export type NumericOwnDigitalIdProtocol = 'dmr' | 'nxdn' | 'p25';
-export type OwnDigitalIdProtocol = NumericOwnDigitalIdProtocol | 'm17';
+/** Protocols where the operator is a callsign, not a number. */
+export type CallsignOwnDigitalIdProtocol = 'm17' | 'ysf';
+export type OwnDigitalIdProtocol = NumericOwnDigitalIdProtocol | CallsignOwnDigitalIdProtocol;
 
 /**
  * One of the operator's own IDs (what the radio sends), as opposed to a contact or talk group
@@ -242,12 +252,12 @@ export interface NumericOwnDigitalId extends OwnDigitalIdBase {
   number: number;
 }
 
-export interface M17OwnDigitalId extends OwnDigitalIdBase {
-  protocol: 'm17';
+export interface CallsignOwnDigitalId extends OwnDigitalIdBase {
+  protocol: CallsignOwnDigitalIdProtocol;
   callsign: string;
 }
 
-export type OwnDigitalId = NumericOwnDigitalId | M17OwnDigitalId;
+export type OwnDigitalId = NumericOwnDigitalId | CallsignOwnDigitalId;
 
 export interface DigitalContact extends PersistableRow {
   /**

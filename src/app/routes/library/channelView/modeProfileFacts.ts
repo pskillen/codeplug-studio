@@ -33,7 +33,7 @@ function push(
 function ownIdName(library: Library, id: string | null): string | null {
   if (!id) return null;
   const row = library.ownDigitalIds.find((r) => r.id === id);
-  if (!row || row.protocol === 'm17') return null;
+  if (!row || !('number' in row)) return null;
   return row.name.trim() ? `${row.name} (${row.number})` : String(row.number);
 }
 
@@ -93,7 +93,15 @@ export function modeProfileFacts(profile: ChannelModeProfile, library: Library):
       push(facts, 'rpt2', 'RPT2', profile.rpt2Call, true);
       break;
     case 'ysf':
-      push(facts, 'dgId', 'DG-ID', profile.dgId, true);
+      push(facts, 'dgId', 'TX DG-ID', profile.dgId, true);
+      push(
+        facts,
+        'rxDgId',
+        'RX DG-ID',
+        profile.rxDgId === 0 ? 'Every DG-ID' : profile.rxDgId,
+        profile.rxDgId !== 0,
+      );
+      push(facts, 'voice', 'PTT voice', profile.voiceMode?.toUpperCase());
       push(facts, 'wiresId', 'WIRES-X ID', profile.wiresDtmfId, true);
       break;
     case 'nxdn':

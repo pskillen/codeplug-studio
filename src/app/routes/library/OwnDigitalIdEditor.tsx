@@ -7,10 +7,11 @@ import type {
   OwnDigitalIdProtocol,
 } from '@core/models/library.ts';
 import { newOwnDigitalId } from '@core/domain/factories.ts';
-import { normalizeM17Callsign } from '@core/domain/m17Address.ts';
 import {
   OWN_DIGITAL_ID_PROTOCOLS,
   OWN_ID_RANGE,
+  isCallsignOwnIdProtocol,
+  normalizeOwnCallsign,
   ownDigitalIdLabel,
   p25UnitIdHint,
   ownDigitalIdProtocolLabel,
@@ -61,9 +62,9 @@ export function OwnDigitalIdEditor({
   const [name, setName] = useState(base.name);
   const [protocol, setProtocol] = useState<OwnDigitalIdProtocol>(base.protocol);
   const [number, setNumber] = useState(
-    base.protocol !== 'm17' && base.number > 0 ? String(base.number) : '',
+    'number' in base && base.number > 0 ? String(base.number) : '',
   );
-  const [callsign, setCallsign] = useState(base.protocol === 'm17' ? base.callsign : '');
+  const [callsign, setCallsign] = useState('callsign' in base ? base.callsign : '');
   const [saveAttempted, setSaveAttempted] = useState(false);
   const { save, saving, error } = useEntitySave('digital-ids');
   const { library } = useLibrary();
@@ -80,7 +81,7 @@ export function OwnDigitalIdEditor({
   function buildRow(): OwnDigitalId {
     const { id, revision, updatedAt, isDefault } = base;
     const shared = { id, projectId, revision, updatedAt, isDefault, name: name.trim() };
-    return protocol === 'm17'
+    return isCallsignOwnIdProtocol(protocol)
       ? { ...shared, protocol, callsign }
       : { ...shared, protocol, number: parseOptionalInt(number) ?? 0 };
   }
@@ -89,19 +90,16 @@ export function OwnDigitalIdEditor({
     useEntityEditorUnsavedGuard(buildRow);
 
   const errors = validateOwnDigitalId(buildRow(), library.ownDigitalIds);
-  const isM17 = protocol === 'm17';
-  const value = isM17 ? callsign : number;
-  const fieldLabel = isM17 ? 'M17 callsign' : `${ownDigitalIdProtocolLabel(protocol)} ID`;
+  const callsignProtocol = isCallsignOwnIdProtocol(protocol) ? protocol : null;
+  const protocolLabel = ownDigitalIdProtocolLabel(protocol);
+  const value = callsignProtocol ? callsign : number;
+  const fieldLabel = `${protocolLabel} ${callsignProtocol ? 'callsign' : 'ID'}`;
   const errorShown = value.trim() === '' && !saveAttempted ? undefined : errors[0];
   const nameMissing = !entity && name.trim() === '' && saveAttempted;
   const isDefault = entity?.protocol === protocol && entity.isDefault;
-  const defaultHint = isM17
-    ? isDefault
-      ? 'This is your default M17 callsign. It applies radio-wide.'
-      : 'The first M17 callsign you add becomes the default. Use Set as default on the list to change it.'
-    : isDefault
-      ? `This is your default ${fieldLabel}. Channels set to Default send it.`
-      : `The first ${fieldLabel} you add becomes the default. Use Set as default on the list to change it.`;
+  const defaultHint = isDefault
+    ? `This is your default ${fieldLabel}. ${callsignProtocol ? 'It applies radio-wide.' : 'Channels set to Default send it.'}`
+    : `The first ${fieldLabel} you add becomes the default. Use Set as default on the list to change it.`;
 
   function handleSave() {
     if (errors.length > 0 || (!entity && name.trim() === '')) {
@@ -143,7 +141,7 @@ export function OwnDigitalIdEditor({
                 label="Name"
                 error={nameMissing ? 'Give this ID a name' : undefined}
                 hint={
-                  isM17
+                  callsignProtocol
                     ? 'Shown in Digital IDs.'
                     : "Shown in the channel's ID list, and on the radio where it has a name field."
                 }
@@ -176,8 +174,8 @@ export function OwnDigitalIdEditor({
                 mono
                 error={errorShown}
                 hint={
-                  isM17
-                    ? OWN_ID_FIELD_HINTS.m17
+                  callsignProtocol
+                    ? OWN_ID_FIELD_HINTS[callsignProtocol]
                     : [
                         numberHint(protocol),
                         protocol === 'p25' ? p25UnitIdHint(parseOptionalInt(number) ?? 0) : null,
@@ -189,10 +187,11 @@ export function OwnDigitalIdEditor({
                 <TextInput
                   variant="plain"
                   value={value}
-                  onChange={(e) => (isM17 ? setCallsign : setNumber)(e.currentTarget.value)}
+                  onChange={(e) => (callsignProtocol ? setCallsign : setNumber)(e.currentTarget.value)}
                   onBlur={
-                    isM17
-                      ? () => setCallsign((draft) => normalizeM17Callsign(draft) ?? draft)
+                    callsignProtocol
+                      ? () =>
+                          setCallsign((draft) => normalizeOwnCallsign(callsignProtocol, draft) ?? draft)
                       : undefined
                   }
                   mono

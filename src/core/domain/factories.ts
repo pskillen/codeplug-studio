@@ -13,7 +13,8 @@ import type {
   DigitalContact,
   Library,
   OwnDigitalId,
-  M17OwnDigitalId,
+  CallsignOwnDigitalId,
+  CallsignOwnDigitalIdProtocol,
   NumericOwnDigitalId,
   NumericOwnDigitalIdProtocol,
   RxGroupList,
@@ -363,15 +364,15 @@ export function newOwnDigitalId(
 ): NumericOwnDigitalId;
 export function newOwnDigitalId(
   projectId: string,
-  protocol: 'm17',
+  protocol: CallsignOwnDigitalIdProtocol,
   name?: string,
   callsign?: string,
-): M17OwnDigitalId;
+): CallsignOwnDigitalId;
 export function newOwnDigitalId(
   projectId: string,
   ...args:
     | [protocol?: NumericOwnDigitalIdProtocol, name?: string, number?: number]
-    | [protocol: 'm17', name?: string, callsign?: string]
+    | [protocol: CallsignOwnDigitalIdProtocol, name?: string, callsign?: string]
 ): OwnDigitalId {
   const base = {
     id: newId(),
@@ -381,7 +382,8 @@ export function newOwnDigitalId(
     name: args[1] ?? '',
     isDefault: false,
   };
-  if (args[0] === 'm17') return { ...base, protocol: args[0], callsign: args[2] ?? '' };
+  if (args[0] === 'm17' || args[0] === 'ysf')
+    return { ...base, protocol: args[0], callsign: args[2] ?? '' };
   return { ...base, protocol: args[0] ?? 'dmr', number: args[2] ?? 0 };
 }
 

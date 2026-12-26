@@ -15,6 +15,7 @@ export const OWN_ID_FIELD_HINTS: Record<OwnDigitalIdProtocol, string> = {
   nxdn: 'The ID this channel sends. Default uses your default NXDN ID. Radios with one NXDN ID always send the default.',
   p25: 'The ID this channel sends. Default uses your default P25 ID.',
   m17: 'The default M17 callsign applies radio-wide.',
+  ysf: 'The default YSF callsign applies radio-wide. Some radios do not transmit YSF without one.',
 };
 
 /**
