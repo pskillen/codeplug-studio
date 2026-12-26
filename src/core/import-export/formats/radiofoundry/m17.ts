@@ -9,6 +9,7 @@ import {
   CHANNEL_TAG_KEY_LAST,
   RADIOFOUNDRY_KIND_M17,
 } from './channelTags.ts';
+import { describeYsfSettingsEntry } from './ysf.ts';
 
 /** Kind 6 radio-wide record (m17-codeplug.md §1). */
 export const M17_RADIO_WIDE_KEY = 0x0a06;
@@ -177,7 +178,7 @@ export function m17CallsignFromRadioName(radioName: string): string | null {
 }
 
 /**
- * Settings-tab label for a kind-6 channel tag or the radio-wide callsign.
+ * Settings-tab label for an M17 or YSF channel tag or radio-wide callsign.
  * Null for every other key, so the row keeps its numbered label.
  */
 export function describeRadioFoundrySettingsEntry(key: number, value: Uint8Array): string | null {
@@ -185,6 +186,8 @@ export function describeRadioFoundrySettingsEntry(key: number, value: Uint8Array
     const callsign = decodeM17CallsignRecord(value);
     return callsign ? `M17 callsign: ${callsign}` : 'M17 callsign';
   }
+  const ysf = describeYsfSettingsEntry(key, value);
+  if (ysf) return ysf;
   if (
     key < CHANNEL_TAG_KEY_FIRST ||
     key > CHANNEL_TAG_KEY_LAST ||

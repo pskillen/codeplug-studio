@@ -19,6 +19,7 @@ import type {
   ChannelModeProfileM17,
   ChannelModeProfileNxdn,
   ChannelModeProfileDpmr,
+  ChannelModeProfileYsf,
   ChannelModeProfileP25,
   NumericOwnDigitalId,
   OwnDigitalId,
@@ -70,6 +71,13 @@ import {
   isDpmrChannelCode,
   isDpmrCommonId,
 } from './dpmr.ts';
+import {
+  RADIOFOUNDRY_KIND_YSF,
+  YSF_RADIO_WIDE_KEY,
+  encodeYsfCallsignRecord,
+  encodeYsfChannelBlock,
+} from './ysf.ts';
+import { isYsfDgId } from '@core/domain/ysfAddress.ts';
 import { isDpmrOwnNumber, isDpmrDialedNumber } from '@core/domain/dpmrAddress.ts';
 import {
   P25_RADIO_WIDE_KEY,
@@ -153,11 +161,14 @@ export interface RadioFoundryModeSettingsIntent {
   nxdnUnitIdRecord?: Uint8Array;
   /** 4-byte 0x0A02, the P25 unit ID. Absent leaves the radio's record. */
   p25UnitIdRecord?: Uint8Array;
+  /** 10-byte 0x0A67, the YSF callsign. Absent leaves the radio's record. */
+  ysfCallsignRecord?: Uint8Array;
   /** Which kinds have a tag: file-export notes differ. */
   hasM17: boolean;
   hasNxdn: boolean;
   hasP25: boolean;
   hasDpmr?: boolean;
+  hasYsf?: boolean;
 }
 
 export interface RadioFoundryImage {
@@ -176,7 +187,7 @@ export interface RadioFoundryImage {
   m17ContactCount: number;
 }
 
-type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn' | 'p25' | 'dpmr';
+type KeptMode = 'fm' | 'dmr' | 'm17' | 'nxdn' | 'p25' | 'dpmr' | 'ysf';
 
 function asKeptMode(mode: string): KeptMode | null {
   if (
@@ -185,7 +196,8 @@ function asKeptMode(mode: string): KeptMode | null {
     mode === 'm17' ||
     mode === 'nxdn' ||
     mode === 'p25' ||
-    mode === 'dpmr'
+    mode === 'dpmr' ||
+    mode === 'ysf'
   )
     return mode;
   return null;
@@ -429,14 +441,14 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     );
   }
   if (supported.length === 1) return supported[0]!;
-  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN, P25, dPMR.
+  // The channel's main mode when the radio stores it, else the first of DMR, FM, M17, NXDN, P25, dPMR, YSF.
   const primary = channel.primaryMode ? asKeptMode(channel.primaryMode) : null;
-  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn', 'p25', 'dpmr'];
+  const order: KeptMode[] = ['dmr', 'fm', 'm17', 'nxdn', 'p25', 'dpmr', 'ysf'];
   const kept =
     primary && supported.includes(primary)
       ? primary
       : order.find((mode) => supported.includes(mode))!;
-  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN', p25: 'P25', dpmr: 'dPMR' }[
+  const keptLabel = { dmr: 'DMR', fm: 'FM', m17: 'M17', nxdn: 'NXDN', p25: 'P25', dpmr: 'dPMR', ysf: 'YSF' }[
     kept
   ];
   pushGeneralInfoWarning(warnings, `Channel "${label}" has more than one mode; kept ${keptLabel}.`);
@@ -500,7 +512,7 @@ function writeChannelRecord(
   record[0x26] = 0;
   record[0x27] = 0x00;
   record[0x28] =
-    mode === 'm17' || mode === 'nxdn' || mode === 'p25' || mode === 'dpmr' ? 0x00 : 0x16;
+    mode === 'm17' || mode === 'nxdn' || mode === 'p25' || mode === 'dpmr' || mode === 'ysf' ? 0x00 : 0x16;
   record[0x29] = 0x00;
   record[0x33] = 0;
   record[0x37] = 0;
@@ -592,6 +604,48 @@ function writeChannelRecord(
       }),
     );
   }
+  if (mode === 'ysf' && profile?.mode === 'ysf') {
+    writeM17StandIn(record);
+    modeTags.set(
+      channel.number,
+      writeRadioFoundryChannelTag({
+        kind: RADIOFOUNDRY_KIND_YSF,
+        system: null,
+        storedName: record.subarray(0, 16),
+        txAllowed:
+          resolveEffectiveForbidTransmit(entity, options?.channelBehaviourContext) !== 'forbid',
+        block: ysfParameterBlock(profile, label, warnings),
+      }),
+    );
+  }
+}
+
+/** The YSF block (ysf-codeplug.md 1). An unset RX DG-ID hears every DG-ID. */
+function ysfParameterBlock(
+  profile: ChannelModeProfileYsf,
+  label: string,
+  warnings: ExportWarning[],
+): Uint8Array {
+  const dgId = (value: number | null | undefined, which: 'TX' | 'RX'): number => {
+    if (value == null) return 0;
+    if (isYsfDgId(value)) return value;
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" ${which} DG-ID ${value} is outside 0-99 and was written as 0.`,
+    );
+    return 0;
+  };
+  if (profile.wiresDtmfId?.trim()) {
+    pushGeneralInfoWarning(
+      warnings,
+      `Channel "${label}": this codeplug does not store a WIRES-X DTMF ID, so it was left out.`,
+    );
+  }
+  return encodeYsfChannelBlock({
+    txDgId: dgId(profile.dgId, 'TX'),
+    rxDgId: dgId(profile.rxDgId, 'RX'),
+    txVw: profile.voiceMode === 'vw',
+  });
 }
 
 /** The dPMR block (dpmr-codeplug.md 2). A value the codeplug cannot hold is written as not set. */
@@ -888,11 +942,39 @@ function modeSettingsIntent(
     hasNxdn: kinds.has(RADIOFOUNDRY_KIND_NXDN),
     hasP25: kinds.has(RADIOFOUNDRY_KIND_P25),
     hasDpmr: kinds.has(RADIOFOUNDRY_KIND_DPMR),
+    hasYsf: kinds.has(RADIOFOUNDRY_KIND_YSF),
   };
   if (intent.hasM17) m17RadioWide(image, ids, intent, warnings);
   if (intent.hasNxdn) nxdnRadioWide(ids, intent, warnings);
   if (intent.hasP25) p25RadioWide(ids, intent, warnings);
+  if (intent.hasYsf) ysfRadioWide(ids, intent, warnings);
   return intent;
+}
+
+export const RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE =
+  'No default YSF callsign is set, so the radio keeps the YSF callsign it has. A radio with none refuses to transmit YSF: add your callsign under Digital IDs (YSF).';
+
+export const RADIOFOUNDRY_YSF_NO_CALLSIGN_FILE_NOTE =
+  'No default YSF callsign is set, so a radio written with this file refuses to transmit YSF: add your callsign under Digital IDs (YSF).';
+
+/** The firmware takes the YSF callsign from nowhere else, so nothing is guessed from another ID. */
+function ysfRadioWide(
+  ids: readonly OwnDigitalId[],
+  intent: RadioFoundryModeSettingsIntent,
+  warnings: ExportWarning[],
+): void {
+  const own = defaultOwnDigitalId(ids, 'ysf');
+  if (!own) {
+    pushGeneralWarning(warnings, RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE);
+    return;
+  }
+  const record = encodeYsfCallsignRecord(own.callsign);
+  if (record) intent.ysfCallsignRecord = record;
+  else
+    pushGeneralWarning(
+      warnings,
+      `The default YSF callsign "${own.callsign}" cannot be stored, so the radio keeps its own. A radio with none refuses to transmit YSF.`,
+    );
 }
 
 function p25RadioWide(
@@ -987,6 +1069,8 @@ export const RADIOFOUNDRY_P25_FIRMWARE_NOTE =
   'P25 runs only on a firmware build that includes P25. On any other, a P25 channel tunes and stays silent.';
 export const RADIOFOUNDRY_DPMR_FIRMWARE_NOTE =
   'dPMR runs only on a firmware build that includes dPMR. On any other, a dPMR channel tunes and stays silent.';
+export const RADIOFOUNDRY_YSF_FIRMWARE_NOTE =
+  'YSF runs only on a firmware build that includes YSF. On any other, a YSF channel tunes and stays silent.';
 
 function modeRecordsLabel(intent: RadioFoundryModeSettingsIntent): string {
   const names = [
@@ -994,6 +1078,7 @@ function modeRecordsLabel(intent: RadioFoundryModeSettingsIntent): string {
     intent.hasNxdn && 'NXDN',
     intent.hasP25 && 'P25',
     intent.hasDpmr && 'dPMR',
+    intent.hasYsf && 'YSF',
   ].filter(Boolean);
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
@@ -1027,11 +1112,15 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
   if (image.modeSettings.callsignRecord) {
     entries.push({ key: M17_RADIO_WIDE_KEY, value: image.modeSettings.callsignRecord });
   }
+  if (image.modeSettings.ysfCallsignRecord) {
+    entries.push({ key: YSF_RADIO_WIDE_KEY, value: image.modeSettings.ysfCallsignRecord });
+  }
   const firmwareNotes = [
     ...(image.modeSettings.hasM17 ? [RADIOFOUNDRY_M17_FIRMWARE_NOTE] : []),
     ...(image.modeSettings.hasNxdn ? [RADIOFOUNDRY_NXDN_FIRMWARE_NOTE] : []),
     ...(image.modeSettings.hasP25 ? [RADIOFOUNDRY_P25_FIRMWARE_NOTE] : []),
     ...(image.modeSettings.hasDpmr ? [RADIOFOUNDRY_DPMR_FIRMWARE_NOTE] : []),
+    ...(image.modeSettings.hasYsf ? [RADIOFOUNDRY_YSF_FIRMWARE_NOTE] : []),
   ];
   const encoded = encodeRadioFoundrySettingsSector(entries);
   if (!encoded.ok) {
@@ -1043,9 +1132,15 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
     );
     return { ...image, warnings };
   }
-  const warnings = image.warnings.filter(
-    (warning) => !(warning.kind === 'general' && warning.message === SETTINGS_AREA_KEPT_NOTE),
-  );
+  const warnings = image.warnings
+    .filter(
+      (warning) => !(warning.kind === 'general' && warning.message === SETTINGS_AREA_KEPT_NOTE),
+    )
+    .map((warning) =>
+      warning.kind === 'general' && warning.message === RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE
+        ? { ...warning, message: RADIOFOUNDRY_YSF_NO_CALLSIGN_FILE_NOTE }
+        : warning,
+    );
   for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note);
   const bytes = image.bytes.slice();
   bytes.set(encoded.sector, SETTINGS_AREA_ADDRESS);

@@ -78,6 +78,12 @@ import {
 import { isDpmrOwnNumber } from '@core/domain/dpmrAddress.ts';
 import { RADIOFOUNDRY_KIND_DPMR, decodeDpmrChannelBlock, dpmrBlockDialed } from './dpmr.ts';
 import {
+  RADIOFOUNDRY_KIND_YSF,
+  YSF_RADIO_WIDE_KEY,
+  decodeYsfCallsignRecord,
+  decodeYsfChannelBlock,
+} from './ysf.ts';
+import {
   P25_RADIO_WIDE_KEY,
   RADIOFOUNDRY_KIND_P25,
   decodeP25ChannelBlock,
@@ -590,6 +596,10 @@ function reportSettingsArea(
       applyLiveDpmr(area, tag, rows, byNumber, warnings);
       continue;
     }
+    if (tag.kind === RADIOFOUNDRY_KIND_YSF && !tag.baseStandsAlone) {
+      applyLiveYsf(area, tag, rows, byNumber);
+      continue;
+    }
     if (tag.kind === RADIOFOUNDRY_KIND_P25 && !tag.baseStandsAlone) {
       p25.push({ tag, record: imported.record });
       continue;
@@ -604,6 +614,7 @@ function reportSettingsArea(
   }
   if (stale > 0) warnings.push(staleTagsWarning(stale));
   applyM17Callsign(area, ownDigitalIds, projectId);
+  applyYsfCallsign(area, ownDigitalIds, projectId);
   const numbers = new Map(
     [...library.contacts.talkGroups, ...library.contacts.digitalContacts].map((row) => [
       row.id,
@@ -619,7 +630,8 @@ function reportSettingsArea(
     if (
       entry.key === M17_RADIO_WIDE_KEY ||
       entry.key === NXDN_RADIO_WIDE_KEY ||
-      entry.key === P25_RADIO_WIDE_KEY
+      entry.key === P25_RADIO_WIDE_KEY ||
+      entry.key === YSF_RADIO_WIDE_KEY
     )
       continue;
     if (entry.key < CHANNEL_TAG_KEY_FIRST || entry.key > CHANNEL_TAG_KEY_LAST) {
@@ -901,6 +913,46 @@ function applyLiveDpmr(
   channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
   channel.modeProfiles = [profile];
   channel.primaryMode = 'dpmr';
+}
+
+/**
+ * YSF channels (kind 103, ysf-codeplug.md 1). The base record is the stand-in and carries nothing
+ * of the call, so the profile is the block alone.
+ */
+function applyLiveYsf(
+  area: SettingsArea,
+  tag: ChannelTagHeader,
+  rows: Channel[],
+  byNumber: Map<number, string>,
+): void {
+  const channel = rows.find((row) => row.id === byNumber.get(tag.channelNumber));
+  const value = firstSettingsEntry(area, CHANNEL_TAG_KEY_FIRST + tag.channelNumber - 1)?.value;
+  if (!channel || !value) return;
+  const block = decodeYsfChannelBlock(value.subarray((value[4]! & 0x04) !== 0 ? 9 : 5));
+  channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+  channel.modeProfiles = [
+    {
+      mode: 'ysf',
+      dgId: block.txDgId,
+      rxDgId: block.rxDgId,
+      voiceMode: block.txVw ? 'vw' : 'dn',
+      wiresDtmfId: '',
+    },
+  ];
+  channel.primaryMode = 'ysf';
+}
+
+function applyYsfCallsign(
+  area: SettingsArea,
+  ownDigitalIds: OwnDigitalId[],
+  projectId: string,
+): void {
+  const callsign = decodeYsfCallsignRecord(firstSettingsEntry(area, YSF_RADIO_WIDE_KEY)?.value);
+  if (!callsign || ownDigitalIds.some((row) => row.protocol === 'ysf')) return;
+  ownDigitalIds.push({
+    ...newOwnDigitalId(projectId, 'ysf', callsign, callsign),
+    isDefault: true,
+  });
 }
 
 function applyM17Callsign(
