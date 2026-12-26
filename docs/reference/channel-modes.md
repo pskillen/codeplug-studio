@@ -45,7 +45,7 @@ OpenGD77 `Channel Type` wire mapping (`Analogue` / `Digital` / passthrough): [op
 | SSB sideband (USB / LSB)                                      | `ssb` profile only — `ssbSideband` on `ChannelModeProfileAnalog`, not a separate mode id |
 | Colour code, timeslot, DMR ID, contact, RX group list         | `isDmrMode(mode)` — `dmr` only                                                           |
 | UR / RPT1 / RPT2 calls                                        | `dstar` profile only                                                                     |
-| DG-ID, WIRES-X DTMF ID                                        | `ysf` profile only                                                                       |
+| TX and RX DG-ID, PTT voice, WIRES-X DTMF ID                                        | `ysf` profile only                                                                       |
 | RX/TX RAN, rate, Digital ID (unit ID), call, RX group list    | `nxdn` profile only                                                                      |
 | Digital ID (DMR ID)                                           | `dmr` profile only; `ownDigitalIdId`, `null` = the default DMR ID                        |
 | MCC, MNC, GSSI, color code, talk group ref                    | `tetra` profile only                                                                     |

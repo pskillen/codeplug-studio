@@ -6,14 +6,14 @@
 | Analogue FM | Yes                                                                                                                        |
 | M17         | Yes. The channel stores a CAN and a destination; the radio sends the CAN on air and filters on it (firmware M6 and later). |
 
-A firmware build without P25 parks conventional P25 channels. They tune, stay silent and refuse PTT. A build without dPMR does the same with dPMR channels, and Connect shows a note before a cable write.
+A firmware build without P25 parks conventional P25 channels. They tune, stay silent and refuse PTT. A build without dPMR does the same with dPMR channels, and one without YSF with YSF channels; Connect shows a note before a cable write. The radio transmits YSF only once it has a YSF callsign: see [YSF channels](../../../export-formats/radiofoundry/README.md#ysf-channels).
 
 ### Frequency ranges (Studio eligibility)
 
 | Band (MHz) | Modes                         | TX  |
 | ---------- | ----------------------------- | --- |
-| 136–174    | FM, DMR, M17, NXDN, P25, dPMR | Yes |
-| 400–480    | FM, DMR, M17, NXDN, P25, dPMR | Yes |
+| 136–174    | FM, DMR, M17, NXDN, P25, dPMR, YSF | Yes |
+| 400–480    | FM, DMR, M17, NXDN, P25, dPMR, YSF | Yes |
 
 Source: [limits.md](limits.md).
 

@@ -41,7 +41,7 @@ Digital modes use **`DigitalModeGroups`** — fixed order **Access / Call / List
 | DMR    | Colour code + timeslot, DMR mode | Talk group or contact              | RX group list + summary + sync | DMR ID, talker alias                |
 | NXDN   | RX/TX RAN, rate                  | Call                               | RX group list                  | Unit ID                             |
 | D-STAR | RPT1, RPT2                       | UR call                            | note (repeater-wide listen)    | note (callsign on radio)            |
-| YSF    | DG-ID                            | WIRES-X DTMF ID                    | note (same DG-ID)              | note (callsign on radio)            |
+| YSF | TX DG-ID, RX DG-ID | PTT voice, WIRES-X DTMF ID | note (every or one DG-ID) | Radio-wide default callsign |
 | Tetra  | MCC + MNC, colour code           | Talk group, GSSI                   | note (talk group)              | note (ISSI on radio)                |
 | P25    | RX/TX NAC, squelch, talkaround   | Talk group or contact              | RX group list                  | Unit ID                             |
 | M17    | CAN, Play every CAN              | Destination                        | Matching or every CAN          | Radio-wide default callsign         |
