@@ -38,6 +38,18 @@ between the two.
 Read into library leaves out busy lock, FM presets, DTMF memories, radio settings and transmit ranges, and says so. A
 backup has all of them.
 
+## From a build to the radio's channels
+
+`src/app/services/radioIoKtWp12Mm9pdyProjection.ts`. Everything that doesn't fit is named in a warning.
+
+- A channel is left out when it has no FM mode, when its receive frequency is outside the bands, or when its number is
+  above 256. It takes no number and drops out of its zones.
+- A channel with more modes than FM is written as FM.
+- A zone with no channel left is left out, and so are zones after the sixteenth. The channels of such a zone are still
+  written.
+- Names are cut to 16 characters (zones 12) and reduced to the characters the radio has.
+- Each channel gets one scan flag, from its scan choice in the build.
+
 ## When the radio's memory isn't a finished MM9PDY codeplug
 
 A backup works on any memory. Read into library explains instead of importing when the memory is empty, still holds the
