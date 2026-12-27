@@ -35,7 +35,8 @@ reviewSectionsFor(descriptor, { ...ctx, gate });
 - The answers live in the session's `SafetyBackup`. The function that sends the load checks it again, so a gate that lets
   go too early sends nothing.
 - **Radio settings:** says whether the build's, the radio's own or the defaults are sent, names the transmit ranges, and
-  lists every change to what the radio holds, ranges first. No range at all, and ranges wider than the defaults, each
+  lists every change to what the radio holds, ranges first. A radio that keeps its own settings can have some too: what
+  Studio can't send back as it is, such as a value out of bounds. No range at all, and ranges wider than the defaults, each
   get a note of their own. None of it holds up Write. The build's settings reach the load through
   `RadioWriteExtras.organisation`.
 - **Before you write**, always: nobody has tried this on a radio, the radio won't transmit after the write, and what a

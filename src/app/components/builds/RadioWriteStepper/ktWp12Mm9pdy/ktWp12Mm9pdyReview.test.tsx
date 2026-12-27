@@ -14,9 +14,12 @@ import {
   buildBlankImage,
   buildForeignImage,
   buildMm9pdyImage,
+  sealBlock,
+  storedSettings,
 } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/syntheticImage.ts';
 import { encodeSettings } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/blocks.ts';
 import { KT_WP12_MM9PDY_DESCRIPTOR as DESCRIPTOR } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/descriptor.ts';
+import { ADDRESS } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/layout.ts';
 import { KtWp12Mm9pdyProtocol } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
 import { openRadioBackupZip } from '../../../../services/radioBackupRead.ts';
 import { uploadPreparedRadioWrite } from '../../../../services/radioIoSession.ts';
@@ -261,9 +264,21 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
 
   it('says the radio keeps its own settings when the build has none', async () => {
     await atReview(buildMm9pdyImage());
-    expect(screen.getByText(/the radio keeps the ones it has/)).toBeInTheDocument();
+    expect(screen.getByText(/the radio keeps the ones it has\.$/)).toBeInTheDocument();
     expect(screen.getByText(/Nothing in the radio’s settings changes/)).toBeInTheDocument();
     expect(settingsShown()).toEqual([]);
+  });
+
+  it('says what the radio doesn’t keep when it holds a value out of bounds', async () => {
+    const image = buildMm9pdyImage();
+    const block = storedSettings(FIXTURE_SETTINGS, 9);
+    block[8] = 14;
+    image.set(sealBlock(block), ADDRESS.SETTINGS_COPIES[1]);
+    await atReview(image);
+    expect(
+      screen.getByText(/keeps the ones it has, apart from the changes below/),
+    ).toBeInTheDocument();
+    expect(settingsShown()).toEqual(['Light level: unknown value 14, which counts as 8 → 8']);
   });
 
   it('says a radio with none gets the defaults, and lists them', async () => {
@@ -271,6 +286,7 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     expect(
       screen.getByText(/radio has none that are good, so it gets the defaults/),
     ).toBeInTheDocument();
+    expect(screen.getAllByText(/gets the defaults/)).toHaveLength(1);
     expect(settingsShown()[0]).toBe('Transmit ranges: 144 to 146 MHz and 430 to 440 MHz');
     expect(screen.queryByText(/Wider than/)).toBeNull();
   });

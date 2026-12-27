@@ -150,12 +150,12 @@ describe('a load', () => {
     expect([kept.fmPresets.records.size, kept.dtmf.records.size]).toEqual([1, 1]);
 
     const other = await connect(otherVersion());
-    const { image, texts } = await other.prepare();
+    const { image } = await other.prepare();
+    expect(other.radio.settingsPlan?.source).toBe('defaults');
     saveAndConfirm(other.radio);
     await settle(other.radio.upload(image, {}));
     const fresh = decodeMemory(other.pipe.image);
     expect([fresh.fmPresets.records.size, fresh.dtmf.records.size]).toEqual([0, 0]);
-    expect(texts.join()).toMatch(/gets the defaults/);
     expect(decodeSettings(other.pipe.image)?.settings.startLines).toEqual(['', '']);
   });
 

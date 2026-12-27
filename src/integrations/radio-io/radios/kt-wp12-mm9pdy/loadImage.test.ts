@@ -186,7 +186,7 @@ describe('buildLoad', () => {
       ['in a memory that isn’t ours', 'unknown', () => buildMm9pdyImage()],
       ['blank', 'blank', buildBlankImage],
     ] as const)('are the defaults when the radio’s are %s', (_, memory, make) => {
-      const { settings, texts } = load({ memory, radioImage: make() });
+      const { settings, settingsPlan, texts } = load({ memory, radioImage: make() });
       const slot = new Uint8Array(0x4000).fill(0xff);
       slot.set(settings, ADDRESS.SETTINGS_COPIES[0]);
       expect(decodeSettings(slot)?.settings).toMatchObject({
@@ -196,9 +196,9 @@ describe('buildLoad', () => {
         ],
         startLines: ['', ''],
       });
-      expect(texts).toContainEqual(
-        expect.stringMatching(/no good settings.*144 to 146 MHz and 430/),
-      );
+      // Review's own section says it, with every setting. A finding would say it twice.
+      expect(settingsPlan.source).toBe('defaults');
+      expect(texts.join()).not.toMatch(/default|own settings/);
     });
 
     const BUILD_SETTINGS: RadioSettings = {
@@ -227,7 +227,7 @@ describe('buildLoad', () => {
       expect(texts).toContainEqual(
         expect.stringMatching(/outside Studio’s default ranges: 145 to/),
       );
-      expect(texts.join()).not.toMatch(/keeps its own settings|gets the defaults/);
+      expect(texts.join()).not.toMatch(/keeps its own settings/);
     });
 
     it('are the build’s for a radio with none of its own, and all are listed', () => {
@@ -298,7 +298,11 @@ describe('buildLoad', () => {
     });
 
     it('keep the radio’s spare bytes when the radio’s own go back', () => {
-      const { settings, settingsPlan } = load({ radioImage: odd() });
+      const { settings, settingsPlan, texts } = load({ radioImage: odd() });
+      expect(texts).toContainEqual(
+        expect.stringMatching(/keeps its own settings, apart from the changes listed/),
+      );
+      expect(load().texts.join()).not.toMatch(/apart from/);
       expect(settings[90]).toBe(0x5c);
       expect(settings[8]).toBe(8);
       expect(settingsPlan.changes.map((c) => [c.what, c.to])).toEqual([

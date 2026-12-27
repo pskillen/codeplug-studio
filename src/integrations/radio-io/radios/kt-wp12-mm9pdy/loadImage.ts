@@ -64,21 +64,19 @@ const mayTransmit = (hz: number, ranges: readonly TransmitRange[]): boolean => {
   return ranges.some((r) => stored >= r.lowHz && stored <= r.highHz);
 };
 
-/** Whose settings go, in a sentence or two. What they change is in the plan, for Review's own list. */
-function settingsFindings({ source, settings, wider }: SettingsPlan, findings: ExportWarning[]) {
+/** Whose settings go, in a sentence or two. What they change is in the plan. Review shows that, and says all of it for the defaults. */
+function settingsFindings(
+  { source, settings, changes, wider }: SettingsPlan,
+  findings: ExportWarning[],
+) {
+  if (source === 'defaults') return;
   const ranges = rangesText(settings.transmitRanges);
-  if (source === 'defaults') {
-    pushGeneralWarning(
-      findings,
-      `The radio has no good settings of its own, so it gets the defaults: it may transmit on ${ranges}, and both start-up lines are empty.`,
-    );
-    return;
-  }
   const where = ranges
     ? `It transmits on ${ranges}.`
     : 'It has no transmit range, so it never transmits.';
   if (source === 'radio') {
-    pushGeneralInfoWarning(findings, `The radio keeps its own settings. ${where}`);
+    const but = changes.length > 0 ? ', apart from the changes listed under Radio settings' : '';
+    pushGeneralInfoWarning(findings, `The radio keeps its own settings${but}. ${where}`);
     return;
   }
   const push = ranges ? pushGeneralInfoWarning : pushGeneralWarning;

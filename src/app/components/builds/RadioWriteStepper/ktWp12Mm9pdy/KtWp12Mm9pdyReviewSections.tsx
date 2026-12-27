@@ -85,6 +85,10 @@ const WHOSE: Record<SettingsPlan['source'], string> = {
     'The build has no settings of its own and the radio has none that are good, so it gets the defaults.',
 };
 
+/** The radio holds something Studio can't send back as it is, such as a value out of bounds. */
+const RADIO_BUT =
+  'The build has no settings of its own, so the radio keeps the ones it has, apart from the changes below.';
+
 /** Whose settings are sent and every change they make, transmit ranges first. */
 export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
   const { source, settings, changes, wider } = plan;
@@ -92,7 +96,9 @@ export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
   return (
     <Section title="Radio settings">
       <Stack gap="xs">
-        <Text size="sm">{WHOSE[source]}</Text>
+        <Text size="sm">
+          {source === 'radio' && changes.length > 0 ? RADIO_BUT : WHOSE[source]}
+        </Text>
         {ranges.length === 0 ? (
           <Alert color="orange" title="The radio will never transmit">
             These settings have no transmit range.
