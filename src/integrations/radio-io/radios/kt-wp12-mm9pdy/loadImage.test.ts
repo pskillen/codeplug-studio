@@ -199,15 +199,22 @@ describe('buildLoad', () => {
     });
   });
 
-  it('keeps spare bits of good records of ours only', () => {
+  it('writes spare bits as 0, whatever the record at that number had', () => {
     const radioImage = buildMm9pdyImage();
-    const withSpare = radioImage.subarray(ADDRESS.CHANNELS, ADDRESS.CHANNELS + 32);
-    withSpare[13] = 0x5c;
-    putUint(withSpare, 30, 2, recordCrc('C', 0, withSpare));
-    expect(load({ radioImage }).image[ADDRESS.CHANNELS + 13]).toBe(0x5c);
-    expect(load({ radioImage, memory: 'unknown' }).image[ADDRESS.CHANNELS + 13]).toBe(0);
-    withSpare[30]! ^= 1;
-    expect(load({ radioImage }).image[ADDRESS.CHANNELS + 13]).toBe(0);
+    const channel = radioImage.subarray(ADDRESS.CHANNELS, ADDRESS.CHANNELS + 32);
+    channel[9]! |= 0x80;
+    channel[10]! |= 0xf0;
+    channel[13] = 0x5c;
+    putUint(channel, 30, 2, recordCrc('C', 0, channel));
+    const zone = radioImage.subarray(ADDRESS.ZONES, ADDRESS.ZONES + 16);
+    zone[12] = 0x5c;
+    putUint(zone, 14, 2, recordCrc('Z', 0, zone));
+    expect(decodeMemory(radioImage).channels.records.has(1)).toBe(true);
+    const { image } = load({ radioImage });
+    expect(image[ADDRESS.CHANNELS + 9]! & 0x80).toBe(0);
+    expect(image[ADDRESS.CHANNELS + 10]! & 0xfe).toBe(0);
+    expect(image[ADDRESS.CHANNELS + 13]).toBe(0);
+    expect(image[ADDRESS.ZONES + 12]).toBe(0);
   });
 
   it('takes an edit still in the journal', () => {
@@ -215,7 +222,9 @@ describe('buildLoad', () => {
     const page = radioImage.slice(ADDRESS.FM_PRESETS, ADDRESS.FM_PRESETS + 64);
     page.set(encodeFmPreset(1, { name: 'Newer', hz: 90_000_000 }), 16);
     putJournal(radioImage, ADDRESS.FM_PRESETS, page);
-    expect(decoded(load({ radioImage }).image).fmPresets.records.get(2)?.name).toBe('Newer');
+    const sent = load({ radioImage }).image.slice(ADDRESS.FM_PRESETS, ADDRESS.FM_PRESETS + 64);
+    // The page itself: decoding a whole memory would apply the journal by itself.
+    expect(sent).toEqual(page);
   });
 
   it('names what will only receive, what is rounded, and what is left out', () => {
@@ -243,7 +252,9 @@ describe('buildLoad', () => {
     expect(problems).toMatch(/Channel 4 .*left out: its receive frequency/);
     expect(problems).toMatch(/Channel 5 .*left out: CTCSS/);
     expect(problems).toMatch(/Channel 300 .*left out: the radio holds/);
-    expect(problems).toMatch(/Zone "All" loses channels that aren’t written: 4, 5\./);
+    expect(problems).toMatch(
+      /Zone "All" loses channels that aren’t written: 4 "GB3AA 4", 5 "GB3AA 5"\./,
+    );
   });
 
   it('sends busy lock as a lock on a busy channel, never on tone', () => {

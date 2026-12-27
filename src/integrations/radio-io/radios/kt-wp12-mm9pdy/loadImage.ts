@@ -58,6 +58,7 @@ export interface RadioLoad {
   findings: ExportWarning[];
 }
 
+const numberAndName = (n: number, name?: string) => (name ? `${n} "${name}"` : `${n}`);
 const mhz = (hz: number) => `${(hz / 1e6).toFixed(7).replace(/0{1,4}$/, '')} MHz`;
 const rangesText = (ranges: readonly TransmitRange[]) =>
   ranges.map((r) => `${r.lowHz / 1e6} to ${r.highHz / 1e6} MHz`).join(' and ');
@@ -189,8 +190,7 @@ export function buildLoad(input: {
   }
   zones.forEach((zone, i) => {
     const at = ADDRESS.ZONES + i * ZONE_SIZE;
-    const base = ours?.subarray(at, at + ZONE_SIZE);
-    image.set(encodeZone(i, { name: zone.wireName }, base), at);
+    image.set(encodeZone(i, { name: zone.wireName }), at);
   });
 
   const receiveOnly: string[] = [];
@@ -215,23 +215,19 @@ export function buildLoad(input: {
     const at = ADDRESS.CHANNELS + index * CHANNEL_SIZE;
     let encoded: Encoded;
     try {
-      encoded = encodeChannel(
-        index,
-        {
-          name: ch.wireName,
-          rxHz: ch.rxHz,
-          txHz: ch.txHz,
-          rxTone: ch.rxTone,
-          txTone: ch.txTone,
-          transmitAllowed: wantsToTransmit && canStore,
-          power: powerFromPercent(ch.powerPercent),
-          narrow: ch.bandwidth === 'NFM',
-          busyLock: ch.busyLock ? 'carrier' : 'off',
-          scan: ch.scanAdd === true,
-          zones: zones.flatMap((z, i) => (z.channelNumbers.includes(ch.slotIndex) ? [i + 1] : [])),
-        },
-        ours?.subarray(at, at + CHANNEL_SIZE),
-      );
+      encoded = encodeChannel(index, {
+        name: ch.wireName,
+        rxHz: ch.rxHz,
+        txHz: ch.txHz,
+        rxTone: ch.rxTone,
+        txTone: ch.txTone,
+        transmitAllowed: wantsToTransmit && canStore,
+        power: powerFromPercent(ch.powerPercent),
+        narrow: ch.bandwidth === 'NFM',
+        busyLock: ch.busyLock ? 'carrier' : 'off',
+        scan: ch.scanAdd === true,
+        zones: zones.flatMap((z, i) => (z.channelNumbers.includes(ch.slotIndex) ? [i + 1] : [])),
+      });
     } catch (err) {
       if (!(err instanceof RangeError)) throw err;
       leaveOut(err.message);
@@ -257,12 +253,13 @@ export function buildLoad(input: {
       `These channels will only receive, because their transmit frequency is outside the radio’s transmit ranges: ${receiveOnly.join(', ')}.`,
     );
   }
+  const wireNames = new Map(input.channels.map((ch) => [ch.slotIndex, ch.wireName]));
   for (const zone of zones) {
     const missing = zone.channelNumbers.filter((n) => !written.has(n));
     if (missing.length === 0) continue;
     pushGeneralWarning(
       findings,
-      `Zone "${zone.wireName}" loses channels that aren’t written: ${missing.join(', ')}.`,
+      `Zone "${zone.wireName}" loses channels that aren’t written: ${missing.map((n) => numberAndName(n, wireNames.get(n))).join(', ')}.`,
     );
   }
   if (ours) {
@@ -277,7 +274,7 @@ export function buildLoad(input: {
     if (toneLock.length > 0) {
       pushGeneralInfoWarning(
         findings,
-        `Busy lock by tone can’t be set in a build, so no channel has it after this write. Channels in the radio that have it now: ${toneLock.map(([n, ch]) => (ch.name ? `${n} "${ch.name}"` : n)).join(', ')}.`,
+        `Busy lock by tone can’t be set in a build, so no channel has it after this write. Channels in the radio that have it now: ${toneLock.map(([n, ch]) => numberAndName(n, ch.name)).join(', ')}.`,
       );
     }
   }

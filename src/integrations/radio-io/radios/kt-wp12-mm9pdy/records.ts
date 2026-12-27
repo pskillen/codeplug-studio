@@ -147,17 +147,6 @@ function seal(kind: RecordKind, index: number, record: Uint8Array): Uint8Array {
   return record;
 }
 
-/** The record to start from: a good one of this kind and place keeps its spare bits, anything else starts at 0. */
-function startFrom(
-  kind: RecordKind,
-  index: number,
-  base: Uint8Array | undefined,
-  size: number,
-): Uint8Array {
-  const usable = base?.length === size && !isBlank(base) && checksumIsGood(kind, index, base);
-  return usable ? base.slice() : new Uint8Array(size);
-}
-
 function requireText(raw: Uint8Array): string {
   const text = decodeText(raw);
   if (text === null) throw new Damaged('its name has characters the radio lacks');
@@ -201,26 +190,25 @@ export function decodeChannel(
   });
 }
 
-export function encodeChannel(index: number, ch: ChannelRecord, base?: Uint8Array): Encoded {
+export function encodeChannel(index: number, ch: ChannelRecord): Encoded {
   if (!ch.name) throw new RangeError('A channel needs a name');
   const rounded: RoundedFrequency[] = [];
   const frequency = (hz: number, what: 'receive' | 'transmit') => {
     if (!inBands(hz)) throw new RangeError(`The ${what} frequency ${hz} Hz is out of range`);
     return storedUnits(hz, what, rounded);
   };
-  const out = startFrom('C', index, base, CHANNEL_SIZE);
+  const out = new Uint8Array(CHANNEL_SIZE);
   putUint(out, 0, 3, frequency(ch.rxHz, 'receive'));
   // A receive-only channel may carry a transmit frequency the radio would never use.
   const txHz = ch.transmitAllowed || inBands(ch.txHz) ? ch.txHz : ch.rxHz;
   putUint(out, 3, 3, frequency(txHz, 'transmit'));
   putUint(out, 6, 3, encodeTone(ch.rxTone) + encodeTone(ch.txTone) * 0x1000);
   out[9] =
-    (out[9]! & 0x80) |
     (ch.transmitAllowed ? 1 : 0) |
     (POWERS.indexOf(ch.power) << 2) |
     (ch.narrow ? 0x10 : 0) |
     (BUSY_LOCKS.indexOf(ch.busyLock) << 5);
-  out[10] = (out[10]! & 0xfe) | (ch.scan ? 1 : 0);
+  out[10] = ch.scan ? 1 : 0;
   let zoneBits = 0;
   for (const z of ch.zones) {
     if (!Number.isInteger(z) || z < 1 || z > LIMITS.ZONE_MAX) {
@@ -237,8 +225,8 @@ export function decodeZone(index: number, raw: Uint8Array): DecodedRecord<ZoneRe
   return decodeRecord('Z', index, raw, () => ({ name: requireText(raw.subarray(0, 12)) }));
 }
 
-export function encodeZone(index: number, zone: ZoneRecord, base?: Uint8Array): Uint8Array {
-  const out = startFrom('Z', index, base, ZONE_SIZE);
+export function encodeZone(index: number, zone: ZoneRecord): Uint8Array {
+  const out = new Uint8Array(ZONE_SIZE);
   out.set(encodeText(zone.name, LIMITS.ZONE_NAME_LENGTH), 0);
   return seal('Z', index, out);
 }
@@ -275,15 +263,14 @@ export function decodeDtmf(index: number, raw: Uint8Array): DecodedRecord<DtmfRe
   });
 }
 
-export function encodeDtmf(index: number, memory: DtmfRecord, base?: Uint8Array): Uint8Array {
+export function encodeDtmf(index: number, memory: DtmfRecord): Uint8Array {
   const { digits } = memory;
   if (digits.length < 1 || digits.length > LIMITS.DTMF_DIGITS_MAX) {
     throw new RangeError(`A DTMF memory holds 1 to ${LIMITS.DTMF_DIGITS_MAX} digits`);
   }
-  const out = startFrom('D', index, base, DTMF_SIZE);
+  const out = new Uint8Array(DTMF_SIZE);
   out.set(encodeText(memory.name, LIMITS.DTMF_NAME_LENGTH), 0);
   out[12] = digits.length;
-  out.fill(0, 14, 30);
   for (let i = 0; i < digits.length; i++) {
     const value = DTMF_ALPHABET.indexOf(digits[i]!);
     if (value < 0) throw new RangeError(`"${digits[i]}" is not a DTMF digit`);

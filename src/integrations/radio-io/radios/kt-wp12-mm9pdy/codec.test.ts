@@ -75,30 +75,6 @@ describe('channel record', () => {
     });
   });
 
-  it('keeps the spare bits of the good record it replaces', () => {
-    const base = encodeChannel(0, FIXTURE_CHANNEL).bytes;
-    base[9]! |= 0x80;
-    base[10]! |= 0xf0;
-    base[13] = 0x42;
-    reseal('C', 0, base);
-    const out = encodeChannel(0, { ...FIXTURE_CHANNEL, name: 'New', scan: false }, base).bytes;
-    expect([out[9]! & 0x80, out[10], out[13]]).toEqual([0x80, 0xf0, 0x42]);
-  });
-
-  it('leaves spare bits 0 over anything that is not a good record of the same place', () => {
-    const elsewhere = encodeChannel(5, FIXTURE_CHANNEL).bytes;
-    elsewhere[13] = 0x42;
-    reseal('C', 5, elsewhere);
-    const clean = encodeChannel(0, FIXTURE_CHANNEL).bytes;
-    for (const base of [new Uint8Array(32).fill(0xa5), new Uint8Array(32).fill(0xff), elsewhere]) {
-      expect(encodeChannel(0, FIXTURE_CHANNEL, base).bytes).toEqual(clean);
-    }
-    const junk = (size: number) => new Uint8Array(size).fill(0xa5);
-    expect(encodeZone(0, { name: 'A' }, junk(16))).toEqual(encodeZone(0, { name: 'A' }));
-    const dtmf = { name: 'A', digits: '1' };
-    expect(encodeDtmf(0, dtmf, junk(32))).toEqual(encodeDtmf(0, dtmf));
-  });
-
   it('reports a frequency between two steps with what is stored instead', () => {
     expect(encodeChannel(0, FIXTURE_CHANNEL).rounded).toEqual([]);
     const { bytes: raw, rounded } = encodeChannel(0, {
