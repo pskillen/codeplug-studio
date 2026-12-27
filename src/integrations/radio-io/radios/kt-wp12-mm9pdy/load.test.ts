@@ -520,6 +520,8 @@ describe('the read-back', () => {
       (pipe: FakeMm9pdyRadio) => ADDRESS.SETTINGS_COPIES.forEach((a) => flip(a + 9)(pipe)),
       /the settings/,
     ],
+    ['the radio page', flip(ADDRESS.RADIO_PAGE_COPIES[0]), /never touches, from 0080 on/],
+    ['its second copy', flip(ADDRESS.RADIO_PAGE_COPIES[1]), /never touches, from 00C0 on/],
     ['the spare part after the journal', flip(0x0150), /never touches, from 0150 on/],
     ['the spare part after the working state', flip(0x0a00), /never touches, from 0A00 on/],
     ['the stock settings', flip(0x0e00), /never touches, from 0E00 on/],
@@ -553,9 +555,7 @@ describe('the read-back', () => {
       radio.upload(image, {
         onProgress: (p) => {
           if (p.stage !== 'Finishing the load' || p.cur !== 1) return;
-          for (const address of [ADDRESS.RADIO_PAGE_COPIES[1], ADDRESS.WORKING_STATE + 1023]) {
-            flip(address)(pipe);
-          }
+          flip(ADDRESS.WORKING_STATE + 1023)(pipe);
           pipe.image.fill(0, ADDRESS.JOURNAL_PAGE, 0x150);
         },
       }),

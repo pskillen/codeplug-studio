@@ -127,11 +127,12 @@ differ from before (`MAY_CHANGE` in `protocol.ts`):
 | Area          | Why, and what is checked instead                                                         |
 | ------------- | ---------------------------------------------------------------------------------------- |
 | Header        | The radio writes it at BEGIN and COMMIT. HELLO must report the load's title and time     |
-| Radio page    | Only the radio writes it                                                                 |
 | Journal       | The radio's own                                                                          |
 | Settings      | The radio picks the copy and numbers it. The good copy must say what was sent            |
 | Tables        | They are the load. They must be what was sent, with a save the radio had pending applied |
 | Working state | The radio writes it while it is on                                                       |
+
+A load leaves the radio page alone, so a change there fails the read-back too.
 
 People take longer over Review than the 5 s a session lasts. Studio lets it lapse, opens it again with HELLO, and proves
 that it is the same radio and the same memory before BEGIN.

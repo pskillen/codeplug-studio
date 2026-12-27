@@ -26,7 +26,6 @@ import {
   JOURNAL_RECORD_SIZE,
   KT_WP12_MM9PDY_MODEL_ID,
   PAGE_SIZE,
-  RADIO_PAGE_SIZE,
   SETTINGS_SIZE,
   TABLE_SPANS,
   WORKING_STATE_SIZE,
@@ -401,11 +400,6 @@ const MAY_CHANGE: readonly { what: string; why: string; spans: readonly Span[] }
     what: 'header',
     why: 'The radio writes it at BEGIN and COMMIT. HELLO says whether it is the load’s.',
     spans: copies(ADDRESS.HEADER_COPIES, HEADER_SIZE),
-  },
-  {
-    what: 'radio page',
-    why: 'Only the radio writes it: its calibration check and trims.',
-    spans: copies(ADDRESS.RADIO_PAGE_COPIES, RADIO_PAGE_SIZE),
   },
   {
     what: 'journal',
