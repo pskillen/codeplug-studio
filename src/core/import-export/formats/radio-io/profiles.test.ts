@@ -4,6 +4,7 @@ import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { DM32UV_LIMITS } from '@core/radios/baofeng/dm-32uv/limits.ts';
 import { DM32UV_RADIOFOUNDRY_LIMITS } from '@core/radios/baofeng/dm-32uv-radiofoundry/limits.ts';
 import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
+import { KT_WP12_MM9PDY_LIMITS } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
 import { RT95_LIMITS } from '@core/radios/retevis/rt95/limits.ts';
 import { OPENGD77_FAMILY_LIMITS } from '@core/radios/opengd77/limits.ts';
 import { getAnytoneProfile } from '../anytone/profiles.ts';
@@ -26,6 +27,7 @@ describe('radio-io profiles', () => {
     ['radio-io-uv21', true],
     ['radio-io-rt95', true],
     ['radio-io-kt-wp12', true],
+    ['radio-io-kt-wp12-mm9pdy', false],
     ['radio-io-uv5r-mini-mm9pdy', false],
     ['radio-io-rt95-mm9pdy', false],
     ['radio-io-dm32uv', false],
@@ -40,6 +42,18 @@ describe('radio-io profiles', () => {
       nameLimit: KT_WP12_LIMITS.NAME_LENGTH,
     });
     expect(p.powerLadder.map((e) => e.wire)).toEqual(['High', 'Low']);
+  });
+
+  it('derives the KT-WP12 MM9PDY caps from its own limits', () => {
+    const p = getRadioIoProfile('radio-io-kt-wp12-mm9pdy');
+    expect(p).toMatchObject({
+      maxMemorySlots: KT_WP12_MM9PDY_LIMITS.CHANNEL_MAX,
+      nameLimit: KT_WP12_MM9PDY_LIMITS.NAME_LENGTH,
+      maxZones: KT_WP12_MM9PDY_LIMITS.ZONE_MAX,
+      zoneMembers: KT_WP12_MM9PDY_LIMITS.ZONE_MEMBERS_MAX,
+      zoneNameLimit: KT_WP12_MM9PDY_LIMITS.ZONE_NAME_LENGTH,
+    });
+    expect(p.powerLadder.map((e) => e.wire)).toEqual(['High', 'Mid', 'Low']);
   });
 
   it.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])(

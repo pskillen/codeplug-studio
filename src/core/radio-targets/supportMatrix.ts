@@ -9,7 +9,12 @@ import { BuildCapabilityTrait } from '@core/models/traits.ts';
 import { firmwareRadioIdForModel, type FirmwareRadioId } from '@core/firmware/index.ts';
 import type { CompatibleEgress, RadioTarget } from './catalog.ts';
 import { radioTargetForModelFirmware } from './grouping.ts';
-import { listRadioModels, type FirmwareVariant, type RadioModel } from './models.ts';
+import {
+  listRadioModels,
+  type FirmwareOffered,
+  type FirmwareVariant,
+  type RadioModel,
+} from './models.ts';
 import {
   RADIO_RF_CAPABILITIES,
   getRadioRfCapabilities,
@@ -174,6 +179,8 @@ export interface SupportModelRow {
 
 /** Deploy-specific facts the catalog cannot know. Omitted hooks default to "available". */
 export interface SupportMatrixAvailability {
+  /** Whether this site offers the firmware at all; one it doesn't offer gets no row. */
+  firmwareOffered?: FirmwareOffered;
   /** Cable (Web Serial) Write offered for this egress on this site. */
   cableWrite?: (egress: CompatibleEgress) => boolean;
   /** Cable (Web Serial) Read offered for this egress. */
@@ -337,7 +344,8 @@ export function buildSupportMatrix(input: SupportMatrixInput = {}): SupportModel
   const facts = input.facts ?? SUPPORT_FACTS;
   const modeColumns = listSupportModeColumns(Object.values(RADIO_RF_CAPABILITIES));
   return (input.models ?? listRadioModels()).map((model) => {
-    const firmware = model.firmware.map((fw): SupportFirmwareRow => {
+    const offered = model.firmware.filter((fw) => availability.firmwareOffered?.(fw) ?? true);
+    const firmware = offered.map((fw): SupportFirmwareRow => {
       const target = targetFor(model.id, fw.id);
       const cells = cellsFor(model, fw, target, availability);
       return {

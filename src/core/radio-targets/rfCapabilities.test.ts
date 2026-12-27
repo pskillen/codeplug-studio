@@ -13,6 +13,17 @@ describe('getRadioRfCapabilities', () => {
     });
   });
 
+  it('KT-WP12 MM9PDY is FM only, 134–174 and 400–500 MHz', () => {
+    expect(getRadioRfCapabilities('qyt-kt-wp12-mm9pdy')).toEqual({
+      radioTargetId: 'qyt-kt-wp12-mm9pdy',
+      supportedModes: ['fm'],
+      frequencyRanges: [
+        { minMhz: 134, maxMhz: 174, modes: ['fm'] },
+        { minMhz: 400, maxMhz: 500, modes: ['fm'] },
+      ],
+    });
+  });
+
   it('keeps the DM-32UV RadioFoundry RF row', () => {
     expect(getRadioRfCapabilities('baofeng-dm32uv-radiofoundry')).toEqual({
       radioTargetId: 'baofeng-dm32uv-radiofoundry',

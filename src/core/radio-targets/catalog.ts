@@ -163,6 +163,19 @@ export const RADIO_TARGETS: Record<string, RadioTarget> = {
       egress('chirp', 'chirp-kt-wp12', 'CHIRP CSV'),
     ],
   },
+  'qyt-kt-wp12-mm9pdy': {
+    id: 'qyt-kt-wp12-mm9pdy',
+    label: 'QYT KT-WP12 (MM9PDY firmware)',
+    modelId: 'qyt-kt-wp12',
+    firmwareId: 'mm9pdy',
+    // No ZoneScanSet: a channel has one scan flag, shared by all its zones.
+    traits: [
+      BuildCapabilityTrait.ZoneGrouping,
+      BuildCapabilityTrait.ZoneAsScanList,
+      BuildCapabilityTrait.PerChannelScanFlag,
+    ],
+    compatibleEgress: [egress('radio-io', 'radio-io-kt-wp12-mm9pdy', 'Web Serial')],
+  },
   'retevis-rt95-mm9pdy': {
     id: 'retevis-rt95-mm9pdy',
     label: 'Retevis RT95 VOX (MM9PDY modded firmware)',
@@ -328,15 +341,15 @@ export function showsDefaultScanInclusion(radioTargetId: string): boolean {
 }
 
 /**
- * Flat-memory radios with a per-channel scan flag get a dedicated **Scan list** build page
- * (CHIRP UV-5R, NeonPlug UV5R-Mini, …).
+ * Radios with a per-channel scan flag get a dedicated **Scan list** build page: flat-memory radios (CHIRP UV-5R,
+ * NeonPlug UV5R-Mini, …), and radios whose zones are the scan lists. On zone scan set builds the flag covers All
+ * channels only, so the page is "Scan in All channels".
  */
 export function showsPerChannelScanListNav(radioTargetId: string): boolean {
   if (!radioTargetHasTrait(radioTargetId, BuildCapabilityTrait.PerChannelScanFlag)) return false;
-  // Zone scan set builds keep the per-channel flag for All channels: the page is "Scan in All channels".
   return (
     radioTargetHasTrait(radioTargetId, BuildCapabilityTrait.FlatMemoryList) ||
-    hasZoneScanSet(radioTargetId)
+    radioTargetHasTrait(radioTargetId, BuildCapabilityTrait.ZoneAsScanList)
   );
 }
 

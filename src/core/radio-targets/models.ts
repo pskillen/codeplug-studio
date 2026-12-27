@@ -18,7 +18,15 @@ export interface FirmwareVariant {
   label: string;
   /** `stock` = factory image, `mod` = patched stock, `open` = complete rewrite. */
   kind: FirmwareKind;
+  /**
+   * Not offered on the production site yet: left out of pickers, lists and support tables there (developer mode shows
+   * it). Visibility only; a build that already targets it keeps working. The app layer evaluates it.
+   */
+  prodHidden?: boolean;
 }
+
+/** Whether to offer a firmware here. Core lists take this as input; they never read the deploy environment. */
+export type FirmwareOffered = (firmware: FirmwareVariant) => boolean;
 
 export type RadioFormFactor = 'handheld' | 'mobile';
 
@@ -39,6 +47,13 @@ export interface RadioModel {
 
 const STOCK: FirmwareVariant = { id: 'stock', label: 'Stock', kind: 'stock' };
 const MM9PDY: FirmwareVariant = { id: 'mm9pdy', label: 'MM9PDY', kind: 'mod' };
+/** A complete replacement firmware by the same author as {@link MM9PDY}'s patches, for the KT-WP12. */
+const MM9PDY_OPEN: FirmwareVariant = {
+  id: 'mm9pdy',
+  label: 'MM9PDY',
+  kind: 'open',
+  prodHidden: true,
+};
 const RADIOFOUNDRY: FirmwareVariant = { id: 'radiofoundry', label: 'RadioFoundry', kind: 'open' };
 const OPENGD77: FirmwareVariant = { id: 'opengd77', label: 'OpenGD77', kind: 'open' };
 
@@ -114,7 +129,7 @@ export const RADIO_MODELS: Record<string, RadioModel> = {
     label: 'KT-WP12 / Anysecu WP-9900',
     formFactor: 'mobile',
     radioClass: 'fm',
-    firmware: [STOCK],
+    firmware: [STOCK, MM9PDY_OPEN],
   },
   'tyt-md9600': {
     id: 'tyt-md9600',
