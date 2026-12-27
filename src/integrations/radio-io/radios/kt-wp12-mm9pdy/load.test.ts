@@ -407,6 +407,15 @@ describe('a load that stops part-way', () => {
     expect(loadFrames(pipe.frames)).toEqual([]);
   });
 
+  it('because the user cancelled as the last check before it ended, says nothing was sent', async () => {
+    const { pipe, err } = await cancelled((p) => p.dataSent === false && p.cur === p.max);
+    expect(err).toMatchObject({
+      sent: 'nothing-sent',
+      cancelMessage: 'Write cancelled. Nothing was sent to the radio.',
+    });
+    expect(loadFrames(pipe.frames)).toEqual([]);
+  });
+
   it('because the user cancelled while the radio was asking, says it had not begun', async () => {
     const { pipe, radio, failure, prepare } = await connect(buildMm9pdyImage(), {
       fault: on(COMMAND.BEGIN, { status: 10 })(),
