@@ -394,6 +394,35 @@ describe('the fake radio', () => {
     expect(await ask(0x12, [0x10, 0, ...new Uint8Array(64)])).toBe('12:5');
   });
 
+  it('faults the command itself before it says that its memory is not ready', async () => {
+    const { ask } = byHand();
+    await ask(0x01);
+    await ask(0x17);
+    await ask(0x01);
+    expect(await ask(0x10, [0x3f, 0xc1, 64])).toBe('10:3');
+    expect(await ask(0x10, [0x3f, 0xc0, 64])).toBe('10:15');
+    expect(await ask(0x12, [0x31, 0, ...new Uint8Array(64)])).toBe('12:3');
+    expect(await ask(0x12, [0x10, 0, ...new Uint8Array(64)])).toBe('12:5');
+    expect(await ask(0x13, new Uint8Array(128))).toBe('13:8');
+    expect(await ask(0x13, encodeSettings(FIXTURE_SETTINGS).bytes)).toBe('13:5');
+  });
+
+  it('tries a command again that came while the memory was not ready', async () => {
+    const { ask, heard, seq } = byHand();
+    await ask(0x01);
+    await ask(0x17);
+    await ask(0x01);
+    expect(await ask(0x11, [0])).toBe('11:15');
+    await heard(1_000);
+    expect(await ask(0x11, [0], seq())).toBe('11:0');
+  });
+
+  it('says nothing to a type it does not know', async () => {
+    const { ask } = byHand();
+    await ask(0x01);
+    for (const type of [0x02, 0x0f, 0x18, 0x40, 0x4f]) expect(await ask(type)).toBeUndefined();
+  });
+
   it('reads its memory again for a second after every END', async () => {
     const { ask, heard } = byHand();
     await ask(0x01);

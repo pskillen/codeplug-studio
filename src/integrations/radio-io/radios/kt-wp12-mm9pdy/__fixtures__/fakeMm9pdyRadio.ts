@@ -136,6 +136,8 @@ export class FakeMm9pdyRadio implements BytePipe {
     const { type, seq } = frame;
     clearTimeout(this.sessionTimer);
     this.sessionTimer = setTimeout(() => this.closeSession(), SESSION_MS);
+    // Not for this firmware: no answer, not even a refusal.
+    if (type !== 0x01 && (type < 0x10 || type > 0x17)) return;
     const last = this.last;
     const same =
       last?.frame.type === type &&
@@ -198,17 +200,24 @@ export class FakeMm9pdyRadio implements BytePipe {
       this.closeSession(true);
       return status(0);
     }
-    const memory = this.memory;
-    if (memory === 'closed' || memory === 'being-read') return status(15);
-    if (memory === 'no-answer') return status(12);
+    // What is wrong with the command itself comes before what the memory is doing.
+    const { memory } = this;
+    const notNow =
+      memory === 'closed' || memory === 'being-read'
+        ? status(15)
+        : memory === 'no-answer'
+          ? status(12)
+          : null;
     const at = (payload[0]! << 8) | payload[1]!;
     switch (type) {
       case 0x10: {
         const n = payload[2]!;
         if (n < 1 || n > 64 || at + n > IMAGE_SIZE) return status(3);
+        if (notNow) return notNow;
         return Uint8Array.of(0, ...this.image.subarray(at, at + n));
       }
       case 0x11: {
+        if (notNow) return notNow;
         const ours = memory === 'good' || memory === 'half-loaded';
         if (!ours && !(payload[0]! & 1)) return status(6);
         this.loadBegun = true;
@@ -219,16 +228,18 @@ export class FakeMm9pdyRadio implements BytePipe {
         const table = (at >= 0x300 && at < 0x600) || (at >= 0x1000 && at < 0x3000);
         if (!table || at % 64) return status(3);
         if (!this.loadBegun) return status(5);
+        if (notNow) return notNow;
         this.image.set(payload.subarray(2), at);
         return status(0);
       }
       case 0x13: {
-        if (!this.loadBegun) return status(5);
         const number = settingsNumber(this.image);
         const slot = this.image.slice();
         slot.fill(0xff, ADDRESS.SETTINGS_COPIES[0], ADDRESS.ZONES);
         slot.set(payload, ADDRESS.SETTINGS_COPIES[0]);
         if (!decodeSettings(slot)) return status(8);
+        if (!this.loadBegun) return status(5);
+        if (notNow) return notNow;
         const block = payload.slice();
         putUint(block, 4, 4, number + 1);
         this.image.set(sealBlock(block), ADDRESS.SETTINGS_COPIES[(number + 1) % 2]!);
@@ -236,6 +247,7 @@ export class FakeMm9pdyRadio implements BytePipe {
       }
       case 0x14: {
         if (!this.loadBegun) return status(5);
+        if (notNow) return notNow;
         this.commits++;
         const view = new DataView(payload.buffer, payload.byteOffset);
         if (view.getUint32(0) !== tablesCrc(this.image)) return status(7);
@@ -247,6 +259,7 @@ export class FakeMm9pdyRadio implements BytePipe {
         this.image.set(header, ADDRESS.HEADER_COPIES[1]);
         return status(0);
       }
+      // RESTORE and SEAL, which Studio never sends: refused at the radio.
       default:
         return status(9);
     }
