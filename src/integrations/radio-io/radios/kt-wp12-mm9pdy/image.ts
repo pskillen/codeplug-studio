@@ -63,7 +63,7 @@ export class ForeignMemoryError extends Error {
   }
 }
 
-function decodeTable<T>(
+export function decodeTable<T>(
   image: Uint8Array,
   start: number,
   size: number,
@@ -77,6 +77,15 @@ function decodeTable<T>(
     else if (got.state === 'damaged') table.damaged.push({ number: i + 1, reason: got.reason });
   }
   return table;
+}
+
+/** The image with an unfinished edit in its journal put in its place: a copy, or the same bytes when there is none. */
+export function withJournalApplied(stored: Uint8Array): Uint8Array {
+  const journal = decodeJournal(stored);
+  if (!journal) return stored;
+  const image = stored.slice();
+  image.set(journal.page, journal.address);
+  return image;
 }
 
 /** Throws {@link ForeignMemoryError} when there is no codeplug to decode; a backup of the image is still good. */
@@ -103,9 +112,7 @@ export function decodeMemory(stored: Uint8Array): DecodedMemory {
       'The last load to this radio stopped before it was finished, so its channels aren’t complete. You can still save a backup of it.',
     );
   }
-  const image = stored.slice();
-  const journal = decodeJournal(image);
-  if (journal) image.set(journal.page, journal.address);
+  const image = withJournalApplied(stored);
   return {
     header: head.header,
     channels: decodeTable(image, ADDRESS.CHANNELS, CHANNEL_SIZE, LIMITS.CHANNEL_MAX, (index, raw) =>
@@ -123,7 +130,7 @@ export function decodeMemory(stored: Uint8Array): DecodedMemory {
     settings: decodeSettings(image)?.settings ?? null,
     radioPage: decodeRadioPage(image),
     workingState: decodeWorkingState(image),
-    journalApplied: journal !== null,
+    journalApplied: image !== stored,
   };
 }
 

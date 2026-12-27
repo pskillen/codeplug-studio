@@ -24,3 +24,9 @@ export const KT_WP12_MM9PDY_BANDS_MHZ = {
   vhf: { min: 134, max: 174 },
   uhf: { min: 400, max: 500 },
 } as const;
+
+/** The transmit ranges Studio sends to a radio that has none of its own yet. */
+export const KT_WP12_MM9PDY_DEFAULT_TX_RANGES_MHZ = [
+  { min: 144, max: 146 },
+  { min: 430, max: 440 },
+] as const;

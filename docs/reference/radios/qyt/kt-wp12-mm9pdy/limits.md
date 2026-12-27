@@ -1,7 +1,7 @@
 # QYT KT-WP12 (MM9PDY firmware) limits
 
-Code mirror: `src/core/radios/qyt/kt-wp12-mm9pdy/limits.ts` (`KT_WP12_MM9PDY_LIMITS`, `KT_WP12_MM9PDY_BANDS_MHZ`). Change
-both together. The numbers are those of memory format 1.0 ([memory-layout.md](memory-layout.md)); none of the
+Code mirror: `src/core/radios/qyt/kt-wp12-mm9pdy/limits.ts` (`KT_WP12_MM9PDY_LIMITS`, `KT_WP12_MM9PDY_BANDS_MHZ`,
+`KT_WP12_MM9PDY_DEFAULT_TX_RANGES_MHZ`). Change both together. The numbers are those of memory format 1.0 ([memory-layout.md](memory-layout.md)); none of the
 [stock limits](../kt-wp12/limits.md) apply.
 
 | Limit              | Value                                    |
@@ -23,4 +23,5 @@ both together. The numbers are those of memory format 1.0 ([memory-layout.md](me
 **Power** is a step, not a figure in watts: nobody has measured what the steps give, so Studio claims nothing.
 
 **Transmit ranges** are a setting in the radio. A channel outside them can be received and not transmitted on. With no
-range at all the radio never transmits.
+range at all the radio never transmits. A radio with no good settings of its own
+gets 144 to 146 and 430 to 440 MHz from Studio.
