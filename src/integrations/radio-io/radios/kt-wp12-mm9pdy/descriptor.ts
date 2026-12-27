@@ -7,6 +7,7 @@ import {
   IMAGE_SIZE,
   KT_WP12_MM9PDY_MODEL_ID,
   PAGE_SIZE,
+  RESTORE_PAGE_ADDRESSES,
   SETTINGS_SIZE,
   TABLE_PAGE_ADDRESSES,
 } from './layout.ts';
@@ -20,6 +21,12 @@ import {
   UNCHANGED_STAGE,
 } from './protocol.ts';
 import { readKtWp12Mm9pdyIntoLibrary } from './readIntoLibrary.ts';
+import {
+  ASK_STAGE,
+  RESTORE_READ_BACK_STAGE,
+  RESTORE_STAGE,
+  RESTORE_UNCHANGED_STAGE,
+} from './restore.ts';
 
 export const KT_WP12_MM9PDY_DESCRIPTOR: RadioDescriptor = {
   modelIds: [KT_WP12_MM9PDY_MODEL_ID],
@@ -42,11 +49,19 @@ export const KT_WP12_MM9PDY_DESCRIPTOR: RadioDescriptor = {
   // An estimate: never measured on a radio.
   nominalBytesPerSecond: 3_000,
   planStages: (op) => {
-    if (op === 'restore') return [];
     const read = [
       { label: READ_STAGE, weight: IMAGE_SIZE },
       { label: CHECK_STAGE, weight: IMAGE_SIZE },
     ];
+    if (op === 'restore') {
+      return [
+        ...read,
+        { label: RESTORE_UNCHANGED_STAGE, weight: IMAGE_SIZE },
+        { label: ASK_STAGE, weight: PAGE_SIZE },
+        { label: RESTORE_STAGE, weight: RESTORE_PAGE_ADDRESSES.length * PAGE_SIZE },
+        { label: RESTORE_READ_BACK_STAGE, weight: IMAGE_SIZE },
+      ];
+    }
     if (op !== 'write') return read;
     return [
       ...read,

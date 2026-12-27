@@ -84,5 +84,5 @@ The summary reports channels and zones created, updated or unchanged, entities l
 - Channel matching requires both frequencies and an exact match to a name candidate, which can be a library name, build override or export-shortened name. The read does not split callsigns from names or use fuzzy matching.
 - The UV-5R Mini read drops DTMF signal code, PTT ID mode, voice scramble, RX DTMF, busy channel lockout, frequency hopping and unnamed record bits.
 - The KT-WP12 read drops busy channel lockout, PTT ID mode and signal code, optional signalling, speaker mute, scramble and unnamed record bits. A record the radio holds but Studio cannot read is skipped and named in the read notes.
-- The KT-WP12 (MM9PDY firmware) read takes busy lock too, and names the channels whose lock was by tone, which Studio can't hold. It drops FM presets, DTMF memories, radio settings and transmit ranges. Damaged channels and zone names are skipped and named in the read notes.
+- The KT-WP12 (MM9PDY firmware) read takes busy lock too, and names the channels whose lock was by tone, which Studio can't hold. It drops FM presets, DTMF memories, radio settings and transmit ranges. Damaged channels and zone names are skipped and named in the read notes, and the notes say how the radio’s calibration check stands.
 - The UV-5R Mini read infers AM from the air-band receive frequency.

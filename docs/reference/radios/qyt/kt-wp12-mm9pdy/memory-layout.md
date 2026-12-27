@@ -8,20 +8,20 @@ with 0: it ends at the first 0, and what follows doesn't count. Spare bytes are 
 
 ## Map
 
-| Address      | Size     | What                                                          | Written by      | In a backup            |
-| ------------ | -------- | ------------------------------------------------------------- | --------------- | ---------------------- |
-| 0000, 0040   | 2 x 64   | Header                                                        | radio           | Header                 |
-| 0080, 00C0   | 2 x 64   | Radio page: calibration check and trims, belong to this radio | radio           | This radio's own page  |
-| 0100, 0140   | 64, 16   | Journal: a page, and its record                               | radio           | Edit in progress       |
-| 0200, 0280   | 2 x 128  | Settings                                                      | radio, SETTINGS | Radio settings         |
-| 0300         | 16 x 16  | Zones                                                         | WRITE, radio    | Zones                  |
-| 0400         | 16 x 16  | FM presets                                                    | WRITE, radio    | FM presets             |
-| 0500         | 8 x 32   | DTMF memories                                                 | WRITE, radio    | DTMF memories          |
-| 0600         | 16 x 64  | Working state                                                 | radio           | Working state          |
-| 0E00         | 512      | The stock firmware's settings, left alone                     | nobody          | Unused                 |
-| 1000         | 256 x 32 | Channels                                                      | WRITE, radio    | Channels               |
-| 3000         | 256      | A gap                                                         | nobody          | Unused                 |
-| 3100 to 3FFF |          | Calibration, identity, factory data                           | **never**       | Marked as inspect only |
+| Address      | Size     | What                                                               | Written by      | In a backup            |
+| ------------ | -------- | ------------------------------------------------------------------ | --------------- | ---------------------- |
+| 0000, 0040   | 2 x 64   | Header                                                             | radio           | Header                 |
+| 0080, 00C0   | 2 x 64   | Radio page: calibration check and trims, belong to this radio      | radio           | This radio's own page  |
+| 0100, 0140   | 64, 16   | Journal: a page, and its record                                    | radio           | Edit in progress       |
+| 0200, 0280   | 2 x 128  | Settings                                                           | radio, SETTINGS | Radio settings         |
+| 0300         | 16 x 16  | Zones                                                              | WRITE, radio    | Zones                  |
+| 0400         | 16 x 16  | FM presets                                                         | WRITE, radio    | FM presets             |
+| 0500         | 8 x 32   | DTMF memories                                                      | WRITE, radio    | DTMF memories          |
+| 0600         | 16 x 64  | Working state                                                      | radio           | Working state          |
+| 0E00         | 512      | The stock firmware's settings, left alone                          | nobody          | Unused                 |
+| 1000         | 256 x 32 | Channels                                                           | WRITE, radio    | Channels               |
+| 3000         | 256      | A gap                                                              | nobody          | Unused                 |
+| 3100 to 3FFF |          | Calibration, identity, factory data. The check covers 3C00 to 3DFF | **never**       | Marked as inspect only |
 
 The rest is spare. The backup regions cover all 16 KB with nothing left out (`backupRegions.ts`).
 

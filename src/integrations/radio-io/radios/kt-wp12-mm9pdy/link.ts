@@ -17,7 +17,12 @@ import type { BytePipe } from '../../types.ts';
 import { COMMAND, decodeHello, type RadioHello } from './commands.ts';
 import { ANSWER_BIT, FrameReader, buildFrame } from './frame.ts';
 import { PAGE_SIZE, encodeText } from './layout.ts';
-import { OwnAreaRead, assertMayRestore, assertMaySeal } from './restoreInterlock.ts';
+import {
+  OwnAreaRead,
+  assertMayRestore,
+  assertMaySeal,
+  assertOwnRadio,
+} from './restoreInterlock.ts';
 import { assertMayReplace, type SafetyBackup } from './safetyBackup.ts';
 import type { SavedBackup } from './savedBackup.ts';
 import { STATUS, noHelloError, statusError, wentSilentError } from './statusErrors.ts';
@@ -209,6 +214,15 @@ export class KtWp12Mm9pdyLink {
     view.setUint32(20, load.writtenAt);
     await this.ask(COMMAND.COMMIT, payload, signal);
     this.sent = 'write-complete';
+  }
+
+  /** Throws unless this session has read all of the radio's own part and it is the file's. The sender checks it again. */
+  assertOwnRadio(file: SavedBackup): void {
+    try {
+      assertOwnRadio(file, this.ownArea);
+    } catch (err) {
+      throw err instanceof RadioIoError ? adviseRadioError(err, { sent: 'nothing-sent' }) : err;
+    }
   }
 
   /** Before the first {@link restorePage}: the file to put back, and the proof that what it replaces is saved. */

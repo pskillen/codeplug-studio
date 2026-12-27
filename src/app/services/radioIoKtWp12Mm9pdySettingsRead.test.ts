@@ -41,10 +41,8 @@ async function read(image: Uint8Array) {
     ),
   );
   expect(closeRadioSession).toHaveBeenLastCalledWith(session);
-  // Reading only: nothing that starts or makes up a load.
-  expect(pipe.frames.every((f) => f.type === 0x01 || f.type === 0x10 || f.type === 0x15)).toBe(
-    true,
-  );
+  // HELLO and READ only: nothing that changes the radio.
+  expect(new Set(pipe.frames.map((f) => f.type))).toEqual(new Set([0x01, 0x10]));
   return result;
 }
 
@@ -56,6 +54,7 @@ describe('readKtWp12Mm9pdySettingsFromRadio', () => {
       firmware: 'MM9PDY 0.1.0',
       settings: FIXTURE_SETTINGS,
       unknown: [],
+      calibration: expect.objectContaining({ state: 'good' }) as object,
     });
   });
 

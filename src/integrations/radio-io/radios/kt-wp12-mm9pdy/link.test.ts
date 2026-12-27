@@ -45,6 +45,7 @@ const EXAMPLES = [
     payload: 'd87504cc53616d706c6520554b203230323600006b2c6080',
   },
   { frame: 'c55c170600a0c9', type: 0x17, seq: 6, payload: '' },
+  { frame: 'c55c95090109c293', type: 0x95, seq: 9, payload: '09' },
 ];
 
 beforeEach(() => {

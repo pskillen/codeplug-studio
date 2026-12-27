@@ -21,7 +21,7 @@ exporting, importing or copying a build doesn't carry it. It never touches the l
 `/builds/:id/export/radio-settings`, from the build's **Radio settings** tab or the Export card's **Edit settings**.
 
 - **Start from the defaults** gives the build a set. **Remove from this build** takes it away again, after asking.
-- **Read a radio** shows what the connected radio holds and changes nothing. **Use these settings in this build** takes
+- **Read a radio** shows what the connected radio holds and changes nothing. It also says how the radio's calibration check stands. **Use these settings in this build** takes
   them, and asks first if the build already has a set. A radio with no good settings, a load that never finished or a
   memory that isn't ours brings nothing in, and the page says why.
 - **Transmit ranges** take effect a moment after typing, or on leaving the field or the page, and only when they are good. Until then

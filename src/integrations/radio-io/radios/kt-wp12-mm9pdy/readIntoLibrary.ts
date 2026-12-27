@@ -4,6 +4,7 @@ import { RadioProtocolError, adviseRadioError } from '../../kit/errors.ts';
 import { memoryMapToBytes } from '../../kit/memoryMap.ts';
 import type { RadioLibraryRead } from '../../readIntoLibrary.ts';
 import type { ProgressFn, RadioSession } from '../../types.ts';
+import { calibrationCheck, type CalibrationCheck } from './calibrationCheck.ts';
 import { channelsFromMemory } from './channelDto.ts';
 import { ForeignMemoryError, decodeMemory, type DecodedMemory, type RecordTable } from './image.ts';
 import { KtWp12Mm9pdyProtocol } from './protocol.ts';
@@ -34,6 +35,11 @@ function damageNote(what: string, table: RecordTable<unknown>): string[] {
   return [`Skipped damaged ${what}: ${list}. The rest were read.`];
 }
 
+function heldCheck({ identity }: KtWp12Mm9pdyProtocol): CalibrationCheck {
+  if (!identity) throw new Error('The radio was read without a HELLO');
+  return calibrationCheck(identity);
+}
+
 /** The radio's whole memory, decoded, or an error the user can read when there is no codeplug of ours in it. */
 export async function readMemory(
   session: RadioSession,
@@ -52,15 +58,16 @@ export async function readMemory(
       sent: 'nothing-sent',
     });
   }
-  return { radio, image, memory };
+  return { radio, image, memory, calibration: heldCheck(radio) };
 }
 
 export async function readKtWp12Mm9pdyIntoLibrary(
   session: RadioSession,
   opts: { onProgress?: ProgressFn; signal?: AbortSignal },
 ): Promise<RadioLibraryRead> {
-  const { radio, memory } = await readMemory(session, opts);
+  const { radio, memory, calibration } = await readMemory(session, opts);
   const notes = [
+    `Calibration check: ${calibration.text}`,
     ...damageNote('channels', memory.channels),
     ...damageNote('zone names', memory.zones),
   ];

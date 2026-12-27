@@ -54,6 +54,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const NOT_DONE = { state: 'none', label: 'Not done', text: 'It won’t transmit.' } as const;
+
 describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
   it('starts with none, and gives a full set from the defaults', () => {
     show();
@@ -122,6 +124,7 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
       readAt: 0,
       settings: RADIO,
       unknown: ['Light level: unknown value 14, which counts as 8'],
+      calibration: NOT_DONE,
     });
     const own = { ...defaultRadioSettings(), startLines: ['MINE', ''] as [string, string] };
     replaceSettings('b', own);
@@ -132,6 +135,7 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
     });
     expect(held()).toEqual(own);
     expect(screen.getByText(/leaves them out.*unknown value 14/)).toBeInTheDocument();
+    expect(screen.getByText('Calibration check: It won’t transmit.')).toBeInTheDocument();
     fireEvent.click(button('Use these settings in this build'));
     expect(held()).toEqual(own);
     answer('Cancel');
@@ -145,7 +149,7 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
   });
 
   it('uses what was read at once in a build that has none', () => {
-    setRead('b', { readAt: 0, settings: RADIO, unknown: [] });
+    setRead('b', { readAt: 0, settings: RADIO, unknown: [], calibration: NOT_DONE });
     show();
     fireEvent.click(button('Use these settings in this build'));
     expect(held()).toEqual(RADIO);

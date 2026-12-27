@@ -6,6 +6,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { RadioSettings } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
+import type { CalibrationCheck } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/calibrationCheck.ts';
 
 /** What a radio had when the settings page read it. */
 export interface KtWp12Mm9pdySettingsRead {
@@ -14,6 +15,8 @@ export interface KtWp12Mm9pdySettingsRead {
   readonly settings: RadioSettings;
   /** What it holds that Studio doesn't know, one line each. */
   readonly unknown: readonly string[];
+  /** How the radio's calibration check stood then. */
+  readonly calibration: CalibrationCheck;
 }
 
 export interface KtWp12Mm9pdyRadioSettingsState {

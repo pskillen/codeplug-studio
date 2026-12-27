@@ -23,9 +23,13 @@ describe('planForOperation', () => {
 
   it('returns undefined when an adapter declares no plan for an operation', () => {
     for (const d of listRadioDescriptors()) {
-      // The KT-WP12 plans its Restore; no other adapter declares one yet.
+      // The KT-WP12 plans its Restore under either firmware; no other adapter declares one yet.
       if (d.label === 'QYT KT-WP12') {
         expect(planForOperation(d, 'restore', {})?.map((s) => s.label)).toEqual(['Restore']);
+        continue;
+      }
+      if (d.label === 'QYT KT-WP12 (MM9PDY firmware)') {
+        expect(planForOperation(d, 'restore', {})).toHaveLength(6);
         continue;
       }
       expect(planForOperation(d, 'restore', {}), d.label).toBeUndefined();

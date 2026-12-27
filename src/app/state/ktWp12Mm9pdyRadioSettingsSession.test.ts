@@ -27,7 +27,8 @@ describe('ktWp12Mm9pdyRadioSettingsSession', () => {
   });
 
   it('changes nothing in the build when a radio is read', () => {
-    const read = { readAt: 1, settings: other, unknown: [] };
+    const calibration = { state: 'none', label: 'Not done', text: 'It won’t transmit.' } as const;
+    const read = { readAt: 1, settings: other, unknown: [], calibration };
     setRead('a', read);
     expect(ktWp12Mm9pdySettingsForWrite('a')).toBeUndefined();
     replaceSettings('a', defaultRadioSettings());

@@ -83,9 +83,8 @@ describe('KT-WP12 MM9PDY download', () => {
 });
 
 describe('KT-WP12 MM9PDY Restore', () => {
-  it('is not there', () => {
+  it('is not the one other radios have: it needs the file’s own radio (restore.test.ts)', () => {
     expect('restoreFromBackup' in new KtWp12Mm9pdyProtocol()).toBe(false);
-    expect(DESCRIPTOR.planStages!('restore', {})).toEqual([]);
   });
 });
 
@@ -118,7 +117,7 @@ describe('KT-WP12 MM9PDY read into library', () => {
       modelLabel: 'QYT KT-WP12 (MM9PDY firmware)',
       profileId: 'radio-io-kt-wp12-mm9pdy',
       firmwareLabel: 'MM9PDY 0.1.0',
-      notes: [],
+      notes: [expect.stringMatching(/^Calibration check: .*may transmit/)],
     });
     expect(
       read.channels.map((c) => [c.slotIndex, c.powerPercent, c.scanAdd, c.rxOnly, c.busyLock]),
@@ -142,7 +141,9 @@ describe('KT-WP12 MM9PDY read into library', () => {
     const { session } = await connect(image);
     const read = await settle(DESCRIPTOR.readIntoLibrary!.read(session, {}));
     expect(read.channels.map((c) => c.busyLock)).toEqual([true, false, true, false]);
-    expect(read.notes).toEqual([expect.stringMatching(/busy lock by tone.*read as that: 1\./)]);
+    expect(read.notes.slice(1)).toEqual([
+      expect.stringMatching(/busy lock by tone.*read as that: 1\./),
+    ]);
     expect(read.droppedFields).not.toContain('Busy lock');
   });
 
@@ -162,7 +163,7 @@ describe('KT-WP12 MM9PDY read into library', () => {
     const { session } = await connect(image);
     const read = await settle(DESCRIPTOR.readIntoLibrary!.read(session, {}));
     expect(read.channels).toHaveLength(3);
-    expect(read.notes).toEqual([
+    expect(read.notes.slice(1)).toEqual([
       'Skipped damaged channels: 1 (its checksum is wrong). The rest were read.',
     ]);
   });

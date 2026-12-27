@@ -112,6 +112,9 @@ function ReadPanel({ read, onUse }: { read: KtWp12Mm9pdySettingsRead; onUse: () 
           </li>
         ))}
       </ul>
+      <StatusBanner tone={read.calibration.state === 'good' ? 'info' : 'warning'}>
+        Calibration check: {read.calibration.text}
+      </StatusBanner>
       {read.unknown.length > 0 ? (
         <StatusBanner tone="warning">
           Studio doesn’t know these, and leaves them out of the build: {read.unknown.join('; ')}.

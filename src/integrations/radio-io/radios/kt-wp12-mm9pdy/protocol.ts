@@ -1,4 +1,4 @@
-/** The KT-WP12 with the MM9PDY firmware as a clone-image radio: reads, backs up and loads its memory. */
+/** The KT-WP12 with the MM9PDY firmware as a clone-image radio: reads, backs up, loads and restores its memory. */
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import {
   RadioAbortedError,
@@ -35,7 +35,16 @@ import {
 import { KtWp12Mm9pdyLink } from './link.ts';
 import { buildLoad, type RadioLoad } from './loadImage.ts';
 import type { SettingsPlan } from './settingsPlan.ts';
+import {
+  askToTransmit,
+  prepareRestore,
+  runRestore,
+  type AllowTransmittingResult,
+  type PreparedRestore,
+  type RadioAccess,
+} from './restore.ts';
 import { SafetyBackup, needsReplace, sameHello } from './safetyBackup.ts';
+import type { SavedBackup } from './savedBackup.ts';
 
 export const READ_STAGE = 'Reading the radio';
 export const CHECK_STAGE = 'Reading it again to compare';
@@ -113,6 +122,7 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
   private link: KtWp12Mm9pdyLink | null = null;
   private hello: RadioHello | null = null;
   private prepared: PreparedLoad | null = null;
+  private preparedRestore: PreparedRestore | null = null;
 
   async connect(pipe: BytePipe, opts?: { signal?: AbortSignal }): Promise<IdentResult> {
     const link = new KtWp12Mm9pdyLink(pipe);
@@ -134,6 +144,7 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
     const { link } = this;
     this.link = null;
     this.prepared = null;
+    this.preparedRestore = null;
     await link?.end();
   }
 
@@ -361,6 +372,51 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
     // A Cancel at the last moment doesn't hide what was found.
     differs.cancelMessage = differs.message;
     throw differs;
+  }
+
+  /** What a restore needs of this class: every HELLO is kept, and none passes with a memory that can't be used. */
+  private access(): RadioAccess {
+    const link = this.connected();
+    return {
+      link,
+      hello: async (signal) => {
+        const hello = (this.hello = await link.hello(signal));
+        assertCanLoad(hello);
+        return hello;
+      },
+      readTwice: (opts) => this.readTwice(opts),
+      readAll: (opts, stage, event) => this.readAll(link, opts, stage, event),
+    };
+  }
+
+  /**
+   * Read the radio for a restore of `file`, and refuse a file that isn't this radio's. Returns the backup of what the
+   * radio holds now: it has to be saved and agreed to before {@link restore} sends anything.
+   */
+  async prepareRestore(file: SavedBackup, opts: Opts): Promise<SafetyBackup> {
+    this.preparedRestore = null;
+    const prepared = await prepareRestore(this.access(), file, opts);
+    this.preparedRestore = prepared;
+    return prepared.backup;
+  }
+
+  /** Put back what was prepared, once. Returns what the radio says about itself after a read-back that matched. */
+  async restore(opts: Opts): Promise<RadioHello> {
+    const prepared = this.preparedRestore;
+    this.preparedRestore = null;
+    if (!prepared) {
+      throw stopped(
+        'Studio has no restore prepared for this radio. Start the restore again.',
+        'reconnect',
+        'nothing-sent',
+      );
+    }
+    return runRestore(this.access(), prepared, opts);
+  }
+
+  /** Have the radio ask its user whether it may transmit, if its calibration is still the one in `file`. */
+  async allowTransmitting(file: SavedBackup, opts: Opts): Promise<AllowTransmittingResult> {
+    return askToTransmit(this.access(), file, opts);
   }
 
   /** A load is made from the whole of the radio's memory, in {@link prepareWriteImage}. */

@@ -155,6 +155,39 @@ bit 0 set only when all of these hold; otherwise it throws before a byte is sent
 Over a memory that is good or half loaded Studio sends BEGIN without the flag. If the radio answers 6, Studio reports it
 and never tries again with the flag.
 
+## Putting a backup back
+
+`restore.ts`. RESTORE needs no BEGIN. It alone may write anything from 0000 to 30FF, header and radio page included.
+
+1. Read everything twice. Everything from 3100 up must be the file's ([its own radio only](#only-its-own-radio)). Save what
+   the radio holds now as a file, and have the user agree to replace it.
+2. HELLO, and read everything again: nothing may have changed. While the memory is good, the working state may.
+3. **RESTORE** 196 pages from the top down: 30C0, 3080, and so on to 0000. The first one puts "Restore a backup?" on the
+   radio. It answers 10 until its user has decided, and 9 for no. Studio asks again every 0.6 s for up to 90 s. One yes is
+   good for the whole session. The page sent last may be sent once more; any other order is refused with 13.
+4. **END**, then HELLO, and read everything back. 0000 to 30FF must be the file's, and the rest as it was before. If the
+   radio now works from that memory, two things may differ: the working state, and an edit that the backup caught half-way,
+   which the radio finishes.
+
+**Cut off part-way**, the memory holds part of the backup and part of what was there. Restoring the same backup again
+starts from the top and puts all of it right. A 9, or a first page that was refused, means that nothing was changed.
+
+What the memory means afterwards is for HELLO to say. A backup from the stock firmware is not an MM9PDY codeplug: this
+firmware then receives with its defaults and refuses to transmit until a codeplug is written.
+
+## The calibration check
+
+The radio transmits only while its calibration has the checksum it was approved with. SEAL asks for that approval.
+
+1. HELLO. The memory must be good and the calibration not blank. If the check is good already, nothing is sent.
+2. Read 3100 to 3FFF, which must be the file's.
+3. **SEAL** with the CRC-32 of 3C00 to 3DFF **in the saved backup**, high byte first. If the radio's own is another, the
+   answer is 7 and nobody is asked: the calibration has changed since that backup. Otherwise the radio shows "Allow
+   transmit?" and answers 10 until its user has decided, and 9 for no. The calibration itself is never written.
+4. **END**, then HELLO: what it says now is what Studio reports.
+
+After a lost answer Studio can't tell whether the approval was stored. Connecting again shows it.
+
 ## The write fence
 
 `writeFence.ts` checks every frame in the one function that writes to the port, whatever the firmware would refuse by
@@ -213,3 +246,4 @@ Nobody has tried either case on a radio. This is what can be said from the two p
 | BEGIN over a memory that is ours | `c5 5c 11 03 01 00 83 b2`                                                 |
 | Done                             | `c5 5c 91 03 01 00 5e 8a`                                                 |
 | END                              | `c5 5c 17 06 00 a0 c9`                                                    |
+| RESTORE answered no at the radio | `c5 5c 95 09 01 09 c2 93`                                                 |

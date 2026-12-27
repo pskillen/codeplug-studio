@@ -1,8 +1,7 @@
 /**
  * The 16 KB image as named backup regions. They cover every byte once, so the image can be put together again.
  *
- * Studio doesn't put a backup back on this radio: the adapter has no restore. The roles say what a restore could ever
- * send: everything below the calibration, which is never written.
+ * The roles say what a restore sends: everything below the calibration, which is never written.
  */
 import type { MemoryMap } from '../../types.ts';
 import { IMAGE_SIZE } from './layout.ts';
