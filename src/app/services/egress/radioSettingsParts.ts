@@ -4,6 +4,7 @@
  */
 
 import type { EgressPath } from '@core/models/egressPath.ts';
+import type { RadioWriteOrganisation } from '@integrations/radio-io/radioWriteProjection.ts';
 import type { PlannedStage, ProgressFn, RadioSession } from '@integrations/radio-io/types.ts';
 import type {
   AtD890PreTransmitContext,
@@ -101,6 +102,8 @@ export interface RadioWriteExtras {
    * the decision was made about what the last connection read.
    */
   createReviewGate?(session: RadioSession): RadioReviewGate | null;
+  /** What this build adds to a codeplug write from its session state, for a radio whose load always carries it. */
+  organisation?(buildId: string): Partial<RadioWriteOrganisation>;
   /** Serial of the radio on this session, for the interrupted-write notice ('' when unknown). */
   failedWriteSerial?(session: RadioSession): string;
   /** Review's "Save backup now", when the radio offers it. */

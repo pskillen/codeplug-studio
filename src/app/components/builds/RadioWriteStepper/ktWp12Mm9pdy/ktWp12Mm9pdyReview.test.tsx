@@ -10,15 +10,21 @@ import {
   settle,
 } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/fakeMm9pdyRadio.ts';
 import {
+  FIXTURE_SETTINGS,
   buildBlankImage,
   buildForeignImage,
   buildMm9pdyImage,
 } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/syntheticImage.ts';
+import { encodeSettings } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/blocks.ts';
 import { KT_WP12_MM9PDY_DESCRIPTOR as DESCRIPTOR } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/descriptor.ts';
 import { KtWp12Mm9pdyProtocol } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
 import { openRadioBackupZip } from '../../../../services/radioBackupRead.ts';
 import { uploadPreparedRadioWrite } from '../../../../services/radioIoSession.ts';
 import { radioWriteExtrasFor } from '../../../../services/egress/radioSettingsParts.ts';
+import {
+  clearKtWp12Mm9pdyRadioSettings,
+  replaceSettings,
+} from '../../../../state/ktWp12Mm9pdyRadioSettingsSession.ts';
 import { reviewPauseReasons, reviewSectionsFor, type ReviewContext } from '../reviewSections.tsx';
 import { KtWp12Mm9pdyLoadGate } from './ktWp12Mm9pdyLoadGate.ts';
 import './registerKtWp12Mm9pdyReview.tsx';
@@ -56,11 +62,12 @@ beforeEach(() => {
   pack.change = null;
 });
 afterEach(() => {
+  clearKtWp12Mm9pdyRadioSettings();
   vi.useRealTimers();
 });
 
 /** Open the write as the stepper does, stop at Review, and show its sections. */
-async function atReview(image: Uint8Array) {
+async function atReview(image: Uint8Array, buildId = 'none') {
   const pipe = new FakeMm9pdyRadio(image);
   const radio = new KtWp12Mm9pdyProtocol();
   await settle(radio.connect(pipe));
@@ -73,7 +80,7 @@ async function atReview(image: Uint8Array) {
   const paused = new Promise<void>((resolve) => (atPause = resolve));
   const write = uploadPreparedRadioWrite(session, egress, undefined, {
     channels: [],
-    organisation: {},
+    organisation: { ...radioWriteExtrasFor(PROFILE)!.organisation!(buildId) },
     beforeTransmit: async (tx) => {
       gate = radioWriteExtrasFor(PROFILE)!.createReviewGate!(session) as KtWp12Mm9pdyLoadGate;
       const ctx: ReviewContext = {
@@ -242,6 +249,54 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     const { pipe, finish } = await atReview(buildForeignImage());
     expect(await finish()).toMatchObject({ code: 'interlock', sent: 'nothing-sent' });
     expect(begins(pipe)).toEqual([]);
+  });
+
+  const settingsShown = () =>
+    screen
+      .queryAllByRole('listitem')
+      .map((li) => li.textContent)
+      .slice(0, 3);
+  const sent = (pipe: FakeMm9pdyRadio) =>
+    pipe.frames.filter((f) => f.type === 0x13).map((f) => f.payload);
+
+  it('says the radio keeps its own settings when the build has none', async () => {
+    await atReview(buildMm9pdyImage());
+    expect(screen.getByText(/the radio keeps the ones it has/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing in the radio’s settings changes/)).toBeInTheDocument();
+    expect(settingsShown()).toEqual([]);
+  });
+
+  it('says a radio with none gets the defaults, and lists them', async () => {
+    await atReview(buildBlankImage());
+    expect(
+      screen.getByText(/radio has none that are good, so it gets the defaults/),
+    ).toBeInTheDocument();
+    expect(settingsShown()[0]).toBe('Transmit ranges: 144 to 146 MHz and 430 to 440 MHz');
+    expect(screen.queryByText(/Wider than/)).toBeNull();
+  });
+
+  it('lists what the build’s settings change, ranges first, and sends them', async () => {
+    const settings = {
+      ...FIXTURE_SETTINGS,
+      values: { ...FIXTURE_SETTINGS.values, backlight: 5 },
+      transmitRanges: [{ lowHz: 144e6, highHz: 148e6 }],
+    };
+    replaceSettings('b1', settings);
+    const { pipe, finish } = await atReview(buildMm9pdyImage(), 'b1');
+    expect(screen.getByText(/sends the build’s settings/)).toBeInTheDocument();
+    expect(settingsShown()).toEqual([
+      'Transmit ranges: 144 to 146 MHz → 144 to 148 MHz',
+      'Light level: 3 → 5',
+    ]);
+    expect(screen.getByText('Wider than Studio’s default ranges')).toBeInTheDocument();
+    expect(await finish()).toBeNull();
+    expect(sent(pipe)).toEqual([encodeSettings(settings).bytes]);
+  });
+
+  it('says a radio without a range will never transmit', async () => {
+    replaceSettings('b2', { ...FIXTURE_SETTINGS, transmitRanges: [] });
+    await atReview(buildMm9pdyImage(), 'b2');
+    expect(screen.getByText('The radio will never transmit')).toBeInTheDocument();
   });
 
   it('is no gate for another radio', () => {

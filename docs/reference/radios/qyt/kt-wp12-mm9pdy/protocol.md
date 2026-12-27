@@ -107,7 +107,8 @@ keeps neither and says so. Read into library decodes the same copy.
 1. **BEGIN** marks the memory "loading" and stops transmitting. If the memory is anything but good or half loaded, it
    needs flag bit 0, and a full 16 KB backup must be saved first. The radio can't check that one was.
 2. **WRITE** all 140 pages of the tables: 0300 to 05FF and 1000 to 2FFF.
-3. **SETTINGS.** Studio always sends them. The firmware would keep the old ones without it.
+3. **SETTINGS.** Studio always sends them: the build's, the radio's own or the defaults
+   ([whose](settings.md#whose-settings-a-load-sends)). The firmware would keep the old ones without it.
 4. **COMMIT** with a title, the time, and the CRC-32 over 0300 to 05FF followed by 1000 to 2FFF. It takes about 0.9 s,
    longer than Studio waits before it asks again, so the same frame usually goes out twice.
 5. **END:** the radio starts up from the new memory. Studio opens a new session, waits for that, and reads all of it

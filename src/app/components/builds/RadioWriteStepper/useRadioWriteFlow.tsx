@@ -1174,7 +1174,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         const result = await uploadPreparedRadioWrite(session, egress, image.image, {
           onProgress,
           signal,
-          organisation: image.organisation,
+          organisation: { ...image.organisation, ...writeExtras?.organisation?.(build.id) },
           channels: image.channels,
           ...(image.nxdn ? { nxdn: image.nxdn, warnings: image.warnings } : {}),
           ...(image.radioFoundryWrite ? { radioFoundryWrite: image.radioFoundryWrite } : {}),

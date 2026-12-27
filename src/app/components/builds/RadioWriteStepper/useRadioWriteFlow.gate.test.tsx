@@ -5,6 +5,7 @@ import type { RadioBuild } from '@core/models/radioBuild.ts';
 import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 import { registerRadioWriteExtras } from '../../../services/egress/radioSettingsParts.ts';
+import { uploadPreparedRadioWrite } from '../../../services/radioIoSession.ts';
 import { registerReviewSectionProvider } from './reviewSections.tsx';
 import { useRadioWriteFlow } from './useRadioWriteFlow.tsx';
 
@@ -118,5 +119,24 @@ describe('useRadioWriteFlow: a radio with a Review gate', () => {
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(result.current.view.step).toBe('review');
     expect(result.current.view.review?.writeDisabled).toBe(true);
+  });
+
+  it('adds what the radio takes from the build’s session to the codeplug it sends', async () => {
+    const organisation = vi.fn(() => ({ flatOnly: true }) as object);
+    undo.shift()!();
+    undo.push(
+      registerRadioWriteExtras({
+        matches: (id) => id === 'gated',
+        createReviewGate: () => gate,
+        organisation,
+      }),
+    );
+    const result = await toReview();
+    open = true;
+    await write(result);
+    expect(organisation).toHaveBeenCalledWith('b1');
+    expect(vi.mocked(uploadPreparedRadioWrite).mock.lastCall![3]).toMatchObject({
+      organisation: { flatOnly: true },
+    });
   });
 });

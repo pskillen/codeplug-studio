@@ -2,19 +2,20 @@
 
 ## Purpose
 
-The KT-WP12 MM9PDY's part of the Write stepper's Review step: what is in the radio's memory, the backup, and what a load
-means for the radio. `registerKtWp12Mm9pdyReview.tsx` registers it, and the radio's Review gate, for that descriptor.
+The KT-WP12 MM9PDY's part of the Write stepper's Review step: what is in the radio's memory, the backup, whose
+settings go, and what a load means for the radio. `registerKtWp12Mm9pdyReview.tsx` registers it, and the radio's Review gate, for that descriptor.
 
 ## Props
 
 `KtWp12Mm9pdyMemorySection` takes `gate`, a `KtWp12Mm9pdyLoadGate` made once per Review from the open session.
-`KtWp12Mm9pdyLoadSection` takes nothing.
+`KtWp12Mm9pdySettingsSection` takes `plan`, the gate's `settingsPlan`. `KtWp12Mm9pdyLoadSection` takes nothing.
 
 | Gate                                       | Meaning                                                                                        |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `memory`                                   | What the radio said about its memory                                                           |
 | `needsBackup`                              | The memory isn't an MM9PDY codeplug, so a load needs a saved backup first                      |
 | `saveBackup()`                             | Packs the memory as read, saves the file, and once that ended well records what the file holds |
+| `settingsPlan`                             | The settings the load sends, whose they are and what they change                               |
 | `setSaved()`, `setReplace()`, `canWrite()` | The user's two answers, and whether Write may be pressed                                       |
 
 ## Usage
@@ -33,6 +34,10 @@ reviewSectionsFor(descriptor, { ...ctx, gate });
   before stays valid. A browser can't tell whether a file was saved, so there the user's tick is what says it.
 - The answers live in the session's `SafetyBackup`. The function that sends the load checks it again, so a gate that lets
   go too early sends nothing.
+- **Radio settings:** says whether the build's, the radio's own or the defaults are sent, names the transmit ranges, and
+  lists every change to what the radio holds, ranges first. No range at all, and ranges wider than the defaults, each
+  get a note of their own. None of it holds up Write. The build's settings reach the load through
+  `RadioWriteExtras.organisation`.
 - **Before you write**, always: nobody has tried this on a radio, the radio won't transmit after the write, and what a
   write that stops part-way or is cancelled leaves behind.
 

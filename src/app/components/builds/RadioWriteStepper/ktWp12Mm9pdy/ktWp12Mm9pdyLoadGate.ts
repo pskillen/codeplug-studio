@@ -4,6 +4,7 @@
  * so nothing here can let a load through by itself.
  */
 import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/commands.ts';
+import type { SettingsPlan } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts';
 import { KtWp12Mm9pdyProtocol } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
 import type { RadioSession } from '@integrations/radio-io/types.ts';
 import type { RadioReviewGate } from '../../../../services/egress/radioSettingsParts.ts';
@@ -30,6 +31,8 @@ export class KtWp12Mm9pdyLoadGate implements RadioReviewGate {
   readonly memory: MemoryState;
   /** Whether a load needs a saved backup first. */
   readonly needsBackup: boolean;
+  /** Whose settings this load sends, and what they change. */
+  readonly settingsPlan: SettingsPlan | null;
   private state: LoadGateState = {
     fileName: null,
     saving: false,
@@ -55,6 +58,7 @@ export class KtWp12Mm9pdyLoadGate implements RadioReviewGate {
     this.radio = radio;
     this.memory = memory;
     this.needsBackup = radio.safetyBackup !== null;
+    this.settingsPlan = radio.settingsPlan;
     this.identity = { firmware: radio.readFirmware() };
   }
 

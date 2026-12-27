@@ -2,13 +2,15 @@
 import { useSyncExternalStore } from 'react';
 import { Alert, Checkbox, Stack, Text } from '@mantine/core';
 import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/commands.ts';
+import type { SettingsPlan } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts';
+import { rangesText } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import { UNFINISHED_LOAD } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
 import { Button } from '../../../v2/index.ts';
 import { Section } from '../reviewSectionParts.tsx';
 import type { KtWp12Mm9pdyLoadGate } from './ktWp12Mm9pdyLoadGate.ts';
 
 const HOLDS: Partial<Record<MemoryState, string>> = {
-  good: 'The radio holds a complete MM9PDY codeplug. This write replaces its channels and zones, and keeps its own settings, FM presets and DTMF memories.',
+  good: 'The radio holds a complete MM9PDY codeplug. This write replaces its channels and zones, and keeps its FM presets and DTMF memories. Its settings are below.',
   'half-loaded':
     'The radio holds a load that was never finished. This write overwrites what is left of it.',
   blank:
@@ -70,6 +72,49 @@ export function KtWp12Mm9pdyMemorySection({ gate }: { gate: KtWp12Mm9pdyLoadGate
               onChange={(e) => gate.setReplace(e.currentTarget.checked)}
             />
           </>
+        )}
+      </Stack>
+    </Section>
+  );
+}
+
+const WHOSE: Record<SettingsPlan['source'], string> = {
+  build: 'This write sends the build’s settings. They replace all of the radio’s.',
+  radio: 'The build has no settings of its own, so the radio keeps the ones it has.',
+  defaults:
+    'The build has no settings of its own and the radio has none that are good, so it gets the defaults.',
+};
+
+/** Whose settings are sent and every change they make, transmit ranges first. */
+export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
+  const { source, settings, changes, wider } = plan;
+  const ranges = settings.transmitRanges;
+  return (
+    <Section title="Radio settings">
+      <Stack gap="xs">
+        <Text size="sm">{WHOSE[source]}</Text>
+        {ranges.length === 0 ? (
+          <Alert color="orange" title="The radio will never transmit">
+            These settings have no transmit range.
+          </Alert>
+        ) : (
+          <Text size="sm">Transmit ranges: {rangesText(ranges)}.</Text>
+        )}
+        {wider.length > 0 ? (
+          <Alert color="orange" title="Wider than Studio’s default ranges">
+            {rangesText(wider)}. Check that you may transmit there.
+          </Alert>
+        ) : null}
+        {changes.length > 0 ? (
+          <ul aria-label="Changes to the radio’s settings" style={{ margin: 0, paddingLeft: 20 }}>
+            {changes.map(({ what, from, to }) => (
+              <Text component="li" size="sm" key={what} style={{ overflowWrap: 'anywhere' }}>
+                {what}: {from === null ? to : `${from} → ${to}`}
+              </Text>
+            ))}
+          </ul>
+        ) : (
+          <Text size="sm">Nothing in the radio’s settings changes.</Text>
         )}
       </Stack>
     </Section>

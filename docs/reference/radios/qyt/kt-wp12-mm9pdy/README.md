@@ -78,16 +78,17 @@ twice first, and what it finds decides the way in.
 **Studio can't put the old data back yet**, because this firmware refuses a restore. Review says so before the user
 agrees to replace it.
 
-| Part                                 | Over a memory of ours, finished or not                   | Over anything else |
-| ------------------------------------ | -------------------------------------------------------- | ------------------ |
-| Channels and zones                   | From the build                                           | From the build     |
-| FM presets and DTMF memories         | The radio's own. A damaged one is left out and named     | Empty              |
-| Settings and transmit ranges         | The radio's own if a good copy is there, or the defaults | The defaults       |
-| Calibration, identity, trims, header | Never sent                                               | Never sent         |
+| Part                                 | Over a memory of ours, finished or not                                                 | Over anything else                         |
+| ------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Channels and zones                   | From the build                                                                         | From the build                             |
+| FM presets and DTMF memories         | The radio's own. A damaged one is left out and named                                   | Empty                                      |
+| Settings and transmit ranges         | The build's if it has any, or the radio's own if a good copy is there, or the defaults | The build's if it has any, or the defaults |
+| Calibration, identity, trims, header | Never sent                                                                             | Never sent                                 |
 
 - **Review** always stops a write to this radio. It lists channels and zones left out and why, names shortened,
   frequencies that go to the radio's nearest step, and channels that will only receive because their transmit frequency
-  is outside the transmit ranges.
+  is outside the transmit ranges. It says [whose settings go](settings.md#whose-settings-a-load-sends) and lists each
+  change to the radio's, transmit ranges first.
 - **Just before the load** Studio asks the radio about itself again and reads all of its memory again. If either differs
   from what Review was made from, it stops and sends nothing. The working state, which the radio writes by itself, may
   differ over a memory of ours.
