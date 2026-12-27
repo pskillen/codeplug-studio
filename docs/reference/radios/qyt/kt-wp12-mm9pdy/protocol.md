@@ -110,9 +110,14 @@ keeps neither and says so. Read into library decodes the same copy.
 3. **SETTINGS.** Studio always sends them. The firmware would keep the old ones without it.
 4. **COMMIT** with a title, the time, and the CRC-32 over 0300 to 05FF followed by 1000 to 2FFF. It takes about 0.9 s,
    longer than Studio waits before it asks again, so the same frame usually goes out twice.
-5. **END:** the radio starts up from the new memory. Studio opens a new session, waits for that, and reads all of it back.
+5. **END:** the radio starts up from the new memory. Studio opens a new session, waits for that, and reads all of it
+   back.
 
 If anything stops in between, the radio receives with its defaults and refuses to transmit until a load is complete.
+
+An answer can be lost. Once a BEGIN has gone unanswered, the radio may have marked its memory "loading", so Studio says it
+may hold part of a load even if the radio refuses the same BEGIN afterwards. A COMMIT that nobody answered may have
+finished the load or not, and Studio says it can't tell.
 
 People take longer over Review than the 5 s a session lasts. Studio lets it lapse, opens it again with HELLO, and proves
 that it is the same radio and the same memory before BEGIN.

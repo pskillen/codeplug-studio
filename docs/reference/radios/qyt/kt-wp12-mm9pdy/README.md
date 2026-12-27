@@ -94,6 +94,8 @@ agrees to replace it.
   outside the load has changed.
 - **A load that stops part-way** leaves a radio that receives with its defaults and refuses to transmit. Connect and
   write again to finish it. No backup has to be saved for that.
+- **After Cancel**, or a cable that comes out, the message says how far it had got: nothing was sent, the radio had not
+  begun, the load isn't finished, Studio can't tell whether it finished, or it finished and wasn't read back.
 - **The radio won't transmit after a write**, finished or not, until its calibration has been checked, and this firmware
   doesn't have that check yet.
 

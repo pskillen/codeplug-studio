@@ -1,6 +1,7 @@
 /** The KT-WP12 with the MM9PDY firmware as a clone-image radio: reads, backs up and loads its memory. */
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import {
+  RadioAbortedError,
   RadioClosedError,
   RadioIoError,
   RadioNoResponseError,
@@ -63,6 +64,9 @@ interface PreparedLoad {
   backup: SafetyBackup | null;
 }
 
+const finishing = (cur: number, { onProgress, signal }: Opts) =>
+  reportProgress(onProgress, { cur, max: 1, msg: FINISH_STAGE, stage: FINISH_STAGE }, signal);
+
 const stopped = (message: string, retry: RadioRetryAdvice, sent: RadioSentState) =>
   adviseRadioError(new RadioProtocolError(message), { retry, sent });
 
@@ -73,21 +77,37 @@ function sameButWorkingState(a: Uint8Array, b: Uint8Array): boolean {
   return a.every((v, i) => v === b[i] || (i >= from && i < to));
 }
 
-/** Say what the radio is left with when a load stops part-way. The error keeps its type and its advice. */
-function explainCutOff(err: unknown, committing: boolean): unknown {
-  if (
-    !(err instanceof RadioIoError) ||
-    err.sent === 'nothing-sent' ||
-    err.sent === 'nothing-saved'
-  ) {
+/**
+ * Say what the radio is left with when a load stops part-way, and what to say if it was the user's Cancel that stopped
+ * it. The error keeps its type.
+ */
+function explainCutOff(
+  err: unknown,
+  load: { left: RadioSentState; begun: boolean; commitSent: boolean },
+): unknown {
+  if (!(err instanceof RadioIoError)) return err;
+  err.sent ??= load.left;
+  if (err.sent === 'nothing-sent') {
+    err.cancelMessage = 'Write cancelled. Nothing was sent to the radio.';
     return err;
   }
-  const noAnswer = err instanceof RadioNoResponseError || err instanceof RadioClosedError;
+  if (err.sent === 'nothing-saved') {
+    err.cancelMessage =
+      'Write cancelled. The radio had not begun the load, so its memory is as it was.';
+    return err;
+  }
+  const unanswered =
+    err instanceof RadioNoResponseError ||
+    err instanceof RadioClosedError ||
+    err instanceof RadioAbortedError;
   const state =
-    committing && noAnswer
+    load.commitSent && unanswered
       ? 'Studio can’t tell whether the radio finished the load.'
-      : 'The load isn’t finished, and part of it is in the radio.';
+      : load.begun
+        ? 'The load isn’t finished, and part of it is in the radio.'
+        : 'The radio may have begun the load, which isn’t finished.';
   err.message = `${err.message} ${state} ${UNFINISHED_LOAD}`;
+  err.cancelMessage = `Write cancelled. ${state} ${UNFINISHED_LOAD}`;
   return adviseRadioError(err, { retry: 'reconnect', sent: 'may-hold-part' });
 }
 
@@ -271,31 +291,30 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
         { cur, max, msg: SEND_STAGE, stage: SEND_STAGE, ...event },
         signal,
       );
-    const finishing = (cur: number) =>
-      reportProgress(
-        opts.onProgress,
-        { cur, max: 1, msg: FINISH_STAGE, stage: FINISH_STAGE },
-        signal,
-      );
-    let committing = false;
-    sent(0, { dataSent: true });
+    let asked = false;
+    let begun = false;
     try {
+      sent(0, { dataSent: true });
+      asked = true;
       await link.begin(backup, signal);
+      begun = true;
       for (const [i, { address, bytes }] of load.pages.entries()) {
         await link.writePage(address, bytes, signal);
         sent((i + 1) * PAGE_SIZE);
       }
       await link.writeSettings(load.settings, signal);
       sent(max);
-      finishing(0);
-      committing = true;
+      finishing(0, opts);
       await link.commit({ tablesCrc: load.tablesCrc, title: LOAD_TITLE, writtenAt }, signal);
     } catch (err) {
-      throw explainCutOff(err, committing);
+      throw explainCutOff(err, {
+        left: asked ? link.leaves : 'nothing-sent',
+        begun,
+        commitSent: asked && link.commitSent,
+      });
     }
     // The radio starts from its new memory at the end of the session.
     await link.end();
-    finishing(1);
   }
 
   /** Success is what the radio holds afterwards, not what it answered. */
@@ -308,6 +327,7 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
   ): Promise<void> {
     let problem: string;
     try {
+      finishing(1, opts);
       const hello = (this.hello = await link.hello(opts.signal));
       const image = await this.readAll(link, opts, READ_BACK_STAGE);
       const found = differences(load, before, image);
@@ -322,15 +342,20 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
     } catch (err) {
       if (err instanceof RadioIoError) {
         err.message = `The radio accepted the load, but Studio couldn’t read it back to compare: ${err.message}`;
+        err.cancelMessage =
+          'Write cancelled. The radio had finished the load, but Studio stopped before it had read it back to compare. Read the radio to check it, or write again.';
         adviseRadioError(err, { retry: 'reconnect', sent: 'write-complete' });
       }
       throw err;
     }
-    throw stopped(
+    const differs = stopped(
       `${problem} Don’t rely on it: connect and write again. If it happens again, read the radio and save a backup.`,
       'reconnect',
       'write-complete',
     );
+    // A Cancel at the last moment doesn't hide what was found.
+    differs.cancelMessage = differs.message;
+    throw differs;
   }
 
   /** A load is made from the whole of the radio's memory, in {@link prepareWriteImage}. */

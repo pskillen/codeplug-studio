@@ -331,7 +331,7 @@ describe('a load that is refused', () => {
 
 describe('a load that stops part-way', () => {
   it.each([
-    ['at BEGIN', on(COMMAND.BEGIN, 'drop'), /isn’t finished/],
+    ['at BEGIN', on(COMMAND.BEGIN, 'drop'), /may have begun the load, which isn’t finished/],
     ['between pages', on(COMMAND.WRITE, 'drop', 70), /isn’t finished/],
     ['at SETTINGS', on(COMMAND.SETTINGS, 'drop'), /isn’t finished/],
     ['at COMMIT', on(COMMAND.COMMIT, 'drop'), /can’t tell whether/],
@@ -369,20 +369,113 @@ describe('a load that stops part-way', () => {
     expect(err.message).toMatch(/isn’t finished/);
   });
 
-  it('because the user cancelled, sends no more of it', async () => {
-    const { pipe, radio, failure, prepare } = await connect(buildMm9pdyImage());
+  /** Cancels when `when` says so, and returns what the user is told. */
+  async function cancelled(when: (p: ProgressUpdate) => boolean, opts?: FakeRadioOptions) {
+    const { pipe, radio, failure, prepare } = await connect(buildMm9pdyImage(), opts);
     const { image } = await prepare();
     const stop = new AbortController();
     const err = await failure(
       radio.upload(image, {
         signal: stop.signal,
         onProgress: (p) => {
-          if (p.stage === 'Sending the codeplug' && p.cur === 640) stop.abort();
+          if (when(p)) stop.abort();
         },
       }),
     );
-    expect(err).toMatchObject({ code: 'aborted', sent: 'may-hold-part' });
+    expect(err.code).toBe('aborted');
+    return { pipe, err };
+  }
+
+  it('because the user cancelled, sends no more of it and says how it is left', async () => {
+    const { pipe, err } = await cancelled(
+      (p) => p.stage === 'Sending the codeplug' && p.cur === 640,
+    );
+    expect(err).toMatchObject({ sent: 'may-hold-part', retry: 'reconnect' });
+    expect(err.cancelMessage).toMatch(
+      /^Write cancelled\. The load isn’t finished.*refuses to transmit.*write again/,
+    );
     expect(loadFrames(pipe.frames)).toHaveLength(11);
+  });
+
+  it('because the user cancelled before BEGIN, says nothing was sent', async () => {
+    const { pipe, err } = await cancelled((p) => p.dataSent === true);
+    expect(err).toMatchObject({
+      sent: 'nothing-sent',
+      cancelMessage: 'Write cancelled. Nothing was sent to the radio.',
+    });
+    expect(loadFrames(pipe.frames)).toEqual([]);
+  });
+
+  it('because the user cancelled while the radio was asking, says it had not begun', async () => {
+    const { pipe, radio, failure, prepare } = await connect(buildMm9pdyImage(), {
+      fault: on(COMMAND.BEGIN, { status: 10 })(),
+    });
+    const { image } = await prepare();
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 20_000);
+    const err = await failure(radio.upload(image, { signal: stop.signal }));
+    expect(err).toMatchObject({ code: 'aborted', sent: 'nothing-saved' });
+    expect(err.cancelMessage).toMatch(/had not begun the load, so its memory is as it was/);
+    expect(pipe.image).toEqual(buildMm9pdyImage());
+  });
+
+  it('because the user cancelled just before COMMIT, says the load isn’t finished', async () => {
+    const { pipe, err } = await cancelled((p) => p.stage === 'Finishing the load' && p.cur === 0);
+    expect(pipe.commits).toBe(0);
+    expect(err.cancelMessage).toMatch(/^Write cancelled\. The load isn’t finished/);
+  });
+
+  it('because the user cancelled while COMMIT was unanswered, says Studio can’t tell', async () => {
+    const { pipe, radio, failure, prepare } = await connect(buildMm9pdyImage(), {
+      commitMs: 3_000,
+    });
+    const { image } = await prepare();
+    const stop = new AbortController();
+    const err = await failure(
+      radio.upload(image, {
+        signal: stop.signal,
+        onProgress: (p) => {
+          if (p.stage === 'Finishing the load' && p.cur === 0) {
+            setTimeout(() => stop.abort(), 1_000);
+          }
+        },
+      }),
+    );
+    expect(pipe.commits).toBe(1);
+    expect(err).toMatchObject({ code: 'aborted', sent: 'may-hold-part' });
+    expect(err.cancelMessage).toMatch(/^Write cancelled\. Studio can’t tell.*refuses to transmit/);
+  });
+
+  it.each([
+    ['as it begins', (p: ProgressUpdate) => p.stage === 'Finishing the load' && p.cur === 1],
+    ['half-way', (p: ProgressUpdate) => p.stage === 'Reading it back to compare' && p.cur === 8192],
+  ])('is complete when the user cancels the read-back %s, and says so', async (_, when) => {
+    const { pipe, err } = await cancelled(when);
+    expect(pipe.commits).toBe(1);
+    expect(err).toMatchObject({ sent: 'write-complete', retry: 'reconnect' });
+    expect(err.cancelMessage).toMatch(/^Write cancelled\. The radio had finished the load/);
+    expect(err.cancelMessage).not.toMatch(/isn’t finished|refuses to transmit/);
+  });
+
+  it('may have begun when the answer to BEGIN is lost and the radio restarts', async () => {
+    const drop = on(COMMAND.BEGIN, 'drop', 1, 1)();
+    let restarted = false;
+    const cut: Awaited<ReturnType<typeof connect>> = await connect(buildMm9pdyImage(), {
+      fault: (nth, frame) => {
+        const does = drop(nth, frame);
+        if (does === 'drop' && !restarted) {
+          restarted = true;
+          // The session goes with the restart, so the same BEGIN is then refused.
+          setTimeout(() => cut.pipe.restart(), 50);
+        }
+        return does;
+      },
+    });
+    const err = await cut.failure(cut.radio.upload((await cut.prepare()).image, {}));
+    expect(cut.pipe.frames.filter((f) => f.type === COMMAND.BEGIN)).toHaveLength(2);
+    expect(decodeHeader(cut.pipe.image)).toMatchObject({ header: { complete: false } });
+    expect(err).toMatchObject({ status: 4, sent: 'may-hold-part', retry: 'reconnect' });
+    expect(err.message).toMatch(/may have begun the load.*refuses to transmit.*write again/);
   });
 
   it('before BEGIN because the cable came out, sent nothing', async () => {

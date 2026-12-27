@@ -45,6 +45,7 @@ export interface WriteErrorOutcome {
 type ErrShape = Error & {
   retry?: RadioRetryAdvice;
   sent?: RadioSentState;
+  cancelMessage?: string;
   debugText?: string;
   code?: string;
 };
@@ -115,6 +116,19 @@ export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteE
     } else if (e?.name === 'RadioLinkAuthError') {
       message = 'The radio wants pairing first.';
     }
+  }
+
+  if (ctx.userCancelled && e?.cancelMessage) {
+    const sent = e.sent ?? 'may-hold-part';
+    const untouched = sent === 'nothing-sent' || sent === 'nothing-saved';
+    return {
+      kind: untouched ? 'cancelled' : 'error',
+      retry: untouched ? 'none' : (e.retry ?? 'rewrite'),
+      sent,
+      message: e.cancelMessage,
+      debugText: e.debugText?.trim() ? e.debugText : fallbackDebugText(err, ctx, message),
+      code: e.code ?? e.name,
+    };
   }
 
   if (ctx.uploadFinished && ctx.phase !== 'keps') {

@@ -73,8 +73,21 @@ export class KtWp12Mm9pdyLink {
   /** What the radio may hold after an error now. */
   private sent: RadioSentState = 'nothing-sent';
   private replace: SafetyBackup | null = null;
+  /** A BEGIN went unanswered: the radio may have done it, whatever it answers to the same frame later. */
+  private beginUnanswered = false;
+  private commitGone = false;
 
   constructor(private readonly pipe: BytePipe) {}
+
+  /** What the radio may hold after what was sent so far. */
+  get leaves(): RadioSentState {
+    return this.sent;
+  }
+
+  /** Whether this load's COMMIT may have reached the radio. */
+  get commitSent(): boolean {
+    return this.commitGone;
+  }
 
   /** Open the session, or refresh it, and wait while the radio reads its memory. */
   async hello(signal?: AbortSignal): Promise<RadioHello> {
@@ -110,6 +123,9 @@ export class KtWp12Mm9pdyLink {
   /** `replace` is the proof that allows a load over a memory that isn't ours. `null` is an ordinary load. */
   async begin(replace: SafetyBackup | null, signal?: AbortSignal): Promise<void> {
     this.replace = replace;
+    this.sent = 'nothing-sent';
+    this.beginUnanswered = false;
+    this.commitGone = false;
     await this.ask(COMMAND.BEGIN, Uint8Array.of(replace ? 1 : 0), signal);
   }
 
@@ -187,18 +203,22 @@ export class KtWp12Mm9pdyLink {
     let wait = null as { why: 'asking' | 'not-now'; since: number } | null;
     for (;;) {
       throwIfAborted(signal);
+      if (type === COMMAND.COMMIT) this.commitGone = true;
       const frame = await this.send(type, payload);
       if (type === COMMAND.BEGIN) this.sent = 'may-hold-part';
       this.trace.push('TX', hexBytes(frame));
       const answer = await this.answerTo(type);
       if (!answer) {
+        if (type === COMMAND.BEGIN) this.beginUnanswered = true;
         if (Date.now() - heardAt < SILENCE_MS) continue;
         throw this.open ? wentSilentError(this.sent) : noHelloError();
       }
       heardAt = Date.now();
       const status = answer[0]!;
       if (status === STATUS.DONE) return answer;
-      if (type === COMMAND.BEGIN && NOT_BEGUN.has(status)) this.sent = 'nothing-saved';
+      if (type === COMMAND.BEGIN && NOT_BEGUN.has(status) && !this.beginUnanswered) {
+        this.sent = 'nothing-saved';
+      }
       const why =
         status === STATUS.ASKING
           ? 'asking'

@@ -85,6 +85,13 @@ export class FakeMm9pdyRadio implements BytePipe {
     }
   }
 
+  /** Off and on again: the session and the answers it remembers are gone, the memory stays. */
+  restart(): void {
+    clearTimeout(this.sessionTimer);
+    this.last = null;
+    this.closeSession();
+  }
+
   /** Put stray bytes on the line. */
   emit(bytes: Uint8Array): void {
     for (const b of bytes) this.out.push(b);

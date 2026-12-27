@@ -36,6 +36,11 @@ export class RadioIoError extends Error {
   retry?: RadioRetryAdvice;
   /** What the radio may hold after this error. */
   sent?: RadioSentState;
+  /**
+   * What to tell a user whose own Cancel led to this error, set by a module that knows what the radio is left with.
+   * Without it the shell only knows whether data was sent.
+   */
+  cancelMessage?: string;
 
   constructor(code: RadioIoErrorCode, message: string, options?: ErrorOptions) {
     super(message, options);
