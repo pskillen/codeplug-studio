@@ -74,16 +74,19 @@ export interface Encoded {
   rounded: RoundedFrequency[];
 }
 
-/** Hz to stored units. Adds to `rounded` when the frequency isn't one the radio can store. */
+/**
+ * Hz to stored units. Every step is a whole or half Hz, so `askedHz` counts to the nearest half: what a sum in MHz leaves
+ * behind the decimal point is no reason to round to another step. Adds to `rounded` when the frequency isn't one the radio can store. */
 export function storedUnits(
   askedHz: number,
   what: RoundedFrequency['what'],
   rounded: RoundedFrequency[],
   round: (units: number) => number = Math.round,
 ): number {
-  const units = round(askedHz / FREQUENCY_UNIT_HZ);
+  const hz = Math.round(askedHz * 2) / 2;
+  const units = round(hz / FREQUENCY_UNIT_HZ);
   const storedHz = units * FREQUENCY_UNIT_HZ;
-  if (storedHz !== askedHz) rounded.push({ what, askedHz, storedHz });
+  if (storedHz !== hz) rounded.push({ what, askedHz: hz, storedHz });
   return units;
 }
 

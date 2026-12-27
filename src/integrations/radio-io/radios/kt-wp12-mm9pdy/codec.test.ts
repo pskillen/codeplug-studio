@@ -289,6 +289,23 @@ describe('settings', () => {
     }
   });
 
+  it('does not take float noise for a frequency between two steps', () => {
+    const noisy = { lowHz: 145_012_500.00000003, highHz: 145_999_999.99999997 };
+    const halfHz = { lowHz: 144_000_062.5, highHz: 144_000_187.5 };
+    const { bytes: raw, rounded } = encodeSettings({
+      ...FIXTURE_SETTINGS,
+      transmitRanges: [noisy, halfHz],
+    });
+    expect(rounded).toEqual([]);
+    const image = buildMm9pdyImage();
+    putUint(raw, 4, 4, 9);
+    image.set(sealBlock(raw), ADDRESS.SETTINGS_COPIES[1]);
+    expect(decodeSettings(image)?.settings.transmitRanges).toEqual([
+      { lowHz: 145_012_500, highHz: 146_000_000 },
+      halfHz,
+    ]);
+  });
+
   it('never widens a transmit range between two steps, and reports it', () => {
     const range = { lowHz: 144_000_010, highHz: 146_000_050 };
     const { rounded } = encodeSettings({ ...FIXTURE_SETTINGS, transmitRanges: [range] });
@@ -348,6 +365,17 @@ describe('whole image', () => {
     }
     expect(caught).toBeInstanceOf(ForeignMemoryError);
     expect((caught as ForeignMemoryError).reason).toBe(reason);
+  });
+
+  it('takes the older radio page when the newer is of another major version', () => {
+    const image = buildMm9pdyImage();
+    const at = ADDRESS.RADIO_PAGE_COPIES[0];
+    const newer = image.slice(at, at + 64);
+    newer[1] = 2;
+    putUint(newer, 4, 4, 99);
+    putUint(newer, 12, 2, 1);
+    image.set(sealBlock(newer), ADDRESS.RADIO_PAGE_COPIES[1]);
+    expect(decodeRadioPage(image)?.trimsHz.rxVhf).toBe(-250);
   });
 
   it('checks a header’s channel table and title, not its other counts', () => {
@@ -414,7 +442,8 @@ describe('whole image', () => {
     ['tuning step', 8, 0x2a],
     ['frequency of an unused VFO', 12 + 36, 0xff],
     ['zone', 23, 17],
-    ['tone', 18, 1],
+    ['receive tone', 18, 1],
+    ['transmit tone', 19, 0x10],
   ])('takes the older working state when the newer has a bad %s', (what, at, value) => {
     const image = buildMm9pdyImage();
     const newer = workingState(9, 13);
