@@ -70,7 +70,8 @@ export default function BuildRadioSettingsPage() {
             {isMm9pdyD890 ? <AtD890AirSecuritySeedCard egress={egress} /> : null}
           </Fragment>
         ) : isKtWp12 ? (
-          <KtWp12Mm9pdyRadioSettingsEditor buildId={buildId} egress={egress} />
+          // The fields and questions belong to one build, so another build starts them again.
+          <KtWp12Mm9pdyRadioSettingsEditor key={buildId} buildId={buildId} egress={egress} />
         ) : (
           <Rt95RadioSettingsEditor key={buildId} buildId={buildId} egress={egress} />
         )

@@ -1,10 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
+import {
+  defaultRadioSettings,
+  type RadioSettings,
+} from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import * as featureDetect from '@integrations/radio-io/transport/featureDetect.ts';
 import * as d890Session from '../../state/atD890RadioSettingsSession.ts';
 import * as rt95Session from '../../state/rt95RadioSettingsSession.ts';
+import {
+  clearKtWp12Mm9pdyRadioSettings,
+  ktWp12Mm9pdySettingsForWrite,
+  replaceSettings,
+} from '../../state/ktWp12Mm9pdyRadioSettingsSession.ts';
 import { DesignSystemV2Provider } from '../../components/v2/index.ts';
 import { BuildLayoutProvider } from './BuildLayoutContext.tsx';
 import BuildRadioSettingsPage, {
@@ -97,6 +106,68 @@ describe('BuildRadioSettingsPage', () => {
     vi.unstubAllGlobals();
     expect(screen.getByText(RADIO_SETTINGS_UNSUPPORTED_MESSAGE)).toBeInTheDocument();
     expect(container).not.toHaveTextContent(/KT-WP12|transmit range/i);
+  });
+
+  describe('from one KT-WP12 MM9PDY build straight to another', () => {
+    const settings = (highHz: number, line: string): RadioSettings => ({
+      ...defaultRadioSettings(),
+      transmitRanges: [
+        { lowHz: 144e6, highHz },
+        { lowHz: 430e6, highHz: 440e6 },
+      ],
+      startLines: [line, ''],
+    });
+    const A = settings(174e6, 'BUILD A');
+    const B = settings(146e6, 'BUILD B');
+    const ktPage = (buildId: string) => page('radio-io-kt-wp12-mm9pdy', buildId);
+    const to = (n: number) => screen.getAllByLabelText('To, MHz')[n - 1]!;
+    const line = () => screen.getByLabelText('Start-up text, line 1');
+    const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+    const wait = () => act(() => void vi.advanceTimersByTime(300));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // One set each, so both are at the same revision.
+      replaceSettings('a', A);
+      replaceSettings('b', B);
+    });
+    afterEach(() => {
+      cleanup();
+      clearKtWp12Mm9pdyRadioSettings();
+      vi.useRealTimers();
+    });
+
+    it('shows the other build’s settings, and an edit there stores only itself', () => {
+      const { rerender } = render(ktPage('a'));
+      expect([to(1), line()].map((el) => (el as HTMLInputElement).value)).toEqual([
+        '174',
+        'BUILD A',
+      ]);
+      rerender(ktPage('b'));
+      expect([to(1), line()].map((el) => (el as HTMLInputElement).value)).toEqual([
+        '146',
+        'BUILD B',
+      ]);
+      type(to(2), '435');
+      wait();
+      expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual({
+        ...B,
+        transmitRanges: [B.transmitRanges[0], { lowHz: 430e6, highHz: 435e6 }],
+      });
+      expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
+    });
+
+    it('takes down the question about the first build', () => {
+      const { rerender } = render(ktPage('a'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove from this build' }));
+      wait();
+      expect(within(screen.getByRole('dialog')).getByText(/gone for good/)).toBeInTheDocument();
+      rerender(ktPage('b'));
+      wait();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
+      expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
+    });
   });
 
   it('shows the RT95 editor for stock RT95 Web Serial', () => {
