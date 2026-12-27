@@ -72,14 +72,19 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 ### Cable Write
 
-| Field                 | Written over the cable                                                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| TX deny               | Every radio Studio writes: the channel is receive only on the radio. On the AT-D890UV it also decides which airband channels go to the AM airband bank |
-| Busy Lock / TX Permit | Not written on any radio, whichever layer sets it                                                                                                      |
-| Send Talker Alias     | RadioFoundry radios only                                                                                                                               |
-| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                                                      |
+| Field                 | Written over the cable                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| TX deny               | Every radio Studio writes: the channel is receive only on the radio. On the AT-D890UV it also moves channels between banks (see below) |
+| Busy Lock / TX Permit | Not written on any radio, whichever layer sets it                                                                                      |
+| Send Talker Alias     | RadioFoundry radios only                                                                                                               |
+| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                                      |
 
-**Scan carriers:** the `… Scan` channel Studio adds for a zone-derived scan list (DM-32UV, AT-D890UV) can always transmit after a cable Write. File export gives it the library or build **forbid**.
+**AT-D890UV receive-only channels:** the radio keeps receive-only broadcast FM and airband channels in banks of their own, so making such a channel receive only moves it, whichever layer sets it.
+
+- **Broadcast FM (87.5–108 MHz):** left out of a cable Write, and so is a zone that holds nothing else. Review warns. Use the Anytone CSV files, which carry them in `FM.CSV`.
+- **Airband:** written to the AM airband bank when at least one airband channel is in a zone. With none in a zone, a cable Write leaves the radio's AM airband bank alone and Review warns; file export still writes `AMAir.CSV`.
+
+**Scan carriers:** the `… Scan` channel Studio adds for a zone-derived scan list (DM-32UV, AT-D890UV) can always transmit after a cable Write, even when the library or build says **forbid**. File export applies those defaults to it, except that the DM-32UV CSV copies the transmit setting of the library's first channel, so an **allow** or **forbid** set on that channel carries over unless the build sets a default.
 
 **OpenGD77 radios:** a channel's own **forbid** stays receive only on a cable Write even when the build default is **allow**. File export lets the build win.
 
