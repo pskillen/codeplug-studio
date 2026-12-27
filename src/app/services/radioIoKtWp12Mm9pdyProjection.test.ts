@@ -3,7 +3,7 @@ import { withExportEligibleDefaults } from '@core/domain/channelTestHelpers.ts';
 import { newChannel, newRadioBuildForProfile, newZone } from '@core/domain/factories.ts';
 import { upsertOverride } from '@core/domain/formatBuildOverrides.ts';
 import { seedZoneGroupingFromLibrary } from '@core/domain/zoneGroupingLayout.ts';
-import { RADIO_IO_PROFILES } from '@core/import-export/formats/radio-io/profiles.ts';
+import { getFormatProfiles } from '@core/import-export/formatProfiles.ts';
 import {
   DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS,
   type ChannelBehaviourDefaults,
@@ -191,25 +191,26 @@ describe('KT-WP12 MM9PDY projection', () => {
     });
 
     // Their writes ignore the library's defaults today. Changing that is a decision of its own.
-    it.each(RADIO_IO_PROFILES.map((p) => p.id).filter((id) => id !== PROFILE))(
-      'leave a write to %s as it was',
-      (profileId) => {
-        const channels = [
-          ch('a', 145.5),
-          ch('b', 145.6, { forbidTransmit: 'forbid', txPermit: 'busyLock' }),
-        ];
-        const zones = [zone('z1', 'Local', ['a', 'b'])];
-        const plain = project(channels, zones, {}, { profileId });
-        const withDefaults = project(
-          channels,
-          zones,
-          {},
-          { profileId, libraryDefaults: forbidAndLock },
-        );
-        expect(plain.channels.length).toBeGreaterThan(0);
-        expect(withDefaults).toEqual(plain);
-        expect(withDefaults.channels.some((c) => 'busyLock' in c)).toBe(false);
-      },
-    );
+    it.each(
+      getFormatProfiles('radio-io')
+        .map((p) => p.profileId)
+        .filter((id) => id !== PROFILE),
+    )('leave a write to %s as it was', (profileId) => {
+      const channels = [
+        ch('a', 145.5),
+        ch('b', 145.6, { forbidTransmit: 'forbid', txPermit: 'busyLock' }),
+      ];
+      const zones = [zone('z1', 'Local', ['a', 'b'])];
+      const plain = project(channels, zones, {}, { profileId });
+      const withDefaults = project(
+        channels,
+        zones,
+        {},
+        { profileId, libraryDefaults: forbidAndLock },
+      );
+      expect(plain.channels.length).toBeGreaterThan(0);
+      expect(withDefaults).toEqual(plain);
+      expect(withDefaults.channels.some((c) => 'busyLock' in c)).toBe(false);
+    });
   });
 });
