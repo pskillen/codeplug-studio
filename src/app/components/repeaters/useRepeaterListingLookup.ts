@@ -5,25 +5,19 @@ import {
   RepeaterDirectoryError,
   searchBrandmeisterByCallsign,
   searchIrtsByCallsign,
-  searchRepeaterBookByCallsignAnyRegion,
   searchUkRepeatersByCallsign,
   type RepeaterListing,
   type RepeaterSource,
 } from '@integrations/repeaters/index.ts';
-import { loadRepeaterBookToken } from '@integrations/preferences/index.ts';
 
 export type RepeaterVerifyIntent = 'repeater' | 'talkGroups';
 
-export type RepeaterVerifySource = Extract<
-  RepeaterSource,
-  'ukrepeater' | 'brandmeister' | 'irts' | 'repeaterbook'
->;
+export type RepeaterVerifySource = RepeaterSource;
 
 export const REPEATER_VERIFY_SOURCE_LABEL: Record<RepeaterVerifySource, string> = {
   ukrepeater: 'ukrepeater.net',
   brandmeister: 'BrandMeister',
   irts: 'IRTS',
-  repeaterbook: 'RepeaterBook',
 };
 
 export function useRepeaterListingLookup(
@@ -51,21 +45,12 @@ export function useRepeaterListingLookup(
     setError(null);
     const sourceLabel = REPEATER_VERIFY_SOURCE_LABEL[source];
     try {
-      if (source === 'repeaterbook' && !loadRepeaterBookToken().trim()) {
-        setError('RepeaterBook token required — add your token in Settings.');
-        return;
-      }
       const results =
         source === 'brandmeister'
           ? await searchBrandmeisterByCallsign(channel.callsign)
           : source === 'irts'
             ? await searchIrtsByCallsign(channel.callsign)
-            : source === 'repeaterbook'
-              ? await searchRepeaterBookByCallsignAnyRegion(
-                  channel.callsign,
-                  loadRepeaterBookToken(),
-                )
-              : await searchUkRepeatersByCallsign(channel.callsign);
+            : await searchUkRepeatersByCallsign(channel.callsign);
       if (results.length === 0) {
         setError(`No listings found for ${channel.callsign} on ${sourceLabel}.`);
         return;

@@ -1,9 +1,5 @@
 import type { ReactNode } from 'react';
-import {
-  SETTINGS_MAPBOX_SECTION_ID,
-  SETTINGS_OPENAIP_SECTION_ID,
-  SETTINGS_REPEATERBOOK_SECTION_ID,
-} from './settingsSections.ts';
+import { SETTINGS_MAPBOX_SECTION_ID, SETTINGS_OPENAIP_SECTION_ID } from './settingsSections.ts';
 
 /**
  * Operator-facing setup guide for one bring-your-own API key or token.
@@ -13,7 +9,7 @@ import {
 export interface CredentialGuide {
   /** Settings section id — also the scroll target for deep links. */
   sectionId: string;
-  /** Service name, e.g. "RepeaterBook". */
+  /** Service name, e.g. "OpenAIP". */
   service: string;
   /** What the operator calls this credential: "API token", "API key", "access token". */
   noun: string;
@@ -43,46 +39,6 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
     </a>
   );
 }
-
-export const REPEATERBOOK_TOKEN_GUIDE: CredentialGuide = {
-  sectionId: SETTINGS_REPEATERBOOK_SECTION_ID,
-  service: 'RepeaterBook',
-  noun: 'API token',
-  requirement: 'required',
-  requirementLabel: 'Required for RepeaterBook',
-  purpose:
-    'Search RepeaterBook for repeaters in North America and the rest of the world, add them to your library, and use Check RepeaterBook on a channel.',
-  cost: 'Free with a RepeaterBook account. Takes about a minute.',
-  steps: [
-    <>
-      Sign in to <ExternalLink href="https://www.repeaterbook.com/">RepeaterBook</ExternalLink>, or
-      create a free account.
-    </>,
-    <>
-      Open{' '}
-      <ExternalLink href="https://www.repeaterbook.com/user/api_apps.php">
-        API Apps and Tokens
-      </ExternalLink>
-      .
-    </>,
-    <>
-      Find <strong>Codeplug Studio</strong> (app ID 103) and generate a token.
-    </>,
-    <>
-      Copy the token straight away. RepeaterBook shows it only once. It starts with{' '}
-      <code>rbuapp_</code>.
-    </>,
-    <>Paste it below and press Save.</>,
-  ],
-  getUrl: 'https://www.repeaterbook.com/user/api_apps.php',
-  sentTo:
-    "RepeaterBook, via Studio's request proxy. The proxy forwards the token and does not keep it.",
-  placeholder: 'rbuapp_…',
-  formatHint: (value) =>
-    value.startsWith('rbuapp_')
-      ? null
-      : 'RepeaterBook tokens start with rbuapp_. Check you copied the whole token.',
-};
 
 export const OPENAIP_API_KEY_GUIDE: CredentialGuide = {
   sectionId: SETTINGS_OPENAIP_SECTION_ID,

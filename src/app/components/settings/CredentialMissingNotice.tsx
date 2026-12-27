@@ -5,7 +5,7 @@ import classes from './CredentialMissingNotice.module.css';
 
 export interface CredentialMissingNoticeProps {
   guide: CredentialGuide;
-  /** What the operator was trying to do, e.g. "Searching RepeaterBook". */
+  /** What the operator was trying to do, e.g. "Searching OpenAIP". */
   action: string;
   /** `banner` for page-level warnings; `inline` for a quiet line inside a panel. */
   variant?: 'banner' | 'inline';

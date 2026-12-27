@@ -8,7 +8,7 @@ import {
   PHOTON_CACHE_PREFIX,
   readIntegrationCache,
   readStaleIntegrationCache,
-  REPEATERBOOK_CACHE_PREFIX,
+  IRTS_CACHE_PREFIX,
   writeIntegrationCache,
 } from './sessionCache.ts';
 import { createSessionStorageMock } from './testHelpers.ts';
@@ -64,10 +64,10 @@ describe('sessionCache', () => {
     expect(readIntegrationCache(integrationCacheKey(PHOTON_CACHE_PREFIX, url))).toBe('photon');
   });
 
-  it('includes token suffix in RepeaterBook cache key', () => {
-    const url = '/api/repeaterbook/export?region=na';
-    const keyA = integrationCacheKey(REPEATERBOOK_CACHE_PREFIX, url, 'rbuapp_a');
-    const keyB = integrationCacheKey(REPEATERBOOK_CACHE_PREFIX, url, 'rbuapp_b');
+  it('includes an optional suffix in the cache key', () => {
+    const url = '/api/example?region=na';
+    const keyA = integrationCacheKey(IRTS_CACHE_PREFIX, url, 'token_a');
+    const keyB = integrationCacheKey(IRTS_CACHE_PREFIX, url, 'token_b');
     writeIntegrationCache(keyA, 'token-a');
     expect(readIntegrationCache(keyA)).toBe('token-a');
     expect(readIntegrationCache(keyB)).toBeNull();
@@ -75,9 +75,9 @@ describe('sessionCache', () => {
 
   it('clearIntegrationCache removes only matching prefix', () => {
     writeIntegrationCache(integrationCacheKey(ETCC_CACHE_PREFIX, 'a'), '1');
-    writeIntegrationCache(integrationCacheKey(REPEATERBOOK_CACHE_PREFIX, 'b'), '2');
-    clearIntegrationCache(REPEATERBOOK_CACHE_PREFIX);
+    writeIntegrationCache(integrationCacheKey(IRTS_CACHE_PREFIX, 'b'), '2');
+    clearIntegrationCache(IRTS_CACHE_PREFIX);
     expect(readIntegrationCache(integrationCacheKey(ETCC_CACHE_PREFIX, 'a'))).toBe('1');
-    expect(readIntegrationCache(integrationCacheKey(REPEATERBOOK_CACHE_PREFIX, 'b'))).toBeNull();
+    expect(readIntegrationCache(integrationCacheKey(IRTS_CACHE_PREFIX, 'b'))).toBeNull();
   });
 });

@@ -4,18 +4,17 @@ import {
   rejectResponse,
   resolveAllowedRequestOrigin,
 } from '../../lib/codeplugOrigin.ts';
-import {
-  buildRepeaterBookUpstreamUrl,
-  REPEATERBOOK_USER_AGENT,
-  type RepeaterBookExportRegion,
-} from '../../lib/repeaterbookUpstream.ts';
 
-function parseExportRegion(value: string | null): RepeaterBookExportRegion | null {
-  if (value === 'na' || value === 'row') {
-    return value;
-  }
-  return null;
-}
+/**
+ * RepeaterBook suspended Studio's access on 20 December 2026: its approval did not cover relaying
+ * users' tokens through a hosted service. This route never contacts RepeaterBook and never reads
+ * the token header. It stays only to give older open tabs and installed Android apps a clear
+ * answer. See docs/reference/remote-directories/repeaterbook/README.md.
+ *
+ * Shown to users word for word by those older versions.
+ */
+export const REPEATERBOOK_PAUSED_MESSAGE =
+  "RepeaterBook search is paused in Codeplug Studio, and a new token won't help. Channels you've already added are safe. Reload or update Studio to read more.";
 
 export async function onRequestOptions(context: { request: Request }): Promise<Response> {
   const origin = resolveAllowedRequestOrigin(context.request);
@@ -23,6 +22,7 @@ export async function onRequestOptions(context: { request: Request }): Promise<R
     return rejectResponse(403, 'Request not allowed from this origin.');
   }
 
+  // Older versions send this header; without it here the browser hides our message from them.
   return new Response(null, {
     status: 204,
     headers: preflightHeaders(origin, 'X-RB-App-Token'),
@@ -30,57 +30,25 @@ export async function onRequestOptions(context: { request: Request }): Promise<R
 }
 
 export async function onRequestGet(context: { request: Request }): Promise<Response> {
-  const { request } = context;
-  const origin = resolveAllowedRequestOrigin(request);
+  const origin = resolveAllowedRequestOrigin(context.request);
   if (!origin) {
     return rejectResponse(403, 'Request not allowed from this origin.');
   }
 
-  const requestUrl = new URL(request.url);
-  const region = parseExportRegion(requestUrl.searchParams.get('region'));
-  if (!region) {
-    return rejectResponse(400, 'Query parameter region must be na or row.', origin);
-  }
-
-  const token = request.headers.get('X-RB-App-Token')?.trim();
-  if (!token) {
-    return new Response(
-      JSON.stringify({
-        status: 'error',
-        code: 'auth_missing',
-        message: 'RepeaterBook token required.',
-      }),
-      {
-        status: 401,
-        headers: {
-          'Content-Type': 'application/json',
-          ...corsHeadersForOrigin(origin),
-        },
-      },
-    );
-  }
-
-  const upstreamUrl = buildRepeaterBookUpstreamUrl(region, requestUrl.searchParams);
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(upstreamUrl.toString(), {
+  // Not 403 or 429: older versions replace the message for the first and wait to retry the second.
+  return new Response(
+    JSON.stringify({
+      status: 'error',
+      code: 'integration_suspended',
+      message: REPEATERBOOK_PAUSED_MESSAGE,
+    }),
+    {
+      status: 410,
       headers: {
-        Accept: 'application/json',
-        'User-Agent': REPEATERBOOK_USER_AGENT,
-        'X-RB-App-Token': token,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        ...corsHeadersForOrigin(origin),
       },
-    });
-  } catch {
-    return rejectResponse(502, 'Could not reach RepeaterBook.', origin);
-  }
-
-  const body = await upstream.text();
-  return new Response(body, {
-    status: upstream.status,
-    headers: {
-      'Content-Type': 'application/json',
-      ...corsHeadersForOrigin(origin),
     },
-  });
+  );
 }

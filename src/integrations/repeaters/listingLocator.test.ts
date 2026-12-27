@@ -4,7 +4,7 @@ import type { RepeaterListing } from './types.ts';
 
 function sampleListing(overrides: Partial<RepeaterListing> = {}): RepeaterListing {
   return {
-    source: 'repeaterbook',
+    source: 'ukrepeater',
     remoteId: '1',
     callsign: 'W6TEST',
     name: 'Test',

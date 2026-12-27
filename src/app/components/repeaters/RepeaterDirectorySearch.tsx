@@ -7,11 +7,6 @@ import { IconSearch } from '@tabler/icons-react';
 import type { Channel } from '@core/models/library.ts';
 import { coordsToLocator } from '@core/domain/maidenhead.ts';
 import { toTitleCase } from '@core/domain/titleCase.ts';
-import { reverseGeocode, GeocodeError } from '@integrations/geocode/index.ts';
-import {
-  normaliseRepeaterBookCountry,
-  repeaterBookRegionForCountry,
-} from '@integrations/repeaters/repeaterbook/countryNames.ts';
 import {
   repeaterListingToChannel,
   type BrandMeisterTalkGroupLookupProgress,
@@ -21,14 +16,11 @@ import {
   type RepeaterSource,
 } from '@integrations/repeaters/index.ts';
 import { useRepeaterDirectorySearch } from '../../hooks/useRepeaterDirectorySearch.ts';
-import { useMapSettings } from '../../hooks/useMapSettings.ts';
 import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../lib/breakpoints.ts';
 import { isSimplex } from '../../lib/channels.ts';
 import { ICON_SIZE_NAV, ICON_STROKE } from '../../lib/iconSizes.ts';
 import { isOperationalStatus } from '../../lib/repeaters.ts';
 import { repeaterSearchCapabilities } from '../../lib/repeaterSearchCapabilities.ts';
-import { REPEATERBOOK_TOKEN_GUIDE } from '../../lib/credentialGuides.tsx';
-import CredentialMissingNotice from '../settings/CredentialMissingNotice.tsx';
 import { isModeOffered, modeFilterOptions } from '../../lib/channelModes.ts';
 import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 import { hzToMhzString } from '../../lib/units.ts';
@@ -38,7 +30,6 @@ import { useProjects } from '../../state/useProjects.ts';
 import { listingDisplayLocator } from '@integrations/repeaters/listingLocator.ts';
 import UseMyLocationButton from '../UseMyLocationButton/UseMyLocationButton.tsx';
 import { BandPillsForRepeaterListing, ModePillsForRepeaterListing } from '../pills/index.ts';
-import CountryComboboxField from '../directories/CountryComboboxField.tsx';
 import DirectoryIngestPage from '../directories/DirectoryIngestPage.tsx';
 import pageClasses from '../directories/DirectoryIngestPage.module.css';
 import CodeplugMap from '../CodeplugMap/CodeplugMap.tsx';
@@ -82,11 +73,6 @@ const GEOMETRY_FILTER_OPTIONS: { label: string; value: ListingGeometryFilter }[]
   { label: 'Split', value: 'split' },
 ];
 
-const REGION_OPTIONS = [
-  { label: 'North America', value: 'na' as const },
-  { label: 'Rest of world', value: 'row' as const },
-];
-
 const SOURCE_META: Record<
   RepeaterSource,
   { label: string; url: string; attributionSuffix: string }
@@ -108,12 +94,6 @@ const SOURCE_META: Record<
     url: 'https://www.irts.ie/cgi/repeater.cgi',
     attributionSuffix:
       '. For amateur programming convenience — not authoritative for emergency operations.',
-  },
-  repeaterbook: {
-    label: 'RepeaterBook',
-    url: 'https://www.repeaterbook.com/',
-    attributionSuffix:
-      ' — data courtesy of RepeaterBook.com. For amateur programming convenience — not a substitute for RepeaterBook search.',
   },
 };
 
@@ -161,7 +141,6 @@ export default function RepeaterDirectorySearch({
   const ukModeFilterOptions = modeFilterOptions().filter(
     (o) => o.value !== 'other' && isModeOffered(o.value, dpmrOffered, search.modeFilter),
   );
-  const { mapboxToken } = useMapSettings();
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [addedChannelIds, setAddedChannelIds] = useState<Record<string, string>>({});
@@ -173,7 +152,6 @@ export default function RepeaterDirectorySearch({
   const [adding, setAdding] = useState(false);
   const [tgLookupProgress, setTgLookupProgress] =
     useState<BrandMeisterTalkGroupLookupProgress | null>(null);
-  const [locationHint, setLocationHint] = useState<string | null>(null);
   const isMobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
     getInitialValueInEffect: false,
   });
@@ -182,7 +160,6 @@ export default function RepeaterDirectorySearch({
 
   const isUk = source === 'ukrepeater';
   const isBrandmeister = source === 'brandmeister';
-  const isRepeaterbook = source === 'repeaterbook';
   const sourceMeta = SOURCE_META[source];
   // BrandMeister listings carry no coordinates, so there is no map to swipe to.
   const swipeMobile = isMobile && source !== 'brandmeister';
@@ -485,39 +462,6 @@ export default function RepeaterDirectorySearch({
 
   async function handleUseMyLocation(lat: number, lon: number) {
     const locator = coordsToLocator(lat, lon, isUk ? 6 : 4);
-    if (isRepeaterbook) {
-      search.setLocatorFilter(locator);
-      setLocationHint(null);
-      try {
-        const reverse = await reverseGeocode(
-          { lat, lon },
-          { mapboxToken: mapboxToken.trim() || undefined },
-        );
-        const country = normaliseRepeaterBookCountry(reverse?.country);
-        if (country) {
-          search.setCountry(country);
-          search.setRegion(repeaterBookRegionForCountry(country));
-          setLocationHint(
-            reverse?.label
-              ? `Near ${reverse.label} — locator filter ${locator}`
-              : `Locator ${locator}`,
-          );
-          await search.search();
-          return;
-        }
-        setLocationHint(
-          `Locator filter set to ${locator}. Pick a country from the list and search again.`,
-        );
-      } catch (err) {
-        setLocationHint(
-          err instanceof GeocodeError
-            ? `${err.message} Locator filter set to ${locator}.`
-            : `Could not look up country. Locator filter set to ${locator}.`,
-        );
-      }
-      return;
-    }
-
     setSelectedKeys([]);
     setAddMessage(null);
     search.setQuery(locator);
@@ -562,76 +506,6 @@ export default function RepeaterDirectorySearch({
 
   const searchFormBody = (
     <>
-      {isRepeaterbook && !search.hasToken ? (
-        <CredentialMissingNotice guide={REPEATERBOOK_TOKEN_GUIDE} action="Searching RepeaterBook" />
-      ) : null}
-
-      {capabilities.regionSelector ? (
-        <div className={pageClasses.filterGrid}>
-          <FormField label="Region" className={pageClasses.filterField}>
-            <SegmentedControl
-              options={REGION_OPTIONS}
-              value={search.region}
-              onChange={(value) => search.setRegion(value)}
-            />
-          </FormField>
-          {search.region === 'na' ? (
-            <FormField label="State ID (FIPS)" className={pageClasses.filterField}>
-              <TextInput
-                variant="plain"
-                placeholder="e.g. 06 for California"
-                value={search.stateId}
-                onChange={(e) => search.setStateId(e.currentTarget.value)}
-              />
-            </FormField>
-          ) : null}
-          {capabilities.countryAutocomplete ? (
-            <CountryComboboxField
-              label={search.region === 'row' ? 'Country' : 'Country (optional)'}
-              value={search.country}
-              onChange={search.setCountry}
-              placeholder={
-                search.region === 'row'
-                  ? 'Start typing — e.g. United Kingdom'
-                  : 'United States or Canada'
-              }
-              className={pageClasses.filterFieldWide}
-            />
-          ) : (
-            <FormField
-              label={search.region === 'row' ? 'Country' : 'Country (optional)'}
-              className={pageClasses.filterFieldWide}
-            >
-              <TextInput
-                variant="plain"
-                placeholder={
-                  search.region === 'row' ? 'e.g. Switzerland' : 'United States or Canada'
-                }
-                value={search.country}
-                onChange={(e) => search.setCountry(e.currentTarget.value)}
-              />
-            </FormField>
-          )}
-        </div>
-      ) : null}
-
-      {locationHint ? <p className={pageClasses.attribution}>{locationHint}</p> : null}
-
-      {capabilities.locatorFilter ? (
-        <FormField
-          label="Locator filter"
-          hint="Client-side Maidenhead prefix filter (e.g. JO22) to narrow large country result sets."
-          className={pageClasses.filterField}
-        >
-          <TextInput
-            variant="plain"
-            placeholder="e.g. JO22"
-            value={search.locatorFilter}
-            onChange={(e) => search.setLocatorFilter(e.currentTarget.value.toUpperCase())}
-          />
-        </FormField>
-      ) : null}
-
       <div className={pageClasses.filterGrid}>
         <FormField label="Search" className={pageClasses.filterFieldWide}>
           <TextInput
@@ -641,9 +515,7 @@ export default function RepeaterDirectorySearch({
                 ? 'Callsign, locator, or town'
                 : source === 'irts'
                   ? 'Callsign or location (optional)'
-                  : isRepeaterbook
-                    ? 'Callsign (optional; % wildcards supported)'
-                    : 'e.g. GB3RF'
+                  : 'e.g. GB3RF'
             }
             value={search.query}
             onChange={(e) => search.setQuery(e.currentTarget.value)}
@@ -722,7 +594,6 @@ export default function RepeaterDirectorySearch({
           leftSection={<IconSearch size={ICON_SIZE_NAV} stroke={ICON_STROKE} />}
           onClick={() => void search.search()}
           loading={search.loading}
-          disabled={isRepeaterbook && !search.hasToken}
         >
           Search
         </Button>
@@ -1162,7 +1033,6 @@ export default function RepeaterDirectorySearch({
                 size="sm"
                 leftSection={<IconSearch size={14} stroke={ICON_STROKE} />}
                 loading={search.loading}
-                disabled={isRepeaterbook && !search.hasToken}
                 onClick={() => void search.search()}
               >
                 Search

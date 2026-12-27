@@ -18,7 +18,7 @@ Country typeahead for directory filter forms — v2 `Combobox` inside `FormField
 ## Behaviour
 
 - Filters the shared country list client-side (max 20 options)
-- Used on RepeaterBook and RadioID directory search filters (mk2 C5)
+- Used on RadioID contact search filters (mk2 C5)
 
 ## Related
 

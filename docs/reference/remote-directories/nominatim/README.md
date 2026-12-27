@@ -83,4 +83,3 @@ Bulk/heavy usage (tile caching, systematic queries) is out of scope for this int
 
 - [satellite tracking feature hub](../../../features/satellite-tracking/README.md) — observer location settings workflow
 - [CelesTrak reference](../celestrak/README.md) — sibling public-feed CORS proxy pattern (no User-Agent requirement)
-- [RepeaterBook reference](../repeaterbook/README.md) — sibling proxy pattern requiring a custom User-Agent

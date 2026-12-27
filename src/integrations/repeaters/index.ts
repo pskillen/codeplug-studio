@@ -67,18 +67,4 @@ export {
   type ChannelDiffRow,
 } from './channelDiff.ts';
 export { matchListingForChannel } from './matchListing.ts';
-export {
-  filterRepeaterBookListings,
-  searchRepeaterBook,
-  searchRepeaterBookByCallsign,
-  searchRepeaterBookByCallsignAnyRegion,
-  type RepeaterBookRegion,
-  type RepeaterBookSearchFilters,
-  type RepeaterBookSearchParams,
-} from './repeaterbook/queryRouter.ts';
-export {
-  clearDirectoryCache,
-  clearRepeaterBookSessionCache,
-  DIRECTORY_CACHE_TTL_MS,
-  REPEATERBOOK_CACHE_PREFIX,
-} from './sessionCache.ts';
+export { clearDirectoryCache, DIRECTORY_CACHE_TTL_MS } from './sessionCache.ts';
