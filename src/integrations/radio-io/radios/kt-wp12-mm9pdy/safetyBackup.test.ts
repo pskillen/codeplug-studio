@@ -124,6 +124,23 @@ describe('the replace interlock', () => {
     expect(begins).toEqual([]);
   });
 
+  it('judges by its own copies, whatever happens to the arrays it was given or gave', () => {
+    const arrays = { first: buildForeignImage(), second: buildForeignImage() };
+    const saved = buildForeignImage();
+    const again = buildForeignImage();
+    const link = {};
+    const proof = new SafetyBackup({ connection: link, hello: HELLO, ...arrays });
+    proof.fileSaved('backup.zip', saved);
+    proof.confirmSaved(true);
+    proof.confirmLoad(true);
+    proof.readAgain(HELLO, again);
+    for (const array of [arrays.first, arrays.second, proof.image, saved, again]) {
+      array[0x2000]! ^= 1;
+      expect(() => proof.assertComplete(link)).not.toThrow();
+    }
+    expect(proof.image).toEqual(buildForeignImage());
+  });
+
   it('takes the word back when the file is saved again', () => {
     const proof = proofFor({});
     expect(proof.confirmed).toBe(true);

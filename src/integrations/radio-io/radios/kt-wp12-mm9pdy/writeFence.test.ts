@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { RadioInterlockError } from '../../kit/errors.ts';
-import { FIXTURE_SETTINGS } from './__fixtures__/syntheticImage.ts';
+import { FIXTURE_SETTINGS, sealBlock } from './__fixtures__/syntheticImage.ts';
 import { encodeSettings } from './blocks.ts';
 import { COMMAND } from './commands.ts';
 import { TABLE_PAGE_ADDRESSES } from './layout.ts';
@@ -56,6 +56,13 @@ describe('KT-WP12 MM9PDY write fence', () => {
     refused(COMMAND.READ, at(0x3fc1, 64));
     refused(COMMAND.READ, at(0, 0));
     refused(COMMAND.READ, at(0, 65));
+  });
+
+  it.each([2, 3])('refuses settings with reserved byte %i set, their CRC right', (reserved) => {
+    const block = encodeSettings(FIXTURE_SETTINGS).bytes;
+    assertCommandAllowed(COMMAND.SETTINGS, sealBlock(block.slice()));
+    block[reserved] = 1;
+    refused(COMMAND.SETTINGS, sealBlock(block));
   });
 
   it('refuses a damaged settings block, unknown BEGIN flags and a short COMMIT', () => {
