@@ -682,7 +682,7 @@ export default function BuildRadioBackupPage() {
                   size="sm"
                   variant="secondary"
                   disabled={busy}
-                  onClick={() => downloadRadioBackupZip(backup.zipBytes, backup.manifest)}
+                  onClick={() => void downloadRadioBackupZip(backup.zipBytes, backup.manifest)}
                 >
                   Save zip again
                 </Button>

@@ -144,7 +144,7 @@ async function saveD890Backup(
     }
     c.setBackup({ status: 'saving' });
     const packed = packAtD890BackupFromSession(session, cache ? { cache } : undefined);
-    downloadRadioBackupZip(packed.zipBytes, packed.manifest);
+    void downloadRadioBackupZip(packed.zipBytes, packed.manifest);
     const at = deps.now();
     addBackupThisSession(deps.buildId, {
       serial: atCtx.serial,

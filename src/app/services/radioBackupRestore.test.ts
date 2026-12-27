@@ -72,7 +72,7 @@ describe('downloadRadioBackupZip', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 
-    downloadRadioBackupZip(zipBytes, manifest);
+    void downloadRadioBackupZip(zipBytes, manifest);
     expect(anchor.download).toMatch(/^radio-backup-UV5R-Mini-.+\.zip$/);
     expect(click).toHaveBeenCalledOnce();
   });

@@ -11,7 +11,8 @@ const HOLDS: Partial<Record<MemoryState, string>> = {
   good: 'The radio holds a complete MM9PDY codeplug. This write replaces its channels and zones, and keeps its own settings, FM presets and DTMF memories.',
   'half-loaded':
     'The radio holds a load that was never finished. This write overwrites what is left of it.',
-  blank: 'The radio’s memory is blank: it holds no codeplug, and no calibration either.',
+  blank:
+    'The radio’s codeplug memory is blank. Studio doesn’t know whether the radio holds a calibration.',
   unknown:
     'The radio’s memory doesn’t hold an MM9PDY codeplug. It may be the stock firmware’s codeplug, or something else.',
   'other-version':
@@ -31,10 +32,15 @@ export function KtWp12Mm9pdyMemorySection({ gate }: { gate: KtWp12Mm9pdyLoadGate
           </Alert>
         ) : null}
         <div>
-          <Button size="sm" variant="secondary" onClick={() => gate.saveBackup()}>
+          <Button size="sm" variant="secondary" onClick={() => void gate.saveBackup()}>
             {state.fileName ? 'Save file again' : 'Save backup now'}
           </Button>
         </div>
+        {state.saving ? (
+          <Text size="sm" role="status">
+            Saving the backup. It doesn’t count until that is done.
+          </Text>
+        ) : null}
         {state.saveError ? (
           <Text size="sm" c="red" role="alert">
             Studio couldn’t save the backup: {state.saveError}
@@ -43,7 +49,7 @@ export function KtWp12Mm9pdyMemorySection({ gate }: { gate: KtWp12Mm9pdyLoadGate
         {!gate.needsBackup ? (
           <Text size="xs" c="dimmed">
             {state.fileName
-              ? `Offered as ${state.fileName}.`
+              ? `Saved as ${state.fileName}.`
               : 'Optional. All 16 KB, as read from this radio just now.'}
           </Text>
         ) : (

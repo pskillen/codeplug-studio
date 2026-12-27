@@ -143,7 +143,8 @@ bit 0 set only when all of these hold; otherwise it throws before a byte is sent
 
 - The backup was read over this connection, from a memory that is blank, unknown or of another version.
 - It is all 16 KB, and two reads of it were the same.
-- It was offered as a file, and that file, opened again, holds the same bytes.
+- It was saved as a file, and that file, opened again, holds the same bytes. A save that failed or never ended doesn't
+  count. A browser can't tell, so the user's word below matters.
 - The user said that the file is saved, and that the memory may be replaced.
 - HELLO's answer and the whole memory, read again just before, are the same as in the backup.
 

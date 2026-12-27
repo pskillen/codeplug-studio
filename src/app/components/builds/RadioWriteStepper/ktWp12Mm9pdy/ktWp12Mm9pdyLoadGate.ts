@@ -16,8 +16,10 @@ import {
 import { capturedViaForPipe } from '../../../../services/radioIoSession.ts';
 
 export interface LoadGateState {
-  /** The backup file offered in this Review, or `null`. */
+  /** The last backup file saved in this Review, or `null`. A save that failed or never ended leaves it as it was. */
   fileName: string | null;
+  /** A save was started and nothing has come of it yet. */
+  saving: boolean;
   saveError: string | null;
   saved: boolean;
   replace: boolean;
@@ -28,7 +30,14 @@ export class KtWp12Mm9pdyLoadGate implements RadioReviewGate {
   readonly memory: MemoryState;
   /** Whether a load needs a saved backup first. */
   readonly needsBackup: boolean;
-  private state: LoadGateState = { fileName: null, saveError: null, saved: false, replace: false };
+  private state: LoadGateState = {
+    fileName: null,
+    saving: false,
+    saveError: null,
+    saved: false,
+    replace: false,
+  };
+  private saves = 0;
   private readonly listeners = new Set<() => void>();
 
   private readonly session: RadioSession;
@@ -62,8 +71,14 @@ export class KtWp12Mm9pdyLoadGate implements RadioReviewGate {
     return !this.needsBackup || this.radio.safetyBackup?.confirmed === true;
   }
 
-  /** Offer the memory as read as a file. What counts as saved is what that file holds when it is opened again. */
-  saveBackup(): void {
+  /**
+   * Save the memory as read as a file. It counts once the save has ended well, and for what the file holds when it is
+   * opened again. Pressed again before that, only the last one counts.
+   */
+  async saveBackup(): Promise<void> {
+    const save = ++this.saves;
+    const backup = this.radio.safetyBackup;
+    this.set({ saving: true, saveError: null });
     try {
       const image = this.radio.radioImage;
       if (!image) throw new Error('The radio has to be read again first.');
@@ -75,11 +90,14 @@ export class KtWp12Mm9pdyLoadGate implements RadioReviewGate {
       });
       const held = openRadioBackupZip(zipBytes).image;
       const fileName = radioBackupFileName(manifest);
-      downloadRadioBackupZip(zipBytes, manifest);
-      this.radio.safetyBackup?.fileSaved(fileName, held.get(0, held.size));
-      this.set({ fileName, saveError: null, saved: false });
+      const outcome = await downloadRadioBackupZip(zipBytes, manifest);
+      if (save !== this.saves) return;
+      if (outcome.status === 'failed') throw new Error(outcome.message);
+      backup?.fileSaved(fileName, held.get(0, held.size));
+      this.set({ fileName, saving: false, saved: false });
     } catch (err) {
-      this.set({ saveError: err instanceof Error ? err.message : String(err) });
+      if (save !== this.saves) return;
+      this.set({ saving: false, saveError: err instanceof Error ? err.message : String(err) });
     }
   }
 

@@ -10,12 +10,12 @@ means for the radio. `registerKtWp12Mm9pdyReview.tsx` registers it, and the radi
 `KtWp12Mm9pdyMemorySection` takes `gate`, a `KtWp12Mm9pdyLoadGate` made once per Review from the open session.
 `KtWp12Mm9pdyLoadSection` takes nothing.
 
-| Gate                                       | Meaning                                                                     |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| `memory`                                   | What the radio said about its memory                                        |
-| `needsBackup`                              | The memory isn't an MM9PDY codeplug, so a load needs a saved backup first   |
-| `saveBackup()`                             | Packs the memory as read, offers the file, and records what that file holds |
-| `setSaved()`, `setReplace()`, `canWrite()` | The user's two answers, and whether Write may be pressed                    |
+| Gate                                       | Meaning                                                                                        |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `memory`                                   | What the radio said about its memory                                                           |
+| `needsBackup`                              | The memory isn't an MM9PDY codeplug, so a load needs a saved backup first                      |
+| `saveBackup()`                             | Packs the memory as read, saves the file, and once that ended well records what the file holds |
+| `setSaved()`, `setReplace()`, `canWrite()` | The user's two answers, and whether Write may be pressed                                       |
 
 ## Usage
 
@@ -28,7 +28,9 @@ reviewSectionsFor(descriptor, { ...ctx, gate });
 
 - **A memory of ours, finished or not:** says which, offers **Save backup now**, asks for nothing.
 - **Anything else:** a red note that Studio can't put the old data back yet, the backup, and two boxes: "I've saved
-  _file_" (off until a file was offered, and cleared by saving again) and "Replace what is in this radio."
+  _file_" (off until a file was saved, and cleared by saving again) and "Replace what is in this radio."
+- **Saving:** a save that failed says why, and one that hasn't ended says so. Neither counts as saved, and a file saved
+  before stays valid. A browser can't tell whether a file was saved, so there the user's tick is what says it.
 - The answers live in the session's `SafetyBackup`. The function that sends the load checks it again, so a gate that lets
   go too early sends nothing.
 - **Before you write**, always: nobody has tried this on a radio, the radio won't transmit after the write, and what a

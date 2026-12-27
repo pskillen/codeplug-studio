@@ -1,8 +1,9 @@
 /** The whole Write, from Connect to Done, against the pretend radio: what Review says and when it lets go. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EgressPath } from '@core/models/egressPath.ts';
+import { memoryMapFromBytes } from '@integrations/radio-io/kit/memoryMap.ts';
 import { createRadioSession } from '@integrations/radio-io/kit/session.ts';
 import {
   FakeMm9pdyRadio,
@@ -22,11 +23,28 @@ import { reviewPauseReasons, reviewSectionsFor, type ReviewContext } from '../re
 import { KtWp12Mm9pdyLoadGate } from './ktWp12Mm9pdyLoadGate.ts';
 import './registerKtWp12Mm9pdyReview.tsx';
 
+type SaveOutcome = { status: 'saved' } | { status: 'failed'; fileName: string; message: string };
 const downloads = vi.hoisted(() => [] as { bytes: Uint8Array; name: string }[]);
+const save = vi.hoisted(() => ({ outcome: (() => null) as () => unknown }));
+const pack = vi.hoisted(() => ({ change: null as ((image: Uint8Array) => Uint8Array) | null }));
 vi.mock('@integrations/download/browserDownload.ts', async (original) => ({
   ...(await original<object>()),
-  downloadZip: (bytes: Uint8Array, name: string) => downloads.push({ bytes, name }),
+  downloadZip: (bytes: Uint8Array, name: string) => {
+    downloads.push({ bytes, name });
+    return save.outcome();
+  },
 }));
+vi.mock('../../../../services/radioBackupRead.ts', async (original) => {
+  const real = await original<typeof import('../../../../services/radioBackupRead.ts')>();
+  return {
+    ...real,
+    packLiveRadioBackup: (input: Parameters<typeof real.packLiveRadioBackup>[0]) => {
+      if (!pack.change) return real.packLiveRadioBackup(input);
+      const bytes = pack.change(input.image.get(0, input.image.size));
+      return real.packLiveRadioBackup({ ...input, image: memoryMapFromBytes(bytes) });
+    },
+  };
+});
 
 const PROFILE = 'radio-io-kt-wp12-mm9pdy';
 const egress = { id: 'e1', profileId: PROFILE, formatId: 'radio-io' } as EgressPath;
@@ -34,6 +52,8 @@ const egress = { id: 'e1', profileId: PROFILE, formatId: 'radio-io' } as EgressP
 beforeEach(() => {
   vi.useFakeTimers();
   downloads.length = 0;
+  save.outcome = () => Promise.resolve({ status: 'saved' } satisfies SaveOutcome);
+  pack.change = null;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -83,7 +103,11 @@ async function atReview(image: Uint8Array) {
 }
 const begins = (pipe: FakeMm9pdyRadio) =>
   pipe.frames.filter((f) => f.type === 0x11).map((f) => f.payload[0]);
-const click = (el: HTMLElement) => act(() => fireEvent.click(el));
+const click = (el: HTMLElement) =>
+  act(async () => {
+    fireEvent.click(el);
+    await Promise.resolve();
+  });
 const saveButton = () => screen.getByRole('button', { name: /Save (backup now|file again)/ });
 
 describe('Review for a KT-WP12 MM9PDY load', () => {
@@ -100,14 +124,19 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     expect(screen.getByText(/receives with its defaults and refuses/)).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(gate.canWrite()).toBe(true);
-    click(saveButton());
+    await click(saveButton());
     expect(downloads).toHaveLength(1);
+    expect(screen.getByText(`Saved as ${downloads[0]!.name}.`)).toBeInTheDocument();
     expect(await finish()).toBeNull();
     expect(begins(pipe)).toEqual([0]);
   });
 
   it.each([
-    ['blank', buildBlankImage, /memory is blank/],
+    [
+      'blank',
+      buildBlankImage,
+      /memory is blank\. Studio doesn’t know whether the radio holds a calibration/,
+    ],
     ['another firmware’s', buildForeignImage, /doesn’t hold an MM9PDY codeplug/],
     ['of another version', () => buildMm9pdyImage({ header: { major: 2 } }), /another version/],
   ])('over a memory that is %s wants the backup and both answers', async (_, make, says) => {
@@ -118,23 +147,95 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     expect(screen.getByText(/can’t put the old data back yet\. Save/)).toBeInTheDocument();
     const [saved, replace] = screen.getAllByRole('checkbox') as [HTMLElement, HTMLElement];
     expect(saved).toBeDisabled();
-    click(replace);
+    await click(replace);
     expect(gate.canWrite()).toBe(false);
 
-    click(saveButton());
+    await click(saveButton());
     expect(gate.canWrite()).toBe(false);
     const { image } = openRadioBackupZip(downloads[0]!.bytes);
     expect(image.get(0, image.size)).toEqual(make());
-    click(screen.getByRole('checkbox', { name: `I’ve saved ${downloads[0]!.name}` }));
+    await click(screen.getByRole('checkbox', { name: `I’ve saved ${downloads[0]!.name}` }));
     expect(gate.canWrite()).toBe(true);
-    expect(changes).toHaveBeenCalledTimes(3);
+    expect(changes).toHaveBeenCalledTimes(4);
 
     // Another file: the first answer was about the last one.
-    click(saveButton());
+    await click(saveButton());
     expect(gate.canWrite()).toBe(false);
-    click(saved);
+    await click(saved);
     expect(await finish()).toBeNull();
     expect(begins(pipe)).toEqual([1]);
+  });
+
+  const failed = (): Promise<SaveOutcome> =>
+    Promise.resolve({ status: 'failed', fileName: 'x.zip', message: 'the device is full.' });
+  it.each([
+    ['failed', failed, /couldn’t save the backup: the device is full/],
+    [
+      'broke',
+      () => Promise.reject(new Error('no storage.')),
+      /couldn’t save the backup: no storage/,
+    ],
+    ['never ended', () => new Promise<never>(() => {}), /doesn’t count until that is done/],
+  ])('a save that %s is no backup, required or not', async (_, outcome, says) => {
+    save.outcome = outcome;
+    const { pipe, gate, finish } = await atReview(buildForeignImage());
+    const [saved, replace] = screen.getAllByRole('checkbox') as [HTMLElement, HTMLElement];
+    await click(replace);
+    await click(saveButton());
+    expect(downloads).toHaveLength(1);
+    expect(screen.getByText(says)).toBeInTheDocument();
+    expect(saved).toBeDisabled();
+    act(() => gate.setSaved(true));
+    expect(gate.canWrite()).toBe(false);
+    expect(await finish()).toMatchObject({ code: 'interlock', sent: 'nothing-sent' });
+    expect(begins(pipe)).toEqual([]);
+
+    cleanup();
+    await atReview(buildMm9pdyImage());
+    await click(saveButton());
+    expect(screen.getByText(says)).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved as/)).toBeNull();
+    expect(saveButton()).toHaveTextContent('Save backup now');
+  });
+
+  it('keeps an earlier file when saving again fails', async () => {
+    const { gate } = await atReview(buildForeignImage());
+    const [saved, replace] = screen.getAllByRole('checkbox') as [HTMLElement, HTMLElement];
+    await click(saveButton());
+    await click(saved);
+    await click(replace);
+    save.outcome = failed;
+    await click(saveButton());
+    expect(gate.canWrite()).toBe(true);
+    expect(saved).toHaveAccessibleName(`I’ve saved ${downloads[0]!.name}`);
+  });
+
+  it('counts only the last save when it is pressed twice', async () => {
+    const { gate } = await atReview(buildForeignImage());
+    let end!: (outcome: SaveOutcome) => void;
+    save.outcome = () => new Promise<SaveOutcome>((resolve) => (end = resolve));
+    await click(saveButton());
+    save.outcome = failed;
+    await click(saveButton());
+    await act(async () => end({ status: 'saved' }));
+    expect(gate.getState()).toMatchObject({ fileName: null, saving: false });
+  });
+
+  it('judges the file by what it holds, not by what was packed into it', async () => {
+    pack.change = (image) => {
+      const other = image.slice();
+      other[0x2000]! ^= 1;
+      return other;
+    };
+    const { pipe, gate, finish } = await atReview(buildForeignImage());
+    await click(saveButton());
+    for (const box of screen.getAllByRole('checkbox')) await click(box);
+    expect(gate.canWrite()).toBe(true);
+    expect(await finish()).toMatchObject({
+      code: 'interlock',
+      message: expect.stringMatching(/saved file doesn’t hold/) as string,
+    });
+    expect(begins(pipe)).toEqual([]);
   });
 
   it('can’t be got round: a write pressed too early is refused where it is sent', async () => {

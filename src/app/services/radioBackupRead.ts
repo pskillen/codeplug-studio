@@ -111,11 +111,12 @@ export function radioBackupFileName(manifest: RadioBackupManifestV1): string {
   return backupFileName(manifest.radioModelId, manifest.capturedAt);
 }
 
+/** Resolves with what became of the file. In a browser that is always "saved": it can't tell. */
 export function downloadRadioBackupZip(
   zipBytes: Uint8Array,
   manifest: RadioBackupManifestV1,
-): void {
-  downloadZip(zipBytes, radioBackupFileName(manifest));
+): ReturnType<typeof downloadZip> {
+  return downloadZip(zipBytes, radioBackupFileName(manifest));
 }
 
 export function packLiveRadioBackup(input: {
@@ -263,7 +264,7 @@ export async function backupLiveRadioSession(
       session.radio,
       opts?.labels,
     );
-    if (opts?.download !== false) downloadRadioBackupZip(packed.zipBytes, packed.manifest);
+    if (opts?.download !== false) void downloadRadioBackupZip(packed.zipBytes, packed.manifest);
     return packed;
   }
   const firmware = session.radio.readFirmware(image) ?? undefined;
@@ -342,7 +343,7 @@ export async function backupLiveRadioSession(
     labels: opts?.labels,
     capturedVia: capturedViaForPipe(session.pipe),
   });
-  if (opts?.download !== false) downloadRadioBackupZip(zipBytes, manifest);
+  if (opts?.download !== false) void downloadRadioBackupZip(zipBytes, manifest);
   return {
     source: 'live-read',
     manifest,
