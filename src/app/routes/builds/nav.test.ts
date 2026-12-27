@@ -17,7 +17,9 @@ import {
 } from './nav.ts';
 import { newFormatBuild, newRadioBuildForProfile } from '@core/domain/factories.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
-import { describe, expect, it } from 'vitest';
+import { setDeveloperMode } from '@integrations/preferences/developerMode.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveRadioIoPanelExtras } from '../../services/egress/radioIoPanelExtras.ts';
 
 const neonplugDonorHydration = {
   formatId: 'neonplug' as const,
@@ -450,6 +452,32 @@ describe('Radio settings strip entry (#1393)', () => {
         `/builds/${build.id}/export/radio-settings`,
       );
     }
+  });
+
+  describe('for the KT-WP12 MM9PDY', () => {
+    const { build, egressPaths } = newRadioBuildForProfile('proj', 'radio-io-kt-wp12-mm9pdy');
+    const labels = () => buildSectionNavItems(build, { egressPaths }).map((i) => i.label);
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      setDeveloperMode(false);
+    });
+
+    it('appears where the radio type is offered', () => {
+      expect(labels()).toContain(BUILD_SECTION_RADIO_SETTINGS);
+    });
+
+    it('is hidden on production, unless developer mode is on', () => {
+      vi.stubGlobal('__BUILD_ENV__', 'prod');
+      expect(labels()).not.toContain(BUILD_SECTION_RADIO_SETTINGS);
+      expect(allBuildDetailPaths(build, { egressPaths })).not.toContain(
+        `/builds/${build.id}/export/radio-settings`,
+      );
+      expect(resolveRadioIoPanelExtras('radio-io-kt-wp12-mm9pdy', 0)).toMatchObject({
+        ktWp12Mm9pdyRadioSettings: false,
+      });
+      setDeveloperMode(true);
+      expect(labels()).toContain(BUILD_SECTION_RADIO_SETTINGS);
+    });
   });
 
   it('is absent for other radios and for D890 builds without a Web Serial egress', () => {

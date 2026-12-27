@@ -34,10 +34,11 @@ function damageNote(what: string, table: RecordTable<unknown>): string[] {
   return [`Skipped damaged ${what}: ${list}. The rest were read.`];
 }
 
-export async function readKtWp12Mm9pdyIntoLibrary(
+/** The radio's whole memory, decoded, or an error the user can read when there is no codeplug of ours in it. */
+export async function readMemory(
   session: RadioSession,
   opts: { onProgress?: ProgressFn; signal?: AbortSignal },
-): Promise<RadioLibraryRead> {
+) {
   const { radio } = session;
   if (!(radio instanceof KtWp12Mm9pdyProtocol)) throw new Error('Expected a KT-WP12 MM9PDY radio');
   const image = memoryMapToBytes(await radio.download(opts));
@@ -51,6 +52,14 @@ export async function readKtWp12Mm9pdyIntoLibrary(
       sent: 'nothing-sent',
     });
   }
+  return { radio, image, memory };
+}
+
+export async function readKtWp12Mm9pdyIntoLibrary(
+  session: RadioSession,
+  opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+): Promise<RadioLibraryRead> {
+  const { radio, memory } = await readMemory(session, opts);
   const notes = [
     ...damageNote('channels', memory.channels),
     ...damageNote('zone names', memory.zones),

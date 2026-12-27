@@ -37,7 +37,8 @@ between the two.
   `ZoneGrouping`, `ZoneAsScanList`, `PerChannelScanFlag`; not `ZoneScanSet`).
 
 Read into library leaves out FM presets, DTMF memories, radio settings and transmit ranges, and says so. A backup has
-all of them. Busy lock is read whether the radio locks on a busy channel or on tone. Studio has only the first, so the
+all of them, and the build's [Radio settings page](../../../../features/radio-read-write/kt-wp12-mm9pdy-radio-settings.md)
+reads the settings and ranges. Busy lock is read whether the radio locks on a busy channel or on tone. Studio has only the first, so the
 read notes name the channels that had the second.
 
 ## From a build to the radio's channels
@@ -120,7 +121,7 @@ What the wrong frames may do to the radio is in
 
 - No way to put a backup back: the firmware refuses it for now.
 - No calibration check, so the radio doesn't transmit.
-- Transmit ranges and settings can't be edited in Studio. A radio with none of its own gets the defaults.
+- A build's settings last until the page is reloaded. They aren't saved in the project.
 - Busy lock by tone isn't something Studio has: a build can only lock on a busy channel. Review names the radio's
   channels that have it now and lose it.
 - Nothing has been tried on a radio: speeds and waiting times are estimates.
@@ -129,6 +130,6 @@ What the wrong frames may do to the radio is in
 
 `src/integrations/radio-io/radios/kt-wp12-mm9pdy/`: `frame.ts`, `commands.ts`, `link.ts` (the session), `writeFence.ts`,
 `safetyBackup.ts` (the proof a replacing load needs), `layout.ts`, `records.ts`, `blocks.ts`, `image.ts` (the memory
-format), `settingsPlan.ts` and `loadImage.ts` (what a load sends), `protocol.ts` and `readIntoLibrary.ts` (the adapter). Review's part is in
+format), `settingsPlan.ts` and `loadImage.ts` (what a load sends), `protocol.ts`, `readIntoLibrary.ts` and `readSettings.ts` (the adapter). Review's part is in
 `src/app/components/builds/RadioWriteStepper/ktWp12Mm9pdy/`. The fake radio and the synthetic image are in the adapter's
 `__fixtures__/`; calibration in them is made up.

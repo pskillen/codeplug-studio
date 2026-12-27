@@ -83,6 +83,22 @@ describe('BuildRadioSettingsPage', () => {
     expect(screen.queryByRole('button', { name: 'Read a radio' })).not.toBeInTheDocument();
   });
 
+  it('shows the KT-WP12 MM9PDY editor', () => {
+    renderPage('radio-io-kt-wp12-mm9pdy');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Radio settings — KT-WP12 (MM9PDY firmware)',
+    );
+    expect(screen.getByRole('button', { name: 'Start from the defaults' })).toBeInTheDocument();
+  });
+
+  it('shows and names nothing of the KT-WP12 MM9PDY on production', () => {
+    vi.stubGlobal('__BUILD_ENV__', 'prod');
+    const { container } = renderPage('radio-io-kt-wp12-mm9pdy');
+    vi.unstubAllGlobals();
+    expect(screen.getByText(RADIO_SETTINGS_UNSUPPORTED_MESSAGE)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/KT-WP12|transmit range/i);
+  });
+
   it('shows the RT95 editor for stock RT95 Web Serial', () => {
     renderPage('radio-io-rt95');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Radio settings — RT95$/);

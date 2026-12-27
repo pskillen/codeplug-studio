@@ -33,6 +33,7 @@ import WriteHeaderCard from './RadioIoPanelCards/WriteHeaderCard.tsx';
 import BeforeYouWriteRows from './RadioIoPanelCards/BeforeYouWriteRows.tsx';
 import AtD890RadioSettingsCard from './RadioIoPanelCards/AtD890RadioSettingsCard.tsx';
 import Rt95RadioSettingsCard from './RadioIoPanelCards/Rt95RadioSettingsCard.tsx';
+import KtWp12Mm9pdyRadioSettingsCard from './RadioIoPanelCards/KtWp12Mm9pdyRadioSettingsCard.tsx';
 import RadioBackupCard from './RadioIoPanelCards/RadioBackupCard.tsx';
 import ExperimentalNote from './RadioIoPanelCards/ExperimentalNote.tsx';
 import RangeChangeBanner from '../dangerZone/RangeChangeBanner.tsx';
@@ -188,6 +189,9 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
       ) : null}
       {panelExtras.rt95RadioSettings ? (
         <Rt95RadioSettingsCard buildId={build.id} egress={egress} />
+      ) : null}
+      {panelExtras.ktWp12Mm9pdyRadioSettings ? (
+        <KtWp12Mm9pdyRadioSettingsCard buildId={build.id} />
       ) : null}
       {descriptorSupportsBackup(descriptor) ? <RadioBackupCard buildId={build.id} /> : null}
       {panelExtras.writeCoverageTable ? (

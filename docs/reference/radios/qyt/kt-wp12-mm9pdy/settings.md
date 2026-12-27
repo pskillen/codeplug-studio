@@ -6,7 +6,8 @@ is stored is in [memory-layout.md](memory-layout.md); bounds and defaults are in
 > **Nothing here has been tried on a radio.**
 
 Code: `src/core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts` (labels, choices, checks) and
-`src/integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts` (whose settings a load sends).
+`src/integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts` (whose settings a load sends). The page where they are
+edited: [KT-WP12 MM9PDY radio settings](../../../../features/radio-read-write/kt-wp12-mm9pdy-radio-settings.md).
 
 ## What Studio offers
 
