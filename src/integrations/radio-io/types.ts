@@ -262,6 +262,11 @@ export interface RadioDescriptor {
    * App layer evaluates {@link __BUILD_ENV__}; adapter code stays registered.
    */
   prodWriteDisabled?: boolean;
+  /**
+   * Studio has no Write for this radio: hidden on every site and in developer mode, unlike {@link prodWriteDisabled}.
+   * The protocol's `upload` refuses as well.
+   */
+  writeUnavailable?: boolean;
   /** Baud for Web Serial open (radio-specific). */
   baudRate: number;
   /** Optional second baud to try once when ident/handshake fails at {@link baudRate}. */

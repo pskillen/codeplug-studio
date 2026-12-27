@@ -192,6 +192,14 @@ describe('buildNavItems', () => {
     expect(stockLabels).not.toContain('Scan in All channels');
   });
 
+  it('gives the KT-WP12 MM9PDY target Zones and one Scan list page', () => {
+    const { build, egressPaths } = newRadioBuildForProfile('proj', 'radio-io-kt-wp12-mm9pdy');
+    const labels = buildNavItems(build, { egressPaths }).map((item) => item.label);
+    expect(labels).toEqual(expect.arrayContaining(['Zones', 'Scan list']));
+    expect(labels).not.toContain('Scan in All channels');
+    expect(labels).not.toContain('Scan lists');
+  });
+
   it('hides dedicated scan lists on the MM9PDY DM-32UV target', () => {
     const { build, egressPaths } = newRadioBuildForProfile('proj', 'radio-io-dm32uv-mm9pdy');
     const labels = buildNavItems(build, { egressPaths }).map((item) => item.label);

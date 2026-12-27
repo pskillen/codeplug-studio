@@ -196,12 +196,15 @@ export default function BuildRadioBackupPage() {
       : undefined;
   const untriedTicked = untriedTickedFor === radioEgress.id;
   const restoreLinkOk = linkChoice.visible ? linkChoice.linkSupported : serialOk;
-  const restoreProdHidden = isRestoreHiddenForProfile(
-    descriptor,
-    radioEgress.profileId,
-    undefined,
-    restoreLink === 'ble' ? linkChoice.spec : undefined,
-  );
+  // An adapter without Restore says so itself, on any site.
+  const restoreProdHidden =
+    descriptorSupportsRestore(descriptor) &&
+    isRestoreHiddenForProfile(
+      descriptor,
+      radioEgress.profileId,
+      undefined,
+      restoreLink === 'ble' ? linkChoice.spec : undefined,
+    );
   const restoreAvailable = descriptorSupportsRestore(descriptor) && !restoreProdHidden;
   const dm32Model = (descriptor?.modelIds ?? []).some((id) => /dm-?32/i.test(id));
   const d890Model = (descriptor?.modelIds ?? []).includes('AT-D890UV');

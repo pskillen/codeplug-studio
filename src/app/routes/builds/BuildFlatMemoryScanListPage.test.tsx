@@ -89,3 +89,17 @@ describe('BuildFlatMemoryScanListPage on a stock flat-memory build', () => {
     expect(await screen.findByRole('columnheader', { name: /Memory/ })).toBeInTheDocument();
   });
 });
+
+describe('BuildFlatMemoryScanListPage where every zone shares the channel’s scan flag', () => {
+  it('says so, links Zones and shows no Memory column', async () => {
+    const build = renderPage('radio-io-kt-wp12-mm9pdy');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Scan list');
+    expect(screen.getByText(/in every zone the channel is in/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Zones' })).toHaveAttribute(
+      'href',
+      `/builds/${build.id}/zones`,
+    );
+    expect(await screen.findByText('Alpha')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Memory' })).toBeNull();
+  });
+});

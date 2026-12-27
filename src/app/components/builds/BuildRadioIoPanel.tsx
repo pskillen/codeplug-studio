@@ -82,6 +82,7 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
   const writeLinkOk = serialOk || (writeChoice.visible && writeChoice.bluetooth.enabled);
   const writeGate = resolveRadioWriteGate(descriptor, undefined, egress.profileId);
   const writeHidden = writeGate === 'hidden';
+  const writeNotBuilt = descriptor?.writeUnavailable === true;
   const hydration = getRadioCloneHydration(egress);
   const hasHydration = buildHasRadioCloneHydration(egress);
   const panelExtras = resolveRadioIoPanelExtras(
@@ -151,15 +152,17 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
       <WriteHeaderCard
         radioLabel={radioLabel}
         summary={
-          facts
-            ? buildSummaryLine({
-                channels: facts.channelCount,
-                zones: facts.zoneCount,
-                ...(panelExtras.summaryIncludesSettingChanges
-                  ? { settingChanges: atD890OverrideCount(d890SettingsSession.overrides) }
-                  : {}),
-              })
-            : undefined
+          writeNotBuilt
+            ? resolveRadioWriteProdDisabledMessage(egress.profileId, descriptor)
+            : facts
+              ? buildSummaryLine({
+                  channels: facts.channelCount,
+                  zones: facts.zoneCount,
+                  ...(panelExtras.summaryIncludesSettingChanges
+                    ? { settingChanges: atD890OverrideCount(d890SettingsSession.overrides) }
+                    : {}),
+                })
+              : undefined
         }
         writeHidden={writeHidden}
         disabled={!writeLinkOk || writeDialog.busy}
@@ -173,11 +176,13 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
             : ''}
         </Alert>
       ) : null}
-      <BeforeYouWriteRows
-        radioLabel={descriptor?.label ?? 'radio'}
-        outOfRangeChannels={facts?.outOfRangeChannels ?? []}
-        txRangeInfo={panelExtras.beforeYouWriteTxRangeInfo}
-      />
+      {writeNotBuilt ? null : (
+        <BeforeYouWriteRows
+          radioLabel={descriptor?.label ?? 'radio'}
+          outOfRangeChannels={facts?.outOfRangeChannels ?? []}
+          txRangeInfo={panelExtras.beforeYouWriteTxRangeInfo}
+        />
+      )}
       {panelExtras.atD890RadioSettings ? (
         <AtD890RadioSettingsCard buildId={build.id} egress={egress} />
       ) : null}
@@ -208,7 +213,9 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
         </div>
       ) : null}
       {panelExtras.dangerZoneCard ? <DangerZoneCard buildId={build.id} /> : null}
-      <ExperimentalNote details={experimentalDetailsFor(panelExtras.experimentalCopy)} />
+      {writeNotBuilt ? null : (
+        <ExperimentalNote details={experimentalDetailsFor(panelExtras.experimentalCopy)} />
+      )}
       {attributionNames ? (
         <Text size="xs" c="dimmed">
           Protocol lineage thanks to {attributionNames}. See{' '}
@@ -240,9 +247,9 @@ export default function BuildRadioIoPanel({ build, egress }: BuildRadioIoPanelPr
             Clear stored image
           </Button>
         </Alert>
-      ) : writeHidden ? (
+      ) : writeHidden && !writeNotBuilt ? (
         <Text size="xs" c="dimmed">
-          {resolveRadioWriteProdDisabledMessage(egress.profileId)}
+          {resolveRadioWriteProdDisabledMessage(egress.profileId, descriptor)}
         </Text>
       ) : null}
       {panelExtras.dm32AnalogContactsNote ? (

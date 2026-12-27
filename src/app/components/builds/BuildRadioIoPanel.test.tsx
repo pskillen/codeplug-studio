@@ -964,3 +964,15 @@ describe('BuildRadioIoPanel without a cable', () => {
     expect(screen.getAllByText('Web Serial not supported.').length).toBeGreaterThan(0);
   });
 });
+
+describe('BuildRadioIoPanel for a radio Studio can’t write', () => {
+  it('says so plainly, and still offers Backup', () => {
+    renderPanel('radio-io-kt-wp12-mm9pdy');
+    const header = screen.getByRole('region', { name: /^Write to QYT KT-WP12 \(MM9PDY/ });
+    expect(header).toHaveTextContent('Studio can’t write to this radio’s firmware yet.');
+    expect(screen.queryByRole('button', { name: 'Write radio…' })).toBeNull();
+    expect(screen.queryByText(/production site/)).toBeNull();
+    expect(screen.queryByText(/Before you write/i)).toBeNull();
+    expect(screen.getByRole('link', { name: /Back ?up/i })).toBeInTheDocument();
+  });
+});

@@ -46,3 +46,22 @@ describe('supportMatrixAvailability', () => {
     expect(matrix.cells.satelliteKeps).toBe('supported');
   });
 });
+
+describe('KT-WP12 MM9PDY in the support matrix', () => {
+  const row = (buildEnv: string) =>
+    buildSupportMatrix({ availability: supportMatrixAvailability(buildEnv) })
+      .find((m) => m.model.id === 'qyt-kt-wp12')!
+      .firmware.find((f) => f.firmware.id === 'mm9pdy');
+
+  it('has no row on prod; the stock row stays', () => {
+    expect(row('prod')).toBeUndefined();
+    const kt = buildSupportMatrix({ availability: supportMatrixAvailability('prod') }).find(
+      (m) => m.model.id === 'qyt-kt-wp12',
+    )!;
+    expect(kt.firmware.map((f) => f.firmware.id)).toEqual(['stock']);
+  });
+
+  it.each(['next', 'dev', 'staging', 'local'])('reads and does not write on %s', (env) => {
+    expect(row(env)?.cells).toMatchObject({ readBack: 'supported', writeCable: 'unsupported' });
+  });
+});

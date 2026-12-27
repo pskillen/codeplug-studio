@@ -20,6 +20,7 @@ import { OPENGD77_MD9600_DESCRIPTOR } from './radios/opengd77/md9600/descriptor.
 import { AT_D890UV_DESCRIPTOR } from './radios/at-d890uv/descriptor.ts';
 import { RT95_DESCRIPTOR } from './radios/rt95/descriptor.ts';
 import { KT_WP12_DESCRIPTOR } from './radios/kt-wp12/descriptor.ts';
+import { KT_WP12_MM9PDY_DESCRIPTOR } from './radios/kt-wp12-mm9pdy/descriptor.ts';
 
 const DESCRIPTORS: readonly RadioDescriptor[] = [
   UV5R_MINI_DESCRIPTOR,
@@ -34,6 +35,7 @@ const DESCRIPTORS: readonly RadioDescriptor[] = [
   AT_D890UV_DESCRIPTOR,
   RT95_DESCRIPTOR,
   KT_WP12_DESCRIPTOR,
+  KT_WP12_MM9PDY_DESCRIPTOR,
   OPENGD77_DM1701_DESCRIPTOR,
   OPENGD77_MD9600_DESCRIPTOR,
 ];
