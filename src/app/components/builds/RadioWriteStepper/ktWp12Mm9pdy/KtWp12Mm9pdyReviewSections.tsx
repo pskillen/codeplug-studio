@@ -96,10 +96,16 @@ export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
   return (
     <Section title="Radio settings">
       <Stack gap="xs">
-        <Text size="sm">
-          {source === 'radio' && changes.length > 0 ? RADIO_BUT : WHOSE[source]}
-        </Text>
-        {ranges.length === 0 ? (
+        {source === 'defaults' ? (
+          <Alert color="orange" title="The radio gets the default settings">
+            {WHOSE.defaults} It may transmit on {rangesText(ranges)}.
+          </Alert>
+        ) : (
+          <Text size="sm">
+            {source === 'radio' && changes.length > 0 ? RADIO_BUT : WHOSE[source]}
+          </Text>
+        )}
+        {source === 'defaults' ? null : ranges.length === 0 ? (
           <Alert color="orange" title="The radio will never transmit">
             These settings have no transmit range.
           </Alert>

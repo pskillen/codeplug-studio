@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EgressPath } from '@core/models/egressPath.ts';
+import { defaultRadioSettings, rangesText } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import { memoryMapFromBytes } from '@integrations/radio-io/kit/memoryMap.ts';
 import { createRadioSession } from '@integrations/radio-io/kit/session.ts';
 import {
@@ -281,11 +282,23 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     expect(settingsShown()).toEqual(['Light level: unknown value 14, which counts as 8 → 8']);
   });
 
-  it('says a radio with none gets the defaults, and lists them', async () => {
-    await atReview(buildBlankImage());
-    expect(
-      screen.getByText(/radio has none that are good, so it gets the defaults/),
-    ).toBeInTheDocument();
+  const settingsDamaged = (complete: boolean) => () => {
+    const image = buildMm9pdyImage({ header: { complete } });
+    for (const at of ADDRESS.SETTINGS_COPIES) image[at + 8]! ^= 0x55;
+    return image;
+  };
+  it.each([
+    ['is blank', buildBlankImage],
+    ['has a good codeplug and damaged settings', settingsDamaged(true)],
+    ['has half a load and damaged settings', settingsDamaged(false)],
+  ])('warns that a radio that %s gets the defaults, and lists them', async (_, make) => {
+    await atReview(make());
+    const warning = screen.getByText('The radio gets the default settings').closest('[role=alert]');
+    expect(warning).toHaveTextContent(/radio has none that are good, so it gets the defaults/);
+    expect(warning).toHaveTextContent(
+      `It may transmit on ${rangesText(defaultRadioSettings().transmitRanges)}.`,
+    );
+    expect(screen.queryByText(/^Transmit ranges: .*\.$/)).toBeNull();
     expect(screen.getAllByText(/gets the defaults/)).toHaveLength(1);
     expect(settingsShown()[0]).toBe('Transmit ranges: 144 to 146 MHz and 430 to 440 MHz');
     expect(screen.queryByText(/Wider than/)).toBeNull();
