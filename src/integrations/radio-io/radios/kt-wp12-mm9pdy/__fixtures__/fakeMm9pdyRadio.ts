@@ -1,0 +1,289 @@
+/**
+ * A pretend KT-WP12 with the MM9PDY firmware on the far end of a BytePipe, behaving as the protocol document says.
+ * It keeps its own time with setTimeout and Date, so tests drive it with fake timers (`settle`).
+ */
+import { vi } from 'vitest';
+import { RadioClosedError, RadioTimeoutError } from '../../../kit/errors.ts';
+import { crc32Ieee } from '../../../kit/checksums.ts';
+import type { BytePipe } from '../../../types.ts';
+import { decodeHeader, decodeSettings } from '../blocks.ts';
+import { MEMORY_STATES, type MemoryState } from '../commands.ts';
+import { FrameReader, buildFrame, type Frame } from '../frame.ts';
+import { ADDRESS, IMAGE_SIZE, SETTINGS_SIZE, decodeText, isBlank, putUint } from '../layout.ts';
+import { tablesCrc } from '../image.ts';
+import { MADE_UP_CALIBRATION, makeHeader, sealBlock, settingsNumber } from './syntheticImage.ts';
+
+const ANSWER_MS = 5;
+const SESSION_MS = 5_000;
+const READ_MEMORY_MS = 1_000;
+/** Busy, asking, low supply, not ready: not the last word, so the same frame is tried again and not repeated. */
+const TRIED_AGAIN = [1, 10, 11, 15];
+/** Payload lengths by type. The radio looks at these first. */
+const LENGTHS: Record<number, number> = {
+  0x01: 0,
+  0x10: 3,
+  0x11: 1,
+  0x12: 66,
+  0x13: SETTINGS_SIZE,
+  0x14: 24,
+  0x17: 0,
+};
+
+export interface FakeRadioOptions {
+  /** Answers nothing at all: another firmware, switched off, or no cable. */
+  silent?: boolean;
+  /** Status text each second while no session is open. */
+  statusText?: string;
+  /** What to do with the answer to the nth good frame (from 1). */
+  fault?: (nth: number, frame: Frame) => 'drop' | 'damage' | { status: number } | undefined;
+  /** Reports this whatever the image holds. */
+  memory?: MemoryState;
+  commitMs?: number;
+  protocolVersion?: number;
+}
+
+export class FakeMm9pdyRadio implements BytePipe {
+  /** Every write as it came, one entry each. */
+  readonly writes: Uint8Array[] = [];
+  /** Every good frame. */
+  readonly frames: Frame[] = [];
+  ends = 0;
+  commits = 0;
+  closed = false;
+  sessionOpen = false;
+
+  private out: number[] = [];
+  private waiters: (() => void)[] = [];
+  /** The command being done (no answer yet), or the last one done. */
+  private last: { frame: Frame; answer: Uint8Array | null } | null = null;
+  private loadBegun = false;
+  private readingUntil = 0;
+  private sessionTimer: ReturnType<typeof setTimeout> | undefined;
+  private textTimer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(
+    readonly image: Uint8Array,
+    readonly opts: FakeRadioOptions = {},
+  ) {
+    if (opts.statusText) {
+      this.textTimer = setInterval(() => {
+        if (!this.sessionOpen) this.emit(this.textBytes());
+      }, 1_000);
+    }
+  }
+
+  /** Put stray bytes on the line. */
+  emit(bytes: Uint8Array): void {
+    for (const b of bytes) this.out.push(b);
+    for (const wake of this.waiters.splice(0)) wake();
+  }
+
+  /** Everything sent so far that nobody has read, for a test that talks to the radio by hand. */
+  takeOutput(): Uint8Array {
+    return Uint8Array.from(this.out.splice(0));
+  }
+
+  textBytes(): Uint8Array {
+    return new TextEncoder().encode(`${this.opts.statusText ?? ''}\r\n`);
+  }
+
+  async write(data: Uint8Array): Promise<void> {
+    if (this.closed) throw new RadioClosedError();
+    this.writes.push(data.slice());
+    // A frame has to come in one piece, so each write is looked at alone.
+    const reader = new FrameReader();
+    reader.push(data);
+    const frame = reader.next();
+    if ('need' in frame || this.opts.silent) return;
+    this.frames.push(frame);
+    this.handle(frame, this.frames.length);
+  }
+
+  async readExact(n: number, timeoutMs: number): Promise<Uint8Array> {
+    const until = Date.now() + timeoutMs;
+    while (this.out.length < n) {
+      if (this.closed) throw new RadioClosedError();
+      const left = until - Date.now();
+      if (left <= 0) throw new RadioTimeoutError();
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, left);
+        this.waiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    return Uint8Array.from(this.out.splice(0, n));
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    clearTimeout(this.sessionTimer);
+    clearInterval(this.textTimer);
+    for (const wake of this.waiters.splice(0)) wake();
+  }
+
+  private get memory(): MemoryState {
+    if (this.opts.memory) return this.opts.memory;
+    if (Date.now() < this.readingUntil) return 'being-read';
+    const head = decodeHeader(this.image);
+    if (head.state === 'ok') return head.header.complete ? 'good' : 'half-loaded';
+    if (head.state !== 'none') return 'other-version';
+    return isBlank(this.image) ? 'blank' : 'unknown';
+  }
+
+  private handle(frame: Frame, nth: number): void {
+    const { type, seq } = frame;
+    clearTimeout(this.sessionTimer);
+    this.sessionTimer = setTimeout(() => this.closeSession(), SESSION_MS);
+    const last = this.last;
+    const same =
+      last?.frame.type === type &&
+      last.frame.seq === seq &&
+      last.frame.payload.join() === frame.payload.join();
+    if (type !== 0x01 && last) {
+      if (!last.answer) {
+        // Still at work: the answer to that one is on its way, and anything else has to wait.
+        if (!same) this.send(frame, nth, Uint8Array.of(1), ANSWER_MS);
+        return;
+      }
+      if (same && type !== 0x10 && !TRIED_AGAIN.includes(last.answer[0]!)) {
+        this.send(frame, nth, last.answer, ANSWER_MS);
+        return;
+      }
+    }
+    const fault = this.opts.fault?.(nth, frame);
+    if (typeof fault === 'object') {
+      this.send(frame, nth, Uint8Array.of(fault.status), ANSWER_MS);
+      return;
+    }
+    const answer = this.execute(frame);
+    const takes = type === 0x14 && answer[0] === 0 ? (this.opts.commitMs ?? 900) : 0;
+    if (type !== 0x01) {
+      const entry = { frame, answer: takes ? null : answer };
+      this.last = entry;
+      if (takes) setTimeout(() => (entry.answer = answer), takes);
+    }
+    this.send(frame, nth, answer, takes + ANSWER_MS);
+  }
+
+  private send(frame: Frame, nth: number, payload: Uint8Array, afterMs: number): void {
+    const fault = this.opts.fault?.(nth, frame);
+    if (fault === 'drop') return;
+    const bytes = buildFrame({ type: frame.type | 0x80, seq: frame.seq, payload });
+    if (fault === 'damage') bytes[bytes.length - 3]! ^= 0x10;
+    setTimeout(() => this.emit(bytes), afterMs);
+  }
+
+  /** The radio reads its memory again after every END, and after a session with a load in it that just stopped. */
+  private closeSession(ended = false): void {
+    this.sessionOpen = false;
+    if (ended || this.loadBegun) this.readingUntil = Date.now() + READ_MEMORY_MS;
+    this.loadBegun = false;
+  }
+
+  private execute({ type, payload }: Frame): Uint8Array {
+    const status = (n: number) => Uint8Array.of(n);
+    if (type === 0x01) {
+      if (payload.length) return status(2);
+      // Another program may well count from the same number.
+      if (!this.sessionOpen && this.last?.answer) this.last = null;
+      this.sessionOpen = true;
+      return this.helloAnswer();
+    }
+    if (!this.sessionOpen) return status(4);
+    if (type in LENGTHS && payload.length !== LENGTHS[type]) return status(2);
+    if (type === 0x17) {
+      this.ends++;
+      this.closeSession(true);
+      return status(0);
+    }
+    const memory = this.memory;
+    if (memory === 'closed' || memory === 'being-read') return status(15);
+    if (memory === 'no-answer') return status(12);
+    const at = (payload[0]! << 8) | payload[1]!;
+    switch (type) {
+      case 0x10: {
+        const n = payload[2]!;
+        if (n < 1 || n > 64 || at + n > IMAGE_SIZE) return status(3);
+        return Uint8Array.of(0, ...this.image.subarray(at, at + n));
+      }
+      case 0x11: {
+        const ours = memory === 'good' || memory === 'half-loaded';
+        if (!ours && !(payload[0]! & 1)) return status(6);
+        this.loadBegun = true;
+        this.image.set(makeHeader({ sequence: 100, complete: false }), ADDRESS.HEADER_COPIES[0]);
+        return status(0);
+      }
+      case 0x12: {
+        const table = (at >= 0x300 && at < 0x600) || (at >= 0x1000 && at < 0x3000);
+        if (!table || at % 64) return status(3);
+        if (!this.loadBegun) return status(5);
+        this.image.set(payload.subarray(2), at);
+        return status(0);
+      }
+      case 0x13: {
+        if (!this.loadBegun) return status(5);
+        const number = settingsNumber(this.image);
+        const slot = this.image.slice();
+        slot.fill(0xff, ADDRESS.SETTINGS_COPIES[0], ADDRESS.ZONES);
+        slot.set(payload, ADDRESS.SETTINGS_COPIES[0]);
+        if (!decodeSettings(slot)) return status(8);
+        const block = payload.slice();
+        putUint(block, 4, 4, number + 1);
+        this.image.set(sealBlock(block), ADDRESS.SETTINGS_COPIES[(number + 1) % 2]!);
+        return status(0);
+      }
+      case 0x14: {
+        if (!this.loadBegun) return status(5);
+        this.commits++;
+        const view = new DataView(payload.buffer, payload.byteOffset);
+        if (view.getUint32(0) !== tablesCrc(this.image)) return status(7);
+        const header = makeHeader({
+          sequence: 101,
+          title: decodeText(payload.subarray(4, 20)) ?? '',
+          writtenAt: view.getUint32(20),
+        });
+        this.image.set(header, ADDRESS.HEADER_COPIES[1]);
+        return status(0);
+      }
+      default:
+        return status(9);
+    }
+  }
+
+  private helloAnswer(): Uint8Array {
+    const { memory } = this;
+    const a = new Uint8Array(42);
+    const view = new DataView(a.buffer);
+    a.set([0, this.opts.protocolVersion ?? 1, 0, 1, 0, 1, 0, MEMORY_STATES.indexOf(memory)]);
+    a[8] = this.loadBegun ? 1 : 0;
+    if (memory === 'good') {
+      a[9] = 1;
+      view.setUint32(
+        10,
+        crc32Ieee(this.image.subarray(MADE_UP_CALIBRATION.start, MADE_UP_CALIBRATION.end)),
+      );
+    }
+    a[14] = 128;
+    view.setUint16(15, 256);
+    a.set([32, 16, 16, 16, 8], 17);
+    const head = decodeHeader(this.image);
+    if (head.state === 'ok') {
+      a.set(new TextEncoder().encode(head.header.title), 22);
+      view.setUint32(38, head.header.writtenAt);
+    }
+    return a;
+  }
+}
+
+/** Run fake timers until `work` is done. Rejections come back as rejections. */
+export async function settle<T>(work: Promise<T>): Promise<T> {
+  let done = false;
+  const watched = work.finally(() => {
+    done = true;
+  });
+  watched.catch(() => undefined);
+  while (!done) await vi.advanceTimersByTimeAsync(5);
+  return watched;
+}
