@@ -56,6 +56,7 @@ import {
 import {
   radioSettingsPartFor,
   radioWriteExtrasFor,
+  type RadioReviewGate,
   type RadioSettingsPartDeps,
   type SettingsOnlyReviewContext,
   type SettingsReviewController,
@@ -495,6 +496,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const settingsAppliedRef = useRef<number | null>(null);
   const reviewUnsubscribeRef = useRef<(() => void) | null>(null);
   const settingsControllerRef = useRef<SettingsReviewController | null>(null);
+  const reviewGateRef = useRef<RadioReviewGate | null>(null);
   const partsRef = useRef(parts);
   const contactSourceRef = useRef(contactSource);
   useEffect(() => {
@@ -690,6 +692,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     setWriteConfirmed(false);
     settingsAppliedRef.current = null;
     settingsControllerRef.current = null;
+    reviewGateRef.current = null;
     reviewUnsubscribeRef.current?.();
     reviewUnsubscribeRef.current = null;
     setReviewDecision('undecided');
@@ -746,6 +749,10 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       };
     },
   ): Promise<void> {
+    const gate =
+      (sessionRef.current && writeExtras?.createReviewGate?.(sessionRef.current)) ?? null;
+    reviewGateRef.current = gate;
+    if (gate?.identity) ctx = { ...ctx, identity: { ...ctx.identity, ...gate.identity } };
     const reviewIdentity: RadioIdentityView = ctx.atD890?.masterIdName
       ? { ...ctx.identity, name: ctx.atD890.masterIdName }
       : ctx.identity;
@@ -756,6 +763,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     // and time left need this plan's weights.
     const writeOnly = writePartOfPlan(ctx.plan, readPlanRef.current);
     updateWriteTrack((t) => trackWithPlan(t, writeOnly));
+    // A gate's answer holds for the connection it was given on, so a reconnect asks again.
+    if (gate) autoProceedRef.current = false;
     if (autoProceedRef.current) {
       autoProceedRef.current = false;
       // The user already pressed Write; the hold clock restarts with this fresh read.
@@ -807,6 +816,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       buildWarnings: buildWarningsRef.current,
       radioWarnings: [...(tx.radioWarnings ?? []), ...preflightFindingsRef.current],
       channelLabel,
+      ...(gate ? { gate } : {}),
       ...radioBindings,
     };
     // Read and write in one go unless Review shows something the user must act on (#1638). The
@@ -821,7 +831,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     }
     const reviewDisabled = () => {
       const c = settingsControllerRef.current;
-      return Boolean(c && !c.canWrite());
+      return Boolean((c && !c.canWrite()) || (gate && !gate.canWrite()));
     };
     setReview({
       channelCount: ctx.channelCount,
@@ -835,15 +845,17 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     });
     const controller = settingsControllerRef.current;
     reviewUnsubscribeRef.current?.();
-    if (controller) {
+    if (controller || gate) {
       // Keep the footer's Write button in step with the choice (settings alone with Keep writes nothing).
-      reviewUnsubscribeRef.current = controller.subscribe(() => {
+      const refresh = () => {
         const update = {
           writeDisabled: reviewDisabled(),
           effectiveParts: effectivePartsFor(partsRef.current),
         };
         setReview((r) => (r ? { ...r, ...update } : r));
-      });
+      };
+      const stops = [controller?.subscribe(refresh), gate?.subscribe(refresh)];
+      reviewUnsubscribeRef.current = () => stops.forEach((stop) => stop?.());
     } else {
       reviewUnsubscribeRef.current = null;
     }

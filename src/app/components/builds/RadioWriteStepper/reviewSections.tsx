@@ -21,6 +21,7 @@ import type { AtD890ReviewController } from './d890/atD890ReviewController.ts';
 import type { Rt95ReviewController } from './rt95/rt95ReviewController.ts';
 import type { RadioIdentityView } from './types.ts';
 import type { WriteParts } from './writeParts.ts';
+import type { RadioReviewGate } from '../../../services/egress/radioSettingsParts.ts';
 
 export interface ReviewContext {
   identity: RadioIdentityView | null;
@@ -40,6 +41,8 @@ export interface ReviewContext {
     settings?: Rt95ReviewController;
     modData?: { zones: number; descriptions: number; zoneKey?: { group: number; key: number } };
   };
+  /** The radio's own condition on Write, from `RadioWriteExtras.createReviewGate`. */
+  gate?: RadioReviewGate;
   buildWarnings?: readonly ExportWarning[];
   radioWarnings?: readonly ExportWarning[];
   channelLabel?: (entityId: string) => string | undefined;
@@ -85,6 +88,8 @@ export type ReviewPauseReason =
   | 'advanced-settings-no-backup'
   /** RT95 MM9PDY: zones are written but no key opens the zone selector. */
   | 'zone-key-nudge'
+  /** KT-WP12 MM9PDY: a load replaces everything, over a memory whose state the user has to know. */
+  | 'whole-load'
   /** The build has a problem warning: something built won't arrive as built. */
   | 'build-problems'
   /** The radio reported a problem at the pause. */

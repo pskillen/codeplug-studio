@@ -83,8 +83,24 @@ export interface RadioSettingsPart {
   changedCount(controller: SettingsReviewController, buildId: string): number;
 }
 
+/**
+ * What a radio asks of the user on Review before anything may be sent, for a radio whose load always needs a decision.
+ * Its own sections read it back out of `ReviewContext.gate`; the stepper only asks whether Write may be pressed.
+ */
+export interface RadioReviewGate {
+  canWrite(): boolean;
+  subscribe(listener: () => void): () => void;
+  /** What this radio said about itself, for the "This radio" block. */
+  readonly identity?: { firmware?: string };
+}
+
 export interface RadioWriteExtras {
   matches(profileId: string): boolean;
+  /**
+   * Made from the in-session read, once per Review. A radio with a gate never skips Review on a reconnect, because
+   * the decision was made about what the last connection read.
+   */
+  createReviewGate?(session: RadioSession): RadioReviewGate | null;
   /** Serial of the radio on this session, for the interrupted-write notice ('' when unknown). */
   failedWriteSerial?(session: RadioSession): string;
   /** Review's "Save backup now", when the radio offers it. */
