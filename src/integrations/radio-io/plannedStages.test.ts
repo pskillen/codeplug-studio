@@ -5,6 +5,8 @@ import { planForOperation, totalPlanWeight } from './plannedStages.ts';
 describe('planForOperation', () => {
   it('gives every registered radio a Write plan with sane weights and no adjacent repeats', () => {
     for (const d of listRadioDescriptors()) {
+      // An adapter whose Write isn't built has nothing to plan. It needs a plan once the flag goes.
+      if (d.writeUnavailable) continue;
       const plan = planForOperation(d, 'write', {});
       expect(plan, d.label).toBeDefined();
       const labels = plan!.map((s) => s.label);

@@ -39,12 +39,12 @@ describe('UV-5R Mini descriptor / registry', () => {
     expect(others.filter((d) => d.bleLinks !== undefined)).toEqual([]);
   });
 
-  it('is the only registered read into library adapter', () => {
+  it('is one of the registered read into library adapters', () => {
     expect(
       listRadioDescriptors()
         .filter((d) => d.readIntoLibrary)
         .map((d) => d.label),
-    ).toEqual(['Baofeng UV-5R Mini', 'QYT KT-WP12']);
+    ).toEqual(['Baofeng UV-5R Mini', 'QYT KT-WP12', 'QYT KT-WP12 (MM9PDY firmware)']);
     expect(typeof getRadioDescriptor(UV5R_MINI_MODEL_ID)?.readIntoLibrary?.read).toBe('function');
   });
 
