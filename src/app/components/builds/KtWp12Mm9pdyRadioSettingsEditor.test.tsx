@@ -108,6 +108,15 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
     expect(held()?.startLines).toEqual(['A'.repeat(16), 'Two']);
   });
 
+  it('takes both start-up lines when they are typed together', () => {
+    replaceSettings('b', defaultRadioSettings());
+    show();
+    type(screen.getByLabelText('Start-up text, line 1'), 'One');
+    type(screen.getByLabelText('Start-up text, line 2'), 'Two');
+    wait();
+    expect(held()?.startLines).toEqual(['One', 'Two']);
+  });
+
   it('takes nothing from a radio by itself, and asks before it replaces the build’s', async () => {
     vi.mocked(readKtWp12Mm9pdySettingsFromRadio).mockResolvedValue({
       readAt: 0,

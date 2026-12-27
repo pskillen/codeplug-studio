@@ -198,7 +198,7 @@ describe('buildLoad', () => {
       });
       // Review's own section says it, with every setting. A finding would say it twice.
       expect(settingsPlan.source).toBe('defaults');
-      expect(texts.join()).not.toMatch(/default|own settings/);
+      expect(texts.join()).not.toMatch(/default|settings/);
     });
 
     const BUILD_SETTINGS: RadioSettings = {
