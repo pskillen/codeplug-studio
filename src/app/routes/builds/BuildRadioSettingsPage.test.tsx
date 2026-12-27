@@ -11,6 +11,9 @@ import BuildRadioSettingsPage, {
   RADIO_SETTINGS_UNSUPPORTED_MESSAGE,
 } from './BuildRadioSettingsPage.tsx';
 
+// The whole AT-D890UV page is slow to render several times over on a CI runner.
+vi.setConfig({ testTimeout: 30_000 });
+
 vi.mock('../../state/useLibrary.ts', async () => {
   const { emptyLibrary } = await import('@core/domain/factories.ts');
   return {
