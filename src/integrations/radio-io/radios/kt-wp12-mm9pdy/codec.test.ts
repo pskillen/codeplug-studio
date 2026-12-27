@@ -206,6 +206,101 @@ describe('settings', () => {
     block[8] = 200;
     image.set(sealBlock(block), ADDRESS.SETTINGS_COPIES[1]);
     expect(decodeSettings(image)?.settings.values.backlight).toBe(8);
+    expect(decodeSettings(image)?.unknown).toEqual({
+      values: [{ name: 'backlight', stored: 200 }],
+      ranges: [],
+      spare: [],
+    });
+  });
+
+  it.each([
+    ['backlight', 8, 1, 10],
+    ['backlightTime', 9, 0, 60],
+    ['beep', 10, 0, 1],
+    ['transmitTimeout', 11, 1, 60],
+    ['scanMode', 12, 0, 2],
+    ['scanWait', 13, 5, 100],
+    ['monitorHold', 14, 5, 100],
+    ['tailSquelch', 15, 0, 1],
+    ['autoKeyLock', 16, 0, 60],
+    ['powerOn', 17, 0, 2],
+    ['toneBurst', 18, 0, 3],
+    ['scanListen', 19, 2, 60],
+  ] as const)('keeps %s at byte %i, %i to %i, both ways', (name, at, min, max) => {
+    const plain = encodeSettings(FIXTURE_SETTINGS).bytes;
+    const withValue = (value: number) => ({
+      ...FIXTURE_SETTINGS,
+      values: { ...FIXTURE_SETTINGS.values, [name]: value },
+    });
+    for (const value of [min, max]) {
+      const { bytes } = encodeSettings(withValue(value));
+      expect(bytes[at]).toBe(value);
+      // Nothing else moves but the CRC.
+      const rest = bytes.slice(0, 124);
+      rest[at] = plain[at]!;
+      expect(rest).toEqual(plain.slice(0, 124));
+      const image = buildMm9pdyImage();
+      image.set(storedSettings(withValue(value), 9), ADDRESS.SETTINGS_COPIES[1]);
+      expect(decodeSettings(image)).toMatchObject({
+        settings: withValue(value),
+        unknown: { values: [], ranges: [], spare: [] },
+      });
+    }
+    for (const value of [min - 1, max + 1, min + 0.5, NaN]) {
+      expect(() => encodeSettings(withValue(value))).toThrow(RangeError);
+    }
+  });
+
+  it('puts the ranges and the start-up lines where the format has them', () => {
+    const { bytes } = encodeSettings({
+      ...FIXTURE_SETTINGS,
+      transmitRanges: [
+        { lowHz: 144e6, highHz: 146e6 },
+        { lowHz: 430e6, highHz: 440e6 },
+        { lowHz: 134e6, highHz: 134_000_062.5 },
+        { lowHz: 450e6, highHz: 500e6 },
+      ],
+      startLines: ['MM9PDY', '1234567890123456'],
+    });
+    const u24At = (at: number) => bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16);
+    expect([24, 27, 30, 33, 36, 39, 42, 45].map((at) => u24At(at) * 62.5)).toEqual([
+      144e6, 146e6, 430e6, 440e6, 134e6, 134_000_062.5, 450e6, 500e6,
+    ]);
+    expect(String.fromCharCode(...bytes.subarray(48, 54))).toBe('MM9PDY');
+    expect([...bytes.subarray(54, 64)]).toEqual(Array(10).fill(0));
+    expect(String.fromCharCode(...bytes.subarray(64, 80))).toBe('1234567890123456');
+    expect(() =>
+      encodeSettings({
+        ...FIXTURE_SETTINGS,
+        transmitRanges: Array(5).fill({ lowHz: 144e6, highHz: 146e6 }),
+      }),
+    ).toThrow(/holds 4/);
+    expect([
+      ...encodeSettings({ ...FIXTURE_SETTINGS, transmitRanges: [] }).bytes.slice(24, 48),
+    ]).toEqual(Array(24).fill(0));
+  });
+
+  it('reports ranges that are none and spare bytes that aren’t 0', () => {
+    const image = buildMm9pdyImage();
+    const block = storedSettings(FIXTURE_SETTINGS, 9);
+    putUint(block, 30, 3, 146e6 / 62.5);
+    putUint(block, 33, 3, 144e6 / 62.5);
+    block[3] = 1;
+    block[21] = 2;
+    block[123] = 3;
+    image.set(sealBlock(block), ADDRESS.SETTINGS_COPIES[1]);
+    expect(decodeSettings(image)).toMatchObject({
+      settings: FIXTURE_SETTINGS,
+      unknown: {
+        values: [],
+        ranges: [{ lowHz: 146e6, highHz: 144e6 }],
+        spare: [
+          { at: 3, stored: 1 },
+          { at: 21, stored: 2 },
+          { at: 123, stored: 3 },
+        ],
+      },
+    });
   });
 
   it('ignores a damaged copy and one with no number', () => {

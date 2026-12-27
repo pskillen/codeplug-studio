@@ -32,6 +32,7 @@ import {
 } from './layout.ts';
 import { KtWp12Mm9pdyLink } from './link.ts';
 import { buildLoad, type RadioLoad } from './loadImage.ts';
+import type { SettingsPlan } from './settingsPlan.ts';
 import { SafetyBackup, needsReplace, sameBytes, sameHello } from './safetyBackup.ts';
 
 export const READ_STAGE = 'Reading the radio';
@@ -208,6 +209,11 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
     return this.prepared && memoryMapFromBytes(this.prepared.radioImage);
   }
 
+  /** Whose settings the prepared load sends, and what they change. */
+  get settingsPlan(): SettingsPlan | null {
+    return this.prepared?.load.settingsPlan ?? null;
+  }
+
   async prepareWriteImage(
     build: { channels: readonly RadioChannelDto[]; organisation: RadioWriteOrganisation },
     opts: Opts,
@@ -223,6 +229,7 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
       zones: build.organisation.zones ?? [],
       radioImage: first,
       memory: hello.memory,
+      settings: build.organisation.ktWp12Mm9pdySettings,
     });
     const image = memoryMapFromBytes(load.image);
     this.prepared = {

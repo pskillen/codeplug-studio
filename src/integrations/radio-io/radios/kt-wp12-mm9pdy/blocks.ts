@@ -5,6 +5,13 @@
  * contents can't be used isn't a good one, so the older copy counts instead. Studio encodes settings only: the radio alone writes the rest.
  */
 import { KT_WP12_MM9PDY_LIMITS as LIMITS } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
+import {
+  defaultSettingValues,
+  isSettingValue,
+  type RadioSettings,
+  type SettingName,
+  type TransmitRange,
+} from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import type { RadioTone } from '../../radioChannelDto.ts';
 import { crc32Ieee } from '../../kit/checksums.ts';
 import {
@@ -120,53 +127,39 @@ export function decodeRadioPage(image: Uint8Array): RadioPage | null {
   };
 }
 
-/** One-byte settings: offset, range, default. A stored value out of range counts as the default. */
-const SETTING_BYTES = {
-  /** 1 to 10. */
-  backlight: { at: 8, min: 1, max: 10, def: 8 },
-  /** Times 5 s; 0 is always on. */
-  backlightTime: { at: 9, min: 0, max: 60, def: 6 },
-  beep: { at: 10, min: 0, max: 1, def: 1 },
-  /** Times 10 s. */
-  transmitTimeout: { at: 11, min: 1, max: 60, def: 18 },
-  /** 0 Timed, 1 Wait, 2 Stay. */
-  scanMode: { at: 12, min: 0, max: 2, def: 1 },
-  /** Times 0.1 s, for Wait. */
-  scanWait: { at: 13, min: 5, max: 100, def: 30 },
-  /** Times 0.1 s. */
-  monitorHold: { at: 14, min: 5, max: 100, def: 20 },
-  tailSquelch: { at: 15, min: 0, max: 1, def: 1 },
-  /** Times 5 s; 0 is off. */
-  autoKeyLock: { at: 16, min: 0, max: 60, def: 0 },
-  /** 0 as it was left, 1 always start, 2 wait for the key. */
-  powerOn: { at: 17, min: 0, max: 2, def: 0 },
-  /** 1750, 1000, 1450, 2100 Hz. */
-  toneBurst: { at: 18, min: 0, max: 3, def: 0 },
-  /** Seconds, for Timed. */
-  scanListen: { at: 19, min: 2, max: 60, def: 5 },
-} as const;
-
-export type SettingName = keyof typeof SETTING_BYTES;
-const SETTING_NAMES = Object.keys(SETTING_BYTES) as SettingName[];
+/** Where each one-byte setting is. A stored value outside its limits counts as the default. */
+const SETTING_AT: Record<SettingName, number> = {
+  backlight: 8,
+  backlightTime: 9,
+  beep: 10,
+  transmitTimeout: 11,
+  scanMode: 12,
+  scanWait: 13,
+  monitorHold: 14,
+  tailSquelch: 15,
+  autoKeyLock: 16,
+  powerOn: 17,
+  toneBurst: 18,
+  scanListen: 19,
+};
+const SETTING_NAMES = Object.keys(SETTING_AT) as SettingName[];
 const TX_RANGES_AT = 24;
 const START_LINES_AT = [48, 64] as const;
+/** Bytes this version of the format gives no meaning. They should be 0. */
+const SPARE = [
+  [2, 4],
+  [20, 24],
+  [80, SETTINGS_SIZE - 4],
+] as const;
 
-export interface TransmitRange {
-  lowHz: number;
-  highHz: number;
-}
-export interface RadioSettings {
-  values: Record<SettingName, number>;
-  /** Where the radio may transmit. None: it never transmits. */
-  transmitRanges: TransmitRange[];
-  startLines: [string, string];
-}
-
-export function defaultSettingValues(): Record<SettingName, number> {
-  return Object.fromEntries(SETTING_NAMES.map((n) => [n, SETTING_BYTES[n].def])) as Record<
-    SettingName,
-    number
-  >;
+/** What a good settings block holds that Studio can't show as a setting. */
+export interface UnknownSettings {
+  /** Values out of range. The radio uses its default for them. */
+  values: { name: SettingName; stored: number }[];
+  /** Places in use that aren't a range. The radio takes no notice of them. */
+  ranges: TransmitRange[];
+  /** Spare bytes that aren't 0. */
+  spare: { at: number; stored: number }[];
 }
 
 const startLine = (raw: Uint8Array, at: number) =>
@@ -178,19 +171,27 @@ const settingsAreUsable = (raw: Uint8Array): boolean =>
 /** The settings that count, or `null` when neither copy is good. `raw` is what {@link encodeSettings} takes as base. */
 export function decodeSettings(
   image: Uint8Array,
-): { settings: RadioSettings; raw: Uint8Array } | null {
+): { settings: RadioSettings; raw: Uint8Array; unknown: UnknownSettings } | null {
   const raw = newestCopy(image, 'S', ADDRESS.SETTINGS_COPIES, SETTINGS_SIZE, settingsAreUsable);
   if (!raw) return null;
+  const unknown: UnknownSettings = { values: [], ranges: [], spare: [] };
   const values = defaultSettingValues();
   for (const name of SETTING_NAMES) {
-    const { at, min, max } = SETTING_BYTES[name];
-    if (raw[at]! >= min && raw[at]! <= max) values[name] = raw[at]!;
+    const stored = raw[SETTING_AT[name]]!;
+    if (isSettingValue(name, stored)) values[name] = stored;
+    else unknown.values.push({ name, stored });
   }
   const transmitRanges: TransmitRange[] = [];
   for (let i = 0; i < LIMITS.TX_RANGE_MAX; i++) {
     const lowHz = u24(raw, TX_RANGES_AT + i * 6) * FREQUENCY_UNIT_HZ;
     const highHz = u24(raw, TX_RANGES_AT + i * 6 + 3) * FREQUENCY_UNIT_HZ;
     if (lowHz > 0 && highHz >= lowHz) transmitRanges.push({ lowHz, highHz });
+    else if (lowHz > 0 || highHz > 0) unknown.ranges.push({ lowHz, highHz });
+  }
+  for (const [start, end] of SPARE) {
+    for (let at = start; at < end; at++) {
+      if (raw[at] !== 0) unknown.spare.push({ at, stored: raw[at]! });
+    }
   }
   return {
     settings: {
@@ -199,6 +200,7 @@ export function decodeSettings(
       startLines: [startLine(raw, START_LINES_AT[0])!, startLine(raw, START_LINES_AT[1])!],
     },
     raw,
+    unknown,
   };
 }
 
@@ -221,12 +223,11 @@ export function encodeSettings(settings: RadioSettings, base?: Uint8Array): Enco
   out[1] = FORMAT_MAJOR;
   out.fill(0, 2, 8);
   for (const name of SETTING_NAMES) {
-    const { at, min, max } = SETTING_BYTES[name];
     const value = settings.values[name];
-    if (!Number.isInteger(value) || value < min || value > max) {
+    if (!isSettingValue(name, value)) {
       throw new RangeError(`Setting ${name} cannot be ${value}`);
     }
-    out[at] = value;
+    out[SETTING_AT[name]] = value;
   }
   if (settings.transmitRanges.length > LIMITS.TX_RANGE_MAX) {
     throw new RangeError(`The radio holds ${LIMITS.TX_RANGE_MAX} transmit ranges`);

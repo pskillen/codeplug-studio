@@ -1,5 +1,6 @@
 /** Decode a whole 16 KB image of memory format 1.0. Never changes the image it is given. */
 import { KT_WP12_MM9PDY_LIMITS as LIMITS } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
+import type { RadioSettings } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import { crc32Ieee } from '../../kit/checksums.ts';
 import {
   decodeHeader,
@@ -9,7 +10,6 @@ import {
   decodeWorkingState,
   type MemoryHeader,
   type RadioPage,
-  type RadioSettings,
   type WorkingState,
 } from './blocks.ts';
 import {

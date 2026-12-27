@@ -9,8 +9,11 @@ import {
   buildMm9pdyImage,
   makeHeader,
   putJournal,
+  sealBlock,
+  storedSettings,
 } from './__fixtures__/syntheticImage.ts';
-import { decodeSettings } from './blocks.ts';
+import type { RadioSettings } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
+import { decodeSettings, encodeSettings } from './blocks.ts';
 import { powerFromPercent } from './channelDto.ts';
 import { decodeMemory, tablesCrc } from './image.ts';
 import { ADDRESS, TABLE_PAGE_ADDRESSES, isBlank, putUint, recordCrc } from './layout.ts';
@@ -196,6 +199,114 @@ describe('buildLoad', () => {
       expect(texts).toContainEqual(
         expect.stringMatching(/no good settings.*144 to 146 MHz and 430/),
       );
+    });
+
+    const BUILD_SETTINGS: RadioSettings = {
+      values: { ...FIXTURE_SETTINGS.values, backlight: 5, transmitTimeout: 6 },
+      transmitRanges: [{ lowHz: 145e6, highHz: 148e6 }],
+      startLines: ['TEST RADIO', 'Shack'],
+    };
+
+    it('are the build’s when it has its own, and every change is named, ranges first', () => {
+      const { settings, settingsPlan, texts } = load({ settings: BUILD_SETTINGS });
+      expect(settings).toEqual(encodeSettings(BUILD_SETTINGS).bytes);
+      expect(settingsPlan).toEqual({
+        source: 'build',
+        settings: BUILD_SETTINGS,
+        changes: [
+          { what: 'Transmit ranges', from: '144 to 146 MHz', to: '145 to 148 MHz' },
+          { what: 'Time-out', from: '3 min', to: '1 min' },
+          { what: 'Light level', from: '3', to: '5' },
+          { what: 'Start-up text, line 2', from: 'Empty', to: '“Shack”' },
+        ],
+        wider: [{ lowHz: 145e6, highHz: 148e6 }],
+      });
+      expect(texts).toContainEqual(
+        expect.stringMatching(/build’s settings replace the radio’s.*145 to 148 MHz/),
+      );
+      expect(texts).toContainEqual(
+        expect.stringMatching(/outside Studio’s default ranges: 145 to/),
+      );
+      expect(texts.join()).not.toMatch(/keeps its own settings|gets the defaults/);
+    });
+
+    it('are the build’s for a radio with none of its own, and all are listed', () => {
+      const { settings, settingsPlan } = load({
+        memory: 'blank',
+        radioImage: buildBlankImage(),
+        settings: BUILD_SETTINGS,
+      });
+      expect(settings).toEqual(encodeSettings(BUILD_SETTINGS).bytes);
+      expect(settingsPlan.source).toBe('build');
+      expect(settingsPlan.changes).toHaveLength(15);
+      expect(settingsPlan.changes[0]).toEqual({
+        what: 'Transmit ranges',
+        from: null,
+        to: '145 to 148 MHz',
+      });
+    });
+
+    it('change nothing when the build has none, and say which case it is', () => {
+      expect(load().settingsPlan).toMatchObject({ source: 'radio', changes: [], wider: [] });
+      const { settingsPlan } = load({ memory: 'blank', radioImage: buildBlankImage() });
+      expect(settingsPlan.source).toBe('defaults');
+      expect(settingsPlan.changes.every((c) => c.from === null)).toBe(true);
+    });
+
+    it('decide which channels only receive', () => {
+      const channels = [dto(1, { txHz: 144_500_000 }), dto(2, { txHz: 147_500_000 })];
+      const only = (settings?: RadioSettings) =>
+        load({ channels, settings }).texts.find((t) => t.includes('only receive')) ?? '';
+      expect(only()).toMatch(/Channel 2 "/);
+      expect(only()).not.toMatch(/Channel 1 "/);
+      expect(only(BUILD_SETTINGS)).toMatch(/Channel 1 "/);
+      expect(only(BUILD_SETTINGS)).not.toMatch(/Channel 2 "/);
+      const none = { ...BUILD_SETTINGS, transmitRanges: [] };
+      expect(only(none)).toMatch(/Channel 1 .*Channel 2 "/);
+      expect(load({ settings: none }).texts).toContainEqual(
+        expect.stringMatching(/never transmits/),
+      );
+      expect(load({ settings: none }).settingsPlan.changes[0]).toMatchObject({
+        to: 'None: never transmits',
+      });
+    });
+
+    /** The fixture's settings with things in them that Studio doesn't know. */
+    const odd = () => {
+      const image = buildMm9pdyImage();
+      const block = storedSettings(FIXTURE_SETTINGS, 9);
+      block[8] = 14;
+      block[2] = 1;
+      block[90] = 0x5c;
+      putUint(block, 30, 3, 146e6 / 62.5);
+      image.set(sealBlock(block), ADDRESS.SETTINGS_COPIES[1]);
+      return image;
+    };
+
+    it('name what the radio has that Studio doesn’t know when it is written over', () => {
+      const { settings, settingsPlan } = load({ radioImage: odd(), settings: FIXTURE_SETTINGS });
+      expect(settings).toEqual(encodeSettings(FIXTURE_SETTINGS).bytes);
+      expect(settingsPlan.changes).toEqual([
+        {
+          what: 'Transmit ranges',
+          from: '144 to 146 MHz; 146 to 0 MHz, which isn’t a range and doesn’t count',
+          to: '144 to 146 MHz',
+        },
+        { what: 'Light level', from: 'unknown value 14, which counts as 8', to: '3' },
+        { what: 'Bytes without a known meaning', from: '01 at 02, 5C at 5A', to: '0' },
+      ]);
+    });
+
+    it('keep the radio’s spare bytes when the radio’s own go back', () => {
+      const { settings, settingsPlan } = load({ radioImage: odd() });
+      expect(settings[90]).toBe(0x5c);
+      expect(settings[8]).toBe(8);
+      expect(settingsPlan.changes.map((c) => [c.what, c.to])).toEqual([
+        ['Transmit ranges', '144 to 146 MHz'],
+        ['Light level', '8'],
+        ['Bytes without a known meaning', '0'],
+      ]);
+      expect(settingsPlan.changes[2]!.from).toBe('01 at 02');
     });
   });
 

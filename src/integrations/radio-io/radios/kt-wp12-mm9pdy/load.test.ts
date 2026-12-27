@@ -12,7 +12,11 @@ import {
   buildMm9pdyImage,
   makeHeader,
 } from './__fixtures__/syntheticImage.ts';
-import { decodeHeader, decodeSettings } from './blocks.ts';
+import {
+  defaultRadioSettings,
+  type RadioSettings,
+} from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
+import { decodeHeader, decodeSettings, encodeSettings } from './blocks.ts';
 import { COMMAND } from './commands.ts';
 import { KT_WP12_MM9PDY_DESCRIPTOR as DESCRIPTOR } from './descriptor.ts';
 import type { Frame } from './frame.ts';
@@ -548,6 +552,58 @@ describe('a load that stops part-way', () => {
     const { image } = await prepare();
     await pipe.close();
     expect(await failure(radio.upload(image, {}))).toMatchObject({ sent: 'nothing-sent' });
+  });
+});
+
+describe('whose settings a load sends', () => {
+  const OWN: RadioSettings = {
+    values: { ...FIXTURE_SETTINGS.values, backlight: 9, powerOn: 2 },
+    transmitRanges: [{ lowHz: 145e6, highHz: 145_800_000 }],
+    startLines: ['', 'Mobile'],
+  };
+  /** The SETTINGS frame of a whole load, and what the radio holds after it. */
+  const sent = async (image: Uint8Array, ktWp12Mm9pdySettings?: RadioSettings) => {
+    const { pipe, radio } = await connect(image);
+    const organisation = { ...BUILD.organisation, ktWp12Mm9pdySettings };
+    const { image: load } = await settle(radio.prepareWriteImage({ ...BUILD, organisation }, {}));
+    const plan = radio.settingsPlan;
+    if (radio.safetyBackup) saveAndConfirm(radio);
+    await settle(radio.upload(load, {}));
+    const frames = pipe.frames.filter((f) => f.type === COMMAND.SETTINGS);
+    expect(frames).toHaveLength(1);
+    return { plan, frame: frames[0]!.payload, after: decodeSettings(pipe.image)?.settings };
+  };
+
+  it.each([
+    ['a radio with settings of its own', () => buildMm9pdyImage()],
+    ['a blank radio', buildBlankImage],
+  ])('is the build’s over %s', async (_, make) => {
+    const { plan, frame, after } = await sent(make(), OWN);
+    expect(plan?.source).toBe('build');
+    expect(frame).toEqual(encodeSettings(OWN).bytes);
+    expect(after).toEqual(OWN);
+  });
+
+  it('is the radio’s own, byte for byte, when the build has none', async () => {
+    const image = buildMm9pdyImage();
+    const kept = decodeSettings(image)!.raw;
+    const { plan, frame, after } = await sent(image);
+    expect(plan).toMatchObject({ source: 'radio', changes: [] });
+    // All but the number, which the radio gives, and the CRC over it.
+    expect(frame.subarray(8, 124)).toEqual(kept.subarray(8, 124));
+    expect(after).toEqual(FIXTURE_SETTINGS);
+  });
+
+  it('is the defaults when neither has any', async () => {
+    const { plan, frame } = await sent(buildBlankImage());
+    expect(plan?.source).toBe('defaults');
+    expect(frame).toEqual(encodeSettings(defaultRadioSettings()).bytes);
+  });
+
+  it('sends no transmit range at all when the build has none', async () => {
+    const { frame, after } = await sent(buildMm9pdyImage(), { ...OWN, transmitRanges: [] });
+    expect([...frame.subarray(24, 48)]).toEqual(Array(24).fill(0));
+    expect(after?.transmitRanges).toEqual([]);
   });
 });
 

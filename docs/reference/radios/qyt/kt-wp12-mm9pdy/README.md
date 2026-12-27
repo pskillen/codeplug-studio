@@ -23,6 +23,7 @@ between the two.
 | ------------------------------------ | ------------------------------------------------------------- |
 | [limits.md](limits.md)               | Channels, zones, names, bands, power                          |
 | [protocol.md](protocol.md)           | Cable protocol 1: frames, commands, statuses, the write fence |
+| [settings.md](settings.md)           | Settings and transmit ranges, and whose a load sends          |
 | [memory-layout.md](memory-layout.md) | Memory format 1.0, byte by byte                               |
 
 ## What Studio models
@@ -127,6 +128,6 @@ What the wrong frames may do to the radio is in
 
 `src/integrations/radio-io/radios/kt-wp12-mm9pdy/`: `frame.ts`, `commands.ts`, `link.ts` (the session), `writeFence.ts`,
 `safetyBackup.ts` (the proof a replacing load needs), `layout.ts`, `records.ts`, `blocks.ts`, `image.ts` (the memory
-format), `loadImage.ts` (what a load sends), `protocol.ts` and `readIntoLibrary.ts` (the adapter). Review's part is in
+format), `settingsPlan.ts` and `loadImage.ts` (what a load sends), `protocol.ts` and `readIntoLibrary.ts` (the adapter). Review's part is in
 `src/app/components/builds/RadioWriteStepper/ktWp12Mm9pdy/`. The fake radio and the synthetic image are in the adapter's
 `__fixtures__/`; calibration in them is made up.

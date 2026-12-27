@@ -114,8 +114,8 @@ well.
 ## What Studio's encoder does
 
 - **Spare bits and bytes** of a channel or zone are 0: Studio builds the whole record, and what was at that number before
-  may have been another channel. FM presets and DTMF memories are copied whole, and the settings block starts from the
-  radio's own good one, so theirs are kept.
+  may have been another channel. FM presets and DTMF memories are copied whole, and the radio's own settings go back
+  with their spare bytes. A settings block made from a build's settings has 0 there.
 - **A frequency between two steps of 62.5 Hz** goes to the nearest one. A transmit range gets narrower, never wider. The
   encoder returns each such change, asked and stored, and Review shows it before anything is sent.
 

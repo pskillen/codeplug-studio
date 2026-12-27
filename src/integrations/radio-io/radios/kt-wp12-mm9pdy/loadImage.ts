@@ -7,20 +7,15 @@ import {
   pushGeneralWarning,
   type ExportWarning,
 } from '@core/import-export/exportWarning.ts';
+import { KT_WP12_MM9PDY_LIMITS as LIMITS } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
 import {
-  KT_WP12_MM9PDY_DEFAULT_TX_RANGES_MHZ as DEFAULT_TX_RANGES_MHZ,
-  KT_WP12_MM9PDY_LIMITS as LIMITS,
-} from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
-import type { RadioChannelDto } from '../../radioChannelDto.ts';
-import type { RadioZoneDto } from '../../radioWriteProjection.ts';
-import {
-  decodeHeader,
-  decodeSettings,
-  defaultSettingValues,
-  encodeSettings,
+  rangesText,
   type RadioSettings,
   type TransmitRange,
-} from './blocks.ts';
+} from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
+import type { RadioChannelDto } from '../../radioChannelDto.ts';
+import type { RadioZoneDto } from '../../radioWriteProjection.ts';
+import { decodeHeader } from './blocks.ts';
 import { powerFromPercent } from './channelDto.ts';
 import type { MemoryState } from './commands.ts';
 import { decodeTable, tablesCrc, withJournalApplied } from './image.ts';
@@ -47,12 +42,14 @@ import {
   type Encoded,
   type RoundedFrequency,
 } from './records.ts';
+import { planSettings, type SettingsPlan } from './settingsPlan.ts';
 
 export interface RadioLoad {
   /** All 140, in address order. */
   pages: { address: number; bytes: Uint8Array }[];
   tablesCrc: number;
   settings: Uint8Array;
+  settingsPlan: SettingsPlan;
   /** The memory as it should be once the load is done, but for what only the radio writes. */
   image: Uint8Array;
   findings: ExportWarning[];
@@ -60,8 +57,6 @@ export interface RadioLoad {
 
 const numberAndName = (n: number, name?: string) => (name ? `${n} "${name}"` : `${n}`);
 const mhz = (hz: number) => `${(hz / 1e6).toFixed(7).replace(/0{1,4}$/, '')} MHz`;
-const rangesText = (ranges: readonly TransmitRange[]) =>
-  ranges.map((r) => `${r.lowHz / 1e6} to ${r.highHz / 1e6} MHz`).join(' and ');
 
 /** Whether the radio may transmit there: the check it makes itself, on the frequency as stored. */
 const mayTransmit = (hz: number, ranges: readonly TransmitRange[]): boolean => {
@@ -69,34 +64,31 @@ const mayTransmit = (hz: number, ranges: readonly TransmitRange[]): boolean => {
   return ranges.some((r) => stored >= r.lowHz && stored <= r.highHz);
 };
 
-function defaultSettings(): RadioSettings {
-  return {
-    values: defaultSettingValues(),
-    transmitRanges: DEFAULT_TX_RANGES_MHZ.map((r) => ({
-      lowHz: r.min * 1e6,
-      highHz: r.max * 1e6,
-    })),
-    startLines: ['', ''],
-  };
-}
-
-/** `ours` is the radio's memory when it holds our firmware's records, and `null` when nothing in it may be used. */
-function settingsFor(ours: Uint8Array | null, findings: ExportWarning[]) {
-  const kept = ours && decodeSettings(ours);
-  const settings = kept?.settings ?? defaultSettings();
-  const { bytes } = encodeSettings(settings, kept?.raw);
-  if (kept) {
-    const where = settings.transmitRanges.length
-      ? `It transmits on ${rangesText(settings.transmitRanges)}.`
-      : 'It has no transmit range, so it never transmits.';
-    pushGeneralInfoWarning(findings, `The radio keeps its own settings. ${where}`);
-  } else {
+/** Whose settings go, in a sentence or two. What they change is in the plan, for Review's own list. */
+function settingsFindings({ source, settings, wider }: SettingsPlan, findings: ExportWarning[]) {
+  const ranges = rangesText(settings.transmitRanges);
+  if (source === 'defaults') {
     pushGeneralWarning(
       findings,
-      `The radio has no good settings of its own, so it gets the defaults: it may transmit on ${rangesText(settings.transmitRanges)}, and both start-up lines are empty.`,
+      `The radio has no good settings of its own, so it gets the defaults: it may transmit on ${ranges}, and both start-up lines are empty.`,
+    );
+    return;
+  }
+  const where = ranges
+    ? `It transmits on ${ranges}.`
+    : 'It has no transmit range, so it never transmits.';
+  if (source === 'radio') {
+    pushGeneralInfoWarning(findings, `The radio keeps its own settings. ${where}`);
+    return;
+  }
+  const push = ranges ? pushGeneralInfoWarning : pushGeneralWarning;
+  push(findings, `The build’s settings replace the radio’s. ${where}`);
+  if (wider.length > 0) {
+    pushGeneralWarning(
+      findings,
+      `The build lets the radio transmit outside Studio’s default ranges: ${rangesText(wider)}. Check that you may transmit there.`,
     );
   }
-  return { settings, bytes };
 }
 
 /** Copy the good records of one table as they are, and name the rest. */
@@ -137,6 +129,8 @@ export function buildLoad(input: {
   radioImage: Uint8Array;
   /** What HELLO said about that memory. */
   memory: MemoryState;
+  /** The build's own settings. Without them the radio keeps what it has. */
+  settings?: RadioSettings;
 }): RadioLoad {
   const { radioImage, memory } = input;
   if (radioImage.length !== IMAGE_SIZE) throw new RangeError('A load starts from the whole memory');
@@ -176,7 +170,8 @@ export function buildLoad(input: {
       findings,
     );
   }
-  const { settings, bytes: settingsBlock } = settingsFor(ours, findings);
+  const { plan: settingsPlan, bytes: settings } = planSettings(input.settings, ours);
+  settingsFindings(settingsPlan, findings);
 
   const zones = input.zones.slice(0, LIMITS.ZONE_MAX);
   if (input.zones.length > zones.length) {
@@ -237,7 +232,7 @@ export function buildLoad(input: {
     written.add(ch.slotIndex);
     roundedNotes(label, encoded.rounded, findings);
     if (wantsToTransmit && !canStore) outsideBands.push(label);
-    else if (wantsToTransmit && !mayTransmit(ch.txHz, settings.transmitRanges)) {
+    else if (wantsToTransmit && !mayTransmit(ch.txHz, settingsPlan.settings.transmitRanges)) {
       receiveOnly.push(label);
     }
   }
@@ -285,7 +280,8 @@ export function buildLoad(input: {
       bytes: image.slice(address, address + PAGE_SIZE),
     })),
     tablesCrc: tablesCrc(image),
-    settings: settingsBlock,
+    settings,
+    settingsPlan,
     image,
     findings,
   };

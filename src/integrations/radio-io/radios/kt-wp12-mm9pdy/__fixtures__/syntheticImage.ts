@@ -1,7 +1,11 @@
 /** Memory images made up in Studio. Nothing here comes from a radio, the calibration included. */
+import {
+  defaultSettingValues,
+  type RadioSettings,
+} from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import { KT_WP12_MM9PDY_LIMITS as LIMITS } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
 import { crc32Ieee } from '../../../kit/checksums.ts';
-import { defaultSettingValues, encodeSettings, type RadioSettings } from '../blocks.ts';
+import { encodeSettings } from '../blocks.ts';
 import {
   ADDRESS,
   CHANNEL_SIZE,

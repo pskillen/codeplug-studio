@@ -7,6 +7,7 @@
  */
 import {
   KT_WP12_MM9PDY_BANDS_MHZ as BANDS,
+  KT_WP12_MM9PDY_FREQUENCY_STEP_HZ,
   KT_WP12_MM9PDY_LIMITS as LIMITS,
 } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
 import type { RadioTone } from '../../radioChannelDto.ts';
@@ -25,7 +26,7 @@ import {
   type RecordKind,
 } from './layout.ts';
 
-export const FREQUENCY_UNIT_HZ = 62.5;
+export const FREQUENCY_UNIT_HZ = KT_WP12_MM9PDY_FREQUENCY_STEP_HZ;
 const POWERS = ['low', 'mid', 'high'] as const;
 const BUSY_LOCKS = ['off', 'carrier', 'tone'] as const;
 const DTMF_ALPHABET = '0123456789ABCD*#';
