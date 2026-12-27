@@ -213,7 +213,7 @@ describe('RadioFoundry YSF callsign', () => {
 
     const file = radiofoundryExportAdapter.serialise(build);
     const area = readRadioFoundrySettingsArea(settingsAreaSector(file.bytes));
-    expect(firstSettingsEntry(area, 0x0a67)).toBeUndefined();
+    expect(firstSettingsEntry(area, 0x0a67)).toBeNull();
     expect(messages(file)).toContain(RADIOFOUNDRY_YSF_NO_CALLSIGN_FILE_NOTE);
     expect(messages(file)).not.toContain(RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE);
   });

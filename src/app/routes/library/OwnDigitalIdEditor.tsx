@@ -174,8 +174,8 @@ export function OwnDigitalIdEditor({
                 mono
                 error={errorShown}
                 hint={
-                  callsignProtocol
-                    ? OWN_ID_FIELD_HINTS[callsignProtocol]
+                  isCallsignOwnIdProtocol(protocol)
+                    ? OWN_ID_FIELD_HINTS[protocol]
                     : [
                         numberHint(protocol),
                         protocol === 'p25' ? p25UnitIdHint(parseOptionalInt(number) ?? 0) : null,

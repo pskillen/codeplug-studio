@@ -384,7 +384,7 @@ export function newOwnDigitalId(
   };
   if (args[0] === 'm17' || args[0] === 'ysf')
     return { ...base, protocol: args[0], callsign: args[2] ?? '' };
-  return { ...base, protocol: args[0] ?? 'dmr', number: args[2] ?? 0 };
+  return { ...base, protocol: args[0] ?? 'dmr', number: typeof args[2] === 'number' ? args[2] : 0 };
 }
 
 export function newZone(projectId: string, name: string): Zone {

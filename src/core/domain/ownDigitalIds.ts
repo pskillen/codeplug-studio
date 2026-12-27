@@ -42,6 +42,13 @@ export function isCallsignOwnIdProtocol(
   return protocol === 'm17' || protocol === 'ysf';
 }
 
+/** `isCallsignOwnIdProtocol` for a whole row, so the compiler knows which value it has. */
+function isCallsignOwnId<T extends { protocol: OwnDigitalIdProtocol }>(
+  row: T,
+): row is Extract<T, { protocol: CallsignOwnDigitalIdProtocol }> {
+  return isCallsignOwnIdProtocol(row.protocol);
+}
+
 /** The callsign as its protocol stores it, or `null` when it is not valid there. */
 export function normalizeOwnCallsign(
   protocol: CallsignOwnDigitalIdProtocol,
@@ -81,7 +88,7 @@ type OwnDigitalIdValue =
   | Pick<CallsignOwnDigitalId, 'protocol' | 'callsign'>;
 
 export function ownDigitalIdValue(row: OwnDigitalIdValue): number | string {
-  return row.protocol === 'm17' || row.protocol === 'ysf' ? row.callsign : row.number;
+  return isCallsignOwnId(row) ? row.callsign : row.number;
 }
 
 type NamedOwnDigitalId = OwnDigitalIdValue & Pick<OwnDigitalId, 'name'>;
@@ -120,13 +127,14 @@ export function validateOwnDigitalId(
   if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol)) {
     return ['Protocol must be DMR, NXDN, P25, M17 or YSF'];
   }
-  if (row.protocol === 'm17' || row.protocol === 'ysf') {
+  if (isCallsignOwnId(row)) {
     const { protocol } = row;
     const callsign = normalizeOwnCallsign(protocol, row.callsign);
     if (callsign === null) return [OWN_CALLSIGN_ERROR[protocol]];
     const duplicate = all.some(
       (other) =>
         other.id !== row.id &&
+        isCallsignOwnId(other) &&
         other.protocol === protocol &&
         normalizeOwnCallsign(protocol, other.callsign) === callsign,
     );
@@ -138,7 +146,10 @@ export function validateOwnDigitalId(
   if (rangeError) errors.push(rangeError);
   const duplicate = all.some(
     (other) =>
-      other.id !== row.id && other.protocol === row.protocol && other.number === row.number,
+      other.id !== row.id &&
+      !isCallsignOwnId(other) &&
+      other.protocol === row.protocol &&
+      other.number === row.number,
   );
   if (duplicate) {
     errors.push(
@@ -223,8 +234,7 @@ export function ownDigitalIdWarnings(all: readonly OwnDigitalId[]): string[] {
   // A number outside the protocol's range can arrive from an older project (migration keeps it so
   // channels keep their choice) or a hand-edited file. It stays in the list; the notice says so.
   for (const row of all) {
-    if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol) || isCallsignOwnIdProtocol(row.protocol))
-      continue;
+    if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol) || isCallsignOwnId(row)) continue;
     const rangeError = ownDigitalIdRangeError(row.protocol, row.number);
     if (rangeError) {
       warnings.push(

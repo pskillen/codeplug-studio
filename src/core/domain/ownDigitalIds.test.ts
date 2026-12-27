@@ -74,7 +74,7 @@ describe('validateOwnDigitalId', () => {
         { id: 'a', protocol: 'tetra' as unknown as NumericOwnDigitalId['protocol'], number: 1 },
         none,
       ),
-    ).toEqual(['Protocol must be DMR, NXDN, P25 or M17']);
+    ).toEqual(['Protocol must be DMR, NXDN, P25, M17 or YSF']);
   });
 });
 

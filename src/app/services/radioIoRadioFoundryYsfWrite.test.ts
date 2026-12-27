@@ -8,7 +8,6 @@ import {
 import { defaultModeProfile } from '@core/domain/modeProfiles.ts';
 import type { Channel } from '@core/models/library.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
-import { RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE } from '@core/import-export/formats/radiofoundry/serialise.ts';
 import { prepareRadioWriteImage } from './radioIoSession.ts';
 
 describe('RadioFoundry YSF cable write session', () => {
@@ -28,7 +27,9 @@ describe('RadioFoundry YSF cable write session', () => {
     const prepared = await prepareRadioWriteImage(build, egress, library);
     expect(prepared.includesYsf).toBe(true);
     // Review shows it before the write.
-    expect(prepared.warnings.map(formatExportWarning)).toContain(RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE);
+    expect(prepared.warnings.map(formatExportWarning)).toContain(
+      'No default YSF callsign is set, so the radio keeps the YSF callsign it has. A radio with none refuses to transmit YSF: add your callsign under Digital IDs (YSF).',
+    );
 
     const fmOnly = await prepareRadioWriteImage(build, egress, {
       ...library,

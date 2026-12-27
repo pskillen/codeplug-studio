@@ -242,6 +242,7 @@ describe('Digital IDs: default flow', () => {
     renderApp('/library/digital-ids');
     await openNewId();
     fireEvent.click(await screen.findByRole('button', { name: 'YSF' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Fusion' } });
     const callsign = screen.getByLabelText('YSF callsign');
     fireEvent.change(callsign, { target: { value: 'N0.CALL' } });
     expect(screen.getByText(/YSF callsign must be 1–10/)).toBeInTheDocument();
