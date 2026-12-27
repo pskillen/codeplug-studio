@@ -55,6 +55,7 @@ import {
 } from './radioIoRt95Mm9pdyProjection.ts';
 import { foldRt95StockNames, pushRt95ChannelRoundTripWarnings } from './radioIoRt95Channels.ts';
 import { hasMxNChannelExpansion, hasZoneScanSet } from '@core/radio-targets/index.ts';
+import { effectiveForbidTransmit } from '@core/import-export/channelBehaviourDefaults/index.ts';
 import { buildZoneBehaviourContext } from '@core/import-export/zoneBehaviourDefaults/index.ts';
 import {
   resolveZoneScanSets,
@@ -313,6 +314,11 @@ function buildDm32Organisation(
     { defaultScanInclusion: 'scan' },
   );
   const masterOn = scanMasterEnabled(merged);
+  // A scan carrier has no channel setting of its own: the build default decides, then the library.
+  const carrierRxOnly = effectiveForbidTransmit(
+    { forbidTransmit: 'default' },
+    merged.channelBehaviourContext,
+  );
 
   for (const zone of assembled.zones) {
     if (zones.length >= maxZones) break;
@@ -385,6 +391,7 @@ function buildDm32Organisation(
               mode: 'analog',
               scanListId: listIndex,
               scanAdd: true,
+              ...(carrierRxOnly ? { rxOnly: true } : {}),
             });
             // synthetic id map — carrier not in library
             numbers.set(`scan-carrier:${zone.zoneId}`, [carrierSlot]);

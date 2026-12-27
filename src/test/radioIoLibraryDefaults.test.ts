@@ -29,9 +29,11 @@ import type { BuildExportSettings } from '@core/models/radioBuild.ts';
 import type { LibrarySlice } from '@core/services/assemble.ts';
 import type { RadioChannelDto } from '@integrations/radio-io/radioChannelDto.ts';
 import { encodeAtD890ChannelRecord } from '@integrations/radio-io/radios/at-d890uv/channelCodec.ts';
+import { encodeAtD890ScanListRecord } from '@integrations/radio-io/radios/at-d890uv/scanListCodec.ts';
 import { encodeBtechChannelFresh } from '@integrations/radio-io/radios/btech-family/channelCodec.ts';
 import { KT_WP12_LAYOUT } from '@integrations/radio-io/radios/btech-family/layout.ts';
 import { encodeDm32ChannelRecord } from '@integrations/radio-io/radios/dm32uv/channelCodec.ts';
+import { encodeDm32ScanList } from '@integrations/radio-io/radios/dm32uv/scanListCodec.ts';
 import { encodeChannelRecord as encodeOpenGd77 } from '@integrations/radio-io/radios/opengd77/channelCodec.ts';
 import {
   decodeChannelRecord as decodeRt95,
@@ -95,6 +97,35 @@ function prepare(profileId: string, library: LibrarySlice, exportSettings?: Buil
   const { build, egress } = newRadioBuildForProfile('p1', profileId);
   return prepareRadioWriteImage(
     { ...build, exportSettings: { ...build.exportSettings, ...exportSettings } },
+    egress,
+    library,
+  );
+}
+
+/** A build that asks for a scan list from the library's one zone, whose channel is `allow-fm`. */
+function prepareWithZoneScanList(
+  profileId: string,
+  library: LibrarySlice,
+  exportSettings?: BuildExportSettings,
+) {
+  const { build, egress } = newRadioBuildForProfile('p1', profileId);
+  return prepareRadioWriteImage(
+    {
+      ...build,
+      exportSettings: {
+        ...build.exportSettings,
+        exportZoneDerivedScanLists: true,
+        ...exportSettings,
+      },
+      layout: {
+        sections: [
+          {
+            kind: 'zoneGrouping',
+            zones: [{ id: 'zone', name: 'Zone', channelIds: ['allow-fm'], exportScanList: true }],
+          },
+        ],
+      },
+    },
     egress,
     library,
   );
@@ -250,27 +281,11 @@ describe('library defaults that change more than the channel record', () => {
   ])(
     '$profileId zone scan list follows the library zone default (include: $include)',
     async ({ profileId, include }) => {
-      const { build, egress } = newRadioBuildForProfile('p1', profileId);
-      const library = libraryOf([channel('allow', 'fm', 145_500_000)], {
-        zoneDefaults: { includeInZoneDerivedScanList: include },
-      });
-      const prepared = await prepareRadioWriteImage(
-        {
-          ...build,
-          exportSettings: { ...build.exportSettings, exportZoneDerivedScanLists: true },
-          layout: {
-            sections: [
-              {
-                kind: 'zoneGrouping',
-                zones: [
-                  { id: 'zone', name: 'Zone', channelIds: ['allow-fm'], exportScanList: true },
-                ],
-              },
-            ],
-          },
-        },
-        egress,
-        library,
+      const prepared = await prepareWithZoneScanList(
+        profileId,
+        libraryOf([channel('allow', 'fm', 145_500_000)], {
+          zoneDefaults: { includeInZoneDerivedScanList: include },
+        }),
       );
       // With no zone list, both radios still get one placeholder list under another name.
       const names = (prepared.organisation.scanLists ?? []).map((list) => list.wireName);
@@ -278,3 +293,93 @@ describe('library defaults that change more than the channel record', () => {
     },
   );
 });
+
+/** The receive-only bits of a channel record, as [offset, mask, record byte when it can transmit]. */
+const SCAN_CHANNEL_CODECS = [
+  {
+    profileId: 'radio-io-dm32uv',
+    encodeChannel: encodeDm32ChannelRecord,
+    receiveOnlyBits: [[0x18, 0x08, 0x04]],
+  },
+  {
+    profileId: 'radio-io-at-d890uv',
+    encodeChannel: encodeAtD890ChannelRecord,
+    receiveOnlyBits: [
+      [0x09, 0x20, 0x00],
+      [0x34, 0x08, 0x10],
+    ],
+  },
+] as const;
+
+describe.each(SCAN_CHANNEL_CODECS)(
+  '$profileId "… Scan" channel',
+  ({ profileId, encodeChannel, receiveOnlyBits }) => {
+    async function written(libraryForbids?: boolean, exportSettings?: BuildExportSettings) {
+      const prepared = await prepareWithZoneScanList(
+        profileId,
+        libraryOf([channel('allow', 'fm', 145_200_000)], {
+          channelDefaults:
+            libraryForbids === undefined
+              ? undefined
+              : { ...DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS, forbidTransmit: libraryForbids },
+        }),
+        exportSettings,
+      );
+      const scanChannels = prepared.channels.filter((row) => row.wireName === 'Zone Scan');
+      expect(scanChannels).toHaveLength(1);
+      const lists = prepared.organisation.scanLists!;
+      expect(lists.map((list) => list.wireName)).toEqual(['Zone']);
+      const members = prepared.channels.filter((row) => !row.empty && row !== scanChannels[0]);
+      return {
+        slot: scanChannels[0]!.slotIndex,
+        memberSlots: members.map((row) => row.slotIndex),
+        record: encodeChannel(scanChannels[0]!),
+        list: lists[0]!,
+      };
+    }
+
+    it.each([
+      { name: 'nothing set', receiveOnly: false },
+      { name: 'library allows', libraryForbids: false, receiveOnly: false },
+      { name: 'library forbids', libraryForbids: true, receiveOnly: true },
+      { name: 'build forbids', build: 'forbid', receiveOnly: true },
+      {
+        name: 'build allows, library forbids',
+        libraryForbids: true,
+        build: 'allow',
+        receiveOnly: false,
+      },
+    ] as const)('$name: receive only $receiveOnly', async (row) => {
+      const { record } = await written(
+        'libraryForbids' in row ? row.libraryForbids : undefined,
+        'build' in row ? { defaultForbidTransmit: row.build } : undefined,
+      );
+      // Only the receive-only bits may differ from what is written with nothing set.
+      const expected = (await written()).record.slice();
+      for (const [offset, mask, canTransmit] of receiveOnlyBits) {
+        expect(expected[offset]).toBe(canTransmit);
+        if (row.receiveOnly) expected[offset] = canTransmit | mask;
+      }
+      expect(record).toEqual(expected);
+    });
+
+    it('receive only: its scan list is still written, and points at it', async () => {
+      const { slot, memberSlots, record, list } = await written(true);
+      expect(list.channelNumbers).toEqual(memberSlots);
+      expect(list.designatedTxChannel).toBe(slot);
+      const open = await written();
+      expect(list).toEqual(open.list);
+      if (profileId === 'radio-io-dm32uv') {
+        const bytes = encodeDm32ScanList(list);
+        expect(bytes[0x0c]).toBe(0x08); // transmit on the designated channel
+        expect(bytes[0x11]! | (bytes[0x12]! << 8)).toBe(slot - 2);
+        expect(bytes[0x1a]! | (bytes[0x1b]! << 8)).toBe(memberSlots[0]);
+      } else {
+        // The AT-D890 list names no transmit channel: the "… Scan" channel's record names the list.
+        const bytes = encodeAtD890ScanListRecord(list);
+        expect(bytes[0x30]! | (bytes[0x31]! << 8)).toBe(memberSlots[0]! - 1);
+        expect(record[0x1b]).toBe(0); // first list
+      }
+    });
+  },
+);
