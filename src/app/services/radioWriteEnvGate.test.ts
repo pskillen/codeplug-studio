@@ -13,6 +13,7 @@ import {
   resolveRadioWriteGate,
   resolveRadioWriteProdDisabledMessage,
   RADIO_WRITE_NOT_BUILT_MESSAGE,
+  RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY,
   RADIO_WRITE_PROD_DISABLED_MESSAGE,
 } from './radioWriteEnvGate.ts';
 
@@ -197,23 +198,19 @@ describe('UV-5R Mini MM9PDY over Bluetooth has its own prod gate', () => {
 });
 
 describe('radios Studio can’t write yet', () => {
+  const none = { ...UV5R_MINI_DESCRIPTOR, writeUnavailable: true as const };
+
   it('hides Write on every site, developer mode and the native app included', () => {
     vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
     for (const env of ['prod', 'next', 'dev', 'staging', 'local'])
       for (const developerMode of [false, true])
-        expect(
-          resolveRadioWriteGate(
-            KT_WP12_MM9PDY_DESCRIPTOR,
-            env,
-            'radio-io-kt-wp12-mm9pdy',
-            developerMode,
-          ),
-        ).toBe('hidden');
+        expect(resolveRadioWriteGate(none, env, 'radio-io-uv5r-mini', developerMode)).toBe(
+          'hidden',
+        );
     vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(false);
   });
 
   it('takes that from the descriptor, whatever the profile', () => {
-    const none = { ...UV5R_MINI_DESCRIPTOR, writeUnavailable: true as const };
     expect(resolveRadioWriteProdDisabledMessage('radio-io-uv5r-mini', none)).toBe(
       RADIO_WRITE_NOT_BUILT_MESSAGE,
     );
@@ -227,5 +224,25 @@ describe('radios Studio can’t write yet', () => {
             RADIO_WRITE_NOT_BUILT_MESSAGE,
           profileId,
         ).toBe(descriptor.writeUnavailable === true);
+  });
+});
+
+describe('KT-WP12 MM9PDY', () => {
+  const gate = (env: string, developerMode = false) =>
+    resolveRadioWriteGate(KT_WP12_MM9PDY_DESCRIPTOR, env, 'radio-io-kt-wp12-mm9pdy', developerMode);
+
+  it('writes everywhere but on production, where only developer mode shows it', () => {
+    expect(gate('prod')).toBe('hidden');
+    expect(gate('prod', true)).toBe('allowed');
+    for (const env of ['staging', 'next', 'dev']) expect(gate(env)).toBe('allowed');
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
+    expect(gate('prod')).toBe('hidden');
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(false);
+  });
+
+  it('has no export route to point at', () => {
+    expect(
+      resolveRadioWriteProdDisabledMessage('radio-io-kt-wp12-mm9pdy', KT_WP12_MM9PDY_DESCRIPTOR),
+    ).toBe(RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY);
   });
 });

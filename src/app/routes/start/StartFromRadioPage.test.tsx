@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
+import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { RadioLibraryRead } from '@integrations/radio-io/readIntoLibrary.ts';
@@ -159,7 +160,9 @@ describe('StartFromRadioPage', () => {
   });
 
   it('does not offer Write as a next step for a radio Studio can’t write', async () => {
-    vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('qyt-kt-wp12-mm9pdy', 2));
+    UV5R_MINI_DESCRIPTOR.writeUnavailable = true;
+    onTestFinished(() => void delete UV5R_MINI_DESCRIPTOR.writeUnavailable);
+    vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini', 2));
     renderPage();
     goToRead();
     fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));

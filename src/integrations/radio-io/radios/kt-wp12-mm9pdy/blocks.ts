@@ -202,6 +202,9 @@ export function decodeSettings(
   };
 }
 
+/** The part of a settings block the radio keeps as sent: it numbers the copy itself, and seals it again. */
+export const SETTINGS_BODY = { start: 8, end: SETTINGS_SIZE - 4 } as const;
+
 /**
  * A block for the SETTINGS command. The radio puts in its own sequence number, so this one is 0. A `base` that is a good
  * settings block keeps its spare bytes. A transmit range between two steps is stored narrower, never wider.

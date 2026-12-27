@@ -10,12 +10,14 @@ import {
   RadioProtocolError,
   RadioTimeoutError,
   adviseRadioError,
+  type RadioSentState,
 } from '../../kit/errors.ts';
 import { throwIfAborted } from '../../kit/progress.ts';
 import type { BytePipe } from '../../types.ts';
 import { COMMAND, decodeHello, type RadioHello } from './commands.ts';
 import { ANSWER_BIT, FrameReader, buildFrame } from './frame.ts';
 import { PAGE_SIZE, encodeText } from './layout.ts';
+import { assertMayReplace, type SafetyBackup } from './safetyBackup.ts';
 import { STATUS, noHelloError, statusError, wentSilentError } from './statusErrors.ts';
 import { assertCommandAllowed } from './writeFence.ts';
 import { KT_WP12_MM9PDY_LIMITS as LIMITS } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
@@ -29,17 +31,34 @@ const ASKING_MS = 90_000;
 const PAUSE_MS = 100;
 const END_TRIES = 3;
 
+/** Answers to BEGIN that say the radio has not begun: its memory is as it was. */
+const NOT_BEGUN: ReadonlySet<number> = new Set([
+  STATUS.BUSY,
+  STATUS.WRONG_LENGTH,
+  STATUS.NO_SESSION,
+  STATUS.MEMORY_NOT_OURS,
+  STATUS.REFUSED,
+  STATUS.ASKING,
+  STATUS.SUPPLY_LOW,
+  STATUS.NOT_READY,
+]);
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const empty = new Uint8Array(0);
 
-/** The only place a byte goes to this radio. A frame is one write: the radio drops one with a gap in it. */
+/**
+ * The only place a byte goes to this radio. A frame is one write: the radio drops one with a gap in it.
+ * A BEGIN that replaces a memory that isn't ours goes only with the complete proof of its backup.
+ */
 async function sendFrame(
-  pipe: BytePipe,
+  link: { pipe: BytePipe; owner: KtWp12Mm9pdyLink; replace: SafetyBackup | null },
   type: number,
   seq: number,
   payload: Uint8Array,
 ): Promise<Uint8Array> {
+  const { pipe } = link;
   assertCommandAllowed(type, payload);
+  if (type === COMMAND.BEGIN && payload[0] !== 0) assertMayReplace(link.replace, link.owner);
   const frame = buildFrame({ type, seq, payload });
   await pipe.write(frame);
   return frame;
@@ -51,7 +70,9 @@ export class KtWp12Mm9pdyLink {
   /** Random, because the radio may still remember the commands of a session that was cut off. */
   private seq = Math.floor(Math.random() * 256);
   private open = false;
-  private loadSent = false;
+  /** What the radio may hold after an error now. */
+  private sent: RadioSentState = 'nothing-sent';
+  private replace: SafetyBackup | null = null;
 
   constructor(private readonly pipe: BytePipe) {}
 
@@ -86,9 +107,10 @@ export class KtWp12Mm9pdyLink {
     return answer.slice(1);
   }
 
-  /** `replaceForeign` overwrites a memory that holds no MM9PDY codeplug: only with a full backup already saved. */
-  async begin(replaceForeign: boolean, signal?: AbortSignal): Promise<void> {
-    await this.ask(COMMAND.BEGIN, Uint8Array.of(replaceForeign ? 1 : 0), signal);
+  /** `replace` is the proof that allows a load over a memory that isn't ours. `null` is an ordinary load. */
+  async begin(replace: SafetyBackup | null, signal?: AbortSignal): Promise<void> {
+    this.replace = replace;
+    await this.ask(COMMAND.BEGIN, Uint8Array.of(replace ? 1 : 0), signal);
   }
 
   async writePage(at: number, page: Uint8Array, signal?: AbortSignal): Promise<void> {
@@ -110,6 +132,7 @@ export class KtWp12Mm9pdyLink {
     payload.set(encodeText(load.title, LIMITS.TITLE_LENGTH), 4);
     view.setUint32(20, load.writtenAt);
     await this.ask(COMMAND.COMMIT, payload, signal);
+    this.sent = 'write-complete';
   }
 
   /**
@@ -122,7 +145,7 @@ export class KtWp12Mm9pdyLink {
     this.seq = (this.seq + 1) & 0xff;
     try {
       for (let i = 0; i < END_TRIES; i++) {
-        await sendFrame(this.pipe, COMMAND.END, this.seq, empty);
+        await this.send(COMMAND.END, empty);
         const answer = await this.answerTo(COMMAND.END);
         if (answer && answer[0] !== STATUS.BUSY) return;
         if (answer) await pause(RESEND_MS);
@@ -132,8 +155,13 @@ export class KtWp12Mm9pdyLink {
     }
   }
 
-  private get sent() {
-    return this.loadSent ? ('may-hold-part' as const) : ('nothing-sent' as const);
+  private send(type: number, payload: Uint8Array): Promise<Uint8Array> {
+    return sendFrame(
+      { pipe: this.pipe, owner: this, replace: this.replace },
+      type,
+      this.seq,
+      payload,
+    );
   }
 
   /** Send a command until it is done. Returns the answer, status byte included. */
@@ -142,7 +170,10 @@ export class KtWp12Mm9pdyLink {
     try {
       return await this.askUntilDone(type, payload, signal);
     } catch (err) {
-      if (err instanceof RadioIoError) err.debugText ??= this.trace.format();
+      if (err instanceof RadioIoError) {
+        err.debugText ??= this.trace.format();
+        err.sent ??= this.sent;
+      }
       throw err;
     }
   }
@@ -156,8 +187,8 @@ export class KtWp12Mm9pdyLink {
     let wait = null as { why: 'asking' | 'not-now'; since: number } | null;
     for (;;) {
       throwIfAborted(signal);
-      const frame = await sendFrame(this.pipe, type, this.seq, payload);
-      if (type === COMMAND.BEGIN) this.loadSent = true;
+      const frame = await this.send(type, payload);
+      if (type === COMMAND.BEGIN) this.sent = 'may-hold-part';
       this.trace.push('TX', hexBytes(frame));
       const answer = await this.answerTo(type);
       if (!answer) {
@@ -167,6 +198,7 @@ export class KtWp12Mm9pdyLink {
       heardAt = Date.now();
       const status = answer[0]!;
       if (status === STATUS.DONE) return answer;
+      if (type === COMMAND.BEGIN && NOT_BEGUN.has(status)) this.sent = 'nothing-saved';
       const why =
         status === STATUS.ASKING
           ? 'asking'

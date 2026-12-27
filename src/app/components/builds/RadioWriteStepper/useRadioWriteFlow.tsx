@@ -96,6 +96,7 @@ import {
 } from '../../../services/satelliteKepsWriteAdapters.ts';
 import './d890/registerAtD890Review.tsx';
 import './rt95/registerRt95Review.tsx';
+import './ktWp12Mm9pdy/registerKtWp12Mm9pdyReview.tsx';
 import { reviewPauseReasons, reviewSectionsFor } from './reviewSections.tsx';
 import {
   newTrack,

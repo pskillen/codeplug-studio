@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import {
   firmwareFlashOfferedForTarget,
   listReadableRadios,
@@ -31,7 +32,10 @@ describe('startFromRadio', () => {
 
   it('knows which targets Studio only reads', () => {
     expect(radioTargetHasWrite('qyt-kt-wp12')).toBe(true);
-    expect(radioTargetHasWrite('qyt-kt-wp12-mm9pdy')).toBe(false);
+    expect(radioTargetHasWrite('qyt-kt-wp12-mm9pdy')).toBe(true);
+    UV5R_MINI_DESCRIPTOR.writeUnavailable = true;
+    onTestFinished(() => void delete UV5R_MINI_DESCRIPTOR.writeUnavailable);
+    expect(radioTargetHasWrite('baofeng-uv5r-mini')).toBe(false);
   });
 
   it('suggests a project name from the model', () => {

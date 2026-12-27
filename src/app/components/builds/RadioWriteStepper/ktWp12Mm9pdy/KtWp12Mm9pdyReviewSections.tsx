@@ -1,0 +1,91 @@
+/** The KT-WP12 MM9PDY's part of Review: what is in the radio now, the backup, and what a load means for it. */
+import { useSyncExternalStore } from 'react';
+import { Alert, Checkbox, Stack, Text } from '@mantine/core';
+import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/commands.ts';
+import { UNFINISHED_LOAD } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
+import { Button } from '../../../v2/index.ts';
+import { Section } from '../reviewSectionParts.tsx';
+import type { KtWp12Mm9pdyLoadGate } from './ktWp12Mm9pdyLoadGate.ts';
+
+const HOLDS: Partial<Record<MemoryState, string>> = {
+  good: 'The radio holds a complete MM9PDY codeplug. This write replaces its channels and zones, and keeps its own settings, FM presets and DTMF memories.',
+  'half-loaded':
+    'The radio holds a load that was never finished. This write overwrites what is left of it.',
+  blank: 'The radio’s memory is blank: it holds no codeplug, and no calibration either.',
+  unknown:
+    'The radio’s memory doesn’t hold an MM9PDY codeplug. It may be the stock firmware’s codeplug, or something else.',
+  'other-version':
+    'The radio holds a codeplug of another version of the MM9PDY memory format, which Studio can’t read.',
+};
+
+export function KtWp12Mm9pdyMemorySection({ gate }: { gate: KtWp12Mm9pdyLoadGate }) {
+  const state = useSyncExternalStore(gate.subscribe, gate.getState, gate.getState);
+  return (
+    <Section title="Radio memory">
+      <Stack gap="xs">
+        <Text size="sm">{HOLDS[gate.memory]}</Text>
+        {gate.needsBackup ? (
+          <Alert color="red" title="This write replaces what is there">
+            Studio can’t put the old data back yet. Save a backup first and keep it somewhere safe:
+            it may be the only copy.
+          </Alert>
+        ) : null}
+        <div>
+          <Button size="sm" variant="secondary" onClick={() => gate.saveBackup()}>
+            {state.fileName ? 'Save file again' : 'Save backup now'}
+          </Button>
+        </div>
+        {state.saveError ? (
+          <Text size="sm" c="red" role="alert">
+            Studio couldn’t save the backup: {state.saveError}
+          </Text>
+        ) : null}
+        {!gate.needsBackup ? (
+          <Text size="xs" c="dimmed">
+            {state.fileName
+              ? `Offered as ${state.fileName}.`
+              : 'Optional. All 16 KB, as read from this radio just now.'}
+          </Text>
+        ) : (
+          <>
+            <Checkbox
+              label={
+                state.fileName
+                  ? `I’ve saved ${state.fileName}`
+                  : 'I’ve saved the backup (save it first)'
+              }
+              disabled={!state.fileName}
+              checked={state.saved}
+              onChange={(e) => gate.setSaved(e.currentTarget.checked)}
+            />
+            <Checkbox
+              label="Replace what is in this radio. I know Studio can’t put it back yet."
+              checked={state.replace}
+              onChange={(e) => gate.setReplace(e.currentTarget.checked)}
+            />
+          </>
+        )}
+      </Stack>
+    </Section>
+  );
+}
+
+export function KtWp12Mm9pdyLoadSection() {
+  return (
+    <Section title="Before you write">
+      <Stack gap="xs">
+        <Text size="sm">
+          Nobody has tried this on a real radio yet. Studio has only written to a simulated one.
+        </Text>
+        <Text size="sm">
+          The radio won’t transmit after this write. It has to check its calibration first, and this
+          firmware doesn’t have that check yet.
+        </Text>
+        <Text size="sm">
+          Leave the cable in until Studio says it is done. If the write stops part-way, or you
+          cancel it, the radio is left with an unfinished load. {UNFINISHED_LOAD}
+        </Text>
+      </Stack>
+    </Section>
+  );
+}

@@ -9,7 +9,15 @@ import type { BytePipe } from '../../../types.ts';
 import { decodeHeader, decodeSettings } from '../blocks.ts';
 import { MEMORY_STATES, type MemoryState } from '../commands.ts';
 import { FrameReader, buildFrame, type Frame } from '../frame.ts';
-import { ADDRESS, IMAGE_SIZE, SETTINGS_SIZE, decodeText, isBlank, putUint } from '../layout.ts';
+import {
+  ADDRESS,
+  IMAGE_SIZE,
+  SETTINGS_SIZE,
+  decodeText,
+  isBlank,
+  putUint,
+  u32,
+} from '../layout.ts';
 import { tablesCrc } from '../image.ts';
 import { MADE_UP_CALIBRATION, makeHeader, sealBlock, settingsNumber } from './syntheticImage.ts';
 
@@ -35,10 +43,15 @@ export interface FakeRadioOptions {
   /** Status text each second while no session is open. */
   statusText?: string;
   /** What to do with the answer to the nth good frame (from 1). */
-  fault?: (nth: number, frame: Frame) => 'drop' | 'damage' | { status: number } | undefined;
+  fault?: (
+    nth: number,
+    frame: Frame,
+  ) => 'drop' | 'damage' | 'twice' | { status: number } | undefined;
   /** Reports this whatever the image holds. */
   memory?: MemoryState;
   commitMs?: number;
+  /** Default 0.1.0. */
+  firmware?: readonly [number, number, number];
   protocolVersion?: number;
 }
 
@@ -175,6 +188,7 @@ export class FakeMm9pdyRadio implements BytePipe {
     const bytes = buildFrame({ type: frame.type | 0x80, seq: frame.seq, payload });
     if (fault === 'damage') bytes[bytes.length - 3]! ^= 0x10;
     setTimeout(() => this.emit(bytes), afterMs);
+    if (fault === 'twice') setTimeout(() => this.emit(bytes), afterMs + 2);
   }
 
   /** The radio reads its memory again after every END, and after a session with a load in it that just stopped. */
@@ -182,6 +196,18 @@ export class FakeMm9pdyRadio implements BytePipe {
     this.sessionOpen = false;
     if (ended || this.loadBegun) this.readingUntil = Date.now() + READ_MEMORY_MS;
     this.loadBegun = false;
+  }
+
+  /** Over the older copy, numbered on from the newer one. */
+  private putHeader(opts: Omit<Parameters<typeof makeHeader>[0], 'sequence'>): void {
+    const numbers = ADDRESS.HEADER_COPIES.map((at) => {
+      const alone = new Uint8Array(IMAGE_SIZE).fill(0xff);
+      alone.set(this.image.subarray(at, at + 64), at);
+      return decodeHeader(alone).state === 'none' ? 0 : u32(this.image, at + 4);
+    });
+    const older = numbers[0]! <= numbers[1]! ? 0 : 1;
+    const sequence = Math.max(...numbers) + 1;
+    this.image.set(makeHeader({ ...opts, sequence }), ADDRESS.HEADER_COPIES[older]!);
   }
 
   private execute({ type, payload }: Frame): Uint8Array {
@@ -221,7 +247,7 @@ export class FakeMm9pdyRadio implements BytePipe {
         const ours = memory === 'good' || memory === 'half-loaded';
         if (!ours && !(payload[0]! & 1)) return status(6);
         this.loadBegun = true;
-        this.image.set(makeHeader({ sequence: 100, complete: false }), ADDRESS.HEADER_COPIES[0]);
+        this.putHeader({ complete: false });
         return status(0);
       }
       case 0x12: {
@@ -251,12 +277,10 @@ export class FakeMm9pdyRadio implements BytePipe {
         this.commits++;
         const view = new DataView(payload.buffer, payload.byteOffset);
         if (view.getUint32(0) !== tablesCrc(this.image)) return status(7);
-        const header = makeHeader({
-          sequence: 101,
+        this.putHeader({
           title: decodeText(payload.subarray(4, 20)) ?? '',
           writtenAt: view.getUint32(20),
         });
-        this.image.set(header, ADDRESS.HEADER_COPIES[1]);
         return status(0);
       }
       // RESTORE and SEAL, which Studio never sends: refused at the radio.
@@ -269,7 +293,8 @@ export class FakeMm9pdyRadio implements BytePipe {
     const { memory } = this;
     const a = new Uint8Array(42);
     const view = new DataView(a.buffer);
-    a.set([0, this.opts.protocolVersion ?? 1, 0, 1, 0, 1, 0, MEMORY_STATES.indexOf(memory)]);
+    const firmware = this.opts.firmware ?? [0, 1, 0];
+    a.set([0, this.opts.protocolVersion ?? 1, ...firmware, 1, 0, MEMORY_STATES.indexOf(memory)]);
     a[8] = this.loadBegun ? 1 : 0;
     if (memory === 'good') {
       a[9] = 1;

@@ -52,6 +52,7 @@ firmware over Bluetooth has its own flag, so opening the link for stock does not
 
 A hidden radio type is left out of the radio picker, the landing page's support tables and Start from my radio. A build
 that already targets it opens and works the same. Today that is the QYT KT-WP12 with the MM9PDY firmware.
+Write to it is hidden on prod as well, so such a build can't be written there without developer mode.
 
 Nothing else changes for anyone who never taps.
 

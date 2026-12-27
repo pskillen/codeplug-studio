@@ -63,18 +63,18 @@ After switch-on, after END and after a load the radio needs about 1 s to read it
 
 Pages are 64 bytes at multiples of 64.
 
-| Type (hex) | Command                   | Payload                                        | Studio                          |
-| ---------- | ------------------------- | ---------------------------------------------- | ------------------------------- |
-| 01         | HELLO                     | none                                           | Sends it                        |
-| 10         | READ                      | address 2, length 1 (1 to 64), in 0000 to 3FFF | Sends it                        |
-| 11         | BEGIN                     | flags 1: bit 0 = replace what isn't ours       | Session code only; no Write yet |
-| 12         | WRITE                     | address 2, page 64                             | Session code only; no Write yet |
-| 13         | SETTINGS                  | the settings block, 128                        | Session code only; no Write yet |
-| 14         | COMMIT                    | CRC-32 4, title 16, time 4                     | Session code only; no Write yet |
-| 15         | RESTORE                   | address 2, page 64                             | Never sent                      |
-| 16         | SEAL                      | CRC-32 4                                       | Never sent                      |
-| 17         | END                       | none                                           | Sends it                        |
-| 40 to 4F   | Kept for firmware updates |                                                | Never sent                      |
+| Type (hex) | Command                   | Payload                                        | Studio             |
+| ---------- | ------------------------- | ---------------------------------------------- | ------------------ |
+| 01         | HELLO                     | none                                           | Sends it           |
+| 10         | READ                      | address 2, length 1 (1 to 64), in 0000 to 3FFF | Sends it           |
+| 11         | BEGIN                     | flags 1: bit 0 = replace what isn't ours       | Sends it in a load |
+| 12         | WRITE                     | address 2, page 64                             | Sends it in a load |
+| 13         | SETTINGS                  | the settings block, 128                        | Sends it in a load |
+| 14         | COMMIT                    | CRC-32 4, title 16, time 4                     | Sends it in a load |
+| 15         | RESTORE                   | address 2, page 64                             | Never sent         |
+| 16         | SEAL                      | CRC-32 4                                       | Never sent         |
+| 17         | END                       | none                                           | Sends it           |
+| 40 to 4F   | Kept for firmware updates |                                                | Never sent         |
 
 ### The answer to HELLO, 42 bytes
 
@@ -104,16 +104,32 @@ keeps neither and says so. Read into library decodes the same copy.
 
 ## A load
 
-Studio's session code can carry each step, but nothing in the app uses it yet: **there is no Write for this radio.**
-
 1. **BEGIN** marks the memory "loading" and stops transmitting. If the memory is anything but good or half loaded, it
    needs flag bit 0, and a full 16 KB backup must be saved first. The radio can't check that one was.
 2. **WRITE** all 140 pages of the tables: 0300 to 05FF and 1000 to 2FFF.
-3. **SETTINGS**, if they are to change. Without it the old ones stay; if there are none the radio won't transmit.
-4. **COMMIT** with a title, the time, and the CRC-32 over 0300 to 05FF followed by 1000 to 2FFF. It takes about 0.9 s.
-5. **END:** the radio starts up from the new memory.
+3. **SETTINGS.** Studio always sends them. The firmware would keep the old ones without it.
+4. **COMMIT** with a title, the time, and the CRC-32 over 0300 to 05FF followed by 1000 to 2FFF. It takes about 0.9 s,
+   longer than Studio waits before it asks again, so the same frame usually goes out twice.
+5. **END:** the radio starts up from the new memory. Studio opens a new session, waits for that, and reads all of it back.
 
 If anything stops in between, the radio receives with its defaults and refuses to transmit until a load is complete.
+
+People take longer over Review than the 5 s a session lasts. Studio lets it lapse, opens it again with HELLO, and proves
+that it is the same radio and the same memory before BEGIN.
+
+### The replace flag
+
+`safetyBackup.ts` holds the proof, and `link.ts` checks it in the function that sends the frame. BEGIN goes out with
+bit 0 set only when all of these hold; otherwise it throws before a byte is sent.
+
+- The backup was read over this connection, from a memory that is blank, unknown or of another version.
+- It is all 16 KB, and two reads of it were the same.
+- It was offered as a file, and that file, opened again, holds the same bytes.
+- The user said that the file is saved, and that the memory may be replaced.
+- HELLO's answer and the whole memory, read again just before, are the same as in the backup.
+
+Over a memory that is good or half loaded Studio sends BEGIN without the flag. If the radio answers 6, Studio reports it
+and never tries again with the flag.
 
 ## The write fence
 

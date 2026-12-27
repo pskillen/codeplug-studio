@@ -69,7 +69,10 @@ export const RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY =
 /** Radios Studio reads and backs up but can't write to yet, on any site. */
 export const RADIO_WRITE_NOT_BUILT_MESSAGE = 'Studio can’t write to this radio’s firmware yet.';
 
-const WRITE_ONLY_PROFILE_IDS: ReadonlySet<string> = new Set(['radio-io-at-d890uv-radiofoundry']);
+const WRITE_ONLY_PROFILE_IDS: ReadonlySet<string> = new Set([
+  'radio-io-at-d890uv-radiofoundry',
+  'radio-io-kt-wp12-mm9pdy',
+]);
 
 export function resolveRadioWriteProdDisabledMessage(
   profileId?: string,

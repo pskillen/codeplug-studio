@@ -61,7 +61,6 @@ describe('KT-WP12 MM9PDY download', () => {
     const plan = DESCRIPTOR.planStages!('read', {});
     expect([...new Set(seen.map((p) => p.stage))]).toEqual(plan.map((s) => s.label));
     expect(DESCRIPTOR.planStages!('backup', {})).toEqual(plan);
-    expect(DESCRIPTOR.planStages!('write', {})).toEqual([]);
   });
 
   it('reads after the user took longer than the session lasts', async () => {
@@ -81,15 +80,10 @@ describe('KT-WP12 MM9PDY download', () => {
   });
 });
 
-describe('KT-WP12 MM9PDY Write and Restore', () => {
-  it('are not there', async () => {
-    const { pipe, radio } = await connect(buildMm9pdyImage());
-    const sent = pipe.writes.length;
-    await expect(radio.upload()).rejects.toThrow(/can’t write/);
-    expect(() => radio.encodeChannels()).toThrow(/can’t write/);
-    expect(pipe.writes).toHaveLength(sent);
-    expect(DESCRIPTOR.writeUnavailable).toBe(true);
-    expect('restoreFromBackup' in radio).toBe(false);
+describe('KT-WP12 MM9PDY Restore', () => {
+  it('is not there', () => {
+    expect('restoreFromBackup' in new KtWp12Mm9pdyProtocol()).toBe(false);
+    expect(DESCRIPTOR.planStages!('restore', {})).toEqual([]);
   });
 });
 

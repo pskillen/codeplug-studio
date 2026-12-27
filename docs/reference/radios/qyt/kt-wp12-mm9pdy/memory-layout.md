@@ -116,7 +116,7 @@ well.
 - **Spare bits and bytes** are kept from the record or block being replaced, but only if that is a good one of the same
   kind and place. Over anything else they are 0.
 - **A frequency between two steps of 62.5 Hz** goes to the nearest one. A transmit range gets narrower, never wider. The
-  encoder returns each such change, asked and stored, so a Write can show it before anything is sent.
+  encoder returns each such change, asked and stored, and Review shows it before anything is sent.
 
 ## Working state, 64 bytes, 16 copies
 

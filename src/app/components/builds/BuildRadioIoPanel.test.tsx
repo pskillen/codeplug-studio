@@ -1,4 +1,5 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import * as featureDetect from '@integrations/radio-io/transport/featureDetect.ts';
@@ -967,12 +968,23 @@ describe('BuildRadioIoPanel without a cable', () => {
 
 describe('BuildRadioIoPanel for a radio Studio can’t write', () => {
   it('says so plainly, and still offers Backup', () => {
-    renderPanel('radio-io-kt-wp12-mm9pdy');
-    const header = screen.getByRole('region', { name: /^Write to QYT KT-WP12 \(MM9PDY/ });
+    UV5R_MINI_DESCRIPTOR.writeUnavailable = true;
+    onTestFinished(() => void delete UV5R_MINI_DESCRIPTOR.writeUnavailable);
+    renderPanel('radio-io-uv5r-mini');
+    const header = screen.getByRole('region', { name: /^Write to / });
     expect(header).toHaveTextContent('Studio can’t write to this radio’s firmware yet.');
     expect(screen.queryByRole('button', { name: 'Write radio…' })).toBeNull();
     expect(screen.queryByText(/production site/)).toBeNull();
     expect(screen.queryByText(/Before you write/i)).toBeNull();
+    expect(screen.getByRole('link', { name: /Back ?up/i })).toBeInTheDocument();
+  });
+});
+
+describe('BuildRadioIoPanel for the KT-WP12 MM9PDY firmware', () => {
+  it('offers Write and Backup', () => {
+    renderPanel('radio-io-kt-wp12-mm9pdy');
+    expect(screen.getByRole('button', { name: 'Write radio…' })).toBeInTheDocument();
+    expect(screen.queryByText(/can’t write to this radio/)).toBeNull();
     expect(screen.getByRole('link', { name: /Back ?up/i })).toBeInTheDocument();
   });
 });

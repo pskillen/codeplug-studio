@@ -3,6 +3,7 @@ import { listRadioDescriptors } from './registry.ts';
 import { AT_D890_RESTART_AFTER_END_SECONDS } from './radios/at-d890uv/constants.ts';
 import { DM32_POWER_CYCLE_AFTER_SESSION_NOTE } from './radios/dm32uv/writeRole.ts';
 import { OPENGD77_RESTART_AFTER_END_SECONDS } from './radios/opengd77/constants.ts';
+import { KT_WP12_MM9PDY_DESCRIPTOR } from './radios/kt-wp12-mm9pdy/descriptor.ts';
 
 describe('RadioDescriptor Write shell options', () => {
   it('only the AT-D890UV and OpenGD77 descriptors declare a restart after END', () => {
@@ -46,11 +47,14 @@ describe('RadioDescriptor Write shell options', () => {
     }
   });
 
-  it('only the DM-32UV declares a success note', () => {
-    const descriptors = listRadioDescriptors();
-    const withNote = descriptors.filter((d) => d.successNote !== undefined);
-    expect(withNote).toHaveLength(1);
-    expect(withNote[0]!.label).toBe('Baofeng DM-32UV');
-    expect(withNote[0]!.successNote).toBe(DM32_POWER_CYCLE_AFTER_SESSION_NOTE);
+  it('only the DM-32UV and the KT-WP12 MM9PDY declare a success note', () => {
+    const notes = listRadioDescriptors().flatMap((d) =>
+      d.successNote === undefined ? [] : [[d.label, d.successNote]],
+    );
+    expect(notes).toHaveLength(2);
+    expect(Object.fromEntries(notes)).toEqual({
+      'Baofeng DM-32UV': DM32_POWER_CYCLE_AFTER_SESSION_NOTE,
+      [KT_WP12_MM9PDY_DESCRIPTOR.label]: expect.stringContaining('won’t transmit'),
+    });
   });
 });

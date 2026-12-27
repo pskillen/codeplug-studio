@@ -7,15 +7,15 @@ between the two.
 > **Nothing here has been tested on a radio.** Every test runs against a fake radio and a synthetic memory image. The
 > type is hidden on the production site unless [developer mode](../../../../features/developer-mode/README.md) is on.
 
-| Job                       | State                                                                     |
-| ------------------------- | ------------------------------------------------------------------------- |
-| Read into library         | Built: channels and zones                                                 |
-| Backup                    | Built: all 16 KB, read twice and compared, whatever the memory holds      |
-| Write                     | Not built. Export says "Studio can't write to this radio's firmware yet." |
-| Restore                   | Not offered: the firmware refuses it for now                              |
-| Calibration check         | Not offered: the firmware refuses it for now                              |
-| Updating the firmware     | Not offered                                                               |
-| CHIRP CSV, other CPS file | None. The cable is the only way in and out                                |
+| Job                       | State                                                                   |
+| ------------------------- | ----------------------------------------------------------------------- |
+| Read into library         | Built: channels and zones                                               |
+| Backup                    | Built: all 16 KB, read twice and compared, whatever the memory holds    |
+| Write                     | Built: the whole codeplug, read back and compared. Hidden on production |
+| Restore                   | Not offered: the firmware refuses it for now                            |
+| Calibration check         | Not offered: the firmware refuses it for now                            |
+| Updating the firmware     | Not offered                                                             |
+| CHIRP CSV, other CPS file | None. The cable is the only way in and out                              |
 
 ## Pages
 
@@ -56,6 +56,43 @@ A backup works on any memory. Read into library explains instead of importing wh
 stock firmware's channels, holds a load that never finished, or is in a format version Studio doesn't know. A single
 damaged channel or zone name is skipped and named in the read notes; the rest is read.
 
+## Writing
+
+A write is one whole load: every channel, zone, FM preset and DTMF memory, and the settings. Studio reads the memory
+twice first, and what it finds decides the way in.
+
+| Memory                               | Write                                                                                   |
+| ------------------------------------ | --------------------------------------------------------------------------------------- |
+| A complete MM9PDY codeplug           | Goes ahead. A backup is offered                                                         |
+| A load that never finished           | Goes ahead and overwrites what is left of it. Review says so. A backup is offered       |
+| Blank, or not an MM9PDY codeplug     | Only with a saved backup, the user's word that it is saved, and that it may be replaced |
+| Another version of the memory format | The same. Studio reads nothing out of it                                                |
+| Switched off, or not answering       | Refused                                                                                 |
+| Still being read by the radio        | Studio waits up to 10 s, then refuses                                                   |
+
+**Studio can't put the old data back yet**, because this firmware refuses a restore. Review says so before the user
+agrees to replace it.
+
+| Part                                 | Over a memory of ours, finished or not                   | Over anything else |
+| ------------------------------------ | -------------------------------------------------------- | ------------------ |
+| Channels and zones                   | From the build                                           | From the build     |
+| FM presets and DTMF memories         | The radio's own. A damaged one is left out and named     | Empty              |
+| Settings and transmit ranges         | The radio's own if a good copy is there, or the defaults | The defaults       |
+| Calibration, identity, trims, header | Never sent                                               | Never sent         |
+
+- **Review** always stops a write to this radio. It lists channels and zones left out and why, names shortened,
+  frequencies that go to the radio's nearest step, and channels that will only receive because their transmit frequency
+  is outside the transmit ranges.
+- **Just before the load** Studio asks the radio about itself again and reads all of its memory again. If either differs
+  from what Review was made from, it stops and sends nothing. The working state, which the radio writes by itself, may
+  differ over a memory of ours.
+- **After the load** it reads the memory once more and calls the write a success only if everything matches, and nothing
+  outside the load has changed.
+- **A load that stops part-way** leaves a radio that receives with its defaults and refuses to transmit. Connect and
+  write again to finish it. No backup has to be saved for that.
+- **The radio won't transmit after a write**, finished or not, until its calibration has been checked, and this firmware
+  doesn't have that check yet.
+
 ## The wrong radio type
 
 Choosing the stock type for a radio with this firmware, or this type for a stock radio, is an easy mistake. Studio never
@@ -71,8 +108,18 @@ tries the other protocol: the choice stays the user's.
 What the wrong frames may do to the radio is in
 [protocol.md](protocol.md#frames-that-reach-the-other-firmware).
 
+## Known gaps
+
+- No way to put a backup back: the firmware refuses it for now.
+- No calibration check, so the radio doesn't transmit.
+- Transmit ranges and settings can't be edited in Studio. A radio with none of its own gets the defaults.
+- Busy lock isn't part of a build, so channels that have it on in the radio lose it. Review says so.
+- Nothing has been tried on a radio: speeds and waiting times are estimates.
+
 ## Source files
 
 `src/integrations/radio-io/radios/kt-wp12-mm9pdy/`: `frame.ts`, `commands.ts`, `link.ts` (the session), `writeFence.ts`,
-`layout.ts`, `records.ts`, `blocks.ts`, `image.ts` (the memory format), `protocol.ts` and `readIntoLibrary.ts` (the
-adapter). The fake radio and the synthetic image are in its `__fixtures__/`; calibration in them is made up.
+`safetyBackup.ts` (the proof a replacing load needs), `layout.ts`, `records.ts`, `blocks.ts`, `image.ts` (the memory
+format), `loadImage.ts` (what a load sends), `protocol.ts` and `readIntoLibrary.ts` (the adapter). Review's part is in
+`src/app/components/builds/RadioWriteStepper/ktWp12Mm9pdy/`. The fake radio and the synthetic image are in the adapter's
+`__fixtures__/`; calibration in them is made up.

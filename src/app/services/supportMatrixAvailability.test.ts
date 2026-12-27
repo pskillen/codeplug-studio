@@ -61,7 +61,7 @@ describe('KT-WP12 MM9PDY in the support matrix', () => {
     expect(kt.firmware.map((f) => f.firmware.id)).toEqual(['stock']);
   });
 
-  it.each(['next', 'dev', 'staging', 'local'])('reads and does not write on %s', (env) => {
-    expect(row(env)?.cells).toMatchObject({ readBack: 'supported', writeCable: 'unsupported' });
+  it.each(['next', 'dev', 'staging', 'local'])('reads and writes by cable on %s', (env) => {
+    expect(row(env)?.cells).toMatchObject({ readBack: 'supported', writeCable: 'supported' });
   });
 });

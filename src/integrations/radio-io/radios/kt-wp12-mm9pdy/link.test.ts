@@ -20,6 +20,7 @@ import { decodeMemory, tablesCrc } from './image.ts';
 import { ADDRESS, TABLE_PAGE_ADDRESSES } from './layout.ts';
 import { KtWp12Mm9pdyLink } from './link.ts';
 import { encodeChannel } from './records.ts';
+import { SafetyBackup } from './safetyBackup.ts';
 import { RadioStatusError } from './statusErrors.ts';
 
 const hex = (b: Uint8Array) => Array.from(b, (v) => v.toString(16).padStart(2, '0')).join('');
@@ -271,9 +272,24 @@ describe('session', () => {
 });
 
 describe('load commands', () => {
-  async function load(link: KtWp12Mm9pdyLink, image: Uint8Array, replaceForeign: boolean) {
-    await link.hello();
-    await link.begin(replaceForeign);
+  /** `backUp`: go the whole way to a load over a memory that isn't ours. */
+  async function load(link: KtWp12Mm9pdyLink, image: Uint8Array, backUp: boolean) {
+    const hello = await link.hello();
+    const readAll = async () => {
+      const all = new Uint8Array(0x4000);
+      for (let at = 0; at < all.length; at += 64) all.set(await link.read(at, 64), at);
+      return all;
+    };
+    let proof: SafetyBackup | null = null;
+    if (backUp) {
+      const [first, second] = [await readAll(), await readAll()];
+      proof = new SafetyBackup({ connection: link, hello, first, second });
+      proof.fileSaved('backup.zip', first);
+      proof.confirmSaved(true);
+      proof.confirmLoad(true);
+      proof.readAgain(hello, await readAll());
+    }
+    await link.begin(proof);
     for (const at of TABLE_PAGE_ADDRESSES) await link.writePage(at, image.subarray(at, at + 64));
     await link.writeSettings(encodeSettings(FIXTURE_SETTINGS).bytes);
     await link.commit({ tablesCrc: tablesCrc(image), title: 'New one', writtenAt: 1_800_000_001 });
