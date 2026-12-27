@@ -116,8 +116,10 @@ keeps neither and says so. Read into library decodes the same copy.
 If anything stops in between, the radio receives with its defaults and refuses to transmit until a load is complete.
 
 An answer can be lost. Once a BEGIN has gone unanswered, the radio may have marked its memory "loading", so Studio says it
-may hold part of a load even if the radio refuses the same BEGIN afterwards. A COMMIT that nobody answered may have
-finished the load or not, and Studio says it can't tell.
+may hold part of a load even if the radio refuses the same BEGIN afterwards. A COMMIT that went
+unanswered may have finished the load, whatever the radio says to the same COMMIT afterwards: a radio that restarted has
+forgotten the session, not the load. Studio then says it can't tell. Only "CRC differs" settles it: the load isn't
+finished.
 
 ### The read-back
 

@@ -89,7 +89,7 @@ function sameButWorkingState(a: Uint8Array, b: Uint8Array): boolean {
  */
 function explainCutOff(
   err: unknown,
-  load: { left: RadioSentState; begun: boolean; commitSent: boolean },
+  load: { left: RadioSentState; begun: boolean; commitSent: boolean; commitUncertain: boolean },
 ): unknown {
   if (!(err instanceof RadioIoError)) return err;
   err.sent ??= load.left;
@@ -102,12 +102,12 @@ function explainCutOff(
       'Write cancelled. The radio had not begun the load, so its memory is as it was.';
     return err;
   }
-  const unanswered =
+  const cutOff =
     err instanceof RadioNoResponseError ||
     err instanceof RadioClosedError ||
     err instanceof RadioAbortedError;
   const state =
-    load.commitSent && unanswered
+    load.commitUncertain || (load.commitSent && cutOff)
       ? 'Studio can’t tell whether the radio finished the load.'
       : load.begun
         ? 'The load isn’t finished, and part of it is in the radio.'
@@ -317,6 +317,7 @@ export class KtWp12Mm9pdyProtocol implements CloneImageRadio {
         left: asked ? link.leaves : 'nothing-sent',
         begun,
         commitSent: asked && link.commitSent,
+        commitUncertain: asked && link.commitUncertain,
       });
     }
     // The radio starts from its new memory at the end of the session.

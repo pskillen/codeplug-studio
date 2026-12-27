@@ -76,6 +76,8 @@ export class KtWp12Mm9pdyLink {
   /** A BEGIN went unanswered: the radio may have done it, whatever it answers to the same frame later. */
   private beginUnanswered = false;
   private commitGone = false;
+  /** The same for a COMMIT: a radio that restarts after it has forgotten the session, not the load. */
+  private commitUnanswered = false;
 
   constructor(private readonly pipe: BytePipe) {}
 
@@ -87,6 +89,11 @@ export class KtWp12Mm9pdyLink {
   /** Whether this load's COMMIT may have reached the radio. */
   get commitSent(): boolean {
     return this.commitGone;
+  }
+
+  /** Whether this load's COMMIT went unanswered and nothing since says how it ended. */
+  get commitUncertain(): boolean {
+    return this.commitUnanswered;
   }
 
   /** Open the session, or refresh it, and wait while the radio reads its memory. */
@@ -126,6 +133,7 @@ export class KtWp12Mm9pdyLink {
     this.sent = 'nothing-sent';
     this.beginUnanswered = false;
     this.commitGone = false;
+    this.commitUnanswered = false;
     await this.ask(COMMAND.BEGIN, Uint8Array.of(replace ? 1 : 0), signal);
   }
 
@@ -210,6 +218,7 @@ export class KtWp12Mm9pdyLink {
       const answer = await this.answerTo(type);
       if (!answer) {
         if (type === COMMAND.BEGIN) this.beginUnanswered = true;
+        if (type === COMMAND.COMMIT) this.commitUnanswered = true;
         if (Date.now() - heardAt < SILENCE_MS) continue;
         throw this.open ? wentSilentError(this.sent) : noHelloError();
       }
@@ -219,6 +228,8 @@ export class KtWp12Mm9pdyLink {
       if (type === COMMAND.BEGIN && NOT_BEGUN.has(status) && !this.beginUnanswered) {
         this.sent = 'nothing-saved';
       }
+      // Only a radio that still has the load open compares its tables, so this one didn't finish it.
+      if (type === COMMAND.COMMIT && status === STATUS.CRC_DIFFERS) this.commitUnanswered = false;
       const why =
         status === STATUS.ASKING
           ? 'asking'

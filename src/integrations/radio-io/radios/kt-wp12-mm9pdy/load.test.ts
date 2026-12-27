@@ -488,6 +488,61 @@ describe('a load that stops part-way', () => {
     expect(err.message).toMatch(/may have begun the load.*refuses to transmit.*write again/);
   });
 
+  it('may have finished when the answer to COMMIT is lost and the radio restarts', async () => {
+    const drop = on(COMMAND.COMMIT, 'drop', 1, 1)();
+    let restarted = false;
+    const cut: Awaited<ReturnType<typeof connect>> = await connect(buildMm9pdyImage(), {
+      commitMs: 0,
+      fault: (nth, frame) => {
+        const does = drop(nth, frame);
+        if (does === 'drop' && !restarted) {
+          restarted = true;
+          setTimeout(() => cut.pipe.restart(), 50);
+        }
+        return does;
+      },
+    });
+    const err = await cut.failure(cut.radio.upload((await cut.prepare()).image, {}));
+    expect(cut.pipe.frames.filter((f) => f.type === COMMAND.COMMIT)).toHaveLength(2);
+    // The load is in fact finished, so "isn't finished" would be wrong.
+    expect(decodeHeader(cut.pipe.image)).toMatchObject({ header: { complete: true } });
+    expect(err).toMatchObject({ status: 4, sent: 'may-hold-part', retry: 'reconnect' });
+    expect(err.message).toMatch(/can’t tell whether the radio finished the load/);
+    expect(err.message).not.toMatch(/isn’t finished/);
+    expect(err.cancelMessage).toMatch(/can’t tell whether/);
+  });
+
+  it('isn’t finished when a COMMIT asked twice finds other tables', async () => {
+    const drop = on(COMMAND.COMMIT, 'drop', 1, 1)();
+    let spoilt = false;
+    const cut: Awaited<ReturnType<typeof connect>> = await connect(buildMm9pdyImage(), {
+      fault: (nth, frame) => {
+        const does = drop(nth, frame);
+        if (does === 'drop' && !spoilt) {
+          spoilt = true;
+          cut.pipe.image[ADDRESS.CHANNELS]! ^= 1;
+        }
+        return does;
+      },
+    });
+    const err = await cut.failure(cut.radio.upload((await cut.prepare()).image, {}));
+    expect(cut.pipe.frames.filter((f) => f.type === COMMAND.COMMIT).length).toBeGreaterThan(1);
+    expect(err).toMatchObject({ status: 7 });
+    expect(err.message).toMatch(/isn’t finished/);
+    expect(err.message).not.toMatch(/can’t tell/);
+  });
+
+  it('may hold part when the radio’s memory fails at BEGIN', async () => {
+    const cut = await connect(buildMm9pdyImage(), {
+      fault: on(COMMAND.BEGIN, { status: 12 })(),
+    });
+    const err = await cut.failure(cut.radio.upload((await cut.prepare()).image, {}));
+    expect(cut.pipe.frames.filter((f) => f.type === COMMAND.BEGIN)).toHaveLength(1);
+    expect(err).toMatchObject({ status: 12, sent: 'may-hold-part' });
+    expect(err.message).toMatch(/may have begun the load/);
+    expect(err.cancelMessage).not.toMatch(/as it was/);
+  });
+
   it('before BEGIN because the cable came out, sent nothing', async () => {
     const { pipe, radio, failure, prepare } = await connect(buildMm9pdyImage());
     const { image } = await prepare();
