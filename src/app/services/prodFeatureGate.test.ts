@@ -5,6 +5,7 @@ import {
   isProdBuildEnv,
   resolveDebugPagesGate,
   resolveDpmrGate,
+  resolveFirmwareVariantGate,
   resolveProdFeatureGate,
 } from './prodFeatureGate.ts';
 
@@ -82,6 +83,26 @@ describe('resolveDpmrGate', () => {
   it('leaves the other prod-hidden features shown on next', () => {
     expect(resolveDebugPagesGate({ buildEnv: 'main', developerMode: false })).toBe('allowed');
     expect(resolveProdFeatureGate(true, { buildEnv: 'main', developerMode: false })).toBe(
+      'allowed',
+    );
+  });
+});
+
+describe('resolveFirmwareVariantGate', () => {
+  it('hides a prod-hidden firmware on prod only, and developer mode shows it there', () => {
+    const hidden = { prodHidden: true };
+    expect(resolveFirmwareVariantGate(hidden, { buildEnv: 'prod', developerMode: false })).toBe(
+      'hidden',
+    );
+    expect(resolveFirmwareVariantGate(hidden, { buildEnv: 'prod', developerMode: true })).toBe(
+      'allowed',
+    );
+    for (const buildEnv of [...PRE_PROD, 'next']) {
+      expect(resolveFirmwareVariantGate(hidden, { buildEnv, developerMode: false })).toBe(
+        'allowed',
+      );
+    }
+    expect(resolveFirmwareVariantGate({}, { buildEnv: 'prod', developerMode: false })).toBe(
       'allowed',
     );
   });

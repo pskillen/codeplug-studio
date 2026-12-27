@@ -11,6 +11,7 @@
  * Uses Vite-injected {@link __BUILD_ENV__} (see docs/build/README.md). See docs/features/developer-mode/README.md.
  */
 
+import type { FirmwareVariant } from '@core/radio-targets/index.ts';
 import { isDeveloperModeOn } from '@integrations/preferences/developerMode.ts';
 
 export type ProdFeatureGate = 'hidden' | 'allowed';
@@ -48,6 +49,17 @@ export function resolveProdFeatureGate(
 /** The Debug pages (`/debug/*`) and their nav entry are prod-hidden. */
 export function resolveDebugPagesGate(options: ProdFeatureGateOptions = {}): ProdFeatureGate {
   return resolveProdFeatureGate(true, options);
+}
+
+/**
+ * A firmware variant marked `prodHidden` in the radio catalog is left out of the radio picker, the support tables and
+ * Start from my radio on prod. Visibility only: a build that already targets it opens, reads and backs up the same.
+ */
+export function resolveFirmwareVariantGate(
+  firmware: Pick<FirmwareVariant, 'prodHidden'>,
+  options: ProdFeatureGateOptions = {},
+): ProdFeatureGate {
+  return resolveProdFeatureGate(firmware.prodHidden === true, options);
 }
 
 /**

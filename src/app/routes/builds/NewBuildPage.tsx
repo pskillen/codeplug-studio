@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   countBuildsByTarget,
+  firmwareForTarget,
   radioTargetDisplayLabel,
   radioTargetFor,
 } from '@core/radio-targets/index.ts';
@@ -9,6 +10,7 @@ import { EgressPathwayPills } from '../../components/builds/EgressPathwayPills.t
 import RadioTargetPicker from '../../components/builds/RadioTargetPicker.tsx';
 import { Button, TextInput } from '../../components/v2/index.ts';
 import { Text } from '@mantine/core';
+import { useFirmwareOffered } from '../../hooks/useFirmwareOffered.ts';
 import { useFormatBuilds } from '../../state/useFormatBuilds.ts';
 import classes from './NewBuildPage.module.css';
 
@@ -18,10 +20,13 @@ export default function NewBuildPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { createBuild, builds } = useFormatBuilds();
+  const firmwareOffered = useFirmwareOffered();
   const [step, setStep] = useState<Step>('radio');
   const [radioTargetId, setRadioTargetId] = useState<string | null>(() => {
     const preselected = searchParams.get('target');
-    return preselected && radioTargetFor(preselected) ? preselected : null;
+    const target = preselected ? radioTargetFor(preselected) : undefined;
+    const firmware = target && firmwareForTarget(target);
+    return firmware && firmwareOffered(firmware) ? preselected : null;
   });
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);

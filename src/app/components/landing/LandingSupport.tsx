@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { buildSupportMatrix } from '@core/radio-targets/index.ts';
+import { useFirmwareOffered } from '../../hooks/useFirmwareOffered.ts';
 import { supportMatrixAvailability } from '../../services/supportMatrixAvailability.ts';
 import LandingPathChooser from './LandingPathChooser.tsx';
 import RadioFinder from './RadioFinder.tsx';
@@ -20,7 +21,12 @@ export default function LandingSupport({
   onOpenDrive,
   onImport,
 }: LandingSupportProps) {
-  const rows = useMemo(() => buildSupportMatrix({ availability: supportMatrixAvailability() }), []);
+  const firmwareOffered = useFirmwareOffered();
+  const rows = useMemo(
+    () =>
+      buildSupportMatrix({ availability: supportMatrixAvailability(undefined, firmwareOffered) }),
+    [firmwareOffered],
+  );
   return (
     <div className={classes.landing}>
       <header className={classes.hero}>
