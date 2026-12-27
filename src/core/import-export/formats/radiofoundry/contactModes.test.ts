@@ -18,7 +18,12 @@ import type {
 import type { DigitalChannelMode, EntityRef } from '@core/models/libraryTypes.ts';
 import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
-import { CONTACT_BASE, CONTACT_RECORD_SIZE, SETTINGS_AREA_ADDRESS } from './layout.ts';
+import {
+  CONTACT_BASE,
+  CONTACT_RECORD_SIZE,
+  SETTINGS_AREA_ADDRESS,
+  channelSlotAddress,
+} from './layout.ts';
 import { radiofoundryExportAdapter } from './adapter.ts';
 import { parseRadioFoundryCodeplug } from './parse.ts';
 import { serialiseRadioFoundryCodeplug } from './serialise.ts';
@@ -491,5 +496,120 @@ describe('a timeslot override on a record scoped without DMR', () => {
     expect(parsed.rxGroupLists![0]!.members).toEqual([
       { ref: { kind: 'talkGroup', id: dmr.id }, timeSlotOverride: 2 },
     ]);
+  });
+});
+
+/** dPMR and YSF have no scope bit, and neither reads the contact table. */
+describe.each(['dpmr', 'ysf'] as const)('contact modes beside a %s channel', (mode) => {
+  const quiet: ChannelModeProfile =
+    mode === 'ysf'
+      ? { mode, dgId: 12, wiresDtmfId: '' }
+      : {
+          mode,
+          addressing: 'configured',
+          channelCode: null,
+          commonId: null,
+          calledId: '1234567',
+          ownId: null,
+          squelchMode: null,
+        };
+  const FM: ChannelModeProfile = {
+    mode: 'fm',
+    squelch: null,
+    rxTone: 'none',
+    txTone: 'none',
+    bandwidthKHz: 12.5,
+  };
+
+  function quietChannel(wireName: string, others: ChannelModeProfile[] = []): AssembledChannel {
+    const base = channel(wireName, 'dmr', { kind: 'talkGroup', id: 'unused' });
+    const modeProfiles = [...others, quiet];
+    return {
+      ...base,
+      entity: { ...base.entity, primaryMode: modeProfiles[0]!.mode, modeProfiles },
+    };
+  }
+
+  /** The contact number a channel record points at. */
+  function contactOf(bytes: Uint8Array, number: number): number {
+    const at = channelSlotAddress(number).record + 0x2e;
+    return bytes[at]! | (bytes[at + 1]! << 8);
+  }
+
+  /** One of each: a unit and a group per mode. */
+  const library = () => ({
+    talkGroups: [
+      row(newTalkGroup('p', 'Scotland', 2355, 'dmr')),
+      row(newTalkGroup('p', 'NX Wide', 65000, 'nxdn')),
+      row(newTalkGroup('p', 'P25 Ops', 100, 'p25')),
+    ],
+    digitalContacts: [
+      row(contact('Alice', 2_340_001, ['dmr'])),
+      row(contact('Bob', 1234, ['nxdn'])),
+      row(contact('Carol', 9000, ['p25'])),
+    ],
+  });
+
+  it.each([
+    ['alone', []],
+    ['with FM', [FM]],
+  ])('%s, changes no byte of the contact table and adds no contact on import', (_label, others) => {
+    const entries = library();
+    const without = write(entries);
+    const bytes = write({ ...entries, channels: [quietChannel('Quiet', others)] });
+    expect(table(bytes)).toEqual(table(without));
+    const parsed = read(bytes);
+    expect(parsed.channels.map((c) => c.primaryMode)).toEqual(
+      others.length > 0 ? ['fm', mode] : [mode],
+    );
+    parsed.channels.forEach((_, i) => expect(contactOf(bytes, i + 1)).toBe(0));
+    expect(contactRows(parsed)).toEqual(contactRows(read(without)));
+    expect(groupRows(parsed)).toEqual(groupRows(read(without)));
+    expect(table(rewrite(bytes))).toEqual(table(bytes));
+  });
+
+  it('beside DMR on one channel, the DMR half still marks its contact DMR', () => {
+    const alice = contact('Alice', 2_340_001, ['dmr']);
+    const carol = contact('Carol', 9000, ['p25']);
+    const dmr = channel('Both', 'dmr', ref(alice)).entity.modeProfiles;
+    const bytes = write({
+      channels: [quietChannel('Both', dmr)],
+      digitalContacts: [row(carol), row(alice)],
+    });
+    expect(scopes(bytes)).toEqual([
+      ['Alice', 1, true],
+      ['Carol', 2, true],
+    ]);
+    expect([contactOf(bytes, 1), contactOf(bytes, 2)]).toEqual([1, 0]);
+    const parsed = read(bytes);
+    expect(parsed.channels.map((c) => c.primaryMode)).toEqual(['dmr', mode]);
+    expect(contactRows(parsed)).toEqual([
+      ['Alice', ['dmr'], 2_340_001, null, null],
+      ['Carol', ['p25'], 0, 9000, null],
+    ]);
+  });
+
+  it('gives a contact no DMR mode even when another writer left its number in the stand-in', () => {
+    const bob = contact('Bob', 1234, ['nxdn']);
+    const bytes = write({
+      channels: [channel('Calls Bob', 'nxdn', ref(bob)), quietChannel('Quiet')],
+      digitalContacts: [row(bob)],
+    });
+    bytes[channelSlotAddress(2).record + 0x2e] = 1;
+    expect(contactOf(bytes, 1)).toBe(1);
+    const scopedRow = [['Bob', ['nxdn'], 0, null, 1234]];
+    expect(contactRows(read(bytes))).toEqual(scopedRow);
+    // And with no scope, where the NXDN channel alone decides the contact's mode.
+    setScope(bytes, 1, 0, 0);
+    expect(contactRows(read(bytes))).toEqual(scopedRow);
+  });
+
+  it('writes a contact of both modes as DMR only, and drops one of this mode alone', () => {
+    const only = contact('Only', 7, [mode]);
+    const out = serialiseRadioFoundryCodeplug(
+      assembled({ digitalContacts: [row(contact('Alice', 1, ['dmr', mode])), row(only)] }),
+    );
+    expect(scopes(out.bytes)).toEqual([['Alice', 1, true]]);
+    expect(JSON.stringify(out.warnings)).toContain('Contact \\"Only\\" was dropped');
   });
 });
