@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import * as featureDetect from '@integrations/radio-io/transport/featureDetect.ts';
-import { setRead, clearAllOverrides } from '../../state/atD890RadioSettingsSession.ts';
+import * as d890Session from '../../state/atD890RadioSettingsSession.ts';
+import * as rt95Session from '../../state/rt95RadioSettingsSession.ts';
 import { DesignSystemV2Provider } from '../../components/v2/index.ts';
 import { BuildLayoutProvider } from './BuildLayoutContext.tsx';
 import BuildRadioSettingsPage, {
@@ -35,6 +36,8 @@ vi.mock('@integrations/radio-io/transport/featureDetect.ts', async (importOrigin
   return { ...actual, isCapacitorSerialSupported: vi.fn(() => false) };
 });
 
+const { setRead, clearAllOverrides } = d890Session;
+
 const READ = {
   serial: 'ABCD1234567',
   masterIdName: 'DEMO-1',
@@ -44,14 +47,14 @@ const READ = {
   decoded: {},
 };
 
-function renderPage(profileId: string) {
+function page(profileId: string, buildId: string) {
   const { build, egress } = newRadioBuildForProfile('proj', profileId);
-  return render(
+  return (
     <MemoryRouter>
       <BuildLayoutProvider
         value={{
           build,
-          buildId: `page-${profileId}`,
+          buildId,
           egressPaths: [egress],
           activeEgress: egress,
           setActiveEgressId: () => {},
@@ -62,8 +65,12 @@ function renderPage(profileId: string) {
           <BuildRadioSettingsPage />
         </DesignSystemV2Provider>
       </BuildLayoutProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderPage(profileId: string) {
+  return render(page(profileId, `page-${profileId}`));
 }
 
 describe('BuildRadioSettingsPage', () => {
@@ -147,4 +154,99 @@ describe('BuildRadioSettingsPage', () => {
       expect(screen.queryByRole('link', { name: 'Change…' })).toBeNull();
     });
   });
+});
+
+const TWO_BUILD_CASES = [
+  {
+    profileId: 'radio-io-rt95',
+    session: rt95Session,
+    overridesOf: (id: string) => rt95Session.getRt95RadioSettingsSession(id).overrides,
+    text: { id: 'startingDisplay', label: 'Starting Display' },
+    password: { first: 'Password digits', again: 'Password digits again' },
+  },
+  {
+    profileId: 'radio-io-at-d890uv',
+    session: d890Session,
+    overridesOf: (id: string) => d890Session.getAtD890RadioSettingsSession(id).overrides,
+    text: { id: 'powerOnLine1', label: 'Power-on line 1' },
+    password: { first: 'New power-on password', again: 'Type the power-on password again' },
+  },
+];
+
+describe.each(TWO_BUILD_CASES)(
+  "$profileId: one build's settings page straight to another's",
+  ({ profileId, session, overridesOf, text, password }) => {
+    const A = `two-a-${profileId}`;
+    const B = `two-b-${profileId}`;
+
+    afterEach(() => {
+      act(() => {
+        for (const id of [A, B]) {
+          session.clearAllOverrides(id);
+          session.setShowAdvanced(id, false);
+        }
+      });
+    });
+
+    function openAThenB(inA: () => void = () => {}) {
+      const view = render(page(profileId, A));
+      inA();
+      view.rerender(page(profileId, B));
+    }
+
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    it('stores an edit in B when both builds leave the field at Keep', () => {
+      openAThenB();
+      type(text.label, 'BRAVO');
+      expect(overridesOf(B).get(text.id)).toBe('BRAVO');
+      expect(overridesOf(A).size).toBe(0);
+    });
+
+    it('stores an edit in B when both builds set the field to the same value', () => {
+      session.setOverride(A, text.id, 'SAME');
+      session.setOverride(B, text.id, 'SAME');
+      openAThenB();
+      type(text.label, 'BRAVO');
+      expect(overridesOf(B).get(text.id)).toBe('BRAVO');
+      expect(overridesOf(A).get(text.id)).toBe('SAME');
+    });
+
+    it('drops a "Clear all?" that was open in A', async () => {
+      session.setOverride(A, text.id, 'ALPHA');
+      session.setOverride(B, text.id, 'BRAVO');
+      const view = render(page(profileId, A));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear all' }),
+      ).toBeInTheDocument();
+      view.rerender(page(profileId, B));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(overridesOf(A).get(text.id)).toBe('ALPHA');
+      expect(overridesOf(B).get(text.id)).toBe('BRAVO');
+    });
+
+    it('does not carry a half-typed password into B', () => {
+      session.setShowAdvanced(A, true);
+      session.setShowAdvanced(B, true);
+      openAThenB(() => type(password.first, '123456'));
+      expect(screen.getByLabelText(password.first)).toHaveValue('');
+      type(password.again, '123456');
+      expect(overridesOf(B).size).toBe(0);
+      expect(overridesOf(A).size).toBe(0);
+    });
+  },
+);
+
+it('does not carry a pasted AirSecurity seed into another build', () => {
+  const profileId = 'radio-io-at-d890uv-mm9pdy';
+  const view = render(page(profileId, 'seed-a'));
+  fireEvent.change(screen.getByLabelText('AirSecurity seed'), {
+    target: { value: 'gezd gnbv gy3t qojq gezd gnbv gy3t qojq' },
+  });
+  expect(screen.getByRole('button', { name: 'Write seed' })).toBeEnabled();
+  view.rerender(page(profileId, 'seed-b'));
+  expect(screen.getByLabelText('AirSecurity seed')).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Write seed' })).toBeDisabled();
 });

@@ -1,8 +1,11 @@
 /**
  * Per-build radio settings page (#1393, #1476): read a radio's general settings and choose Keep / Set
  * per field. Overrides live in the session store, never in the project.
+ *
+ * Everything below the header is keyed by build: rows, drafts and open questions belong to one build.
  */
 
+import { Fragment } from 'react';
 import {
   isAtD890RadioIoProfileId,
   isMm9pdyAtD890RadioIoProfileId,
@@ -49,7 +52,7 @@ export default function BuildRadioSettingsPage() {
       </div>
       {supported && egress ? (
         isD890 ? (
-          <>
+          <Fragment key={buildId}>
             <AtD890RadioSettingsEditor
               buildId={buildId}
               target={isMm9pdyD890 ? 'mm9pdy' : 'stock'}
@@ -57,9 +60,9 @@ export default function BuildRadioSettingsPage() {
               dangerZoneOffered={listOfferedDangerZoneTools(build.radioTargetId).length > 0}
             />
             {isMm9pdyD890 ? <AtD890AirSecuritySeedCard egress={egress} /> : null}
-          </>
+          </Fragment>
         ) : (
-          <Rt95RadioSettingsEditor buildId={buildId} egress={egress} />
+          <Rt95RadioSettingsEditor key={buildId} buildId={buildId} egress={egress} />
         )
       ) : (
         <StatusBanner tone="info">{RADIO_SETTINGS_UNSUPPORTED_MESSAGE}</StatusBanner>

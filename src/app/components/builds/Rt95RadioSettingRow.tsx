@@ -144,6 +144,10 @@ function Rt95RadioSettingRowView({
   );
 }
 
+/**
+ * `onSet` and `onClear` are ignored on purpose, as in `AtD890RadioSettingRow`: it is safe only
+ * because the page keys the editor by build.
+ */
 const Rt95RadioSettingRow = memo(Rt95RadioSettingRowView, (a, b) => {
   const sameField =
     a.field === b.field ||

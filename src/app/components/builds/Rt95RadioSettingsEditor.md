@@ -14,10 +14,12 @@ Body of the RT95 Radio settings page: Read a radio, sections of CPS fields with 
 ## Usage
 
 ```tsx
-<Rt95RadioSettingsEditor buildId={build.id} egress={egress} />
+<Rt95RadioSettingsEditor key={build.id} buildId={build.id} egress={egress} />
 ```
 
 ## Behaviour
+
+**Key it by build.** The editor, its rows and its password boxes hold state for one build. Without the `key`, an edit made after switching builds can be stored in the build just left.
 
 Same interaction model as the AT-D890 editor: Keep / Set, Copy all, Clear all, advanced switch with discard confirm, **Write settings…** (opens Export stepper with Radio settings only). See [RT95 settings reference](../../../../docs/reference/radios/retevis/rt95/settings.md).
 

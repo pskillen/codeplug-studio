@@ -15,6 +15,10 @@ One RT95 setting row on the Radio settings page: label, help, Radio column, Keep
 | `onSet`    | `(value) => void`                 |                           |
 | `onClear`  | `() => void`                      |                           |
 
+## Behaviour
+
+A row does not re-render when only `onSet` or `onClear` changes, so the editor above it must be keyed by build.
+
 ## Related
 
 - [Rt95RadioSettingsEditor](./Rt95RadioSettingsEditor.md)

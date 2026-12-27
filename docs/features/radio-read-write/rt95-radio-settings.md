@@ -21,7 +21,7 @@ Unsupported CPS/CHIRP fields (Display Mode B, MR/VFO state, mic level, band byte
 
 ## Radio settings page and Export card
 
-Route `/builds/:id/export/radio-settings` for RT95 Web Serial egresses. Same interaction pattern as the AT-D890UV page: **Read a radio**, **Keep / Set** per field, **Copy all** / **Clear all**, advanced switch with discard confirm, **Write settings…** opening the Write stepper with Radio settings only. Session store: `rt95RadioSettingsSession`.
+Route `/builds/:id/export/radio-settings` for RT95 Web Serial egresses. Same interaction pattern as the AT-D890UV page: **Read a radio**, **Keep / Set** per field, **Copy all** / **Clear all**, advanced switch with discard confirm, **Write settings…** opening the Write stepper with Radio settings only. Session store: `rt95RadioSettingsSession`. Going straight from one build's page to another's starts the page afresh: an unfinished password, an open question or a read in progress does not carry over.
 
 ## Write stepper
 
