@@ -111,6 +111,8 @@ async function sendBtechWriteFrame(
 export class BtechCloneProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
   private readonly trace = new FrameTrace();
+  /** Named when the radio doesn't answer; empty unless the caller offers such a radio type. */
+  private otherFirmware: readonly string[] = [];
   private identFresh = false;
   /** A clone session ended (the read's final 0x06, or the upload's last block) and the radio may still be restarting. */
   private sessionEnded = false;
@@ -124,8 +126,14 @@ export class BtechCloneProtocol implements CloneImageRadio {
 
   async connect(
     pipe: BytePipe,
-    opts?: { signal?: AbortSignal; settleScale?: number; handshake?: 'read' | 'none' },
+    opts?: {
+      signal?: AbortSignal;
+      settleScale?: number;
+      handshake?: 'read' | 'none';
+      otherFirmware?: readonly string[];
+    },
   ): Promise<IdentResult> {
+    this.otherFirmware = opts?.otherFirmware ?? [];
     this.pipe = new TracingPipe(pipe, this.trace);
     if (opts?.handshake !== 'none') {
       await this.ident(opts?.signal, 'read');
@@ -213,7 +221,14 @@ export class BtechCloneProtocol implements CloneImageRadio {
     if (pipe.drain) await pipe.drain();
     else await pipe.flush?.();
     await sendBtechMagic(pipe, layout.magic);
-    const reply = await pipe.readExact(layout.identLength, layout.identTimeoutMs);
+    const reply = await pipe
+      .readExact(layout.identLength, layout.identTimeoutMs)
+      .catch((err: unknown) => {
+        if (err instanceof RadioTimeoutError && this.otherFirmware.length > 0) {
+          err.message = `The radio didn’t answer. It may be switched off, the cable may be out, or it may not be running its stock firmware. If it runs the ${this.otherFirmware.join(' or ')} firmware, choose that radio type instead.`;
+        }
+        throw err;
+      });
     this.note(`ident reply: ${hexBytes(reply, 16)}`, 'debug');
     if (isBannerStart(reply[0])) throw restartedError(layout, reply, this.trace);
     const ok = reply[0] === ACK && layout.fingerprints.some((fp) => hasSequence(reply, fp));

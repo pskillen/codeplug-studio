@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KT_WP12_LIMITS } from '@core/radios/qyt/kt-wp12/limits.ts';
-import { RadioIoError, RadioWrongIdentError } from '../../kit/errors.ts';
+import { RadioIoError, RadioTimeoutError, RadioWrongIdentError } from '../../kit/errors.ts';
 import { FakeBtechRadio, type FakeBtechOptions } from './__fixtures__/fakeBtechRadio.ts';
 import { buildSyntheticBtechImage } from './__fixtures__/syntheticImage.ts';
 import { KT_WP12_LAYOUT } from './layout.ts';
@@ -112,5 +112,32 @@ describe('BtechCloneProtocol ident and Read', () => {
   it('KT_WP12_LAYOUT takes its caps from KT_WP12_LIMITS', () => {
     expect(KT_WP12_LAYOUT.channelCount).toBe(KT_WP12_LIMITS.CHANNEL_MAX);
     expect(KT_WP12_LAYOUT.nameLength).toBe(KT_WP12_LIMITS.NAME_LENGTH);
+  });
+});
+
+describe('BtechCloneProtocol with no answer', () => {
+  async function noAnswer(opts?: { otherFirmware: string[] }) {
+    const { fake } = setup();
+    const silent = { ...fake, writes: [] as Uint8Array[] };
+    const pipe = Object.assign(Object.create(fake) as FakeBtechRadio, {
+      write: async (bytes: Uint8Array) => void silent.writes.push(bytes.slice()),
+    });
+    const radio = createBtechCloneProtocol({ ...layout, identTimeoutMs: 20 });
+    const err = await radio.connect(pipe, opts).catch((e) => e);
+    expect(err).toBeInstanceOf(RadioTimeoutError);
+    expect(silent.writes.flatMap((w) => [...w])).toEqual([...layout.magic]);
+    return (err as RadioTimeoutError).message;
+  }
+
+  it('names the other firmware the caller offers, and the other likely causes', async () => {
+    const message = await noAnswer({ otherFirmware: ['MM9PDY'] });
+    expect(message).toMatch(/switched off, the cable may be out/);
+    expect(message).toMatch(/runs the MM9PDY firmware, choose that radio type/);
+  });
+
+  it('leaves the plain timeout message alone when the caller offers none', async () => {
+    const plain = 'Fake radio: 50 bytes not available';
+    expect(await noAnswer()).toBe(plain);
+    expect(await noAnswer({ otherFirmware: [] })).toBe(plain);
   });
 });

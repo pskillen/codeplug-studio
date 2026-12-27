@@ -1,3 +1,4 @@
+import { KT_WP12_DESCRIPTOR } from '@integrations/radio-io/radios/kt-wp12/descriptor.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { newChannel, newRadioBuildForProfile } from '@core/domain/factories.ts';
 import type { LibrarySlice } from '@core/services/assemble.ts';
@@ -416,6 +417,28 @@ describe('radioIoSession helpers', () => {
     portSpy.mockRestore();
     openSpy.mockRestore();
     listSpy.mockRestore();
+  });
+
+  it('tells the stock KT-WP12 adapter which other firmware is offered here', async () => {
+    const port = {} as SerialPort;
+    const connect = vi.fn(async () => ({ raw: new Uint8Array(0) }));
+    const openSpy = vi
+      .spyOn(radioIo, 'openWebSerialPipe')
+      .mockResolvedValue({ write: vi.fn(), readExact: vi.fn(), close: vi.fn() });
+    const factorySpy = vi
+      .spyOn(KT_WP12_DESCRIPTOR, 'protocolFactory')
+      .mockReturnValue({ connect, disconnect: vi.fn() } as unknown as CloneImageRadio);
+    const { egress } = newRadioBuildForProfile('p1', 'radio-io-kt-wp12');
+    await openRadioSessionForEgress(egress, {
+      grantedPort: { transport: 'web', port },
+      purpose: 'read',
+    });
+    expect(connect).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ otherFirmware: ['MM9PDY'] }),
+    );
+    openSpy.mockRestore();
+    factorySpy.mockRestore();
   });
 
   it('retries Mini fallback baud when Write ident times out', async () => {
