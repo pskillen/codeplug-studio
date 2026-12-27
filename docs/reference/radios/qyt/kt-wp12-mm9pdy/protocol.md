@@ -119,6 +119,20 @@ An answer can be lost. Once a BEGIN has gone unanswered, the radio may have mark
 may hold part of a load even if the radio refuses the same BEGIN afterwards. A COMMIT that nobody answered may have
 finished the load or not, and Studio says it can't tell.
 
+### The read-back
+
+Studio compares all 16 KB, byte for byte, with what it sent and with the memory as it was before the load. Only these may
+differ from before (`MAY_CHANGE` in `protocol.ts`):
+
+| Area          | Why, and what is checked instead                                                         |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Header        | The radio writes it at BEGIN and COMMIT. HELLO must report the load's title and time     |
+| Radio page    | Only the radio writes it                                                                 |
+| Journal       | The radio's own                                                                          |
+| Settings      | The radio picks the copy and numbers it. The good copy must say what was sent            |
+| Tables        | They are the load. They must be what was sent, with a save the radio had pending applied |
+| Working state | The radio writes it while it is on                                                       |
+
 People take longer over Review than the 5 s a session lasts. Studio lets it lapse, opens it again with HELLO, and proves
 that it is the same radio and the same memory before BEGIN.
 

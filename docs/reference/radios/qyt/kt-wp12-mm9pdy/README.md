@@ -91,7 +91,7 @@ agrees to replace it.
   from what Review was made from, it stops and sends nothing. The working state, which the radio writes by itself, may
   differ over a memory of ours.
 - **After the load** it reads the memory once more and calls the write a success only if everything matches, and nothing
-  outside the load has changed.
+  outside the load has changed but [what the radio writes by itself](protocol.md#the-read-back).
 - **A load that stops part-way** leaves a radio that receives with its defaults and refuses to transmit. Connect and
   write again to finish it. No backup has to be saved for that.
 - **After Cancel**, or a cable that comes out, the message says how far it had got: nothing was sent, the radio had not

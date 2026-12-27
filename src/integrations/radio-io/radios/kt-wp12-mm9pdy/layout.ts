@@ -17,6 +17,7 @@ export const FM_PRESET_SIZE = 16;
 export const DTMF_SIZE = 32;
 export const HEADER_SIZE = 64;
 export const RADIO_PAGE_SIZE = 64;
+export const JOURNAL_RECORD_SIZE = 16;
 export const SETTINGS_SIZE = 128;
 export const WORKING_STATE_SIZE = 64;
 

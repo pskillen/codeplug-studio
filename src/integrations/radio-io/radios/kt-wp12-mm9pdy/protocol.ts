@@ -21,9 +21,12 @@ import { SETTINGS_BODY, decodeSettings } from './blocks.ts';
 import { decodeMemory, withJournalApplied } from './image.ts';
 import {
   ADDRESS,
+  HEADER_SIZE,
   IMAGE_SIZE,
+  JOURNAL_RECORD_SIZE,
   KT_WP12_MM9PDY_MODEL_ID,
   PAGE_SIZE,
+  RADIO_PAGE_SIZE,
   SETTINGS_SIZE,
   TABLE_SPANS,
   WORKING_STATE_SIZE,
@@ -70,11 +73,15 @@ const finishing = (cur: number, { onProgress, signal }: Opts) =>
 const stopped = (message: string, retry: RadioRetryAdvice, sent: RadioSentState) =>
   adviseRadioError(new RadioProtocolError(message), { retry, sent });
 
+const WORKING_STATE = {
+  start: ADDRESS.WORKING_STATE,
+  end: ADDRESS.WORKING_STATE + ADDRESS.WORKING_STATE_COPIES * WORKING_STATE_SIZE,
+};
+
 /** Equal but for the working state, which the radio writes by itself while it is on. */
 function sameButWorkingState(a: Uint8Array, b: Uint8Array): boolean {
-  const from = ADDRESS.WORKING_STATE;
-  const to = from + ADDRESS.WORKING_STATE_COPIES * WORKING_STATE_SIZE;
-  return a.every((v, i) => v === b[i] || (i >= from && i < to));
+  const { start, end } = WORKING_STATE;
+  return a.every((v, i) => v === b[i] || (i >= start && i < end));
 }
 
 /**
@@ -381,6 +388,50 @@ function assertCanLoad({ memory }: RadioHello): void {
   if (why) throw stopped(why, 'reconnect', 'nothing-sent');
 }
 
+interface Span {
+  start: number;
+  end: number;
+}
+const copies = (addresses: readonly number[], size: number): Span[] =>
+  addresses.map((start) => ({ start, end: start + size }));
+
+/** The only parts that may differ from before the load, byte for byte. Everything else has to be as it was. */
+const MAY_CHANGE: readonly { what: string; why: string; spans: readonly Span[] }[] = [
+  {
+    what: 'header',
+    why: 'The radio writes it at BEGIN and COMMIT. HELLO says whether it is the load’s.',
+    spans: copies(ADDRESS.HEADER_COPIES, HEADER_SIZE),
+  },
+  {
+    what: 'radio page',
+    why: 'Only the radio writes it: its calibration check and trims.',
+    spans: copies(ADDRESS.RADIO_PAGE_COPIES, RADIO_PAGE_SIZE),
+  },
+  {
+    what: 'journal',
+    why: 'The radio’s own, for finishing a save that was cut off.',
+    spans: [{ start: ADDRESS.JOURNAL_PAGE, end: ADDRESS.JOURNAL_RECORD + JOURNAL_RECORD_SIZE }],
+  },
+  {
+    what: 'settings',
+    why: 'The radio picks the copy and numbers it. What the good copy says is compared with what was sent.',
+    spans: copies(ADDRESS.SETTINGS_COPIES, SETTINGS_SIZE),
+  },
+  {
+    what: 'tables',
+    why: 'They are the load. Compared with what was sent.',
+    spans: TABLE_SPANS,
+  },
+  {
+    what: 'working state',
+    why: 'The radio writes down how it was left while it is on.',
+    spans: [WORKING_STATE],
+  },
+];
+const mayChange = Uint8Array.from({ length: IMAGE_SIZE }, (_, at) =>
+  MAY_CHANGE.some(({ spans }) => spans.some((s) => at >= s.start && at < s.end)) ? 1 : 0,
+);
+
 /** What isn't as it was sent, or was changed and should not have been. */
 function differences(load: RadioLoad, before: Uint8Array, stored: Uint8Array): string[] {
   const after = withJournalApplied(stored);
@@ -388,17 +439,16 @@ function differences(load: RadioLoad, before: Uint8Array, stored: Uint8Array): s
   if (TABLE_SPANS.some((s) => !sameBytes(part(after, s), part(load.image, s)))) {
     found.push('the channel, zone, FM or DTMF tables');
   }
-  const { start, end } = SETTINGS_BODY;
   const settings = decodeSettings(after)?.raw;
-  if (!settings || !sameBytes(settings.subarray(start, end), load.settings.subarray(start, end))) {
+  if (!settings || !sameBytes(part(settings, SETTINGS_BODY), part(load.settings, SETTINGS_BODY))) {
     found.push('the settings');
   }
-  const untouched = { start: ADDRESS.CHANNELS_END, end: IMAGE_SIZE };
-  if (!sameBytes(part(after, untouched), part(before, untouched))) {
-    found.push('data that a load never touches');
+  const changedAt = stored.findIndex((v, at) => !mayChange[at] && v !== before[at]);
+  if (changedAt >= 0) {
+    const address = changedAt.toString(16).toUpperCase().padStart(4, '0');
+    found.push(`data that a load never touches, from ${address} on`);
   }
   return found;
 }
 
-const part = (image: Uint8Array, { start, end }: { start: number; end: number }) =>
-  image.subarray(start, end);
+const part = (image: Uint8Array, { start, end }: Span) => image.subarray(start, end);

@@ -10,6 +10,7 @@ import {
   buildBlankImage,
   buildForeignImage,
   buildMm9pdyImage,
+  makeHeader,
 } from './__fixtures__/syntheticImage.ts';
 import { decodeHeader, decodeSettings } from './blocks.ts';
 import { COMMAND } from './commands.ts';
@@ -510,7 +511,20 @@ describe('the read-back', () => {
       (pipe: FakeMm9pdyRadio) => ADDRESS.SETTINGS_COPIES.forEach((a) => flip(a + 9)(pipe)),
       /the settings/,
     ],
-    ['what a load never touches', flip(0x3f00), /never touches/],
+    ['the spare part after the journal', flip(0x0150), /never touches, from 0150 on/],
+    ['the spare part after the working state', flip(0x0a00), /never touches, from 0A00 on/],
+    ['the stock settings', flip(0x0e00), /never touches, from 0E00 on/],
+    ['the gap after the channels', flip(0x3000), /never touches, from 3000 on/],
+    ['the area no load may send', flip(0x3f00), /never touches, from 3F00 on/],
+    [
+      'when the load was written',
+      (pipe: FakeMm9pdyRadio) => {
+        const { header } = decodeHeader(pipe.image) as { header: { writtenAt: number } };
+        const other = { title: 'Codeplug Studio', writtenAt: header.writtenAt - 60, sequence: 900 };
+        pipe.image.set(makeHeader(other), ADDRESS.HEADER_COPIES[0]);
+      },
+      /doesn’t report the load/,
+    ],
     [
       'the header',
       (pipe: FakeMm9pdyRadio) => ADDRESS.HEADER_COPIES.forEach((a) => flip(a + 3)(pipe)),
@@ -521,6 +535,23 @@ describe('the read-back', () => {
     expect(err).toMatchObject({ sent: 'write-complete', retry: 'reconnect' });
     expect(err.message).toMatch(message);
     expect(err.message).toMatch(/write again/);
+  });
+
+  it('doesn’t mind what the radio writes by itself', async () => {
+    const { pipe, radio, prepare } = await connect(buildMm9pdyImage());
+    const { image } = await prepare();
+    await settle(
+      radio.upload(image, {
+        onProgress: (p) => {
+          if (p.stage !== 'Finishing the load' || p.cur !== 1) return;
+          for (const address of [ADDRESS.RADIO_PAGE_COPIES[1], ADDRESS.WORKING_STATE + 1023]) {
+            flip(address)(pipe);
+          }
+          pipe.image.fill(0, ADDRESS.JOURNAL_PAGE, 0x150);
+        },
+      }),
+    );
+    expect(pipe.commits).toBe(1);
   });
 
   it('is no success when the radio doesn’t call the load good', async () => {
