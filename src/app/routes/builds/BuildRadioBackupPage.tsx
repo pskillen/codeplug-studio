@@ -64,6 +64,16 @@ import { backupRt95Safety, type Rt95SafetyBackupResult } from '../../services/rt
 import type { Rt95SafetyRegion } from '@integrations/radio-io/radios/rt95/safetyBackup/reader.ts';
 import AtD890VitalBackupPanel from './AtD890VitalBackupPanel.tsx';
 import Rt95SafetyBackupPanel from './Rt95SafetyBackupPanel.tsx';
+import {
+  calibrationCheck,
+  type CalibrationCheck,
+} from '@integrations/radio-io/radios/kt-wp12-mm9pdy/calibrationCheck.ts';
+import { KT_WP12_MM9PDY_MODEL_ID } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/layout.ts';
+import { KtWp12Mm9pdyProtocol } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
+import CalibrationCheckNote from '../../components/builds/KtWp12Mm9pdyRestore/CalibrationCheckNote.tsx';
+import KtWp12Mm9pdyRestoreDialog from '../../components/builds/KtWp12Mm9pdyRestore/KtWp12Mm9pdyRestoreDialog.tsx';
+import KtWp12Mm9pdyRestorePanel from '../../components/builds/KtWp12Mm9pdyRestore/KtWp12Mm9pdyRestorePanel.tsx';
+import { useKtWp12Mm9pdyRestore } from '../../components/builds/KtWp12Mm9pdyRestore/useKtWp12Mm9pdyRestore.ts';
 import Dm32CalibrationBackupPanel from './Dm32CalibrationBackupPanel.tsx';
 import {
   addBackupThisSession,
@@ -158,11 +168,18 @@ export default function BuildRadioBackupPage() {
     descriptor,
     profileId,
   });
+  /** What a KT-WP12 MM9PDY last said about its calibration check on this page visit. */
+  const [check, setCheck] = useState<CalibrationCheck | null>(null);
+  const ktWp12Mm9pdy = useKtWp12Mm9pdyRestore({
+    egress: restoreEgress,
+    descriptor,
+    onCheck: setCheck,
+  });
   const restoreShell = resolveWriteShellOptions(restoreEgress, descriptor);
   const restoreDialogOpen = restoreFlow.view.open;
 
   const { modalOpen: leaveAttempted, stay } = useUnsavedNavigationGuard(
-    busy || restoreFlow.view.busy,
+    busy || restoreFlow.view.busy || ktWp12Mm9pdy.view.busy,
   );
 
   useEffect(() => {
@@ -209,6 +226,8 @@ export default function BuildRadioBackupPage() {
   const dm32Model = (descriptor?.modelIds ?? []).some((id) => /dm-?32/i.test(id));
   const d890Model = (descriptor?.modelIds ?? []).includes('AT-D890UV');
   const rt95Model = (descriptor?.modelIds ?? []).includes('RT95-P');
+  const ktWp12Mm9pdyModel = (descriptor?.modelIds ?? []).includes(KT_WP12_MM9PDY_MODEL_ID);
+  const ktWp12Mm9pdyHidden = isRestoreHiddenForProfile(descriptor, radioEgress.profileId);
   const warnFactoryReset = dm32Model;
 
   function readErrorContext() {
@@ -343,6 +362,10 @@ export default function BuildRadioBackupPage() {
         profileId,
         labels,
       });
+      const { radio } = session;
+      if (radio instanceof KtWp12Mm9pdyProtocol && radio.identity) {
+        setCheck(calibrationCheck(radio.identity));
+      }
       await releaseSession();
       addBackupThisSession(build.id, {
         serial: result.manifest.serial ?? '',
@@ -541,6 +564,15 @@ export default function BuildRadioBackupPage() {
           />
         ) : null}
 
+        {check ? <CalibrationCheckNote check={check} /> : null}
+        {ktWp12Mm9pdyModel && !ktWp12Mm9pdyHidden ? (
+          <KtWp12Mm9pdyRestorePanel
+            busy={busy || ktWp12Mm9pdy.view.open}
+            serialOk={serialOk}
+            onStart={ktWp12Mm9pdy.actions.start}
+          />
+        ) : null}
+
         <RadioLinkChoice choice={linkChoice} disabled={busy}>
           {linkChoice.spec?.readNote ? (
             <Text size="sm" c="dimmed" data-testid="radio-link-read-note">
@@ -636,11 +668,13 @@ export default function BuildRadioBackupPage() {
                 Restore to radio
               </Button>
               <Text size="sm" mt="sm" c="dimmed">
-                {restoreProdHidden
+                {restoreProdHidden || (ktWp12Mm9pdyModel && ktWp12Mm9pdyHidden)
                   ? RADIO_RESTORE_PROD_DISABLED_MESSAGE
                   : restoreAvailable
                     ? 'Restore writes selected restorable regions from this zip. Inspect-only regions are never sent.'
-                    : 'Restore not available for this radio yet. Backup and inspect are available.'}
+                    : ktWp12Mm9pdyModel
+                      ? 'This radio has its own restore: choose the file under Use a saved backup, above.'
+                      : 'Restore not available for this radio yet. Backup and inspect are available.'}
               </Text>
             </FormSection>
             <FormSection title="Archive">
@@ -824,6 +858,7 @@ export default function BuildRadioBackupPage() {
             },
           }}
         />
+        <KtWp12Mm9pdyRestoreDialog view={ktWp12Mm9pdy.view} actions={ktWp12Mm9pdy.actions} />
         <RadioIoProgressModal
           opened={busy}
           operation={operation}

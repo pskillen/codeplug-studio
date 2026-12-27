@@ -13,6 +13,8 @@ export interface ErrorPanelProps {
   testId?: string;
   /** Overrides the default sent-state title (e.g. file export failures). */
   title?: string;
+  /** Overrides the chip under the title, for a job that isn't a write. */
+  sentLabel?: string;
 }
 
 function titleForSent(sent: WriteErrorOutcome['sent']): string {
@@ -29,6 +31,7 @@ export default function ErrorPanel({
   wayOut,
   testId = 'error-panel',
   title,
+  sentLabel,
 }: ErrorPanelProps) {
   const [copied, setCopied] = useState(false);
   if (outcome.kind === 'cancelled') return null;
@@ -46,7 +49,7 @@ export default function ErrorPanel({
       <Text fw={600} mb={4}>
         {title ?? titleForSent(outcome.sent)}
       </Text>
-      <span className={classes.chip}>{sentStateLabel(outcome.sent)}</span>
+      <span className={classes.chip}>{sentLabel ?? sentStateLabel(outcome.sent)}</span>
       <Text size="sm">{outcome.message}</Text>
       {retryLabel && onRetry ? (
         <div style={{ marginTop: 8 }}>

@@ -25,7 +25,10 @@ registerReviewSectionProvider({
     gate instanceof KtWp12Mm9pdyLoadGate && gate.settingsPlan ? (
       <KtWp12Mm9pdySettingsSection key="settings" plan={gate.settingsPlan} />
     ) : null,
-    <KtWp12Mm9pdyLoadSection key="load" />,
+    <KtWp12Mm9pdyLoadSection
+      key="load"
+      check={gate instanceof KtWp12Mm9pdyLoadGate ? gate.check : null}
+    />,
   ],
   // Always: a load replaces the whole codeplug, and the user has to know what state it leaves the radio in.
   pauseReasons: () => ['whole-load'],

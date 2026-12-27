@@ -158,3 +158,13 @@ describe('DoneBody keps summary', () => {
     expect(screen.getByText('Skipped sat-y / tx-z: unsupported mode')).toBeTruthy();
   });
 });
+
+describe('DoneBody radio note', () => {
+  it('shows what the radio’s Review gate says after the write, and nothing without it', () => {
+    const { unmount } = renderDone(makeSummary({ radioNote: 'The check is good.' }));
+    expect(screen.getByTestId('write-stepper-radio-note')).toHaveTextContent('The check is good.');
+    unmount();
+    renderDone(makeSummary());
+    expect(screen.queryByTestId('write-stepper-radio-note')).toBeNull();
+  });
+});

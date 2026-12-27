@@ -1,11 +1,14 @@
 /** The KT-WP12 MM9PDY's part of Review: what is in the radio now, the backup, and what a load means for it. */
-import { useSyncExternalStore } from 'react';
-import { Alert, Checkbox, Stack, Text } from '@mantine/core';
+import { Alert, Stack, Text } from '@mantine/core';
+import type {
+  CalibrationCheck,
+  CalibrationCheckState,
+} from '@integrations/radio-io/radios/kt-wp12-mm9pdy/calibrationCheck.ts';
 import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/commands.ts';
 import type { SettingsPlan } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts';
 import { rangesText } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import { UNFINISHED_LOAD } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
-import { Button } from '../../../v2/index.ts';
+import SafetyBackupSteps from '../../KtWp12Mm9pdyRestore/SafetyBackupSteps.tsx';
 import { Section } from '../reviewSectionParts.tsx';
 import type { KtWp12Mm9pdyLoadGate } from './ktWp12Mm9pdyLoadGate.ts';
 
@@ -22,57 +25,21 @@ const HOLDS: Partial<Record<MemoryState, string>> = {
 };
 
 export function KtWp12Mm9pdyMemorySection({ gate }: { gate: KtWp12Mm9pdyLoadGate }) {
-  const state = useSyncExternalStore(gate.subscribe, gate.getState, gate.getState);
   return (
     <Section title="Radio memory">
       <Stack gap="xs">
         <Text size="sm">{HOLDS[gate.memory]}</Text>
         {gate.needsBackup ? (
           <Alert color="red" title="This write replaces what is there">
-            Studio can’t put the old data back yet. Save a backup first and keep it somewhere safe:
-            it may be the only copy.
+            Save a backup first and keep it somewhere safe: it may be the only copy. It is also what
+            Studio needs to put the old data back, or to allow transmitting.
           </Alert>
         ) : null}
-        <div>
-          <Button size="sm" variant="secondary" onClick={() => void gate.saveBackup()}>
-            {state.fileName ? 'Save file again' : 'Save backup now'}
-          </Button>
-        </div>
-        {state.saving ? (
-          <Text size="sm" role="status">
-            Saving the backup. It doesn’t count until that is done.
-          </Text>
-        ) : null}
-        {state.saveError ? (
-          <Text size="sm" c="red" role="alert">
-            Studio couldn’t save the backup: {state.saveError}
-          </Text>
-        ) : null}
-        {!gate.needsBackup ? (
-          <Text size="xs" c="dimmed">
-            {state.fileName
-              ? `Saved as ${state.fileName}.`
-              : 'Optional. All 16 KB, as read from this radio just now.'}
-          </Text>
-        ) : (
-          <>
-            <Checkbox
-              label={
-                state.fileName
-                  ? `I’ve saved ${state.fileName}`
-                  : 'I’ve saved the backup (save it first)'
-              }
-              disabled={!state.fileName}
-              checked={state.saved}
-              onChange={(e) => gate.setSaved(e.currentTarget.checked)}
-            />
-            <Checkbox
-              label="Replace what is in this radio. I know Studio can’t put it back yet."
-              checked={state.replace}
-              onChange={(e) => gate.setReplace(e.currentTarget.checked)}
-            />
-          </>
-        )}
+        <SafetyBackupSteps
+          gate={gate}
+          required={gate.needsBackup}
+          replaceLabel="Replace what is in this radio."
+        />
       </Stack>
     </Section>
   );
@@ -133,17 +100,28 @@ export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
   );
 }
 
-export function KtWp12Mm9pdyLoadSection() {
+const AFTER_LOAD: Record<CalibrationCheckState, string> = {
+  good: 'A write doesn’t change that.',
+  none: 'A write doesn’t change that, so the radio won’t transmit after it either. When the write is done, use Allow transmitting on the Backup / Restore page, with a backup you saved from this radio.',
+  differs:
+    'A write doesn’t change that, so the radio won’t transmit after it either: its calibration isn’t the one that was checked.',
+  blank: 'A write doesn’t change that, so the radio won’t transmit after it either.',
+  'no-codeplug':
+    'The radio says how the check stands when the write is done. Until it is good, the radio won’t transmit.',
+};
+
+export function KtWp12Mm9pdyLoadSection({ check }: { check: CalibrationCheck | null }) {
   return (
     <Section title="Before you write">
       <Stack gap="xs">
         <Text size="sm">
           Nobody has tried this on a real radio yet. Studio has only written to a simulated one.
         </Text>
-        <Text size="sm">
-          The radio won’t transmit after this write. It has to check its calibration first, and this
-          firmware doesn’t have that check yet.
-        </Text>
+        {check ? (
+          <Text size="sm">
+            Calibration check: {check.label}. {AFTER_LOAD[check.state]}
+          </Text>
+        ) : null}
         <Text size="sm">
           Leave the cable in until Studio says it is done. If the write stops part-way, or you
           cancel it, the radio is left with an unfinished load. {UNFINISHED_LOAD}

@@ -131,7 +131,7 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     expect(screen.getByText(says)).toBeInTheDocument();
     expect(screen.getByText('MM9PDY 0.1.0')).toBeInTheDocument();
     expect(screen.getByText(/tried this on a real radio/)).toBeInTheDocument();
-    expect(screen.getByText(/won’t transmit after this write/)).toBeInTheDocument();
+    expect(screen.getByText(/^Calibration check: /)).toBeInTheDocument();
     expect(screen.getByText(/receives with its defaults and refuses/)).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(gate.canWrite()).toBe(true);
@@ -140,6 +140,26 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     expect(screen.getByText(`Saved as ${downloads[0]!.name}.`)).toBeInTheDocument();
     expect(await finish()).toBeNull();
     expect(begins(pipe)).toEqual([0]);
+  });
+
+  it.each([
+    ['good', 'good', /Good: transmitting is allowed\. A write doesn’t change that\.$/],
+    ['none', 'none', /won’t transmit after it either.*use Allow transmitting/],
+    ['differs', 'differs', /won’t transmit after it either: its calibration isn’t the one/],
+  ] as const)('says how a check that is %s stands, before and after', async (_, check, says) => {
+    const { gate, finish } = await atReview(buildMm9pdyImage({ check }));
+    expect(screen.getByText(says)).toBeInTheDocument();
+    expect(await finish()).toBeNull();
+    expect(gate.doneNote()).toContain(gate.check.label);
+  });
+
+  it('doesn’t know the check over another memory, and says it when the load is in', async () => {
+    const { gate, finish } = await atReview(buildForeignImage());
+    expect(gate.check.state).toBe('no-codeplug');
+    await click(saveButton());
+    for (const box of screen.getAllByRole('checkbox')) await click(box);
+    expect(await finish()).toBeNull();
+    expect(gate.doneNote()).toMatch(/^Calibration check: (Not done|Differs)/);
   });
 
   it.each([
@@ -155,7 +175,7 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     const changes = vi.fn();
     gate.subscribe(changes);
     expect(screen.getByText(says)).toBeInTheDocument();
-    expect(screen.getByText(/can’t put the old data back yet\. Save/)).toBeInTheDocument();
+    expect(screen.getByText(/what Studio needs to put the old data back/)).toBeInTheDocument();
     const [saved, replace] = screen.getAllByRole('checkbox') as [HTMLElement, HTMLElement];
     expect(saved).toBeDisabled();
     await click(replace);

@@ -122,6 +122,8 @@ export interface WriteSummary {
   identity: RadioIdentityView | null;
   /** Per-stage write timings as one line of text to paste into a report; null when the radio has none. */
   writeTimings: string | null;
+  /** What the radio's Review gate says about it after the write. */
+  radioNote?: string | null;
 }
 
 export interface WriteReviewView {

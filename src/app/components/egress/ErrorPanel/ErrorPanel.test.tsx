@@ -27,6 +27,20 @@ describe('ErrorPanel', () => {
     expect(screen.getByText('May hold part of the write')).toBeInTheDocument();
   });
 
+  it('takes a title and chip of its own for a job that isn’t a write', () => {
+    renderPanel(
+      <ErrorPanel
+        outcome={errorOutcome}
+        retryLabel={null}
+        title="The restore isn’t finished"
+        sentLabel="May hold part of the backup"
+      />,
+    );
+    expect(screen.getByText('The restore isn’t finished')).toBeInTheDocument();
+    expect(screen.getByText('May hold part of the backup')).toBeInTheDocument();
+    expect(screen.queryByText('May hold part of the write')).toBeNull();
+  });
+
   it('shows no retry button when retryLabel is null', () => {
     renderPanel(
       <ErrorPanel

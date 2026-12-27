@@ -74,8 +74,6 @@ export const KT_WP12_MM9PDY_DESCRIPTOR: RadioDescriptor = {
   },
   // A session that lapses is opened again, and the load reads everything once more before it sends anything.
   programHoldSafeMs: Infinity,
-  successNote:
-    'The radio won’t transmit until its calibration check exists: this firmware doesn’t have one yet.',
   hydration: {
     extractHydration: (image, meta) =>
       createRadioCloneHydrationBag({

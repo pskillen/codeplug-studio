@@ -723,6 +723,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       checkResult: checkResultRef.current,
       identity: identityRef.current,
       writeTimings: facts.writeTimings,
+      radioNote: reviewGateRef.current?.doneNote?.() ?? null,
     });
     setBusyNotify(false);
     setStep('done');

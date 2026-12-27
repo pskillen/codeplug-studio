@@ -93,6 +93,8 @@ export interface RadioReviewGate {
   subscribe(listener: () => void): () => void;
   /** What this radio said about itself, for the "This radio" block. */
   readonly identity?: { firmware?: string };
+  /** What Done says about this radio, by what it said after the write. */
+  doneNote?(): string | null;
 }
 
 export interface RadioWriteExtras {

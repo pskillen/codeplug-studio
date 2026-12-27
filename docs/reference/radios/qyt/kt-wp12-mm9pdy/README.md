@@ -7,15 +7,15 @@ between the two.
 > **Nothing here has been tested on a radio.** Every test runs against a fake radio and a synthetic memory image. The
 > type is hidden on the production site unless [developer mode](../../../../features/developer-mode/README.md) is on.
 
-| Job                       | State                                                                   |
-| ------------------------- | ----------------------------------------------------------------------- |
-| Read into library         | Built: channels and zones                                               |
-| Backup                    | Built: all 16 KB, read twice and compared, whatever the memory holds    |
-| Write                     | Built: the whole codeplug, read back and compared. Hidden on production |
-| Restore                   | Not offered: the firmware refuses it for now                            |
-| Calibration check         | Not offered: the firmware refuses it for now                            |
-| Updating the firmware     | Not offered                                                             |
-| CHIRP CSV, other CPS file | None. The cable is the only way in and out                              |
+| Job                       | State                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| Read into library         | Built: channels and zones                                                               |
+| Backup                    | Built: all 16 KB, read twice and compared, whatever the memory holds                    |
+| Write                     | Built: the whole codeplug, read back and compared. Hidden on production                 |
+| Restore                   | Built: a full backup of this very radio. Hidden on production                           |
+| Allow transmitting        | Built: the calibration check, against a backup of this very radio. Hidden on production |
+| Updating the firmware     | Not offered                                                                             |
+| CHIRP CSV, other CPS file | None. The cable is the only way in and out                                              |
 
 ## Pages
 
@@ -76,8 +76,8 @@ twice first, and what it finds decides the way in.
 | Switched off, or not answering       | Refused                                                                                 |
 | Still being read by the radio        | Studio waits up to 10 s, then refuses                                                   |
 
-**Studio can't put the old data back yet**, because this firmware refuses a restore. Review says so before the user
-agrees to replace it.
+That backup is also what [puts the old data back](#restoring-a-backup) and what
+[transmitting](#allowing-the-radio-to-transmit) needs.
 
 | Part                                 | Over a memory of ours, finished or not                                                 | Over anything else                         |
 | ------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -99,8 +99,51 @@ agrees to replace it.
   write again to finish it. No backup has to be saved for that.
 - **After Cancel**, or a cable that comes out, the message says how far it had got: nothing was sent, the radio had not
   begun, the load isn't finished, Studio can't tell whether it finished, or it finished and wasn't read back.
-- **The radio won't transmit after a write**, finished or not, until its calibration has been checked, and this firmware
-  doesn't have that check yet.
+- **A write doesn't change whether the radio may transmit.** A radio whose calibration check was never done still
+  receives only. Review and Done both say how the check stands.
+
+## Restoring a backup
+
+On the build's Backup / Restore page, under **Use a saved backup**, apart from the Restore of the other radios. It has
+never been tried on a real radio, and the page says so.
+
+**Which backups count.** A Studio backup zip with all 16 KB in it, read over the cable, that passes its own checksum and
+length checks. It may come from this radio type or from the [stock type](../kt-wp12/README.md). The stock type reads the
+memory once, so a byte it misread below 3100 can't be noticed. A partly read file or a debug capture doesn't count.
+
+**Only the radio it came from.** Studio compares everything from 3100 up, where the calibration and identity are, with the
+connected radio, in the same session, and the function that sends the frame checks that it did. Another radio's backup, or a radio
+where that area is blank or can't be read, is refused, and there is no way round it.
+
+1. Studio reads the radio twice and compares it with the file.
+2. Review says what is replaced. Restore can be pressed once a fresh backup of what the radio holds now has been saved,
+   and the user has said that it is saved and that the memory may be replaced. This goes for a second go too.
+3. The radio asks "Restore a backup?". A no, or no answer in time, changes nothing.
+4. Studio sends 0000 to 30FF, reads the radio back, and reports success only if it matches.
+
+Calibration, identity and factory data are never written. A restore that is cut off leaves part of each memory in the
+radio; Studio says so, and restoring the same backup again starts from the top and puts it right.
+
+A backup from the stock firmware goes back exactly as it was, but the MM9PDY firmware can't use it: the radio receives with
+its defaults and doesn't transmit until a codeplug is written, or the stock firmware is back on it.
+
+## Allowing the radio to transmit
+
+The radio transmits only while its calibration is the one it was approved with. After the first write, choose this radio's
+saved backup and press **Allow transmitting** on the same page. Studio sends a checksum taken from the file, never the radio's
+own. If the radio's calibration matches it, the radio asks "Allow transmit?", and afterwards Studio reports what the
+radio says.
+
+| Check     | Means                                                                             |
+| --------- | --------------------------------------------------------------------------------- |
+| Not done  | Nobody has approved the calibration. The radio only receives                      |
+| Good      | Transmitting is allowed                                                           |
+| Differs   | The calibration has changed since it was approved. The radio only receives        |
+| Blank     | There is no calibration to approve. The radio only receives                       |
+| Not known | The radio holds no complete MM9PDY codeplug, so it receives only and does not say |
+
+Studio shows it after a backup, a read, a write, a restore and the check itself. If the calibration has changed since the
+backup was made, Studio won't allow transmitting on it: a new backup would only record the changed calibration.
 
 ## The wrong radio type
 
@@ -119,8 +162,6 @@ What the wrong frames may do to the radio is in
 
 ## Known gaps
 
-- No way to put a backup back: the firmware refuses it for now.
-- No calibration check, so the radio doesn't transmit.
 - A build's settings last until the page is reloaded. They aren't saved in the project.
 - Busy lock by tone isn't something Studio has: a build can only lock on a busy channel. Review names the radio's
   channels that have it now and lose it.
@@ -129,7 +170,9 @@ What the wrong frames may do to the radio is in
 ## Source files
 
 `src/integrations/radio-io/radios/kt-wp12-mm9pdy/`: `frame.ts`, `commands.ts`, `link.ts` (the session), `writeFence.ts`,
-`safetyBackup.ts` (the proof a replacing load needs), `layout.ts`, `records.ts`, `blocks.ts`, `image.ts` (the memory
+`safetyBackup.ts` (the proof a replacing load or a restore needs), `savedBackup.ts` (which files count),
+`restoreInterlock.ts` (only its own radio), `restore.ts`, `calibrationCheck.ts` (the check in words), `layout.ts`, `records.ts`, `blocks.ts`, `image.ts` (the memory
 format), `settingsPlan.ts` and `loadImage.ts` (what a load sends), `protocol.ts`, `readIntoLibrary.ts` and `readSettings.ts` (the adapter). Review's part is in
-`src/app/components/builds/RadioWriteStepper/ktWp12Mm9pdy/`. The fake radio and the synthetic image are in the adapter's
+`src/app/components/builds/RadioWriteStepper/ktWp12Mm9pdy/`, Restore and Allow transmitting in
+`src/app/components/builds/KtWp12Mm9pdyRestore/`. The fake radio and the synthetic image are in the adapter's
 `__fixtures__/`; calibration in them is made up.
