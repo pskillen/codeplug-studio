@@ -103,6 +103,7 @@ describe('a transmit range', () => {
     [174, 400, /one band/],
     [144.00001, 146, /144\.00001 isn’t on the radio’s 62\.5 Hz step. The nearest is 144\./],
     [144, 145.99999, /62\.5 Hz step/],
+    [144.0000125, 146, /62\.5 Hz step/],
   ])('may not go from %d to %d', (low, high, why) => {
     expect(transmitRangeProblem(range(low, high))).toMatch(why);
   });

@@ -253,6 +253,13 @@ describe('buildLoad', () => {
       expect(settingsPlan.changes.every((c) => c.from === null)).toBe(true);
     });
 
+    it('are refused rather than rounded when a range isn’t on the step', () => {
+      const transmitRanges = [{ lowHz: 144_000_010, highHz: 146e6 }];
+      expect(() => load({ settings: { ...BUILD_SETTINGS, transmitRanges } })).toThrow(
+        /transmit range isn’t on the radio’s step/,
+      );
+    });
+
     it('decide which channels only receive', () => {
       const channels = [dto(1, { txHz: 144_500_000 }), dto(2, { txHz: 147_500_000 })];
       const only = (settings?: RadioSettings) =>

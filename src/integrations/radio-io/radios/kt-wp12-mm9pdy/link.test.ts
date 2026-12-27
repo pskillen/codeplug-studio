@@ -323,6 +323,14 @@ describe('load commands', () => {
     expect(radio.frames.filter((f) => f.type === COMMAND.COMMIT)).toHaveLength(2);
   });
 
+  it('forgets an unanswered COMMIT when another load begins', async () => {
+    const { link } = open();
+    await settle(load(link, buildMm9pdyImage(), false));
+    expect([link.commitSent, link.commitUncertain]).toEqual([true, true]);
+    await settle(link.hello().then(() => link.begin(null)));
+    expect([link.commitSent, link.commitUncertain]).toEqual([false, false]);
+  });
+
   it('does not replace a foreign memory unless told to', async () => {
     const { radio, link } = open(buildForeignImage());
     const before = radio.image.slice();
