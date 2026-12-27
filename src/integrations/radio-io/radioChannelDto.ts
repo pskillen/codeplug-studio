@@ -72,6 +72,8 @@ export interface RadioChannelDto {
   skipZoneScan?: boolean;
   /** Receive-only / forbid TX. D890 writes both PTT prohibit and its separate RX-only flag. */
   rxOnly?: boolean;
+  /** Don't transmit while the channel is busy. Set and read by the KT-WP12 MM9PDY target only. */
+  busyLock?: boolean;
   /** DM-32UV: 0-based operator radio-ID bank index; omit or 0xFF on wire when unset. */
   dmrRadioIdIndex?: number;
   /**

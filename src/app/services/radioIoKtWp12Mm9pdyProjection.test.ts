@@ -3,6 +3,12 @@ import { withExportEligibleDefaults } from '@core/domain/channelTestHelpers.ts';
 import { newChannel, newRadioBuildForProfile, newZone } from '@core/domain/factories.ts';
 import { upsertOverride } from '@core/domain/formatBuildOverrides.ts';
 import { seedZoneGroupingFromLibrary } from '@core/domain/zoneGroupingLayout.ts';
+import { RADIO_IO_PROFILES } from '@core/import-export/formats/radio-io/profiles.ts';
+import {
+  DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS,
+  type ChannelBehaviourDefaults,
+} from '@core/models/channelBehaviourDefaults.ts';
+import type { BuildExportSettings } from '@core/models/radioBuild.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import type { Channel, Zone } from '@core/models/library.ts';
 import {
@@ -29,7 +35,18 @@ const zone = (id: string, name: string, ids: string[]): Zone => ({
   members: ids.map((channelId) => ({ kind: 'channel' as const, channelId })),
 });
 
-function project(channels: Channel[], zones: Zone[] = [], pins: Record<string, number> = {}) {
+interface ProjectOptions {
+  profileId?: string;
+  libraryDefaults?: Partial<ChannelBehaviourDefaults>;
+  settings?: BuildExportSettings;
+}
+
+function project(
+  channels: Channel[],
+  zones: Zone[] = [],
+  pins: Record<string, number> = {},
+  { profileId = PROFILE, libraryDefaults, settings }: ProjectOptions = {},
+) {
   const library: LibrarySlice = {
     channels,
     zones,
@@ -39,11 +56,18 @@ function project(channels: Channel[], zones: Zone[] = [], pins: Record<string, n
     analogContacts: [],
     rxGroupLists: [],
     aprsConfiguration: null,
+    ...(libraryDefaults
+      ? { channelDefaults: { ...DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS, ...libraryDefaults } }
+      : {}),
   };
-  const { build, egress } = newRadioBuildForProfile('p1', PROFILE);
+  const { build, egress } = newRadioBuildForProfile('p1', profileId);
   build.layout = { sections: [seedZoneGroupingFromLibrary(library)] };
   // The build normally leaves these out before the projection; it may be told not to.
-  build.exportSettings = { ...build.exportSettings, hideChannelsOutsideFrequencyRange: false };
+  build.exportSettings = {
+    ...build.exportSettings,
+    hideChannelsOutsideFrequencyRange: false,
+    ...settings,
+  };
   for (const [id, orderOrSlot] of Object.entries(pins)) {
     build.channelOverrides = upsertOverride(build.channelOverrides, id, { orderOrSlot });
   }
@@ -127,5 +151,65 @@ describe('KT-WP12 MM9PDY projection', () => {
     expect(organisation.zones![0]!.wireName.length).toBeLessThanOrEqual(12);
     expect(texts.some((t) => t.includes('Caf'))).toBe(true);
     expect(texts.some((t) => t.includes('A very long zone name'))).toBe(true);
+  });
+
+  describe('forbid transmit and busy lock', () => {
+    const both = (over: Partial<Channel>, opts: ProjectOptions) => {
+      const [only] = project([ch('a', 145.5, over)], [], {}, opts).channels;
+      return [only!.rxOnly ?? false, only!.busyLock ?? false];
+    };
+    const forbidAndLock = { forbidTransmit: true, txPermit: 'busyLock' } as const;
+
+    it('come from the library when neither the channel nor the build says', () => {
+      expect(both({}, {})).toEqual([false, false]);
+      expect(both({}, { libraryDefaults: forbidAndLock })).toEqual([true, true]);
+    });
+
+    it('come from the channel over the library', () => {
+      expect(both({ forbidTransmit: 'forbid', txPermit: 'busyLock' }, {})).toEqual([true, true]);
+      expect(
+        both(
+          { forbidTransmit: 'allow', txPermit: 'permitAlways' },
+          { libraryDefaults: forbidAndLock },
+        ),
+      ).toEqual([false, false]);
+    });
+
+    it('come from the build over both', () => {
+      expect(
+        both({}, { settings: { defaultForbidTransmit: 'forbid', defaultTxPermit: 'busyLock' } }),
+      ).toEqual([true, true]);
+      expect(
+        both(
+          { forbidTransmit: 'allow', txPermit: 'busyLock' },
+          {
+            libraryDefaults: forbidAndLock,
+            settings: { defaultTxPermit: 'permitAlways' },
+          },
+        )[1],
+      ).toBe(false);
+    });
+
+    // Their writes ignore the library's defaults today. Changing that is a decision of its own.
+    it.each(RADIO_IO_PROFILES.map((p) => p.id).filter((id) => id !== PROFILE))(
+      'leave a write to %s as it was',
+      (profileId) => {
+        const channels = [
+          ch('a', 145.5),
+          ch('b', 145.6, { forbidTransmit: 'forbid', txPermit: 'busyLock' }),
+        ];
+        const zones = [zone('z1', 'Local', ['a', 'b'])];
+        const plain = project(channels, zones, {}, { profileId });
+        const withDefaults = project(
+          channels,
+          zones,
+          {},
+          { profileId, libraryDefaults: forbidAndLock },
+        );
+        expect(plain.channels.length).toBeGreaterThan(0);
+        expect(withDefaults).toEqual(plain);
+        expect(withDefaults.channels.some((c) => 'busyLock' in c)).toBe(false);
+      },
+    );
   });
 });

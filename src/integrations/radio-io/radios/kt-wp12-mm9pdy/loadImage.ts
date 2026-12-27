@@ -226,7 +226,7 @@ export function buildLoad(input: {
           transmitAllowed: wantsToTransmit && canStore,
           power: powerFromPercent(ch.powerPercent),
           narrow: ch.bandwidth === 'NFM',
-          busyLock: 'off',
+          busyLock: ch.busyLock ? 'carrier' : 'off',
           scan: ch.scanAdd === true,
           zones: zones.flatMap((z, i) => (z.channelNumbers.includes(ch.slotIndex) ? [i + 1] : [])),
         },
@@ -273,10 +273,11 @@ export function buildLoad(input: {
       LIMITS.CHANNEL_MAX,
       decodeChannel,
     );
-    if ([...channels.records.values()].some((c) => c.busyLock !== 'off')) {
+    const toneLock = [...channels.records].filter(([, ch]) => ch.busyLock === 'tone');
+    if (toneLock.length > 0) {
       pushGeneralInfoWarning(
         findings,
-        'Busy lock isn’t part of a build. Channels in the radio that have it on lose it.',
+        `Busy lock by tone can’t be set in a build, so no channel has it after this write. Channels in the radio that have it now: ${toneLock.map(([n, ch]) => (ch.name ? `${n} "${ch.name}"` : n)).join(', ')}.`,
       );
     }
   }

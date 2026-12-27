@@ -246,12 +246,27 @@ describe('buildLoad', () => {
     expect(problems).toMatch(/Zone "All" loses channels that aren’t written: 4, 5\./);
   });
 
-  it('says that busy lock is lost', () => {
+  it('sends busy lock as a lock on a busy channel, never on tone', () => {
+    const { records } = decoded(
+      load({ channels: [dto(1, { busyLock: true }), dto(2, { busyLock: false }), dto(3)] }).image,
+    ).channels;
+    expect([1, 2, 3].map((n) => records.get(n)?.busyLock)).toEqual(['carrier', 'off', 'off']);
+  });
+
+  it('names the radio’s channels that lose busy lock by tone, and only those', () => {
     const radioImage = buildMm9pdyImage();
-    expect(load({ radioImage }).texts.join()).toMatch(/Busy lock/);
-    const plain = encodeChannel(6, FIXTURE_CHANNEL).bytes;
-    radioImage.set(plain, ADDRESS.CHANNELS + 6 * 32);
-    expect(load({ radioImage }).texts.join()).not.toMatch(/Busy lock/);
+    // Channel 7 has busy lock on a busy channel, which a build can say.
+    expect(load({ radioImage }).texts.join()).not.toMatch(/busy lock/i);
+    for (const [index, name] of [
+      [6, 'Listen only'],
+      [8, 'Other'],
+    ] as const) {
+      const record = encodeChannel(index, { ...FIXTURE_CHANNEL, name, busyLock: 'tone' }).bytes;
+      radioImage.set(record, ADDRESS.CHANNELS + index * 32);
+    }
+    expect(load({ radioImage }).texts).toContainEqual(
+      expect.stringMatching(/Busy lock by tone.*have it now: 7 "Listen only", 9 "Other"\./),
+    );
   });
 
   it('stops when the radio and Studio disagree about the memory', () => {

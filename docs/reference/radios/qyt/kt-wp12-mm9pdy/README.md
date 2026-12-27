@@ -27,16 +27,17 @@ between the two.
 
 ## What Studio models
 
-- **Channels:** frequencies, tones (CTCSS, DCS normal and inverted), power, narrow or wide FM, receive only, the scan
-  flag, name. Slot N is the radio's channel N.
+- **Channels:** frequencies, tones (CTCSS, DCS normal and inverted), power, narrow or wide FM, receive only, busy
+  lock, the scan flag, name. Slot N is the radio's channel N.
 - **Zones:** up to 16. A channel may be in several or in none. The radio stores membership on the channel, so a zone has
   no order of its own: its channels run in channel-number order.
 - **Scanning:** scanning a zone visits that zone's channels which have the scan flag. There is one flag per channel,
   shared by all its zones, so the build has **Zones** and a **Scan list** page but no scan choice per zone (traits
   `ZoneGrouping`, `ZoneAsScanList`, `PerChannelScanFlag`; not `ZoneScanSet`).
 
-Read into library leaves out busy lock, FM presets, DTMF memories, radio settings and transmit ranges, and says so. A
-backup has all of them.
+Read into library leaves out FM presets, DTMF memories, radio settings and transmit ranges, and says so. A backup has
+all of them. Busy lock is read whether the radio locks on a busy channel or on tone. Studio has only the first, so the
+read notes name the channels that had the second.
 
 ## From a build to the radio's channels
 
@@ -49,6 +50,9 @@ backup has all of them.
   written.
 - Names are cut to 16 characters (zones 12) and reduced to the characters the radio has.
 - Each channel gets one scan flag, from its scan choice in the build.
+- **Forbid transmit and busy lock** come from the build, the channel or the library's defaults, in Studio's usual order.
+  Busy lock is written as the radio's lock on a busy channel. The library's defaults count for this radio type; the
+  other radios' cable writes don't use them yet.
 
 ## When the radio's memory isn't a finished MM9PDY codeplug
 
@@ -113,7 +117,8 @@ What the wrong frames may do to the radio is in
 - No way to put a backup back: the firmware refuses it for now.
 - No calibration check, so the radio doesn't transmit.
 - Transmit ranges and settings can't be edited in Studio. A radio with none of its own gets the defaults.
-- Busy lock isn't part of a build, so channels that have it on in the radio lose it. Review says so.
+- Busy lock by tone isn't something Studio has: a build can only lock on a busy channel. Review names the radio's
+  channels that have it now and lose it.
 - Nothing has been tried on a radio: speeds and waiting times are estimates.
 
 ## Source files

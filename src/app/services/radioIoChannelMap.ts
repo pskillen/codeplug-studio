@@ -19,7 +19,11 @@ import {
   type ExportMemorySlot,
 } from '@core/domain/exportOrderOrSlot.ts';
 import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
-import { effectiveForbidTransmit } from '@core/import-export/channelBehaviourDefaults/index.ts';
+import {
+  buildChannelBehaviourContext,
+  effectiveForbidTransmit,
+  resolveEffectiveTxPermit,
+} from '@core/import-export/channelBehaviourDefaults/index.ts';
 import { getProfileExportLimits } from '@core/import-export/profileExportLimits.ts';
 import type { FormatId } from '@core/import-export/types.ts';
 import type {
@@ -45,13 +49,18 @@ export interface RadioWireEgressIds {
   profileId: string;
 }
 
-/** Options for the AT-D890UV MM9PDY channel projection. */
+/** What only some targets' channel projections do. */
 export interface RadioChannelProjectionOptions {
   /**
    * Project NXDN profiles (`dto.nxdn`, NXDN-only channels). Set only for the MM9PDY AT-D890UV
    * target when the radio reports NXDN enabled; otherwise NXDN profiles are ignored.
    */
   nxdn?: boolean;
+  /**
+   * Resolve forbid transmit through the library's channel defaults too, and set `busyLock` (`dto.busyLock`).
+   * Without it only the channel and the build count. Goes when the shared path passes the library for every radio.
+   */
+  libraryChannelDefaults?: boolean;
 }
 
 export interface AssembledChannelsToRadioDtosResult {
@@ -457,6 +466,10 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
     { profileId: egress.profileId },
     library,
   );
+  const withLibraryDefaults = options?.libraryChannelDefaults === true;
+  const behaviour = withLibraryDefaults
+    ? buildChannelBehaviourContext(library.channelDefaults, build.exportSettings)
+    : merged.channelBehaviourContext;
   const perChannelNames = rule === 'mixedOnePerChannel' || rule === 'dmrNxdnSplit';
   const resolutions = perChannelNames
     ? new Map(
@@ -517,7 +530,7 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
     const entity = source.entity;
     const rxHz = entity.rxFrequency;
     if (rxHz == null || rxHz <= 0) return;
-    const rxOnly = effectiveForbidTransmit(entity, merged.channelBehaviourContext);
+    const rxOnly = effectiveForbidTransmit(entity, behaviour);
     const slot = sequentialSlots ? slotIndex : (slotByChannelId.get(entity.id) ?? index + 1);
     let dto: RadioChannelDto;
 
@@ -558,7 +571,14 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
         nxdnWithAnalog++;
       }
     }
-    dtos.push({ ...dto, slotIndex: slot, wireName: row.wireName });
+    const busyLock =
+      withLibraryDefaults && resolveEffectiveTxPermit(entity, behaviour) === 'busyLock';
+    dtos.push({
+      ...dto,
+      ...(busyLock ? { busyLock: true } : {}),
+      slotIndex: slot,
+      wireName: row.wireName,
+    });
     sourceChannelIds.push(entity.id);
     slotIndex += 1;
   });

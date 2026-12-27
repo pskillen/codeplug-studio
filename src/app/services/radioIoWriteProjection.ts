@@ -2063,7 +2063,11 @@ export function buildRadioWriteProjection(
     library,
     egress,
     fkMaps,
-    nxdnOn ? { nxdn: true } : undefined,
+    {
+      ...(nxdnOn ? { nxdn: true } : {}),
+      // This type only, until the shared path passes the library: then this goes, and every radio gets it.
+      ...(egress.profileId === 'radio-io-kt-wp12-mm9pdy' ? { libraryChannelDefaults: true } : {}),
+    },
   );
   const dtos = channelResult.dtos;
   warnings.push(...channelResult.warnings);
