@@ -17,7 +17,7 @@ describe('mergeExportOptions', () => {
   };
 
   it('merges format defaults with build export settings', () => {
-    const options = mergeExportOptions(build, 'opengd77');
+    const options = mergeExportOptions(build, 'opengd77', undefined, null);
     expect(options.shortenNames).toBe(false);
     expect(options.defaultScanInclusion).toBe('skip');
     expect(options.expandModes).toBe(true);
@@ -27,7 +27,7 @@ describe('mergeExportOptions', () => {
     const library: Pick<LibrarySlice, 'channelDefaults'> = {
       channelDefaults: { ...DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS, forbidTransmit: true },
     };
-    const stale = mergeExportOptions(build, 'opengd77');
+    const stale = mergeExportOptions(build, 'opengd77', undefined, null);
     const merged = mergeExportOptions(build, 'opengd77', stale, library);
     expect(
       effectiveForbidTransmit({ forbidTransmit: 'default' }, merged.channelBehaviourContext),
@@ -89,14 +89,19 @@ describe('mergeExportOptions', () => {
 
   it('mergeExportOptions applies radio-io-opengd77 scan/expand defaults via profileId', () => {
     const build = { ...newFormatBuild('proj', 'radio-io-opengd77-1701'), exportSettings: {} };
-    const options = mergeExportOptions(build, 'radio-io', { profileId: 'radio-io-opengd77-1701' });
+    const options = mergeExportOptions(
+      build,
+      'radio-io',
+      { profileId: 'radio-io-opengd77-1701' },
+      null,
+    );
     expect(options.defaultScanInclusion).toBe('scan');
     expect(options.expandModes).toBe(true);
   });
 
   it('mergeExportOptions applies radio-io-dm32uv m×n defaults via profileId', () => {
     const build = { ...newFormatBuild('proj', 'radio-io-dm32uv'), exportSettings: {} };
-    const options = mergeExportOptions(build, 'radio-io', { profileId: 'radio-io-dm32uv' });
+    const options = mergeExportOptions(build, 'radio-io', { profileId: 'radio-io-dm32uv' }, null);
     expect(options.expandRxGroupLists).toBe(true);
     expect(options.exportScratchChannels).toBe(true);
   });
@@ -104,13 +109,15 @@ describe('mergeExportOptions', () => {
   it('defaults exportZoneDerivedScanLists on for dm32 and off for anytone', () => {
     const dm32 = { ...newFormatBuild('proj', 'dm32-baofeng-dm32uv'), exportSettings: {} };
     const anytone = { ...newFormatBuild('proj', 'anytone-at-d890uv'), exportSettings: {} };
-    expect(mergeExportOptions(dm32, 'dm32').exportZoneDerivedScanLists).toBe(true);
-    expect(mergeExportOptions(anytone, 'anytone').exportZoneDerivedScanLists).toBe(false);
+    expect(mergeExportOptions(dm32, 'dm32', undefined, null).exportZoneDerivedScanLists).toBe(true);
+    expect(mergeExportOptions(anytone, 'anytone', undefined, null).exportZoneDerivedScanLists).toBe(
+      false,
+    );
   });
 
   it('carries egress profileId for wire-name limit resolution', () => {
     const chirp = newFormatBuild('proj', 'chirp-uv5r');
-    const options = mergeExportOptions(chirp, 'chirp', { profileId: 'chirp-uv5r' });
+    const options = mergeExportOptions(chirp, 'chirp', { profileId: 'chirp-uv5r' }, null);
     expect(options.profileId).toBe('chirp-uv5r');
     expect(options.shortenNames).toBe(true);
   });
@@ -125,7 +132,7 @@ describe('mergeExportOptions', () => {
         scanListDwellTimeSeconds: 3.1,
       },
     };
-    const options = mergeExportOptions(build, 'anytone');
+    const options = mergeExportOptions(build, 'anytone', undefined, null);
     expect(options.scanListLookBackASeconds).toBe(2.5);
     expect(options.scanListLookBackBSeconds).toBe(4);
     expect(options.scanListDropoutDelaySeconds).toBe(1.5);

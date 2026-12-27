@@ -112,6 +112,7 @@ export function mergePathwayCsvOptions(
     { exportSettings } as Parameters<typeof mergeExportOptions>[0],
     csvFormatId,
     { profileId: csvProfileId },
+    null,
   );
 }
 
@@ -123,6 +124,7 @@ export function mergePathwaySerialOptions(
     { exportSettings } as Parameters<typeof mergeExportOptions>[0],
     'radio-io',
     { profileId: serialProfileId },
+    null,
   );
 }
 

@@ -151,8 +151,8 @@ function assembleForExport(
 function exportOptionsForEgress(
   build: RadioBuild,
   egress: EgressPath,
-  options?: CpsExportOptions,
-  library?: LibrarySlice,
+  options: CpsExportOptions | undefined,
+  library: LibrarySlice,
 ): CpsExportOptions {
   return mergeExportOptions(
     build,

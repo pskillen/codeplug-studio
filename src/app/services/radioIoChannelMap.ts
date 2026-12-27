@@ -449,8 +449,13 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
   const { assembled, build, egress, fkMaps, options } = args;
   const warnings: ExportWarning[] = [];
   const rule = radioTargetRule(build, args.leanOnly);
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
   const library = args.library ?? emptyLibraryFor(assembled.channels);
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
   const perChannelNames = rule === 'mixedOnePerChannel' || rule === 'dmrNxdnSplit';
   const resolutions = perChannelNames
     ? new Map(

@@ -153,10 +153,12 @@ export async function enrichCpsExportOptionsWithDirectory(
   baseOptions: CpsExportOptions,
   enrichOptions: EnrichCpsExportOptionsWithDirectoryOptions = {},
 ): Promise<CpsExportOptions> {
-  const merged = mergeExportOptions(build, egress.formatId, {
-    ...baseOptions,
-    profileId: baseOptions.profileId ?? egress.profileId,
-  });
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { ...baseOptions, profileId: baseOptions.profileId ?? egress.profileId },
+    library,
+  );
   const warnings: ExportWarning[] = [];
   let directoryProjection: CpsDirectoryProjectionPayload | undefined;
 
