@@ -703,6 +703,8 @@ export async function prepareRadioWriteImage(
   includesP25?: boolean;
   /** An assembled channel has a dPMR mode profile. */
   includesDpmr?: boolean;
+  /** An assembled channel has a YSF mode profile. */
+  includesYsf?: boolean;
   /** M17 contacts the write would store, when the radio keeps them. */
   m17ContactCount?: number;
   /** AT-D890UV MM9PDY with NXDN content or a default NXDN ID: the projection to use if the radio has NXDN enabled. */
@@ -845,6 +847,9 @@ export async function prepareRadioWriteImage(
     ),
     includesDpmr: assembled.channels.some((row) =>
       row.entity.modeProfiles.some((profile) => profile.mode === 'dpmr'),
+    ),
+    includesYsf: assembled.channels.some((row) =>
+      row.entity.modeProfiles.some((profile) => profile.mode === 'ysf'),
     ),
     ...(radioFoundry?.m17ContactCount ? { m17ContactCount: radioFoundry.m17ContactCount } : {}),
     ...(nxdn ? { nxdn } : {}),

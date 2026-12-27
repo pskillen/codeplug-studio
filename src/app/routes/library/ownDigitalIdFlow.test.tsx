@@ -238,6 +238,23 @@ describe('Digital IDs: default flow', () => {
     expect(await hoisted.store.listOwnDigitalIds(hoisted.projectId)).toHaveLength(2);
   });
 
+  it('adds a YSF callsign, which becomes the YSF default', async () => {
+    renderApp('/library/digital-ids');
+    await openNewId();
+    fireEvent.click(await screen.findByRole('button', { name: 'YSF' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Fusion' } });
+    const callsign = screen.getByLabelText('YSF callsign');
+    fireEvent.change(callsign, { target: { value: 'N0.CALL' } });
+    expect(screen.getByText(/YSF callsign must be 1–10/)).toBeInTheDocument();
+    fireEvent.change(callsign, { target: { value: ' n0call/p ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Digital ID' }));
+    const section = within(await screen.findByRole('region', { name: 'YSF callsigns' }));
+    expect(section.getAllByText('N0CALL/P').length).toBeGreaterThan(0);
+    expect(await hoisted.store.listOwnDigitalIds(hoisted.projectId)).toMatchObject([
+      { protocol: 'ysf', callsign: 'N0CALL/P', isDefault: true },
+    ]);
+  });
+
   it('an ID that a channel uses cannot be deleted, and its protocol is locked', async () => {
     const store = hoisted.store;
     const used = { ...newOwnDigitalId(hoisted.projectId), name: 'Used', number: 2351234 };

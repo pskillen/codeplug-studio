@@ -54,6 +54,11 @@ const DPMR_MODE_OFF_BY_DEFAULT: SupportModeFact = {
   note: `${DPMR_MODE.note} Default MD-9600 and RT90 builds leave dPMR out.`,
 };
 
+/** YSF is in every board's default build (RadioFoundry docs/feature-matrix.md at 9fe59ad11). */
+const YSF_MODE: SupportModeFact = {
+  note: 'Only when the radio\u2019s build has YSF; otherwise the channel tunes and stays silent. The radio transmits YSF only once it has a YSF callsign.',
+};
+
 export const SUPPORT_FACTS: SupportFacts = {
   modes: {
     'baofeng-dm32uv-radiofoundry': {
@@ -67,6 +72,7 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
       dpmr: DPMR_MODE,
+      ysf: YSF_MODE,
     },
     'baofeng-dm1701-radiofoundry': {
       fm: {
@@ -79,6 +85,7 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
       dpmr: DPMR_MODE,
+      ysf: YSF_MODE,
     },
     'retevis-rt84-radiofoundry': {
       fm: {
@@ -93,6 +100,7 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
       dpmr: DPMR_MODE,
+      ysf: YSF_MODE,
     },
     'tyt-md9600-radiofoundry': {
       fm: {
@@ -105,6 +113,7 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
       dpmr: DPMR_MODE_OFF_BY_DEFAULT,
+      ysf: YSF_MODE,
     },
     'retevis-rt90-radiofoundry': {
       fm: {
@@ -119,6 +128,7 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
       dpmr: DPMR_MODE_OFF_BY_DEFAULT,
+      ysf: YSF_MODE,
     },
     'anytone-at-d890uv-radiofoundry': {
       fm: {
@@ -131,6 +141,7 @@ export const SUPPORT_FACTS: SupportFacts = {
       },
       m17: M17_MODE,
       dpmr: DPMR_MODE,
+      ysf: YSF_MODE,
     },
     'anytone-at-d890uv-mm9pdy': {
       nxdn: { note: 'Only when the radio reports NXDN on. Studio checks before it writes.' },

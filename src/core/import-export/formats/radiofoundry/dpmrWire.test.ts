@@ -229,7 +229,7 @@ describe('RadioFoundry dPMR export', () => {
       assembled({ channels: [channel('D-Star only', [defaultModeProfile('dstar')])] }),
     );
     expect(messages(image)).toContain(
-      'Channel "D-Star only" was dropped. This codeplug stores FM, DMR, M17, NXDN, P25 and dPMR only.',
+      'Channel "D-Star only" was dropped. This codeplug stores FM, DMR, M17, NXDN, P25, dPMR and YSF only.',
     );
   });
 });

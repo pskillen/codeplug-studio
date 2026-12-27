@@ -71,10 +71,12 @@ export interface RadioFoundryCableSettingsIntent {
   nxdnUnitIdRecord?: Uint8Array;
   /** 4-byte 0x0A02, the P25 unit ID. Absent leaves the radio's record. */
   p25UnitIdRecord?: Uint8Array;
+  /** 10-byte 0x0A67, the YSF callsign. Absent leaves the radio's record, including bytes past 10. */
+  ysfCallsignRecord?: Uint8Array;
 }
 
 export const RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE =
-  'Writing to the radio merges its settings area. This codeplug replaces the channel tags. The radio keeps its tones, systems and keys. It also keeps its M17 callsign, NXDN unit ID and P25 unit ID unless this codeplug sets a corresponding default M17 callsign, default NXDN ID or default P25 ID.';
+  'Writing to the radio merges its settings area. This codeplug replaces the channel tags. The radio keeps its tones, systems and keys. It also keeps its M17 callsign, YSF callsign, NXDN unit ID and P25 unit ID unless this codeplug has a channel of that mode and sets the matching default Digital ID.';
 
 export interface RadioFoundryWriteSource {
   bytes: Uint8Array;
@@ -144,6 +146,9 @@ export function radioFoundryWriteSourceFromAssembled(
         ? { nxdnUnitIdRecord: modeSettings.nxdnUnitIdRecord }
         : {}),
       ...(modeSettings?.p25UnitIdRecord ? { p25UnitIdRecord: modeSettings.p25UnitIdRecord } : {}),
+      ...(modeSettings?.ysfCallsignRecord
+        ? { ysfCallsignRecord: modeSettings.ysfCallsignRecord }
+        : {}),
     },
     m17ContactCount,
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),

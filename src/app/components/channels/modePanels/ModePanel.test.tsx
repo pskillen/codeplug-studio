@@ -55,7 +55,7 @@ describe('ModePanel groups and layout', () => {
         </DesignSystemV2Provider>
       </MemoryRouter>,
     );
-    expect(screen.getByText('Hears calls with the same DG-ID.')).toBeInTheDocument();
+    expect(screen.getByText('Hears every DG-ID.')).toBeInTheDocument();
 
     render(
       <MemoryRouter>

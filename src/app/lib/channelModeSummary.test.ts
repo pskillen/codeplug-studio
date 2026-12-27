@@ -130,6 +130,13 @@ describe('modeProfileSummary', () => {
     expect(
       modeProfileSummary({ ...defaultModeProfile('ysf'), dgId: 12 } as ChannelModeProfile, lookup),
     ).toBe('DG12');
+    const summary = (partial: object) =>
+      modeProfileSummary(
+        { ...defaultModeProfile('ysf'), ...partial } as ChannelModeProfile,
+        lookup,
+      );
+    expect(summary({ dgId: 12, rxDgId: 0, voiceMode: 'dn' })).toBe('DG12');
+    expect(summary({ dgId: 12, rxDgId: 34, voiceMode: 'vw' })).toBe('DG12 RX DG34 VW');
   });
 
   it('summarises Tetra PLMN and talk group', () => {

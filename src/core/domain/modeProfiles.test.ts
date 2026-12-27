@@ -813,3 +813,12 @@ describe('dPMR profile', () => {
     expect(validateModeProfiles([{ ...base, ...patch }] as never)).toEqual([]);
   });
 });
+
+it('checks both YSF DG-IDs against 0–99', () => {
+  const profile = { mode: 'ysf', dgId: 99, rxDgId: 0, wiresDtmfId: '' } as const;
+  expect(validateModeProfiles([profile])).toEqual([]);
+  expect(validateModeProfiles([{ ...profile, rxDgId: 100 }])).toEqual([
+    'YSF RX DG-ID must be 0–99',
+  ]);
+  expect(validateModeProfiles([{ ...profile, dgId: 100 }])).toEqual(['YSF DG-ID must be 0–99']);
+});

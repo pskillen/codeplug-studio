@@ -105,6 +105,9 @@ export function modeProfileSummary(profile: ChannelModeProfile, lookup: ModeSumm
     }
     case 'ysf': {
       if (profile.dgId != null) parts.push(`DG${profile.dgId}`);
+      // 0 or unset hears every DG-ID, so only a different filter needs saying.
+      if (profile.rxDgId && profile.rxDgId !== profile.dgId) parts.push(`RX DG${profile.rxDgId}`);
+      if (profile.voiceMode === 'vw') parts.push('VW');
       break;
     }
     case 'tetra': {

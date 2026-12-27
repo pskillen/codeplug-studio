@@ -217,4 +217,24 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
     });
     expect(source.settings?.p25UnitIdRecord).toEqual(Uint8Array.of(0x4e, 0x61, 0xbc, 0));
   });
+
+  it('the YSF callsign record rides on the source', () => {
+    const build = assembled();
+    const channel = fmChannel('Local YSF');
+    channel.entity.primaryMode = 'ysf';
+    channel.entity.modeProfiles = [{ mode: 'ysf', dgId: 12, wiresDtmfId: '' }];
+    const source = radioFoundryWriteSourceFromAssembled({
+      ...build,
+      channels: [channel],
+      zones: [],
+      ownDigitalIds: [
+        ...(build.ownDigitalIds ?? []),
+        { ...newOwnDigitalId('p', 'ysf', 'Local', 'N0CALL'), isDefault: true },
+      ],
+    });
+    expect(source.settings?.ysfCallsignRecord).toEqual(
+      Uint8Array.of(0x4e, 0x30, 0x43, 0x41, 0x4c, 0x4c, 0, 0, 0, 0),
+    );
+    expect(source.settings?.channelTags.get(1)?.[0]).toBe(103);
+  });
 });

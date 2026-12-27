@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { OwnDigitalId } from '@core/models/library.ts';
 import {
   OWN_DIGITAL_ID_PROTOCOLS,
+  isCallsignOwnIdProtocol,
   ownDigitalIdLabel,
   ownDigitalIdProtocolLabel,
   ownDigitalIdValue,
@@ -27,7 +28,7 @@ import {
 import { useLibrary } from '../../../state/useLibrary.ts';
 import classes from '../../../components/library/LibraryInventoryPage.module.css';
 
-const SUBTITLE = 'The DMR, NXDN and P25 IDs and M17 callsigns your radio sends.';
+const SUBTITLE = 'The DMR, NXDN and P25 IDs, and the M17 and YSF callsigns, your radio sends.';
 const CAPTION =
   'Your own IDs. People and groups you call are in Contacts and Talk groups; the downloaded lookup list is the ID directory.';
 
@@ -111,7 +112,7 @@ export default function DigitalIdsListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- makeDefault only closes over stable setters
   }, [referenceIndex]);
 
-  const m17Columns = columns
+  const callsignColumns = columns
     .filter((column) => column.key !== 'usage')
     .map((column) => (column.key === 'number' ? { ...column, header: 'Callsign' } : column));
 
@@ -150,7 +151,7 @@ export default function DigitalIdsListPage() {
 
         {ownDigitalIds.length === 0 ? (
           <p className={classes.subtitle} style={{ marginTop: 16 }}>
-            Add a DMR, NXDN or P25 ID, or an M17 callsign.
+            Add a DMR, NXDN or P25 ID, or an M17 or YSF callsign.
           </p>
         ) : null}
 
@@ -166,12 +167,13 @@ export default function DigitalIdsListPage() {
             });
           if (rows.length === 0) return null;
           const label = ownDigitalIdProtocolLabel(protocol);
-          const sectionLabel = protocol === 'm17' ? 'M17 callsigns' : `${label} IDs`;
+          const isCallsign = isCallsignOwnIdProtocol(protocol);
+          const sectionLabel = `${label} ${isCallsign ? 'callsigns' : 'IDs'}`;
           return (
             <section key={protocol} aria-label={sectionLabel}>
               <h2 className={classes.sectionTitle}>{label}</h2>
               <DataTable
-                columns={protocol === 'm17' ? m17Columns : columns}
+                columns={isCallsign ? callsignColumns : columns}
                 rows={rows}
                 getRowId={(row) => row.id}
                 emptyMessage={`No ${sectionLabel}.`}

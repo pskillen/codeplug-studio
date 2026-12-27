@@ -212,6 +212,22 @@ describe('LibraryService', () => {
   });
 
   describe('Digital IDs', () => {
+    it('saves canonical YSF callsigns with a default of their own', async () => {
+      const { persistence, service, projectId } = await setup();
+      const m17 = newOwnDigitalId(projectId, 'm17', 'Home', 'AB1CD');
+      const ysf = newOwnDigitalId(projectId, 'ysf', 'Home', ' n0call-123 ');
+      expect(await service.saveOwnDigitalId(m17, null)).toMatchObject({ ok: true });
+      expect(await service.saveOwnDigitalId(ysf, null)).toMatchObject({ ok: true });
+      expect(await persistence.getOwnDigitalId(projectId, ysf.id)).toMatchObject({
+        protocol: 'ysf',
+        callsign: 'N0CALL-123',
+        isDefault: true,
+      });
+      await expect(
+        service.saveOwnDigitalId(newOwnDigitalId(projectId, 'ysf', 'Again', 'N0CALL-123'), null),
+      ).rejects.toThrow('YSF callsign N0CALL-123 is already in Digital IDs');
+    });
+
     it('saves canonical M17 callsigns with a separate radio-wide default', async () => {
       const { persistence, service, projectId } = await setup();
       const home = newOwnDigitalId(projectId, 'm17', 'Home', ' ab1cd/p ');

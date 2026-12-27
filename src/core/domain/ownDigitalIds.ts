@@ -1,15 +1,16 @@
 /**
- * Digital IDs: the operator's own DMR, NXDN and P25 numbers and M17 callsigns.
+ * Digital IDs: the operator's own DMR, NXDN and P25 numbers and M17 and YSF callsigns.
  *
  * Not the `digitalId` number on a talk group or contact (who you call) and not the ID directory
  * (the downloaded lookup list). One ID per protocol can be the default. DMR and NXDN channels
- * can choose an override. The M17 default is radio-wide.
+ * can choose an override. The M17 and YSF defaults are radio-wide.
  */
 import type { ProjectAggregate } from '../import-export/projectDocument.ts';
 import { newId } from '../models/ids.ts';
 import { initialRevision, isoNow } from '../models/revision.ts';
 import type {
-  M17OwnDigitalId,
+  CallsignOwnDigitalId,
+  CallsignOwnDigitalIdProtocol,
   NumericOwnDigitalId,
   NumericOwnDigitalIdProtocol,
   OwnDigitalId,
@@ -18,16 +19,48 @@ import type {
 import { P25_UNIT_ID_MAX } from './digitalContactModes.ts';
 import { M17_CALLSIGN_ERROR, normalizeM17Callsign } from './m17Address.ts';
 import { NXDN_ID_MAX, NXDN_ID_MIN } from './validation.ts';
+import { YSF_CALLSIGN_ERROR, normalizeYsfCallsign } from './ysfAddress.ts';
 
 export const NUMERIC_OWN_DIGITAL_ID_PROTOCOLS: readonly NumericOwnDigitalIdProtocol[] = [
   'dmr',
   'nxdn',
   'p25',
 ];
+export const CALLSIGN_OWN_DIGITAL_ID_PROTOCOLS: readonly CallsignOwnDigitalIdProtocol[] = [
+  'm17',
+  'ysf',
+];
 export const OWN_DIGITAL_ID_PROTOCOLS: readonly OwnDigitalIdProtocol[] = [
   ...NUMERIC_OWN_DIGITAL_ID_PROTOCOLS,
-  'm17',
+  ...CALLSIGN_OWN_DIGITAL_ID_PROTOCOLS,
 ];
+
+/** Whether the operator's own ID in this protocol is a callsign (M17, YSF) and not a number. */
+export function isCallsignOwnIdProtocol(
+  protocol: OwnDigitalIdProtocol,
+): protocol is CallsignOwnDigitalIdProtocol {
+  return protocol === 'm17' || protocol === 'ysf';
+}
+
+/** `isCallsignOwnIdProtocol` for a whole row, so the compiler knows which value it has. */
+function isCallsignOwnId<T extends { protocol: OwnDigitalIdProtocol }>(
+  row: T,
+): row is Extract<T, { protocol: CallsignOwnDigitalIdProtocol }> {
+  return isCallsignOwnIdProtocol(row.protocol);
+}
+
+/** The callsign as its protocol stores it, or `null` when it is not valid there. */
+export function normalizeOwnCallsign(
+  protocol: CallsignOwnDigitalIdProtocol,
+  text: string,
+): string | null {
+  return protocol === 'm17' ? normalizeM17Callsign(text) : normalizeYsfCallsign(text);
+}
+
+export const OWN_CALLSIGN_ERROR: Record<CallsignOwnDigitalIdProtocol, string> = {
+  m17: M17_CALLSIGN_ERROR,
+  ysf: YSF_CALLSIGN_ERROR,
+};
 
 export const DMR_OWN_ID_MIN = 1;
 export const DMR_OWN_ID_MAX = 16_776_415;
@@ -51,10 +84,11 @@ export function ownDigitalIdProtocolLabel(protocol: OwnDigitalIdProtocol): strin
 }
 
 type OwnDigitalIdValue =
-  Pick<NumericOwnDigitalId, 'protocol' | 'number'> | Pick<M17OwnDigitalId, 'protocol' | 'callsign'>;
+  | Pick<NumericOwnDigitalId, 'protocol' | 'number'>
+  | Pick<CallsignOwnDigitalId, 'protocol' | 'callsign'>;
 
 export function ownDigitalIdValue(row: OwnDigitalIdValue): number | string {
-  return row.protocol === 'm17' ? row.callsign : row.number;
+  return isCallsignOwnId(row) ? row.callsign : row.number;
 }
 
 type NamedOwnDigitalId = OwnDigitalIdValue & Pick<OwnDigitalId, 'name'>;
@@ -91,24 +125,31 @@ export function validateOwnDigitalId(
 ): string[] {
   const errors: string[] = [];
   if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol)) {
-    return ['Protocol must be DMR, NXDN, P25 or M17'];
+    return ['Protocol must be DMR, NXDN, P25, M17 or YSF'];
   }
-  if (row.protocol === 'm17') {
-    const callsign = normalizeM17Callsign(row.callsign);
-    if (callsign === null) return [M17_CALLSIGN_ERROR];
+  if (isCallsignOwnId(row)) {
+    const { protocol } = row;
+    const callsign = normalizeOwnCallsign(protocol, row.callsign);
+    if (callsign === null) return [OWN_CALLSIGN_ERROR[protocol]];
     const duplicate = all.some(
       (other) =>
         other.id !== row.id &&
-        other.protocol === 'm17' &&
-        normalizeM17Callsign(other.callsign) === callsign,
+        isCallsignOwnId(other) &&
+        other.protocol === protocol &&
+        normalizeOwnCallsign(protocol, other.callsign) === callsign,
     );
-    return duplicate ? [`M17 callsign ${callsign} is already in Digital IDs`] : [];
+    return duplicate
+      ? [`${ownDigitalIdProtocolLabel(protocol)} callsign ${callsign} is already in Digital IDs`]
+      : [];
   }
   const rangeError = ownDigitalIdRangeError(row.protocol, row.number);
   if (rangeError) errors.push(rangeError);
   const duplicate = all.some(
     (other) =>
-      other.id !== row.id && other.protocol === row.protocol && other.number === row.number,
+      other.id !== row.id &&
+      !isCallsignOwnId(other) &&
+      other.protocol === row.protocol &&
+      other.number === row.number,
   );
   if (duplicate) {
     errors.push(
@@ -128,8 +169,8 @@ export function defaultOwnDigitalId(
 ): NumericOwnDigitalId | null;
 export function defaultOwnDigitalId(
   all: readonly OwnDigitalId[],
-  protocol: 'm17',
-): M17OwnDigitalId | null;
+  protocol: CallsignOwnDigitalIdProtocol,
+): CallsignOwnDigitalId | null;
 export function defaultOwnDigitalId(
   all: readonly OwnDigitalId[],
   protocol: OwnDigitalIdProtocol,
@@ -174,8 +215,10 @@ export function ownDigitalIdWarnings(all: readonly OwnDigitalId[]): string[] {
   const warnings: string[] = [];
   for (const protocol of protocolsWithoutDefault(all)) {
     const label = ownDigitalIdProtocolLabel(protocol);
-    if (protocol === 'm17') {
-      warnings.push('No default M17 callsign. Choose one to set the radio-wide M17 callsign.');
+    if (isCallsignOwnIdProtocol(protocol)) {
+      warnings.push(
+        `No default ${label} callsign. Choose one to set the radio-wide ${label} callsign.`,
+      );
       continue;
     }
     warnings.push(
@@ -183,18 +226,15 @@ export function ownDigitalIdWarnings(all: readonly OwnDigitalId[]): string[] {
     );
   }
   for (const protocol of protocolsWithSeveralDefaults(all)) {
-    if (protocol === 'm17') {
-      warnings.push('More than one default M17 callsign. Set one as the default to fix it.');
-      continue;
-    }
+    const kind = isCallsignOwnIdProtocol(protocol) ? 'callsign' : 'ID';
     warnings.push(
-      `More than one default ${ownDigitalIdProtocolLabel(protocol)} ID. Set one as the default to fix it.`,
+      `More than one default ${ownDigitalIdProtocolLabel(protocol)} ${kind}. Set one as the default to fix it.`,
     );
   }
   // A number outside the protocol's range can arrive from an older project (migration keeps it so
   // channels keep their choice) or a hand-edited file. It stays in the list; the notice says so.
   for (const row of all) {
-    if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol) || row.protocol === 'm17') continue;
+    if (!OWN_DIGITAL_ID_PROTOCOLS.includes(row.protocol) || isCallsignOwnId(row)) continue;
     const rangeError = ownDigitalIdRangeError(row.protocol, row.number);
     if (rangeError) {
       warnings.push(

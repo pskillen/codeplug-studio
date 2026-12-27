@@ -74,7 +74,7 @@ describe('validateOwnDigitalId', () => {
         { id: 'a', protocol: 'tetra' as unknown as NumericOwnDigitalId['protocol'], number: 1 },
         none,
       ),
-    ).toEqual(['Protocol must be DMR, NXDN, P25 or M17']);
+    ).toEqual(['Protocol must be DMR, NXDN, P25, M17 or YSF']);
   });
 });
 
@@ -325,4 +325,18 @@ it('one default per protocol includes P25', () => {
     row({ id: 'y', protocol: 'p25', isDefault: true }),
   ];
   expect(protocolsWithSeveralDefaults(rows)).toContain('p25');
+});
+
+describe('YSF operator callsigns', () => {
+  it('has its own default and its own rule for the text', () => {
+    const m17 = { ...newOwnDigitalId('p1', 'm17', '', 'AB1CD'), isDefault: true };
+    expect(defaultOwnDigitalId([m17], 'ysf')).toBeNull();
+    const ysf = { ...newOwnDigitalId('p1', 'ysf', '', 'N0CALL-123'), isDefault: true };
+    expect(defaultOwnDigitalId([m17, ysf], 'ysf')?.callsign).toBe('N0CALL-123');
+    expect(validateOwnDigitalId(ysf, [m17])).toEqual([]);
+    expect(validateOwnDigitalId({ ...ysf, callsign: 'N0.CALL' }, [])).toHaveLength(1);
+    expect(ownDigitalIdWarnings([{ ...ysf, isDefault: false }])).toEqual([
+      'No default YSF callsign. Choose one to set the radio-wide YSF callsign.',
+    ]);
+  });
 });

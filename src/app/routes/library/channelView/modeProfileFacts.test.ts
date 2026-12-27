@@ -92,3 +92,16 @@ it('P25 facts: same NAC, split, Any, null TX, squelch, talkaround', () => {
     ['txNac', '293'],
   ]);
 });
+
+it('YSF facts: both DG-IDs and the PTT voice', () => {
+  const facts = (partial: object) =>
+    modeProfileFacts({ mode: 'ysf', dgId: 12, wiresDtmfId: '', ...partial }, emptyLibrary()).map(
+      (f) => [f.label, f.value],
+    );
+  expect(facts({})).toEqual([['TX DG-ID', '12']]);
+  expect(facts({ rxDgId: 0, voiceMode: 'vw' })).toEqual([
+    ['TX DG-ID', '12'],
+    ['RX DG-ID', 'Every DG-ID'],
+    ['PTT voice', 'VW'],
+  ]);
+});

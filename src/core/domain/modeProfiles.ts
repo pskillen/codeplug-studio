@@ -32,6 +32,7 @@ import {
   isDpmrOwnNumber,
 } from './dpmrAddress.ts';
 import { channelOwnIdOverride } from './ownDigitalIds.ts';
+import { isYsfDgId } from './ysfAddress.ts';
 
 export const P25_NAC_DEFAULT = 0x293;
 export const P25_NAC_ANY_RX = 0xf7e;
@@ -591,6 +592,9 @@ export function validateModeProfiles(
     }
     if (profile.mode === 'ysf' && profile.dgId != null && (profile.dgId < 0 || profile.dgId > 99)) {
       errors.push('YSF DG-ID must be 0–99');
+    }
+    if (profile.mode === 'ysf' && profile.rxDgId != null && !isYsfDgId(profile.rxDgId)) {
+      errors.push('YSF RX DG-ID must be 0–99');
     }
   }
   return errors;

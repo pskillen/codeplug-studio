@@ -83,7 +83,7 @@ A write that owns the channel bitmap or a channel record merges the radio's sett
 
 - Drops every channel-tag key and appends the tags for this codeplug. This includes conventional P25 tags. Switching a P25 channel to FM removes its old tag.
 - Copies other keys, including tones, systems and keys, in their original order.
-- Updates the first 10 bytes of `0x0A06` for the default M17 callsign, the first 2 bytes of `0x0A04` for the default NXDN unit ID and the first 4 bytes of `0x0A02` for the default P25 unit ID when the codeplug supplies the corresponding record. Appended bytes stay. Without a supplied record, the radio keeps its value.
+- Updates the first 10 bytes of `0x0A06` for the default M17 callsign, the first 10 of `0x0A67` for the default YSF callsign, the first 2 bytes of `0x0A04` for the default NXDN unit ID and the first 4 bytes of `0x0A02` for the default P25 unit ID when the codeplug supplies the corresponding record. Appended bytes stay. Without a supplied record, the radio keeps its value. When the codeplug has a YSF channel and no default YSF callsign, Review warns: a radio with no YSF callsign of its own refuses to transmit YSF.
 
 Channel and bitmap blocks go out before the one settings block. If the merged sector matches the radio, that block is not sent; a second write of the same codeplug omits `0xE000`. A write that does not own the channel table does not touch channel-tag keys.
 
@@ -94,7 +94,7 @@ Refused before BEGIN, with nothing written:
 - The merged records do not fit in the sector.
 - The source owns any byte of `0xE000` (the merge is the only way that sector is written).
 
-Connect does not stop the write when VERSION has no exact `M17` feature (`M17_PACKET` alone does not count, and neither does a missing VERSION). Connect shows an info note if the codeplug contains M17, NXDN, P25 or dPMR channels and VERSION lacks the corresponding feature (`M17`, `NXDN`, `P25`, `DPMR`). Those channels still write and will be parked on the radio. They tune and stay silent.
+Connect does not stop the write when VERSION has no exact `M17` feature (`M17_PACKET` alone does not count, and neither does a missing VERSION). Connect shows an info note if the codeplug contains M17, NXDN, P25, dPMR or YSF channels and VERSION lacks the corresponding feature (`M17`, `NXDN`, `P25`, `DPMR`, `YSF`). Those channels still write and will be parked on the radio. They tune and stay silent.
 
 ## Refusals
 

@@ -1,9 +1,7 @@
 import {
   isM17Can,
-  M17_CALLSIGN_ERROR,
   M17_CAN_ERROR,
   M17_DESTINATION_ERROR,
-  normalizeM17Callsign,
   normalizeM17Destination,
 } from '@core/domain/m17Address.ts';
 import {
@@ -12,7 +10,13 @@ import {
   migrateLegacyDigitalContact,
   normalizeContactModes,
 } from '@core/domain/digitalContactModes.ts';
-import { OWN_DIGITAL_ID_PROTOCOLS, ownDigitalIdValue } from '@core/domain/ownDigitalIds.ts';
+import {
+  OWN_CALLSIGN_ERROR,
+  OWN_DIGITAL_ID_PROTOCOLS,
+  isCallsignOwnIdProtocol,
+  normalizeOwnCallsign,
+  ownDigitalIdValue,
+} from '@core/domain/ownDigitalIds.ts';
 import { forbidTransmitFromLegacyBoolean } from '@core/import-export/channelBehaviourDefaults/resolve.ts';
 import { scanInclusionFromLegacyBoolean } from '@core/import-export/scanInclusion/index.ts';
 import { normalizeChannelBehaviourDefaults } from '@core/domain/normalizeChannelBehaviourDefaults.ts';
@@ -283,6 +287,17 @@ function parseModeProfile(
       return {
         mode: 'ysf',
         dgId: expectNullableNumber(record.dgId, `modeProfiles[${index}].dgId`),
+        ...(record.rxDgId == null
+          ? {}
+          : { rxDgId: expectNumber(record.rxDgId, `modeProfiles[${index}].rxDgId`) }),
+        ...(record.voiceMode == null
+          ? {}
+          : {
+              voiceMode: parseEnumField(record.voiceMode, `modeProfiles[${index}].voiceMode`, [
+                'dn',
+                'vw',
+              ] as const),
+            }),
         wiresDtmfId: expectOptionalString(record.wiresDtmfId, `modeProfiles[${index}].wiresDtmfId`),
       };
     case 'nxdn':
@@ -819,10 +834,13 @@ function parseOwnDigitalId(raw: unknown, index: number): OwnDigitalId {
     name: expectOptionalString(record.name, `${label}.name`),
     isDefault: expectBoolean(record.isDefault, `${label}.isDefault`),
   };
-  if (protocol === 'm17') {
-    const callsign = normalizeM17Callsign(expectString(record.callsign, `${label}.callsign`));
+  if (isCallsignOwnIdProtocol(protocol)) {
+    const callsign = normalizeOwnCallsign(
+      protocol,
+      expectString(record.callsign, `${label}.callsign`),
+    );
     if (callsign === null) {
-      throw new NativeYamlImportError(`${label}.callsign: ${M17_CALLSIGN_ERROR}`);
+      throw new NativeYamlImportError(`${label}.callsign: ${OWN_CALLSIGN_ERROR[protocol]}`);
     }
     return { ...base, protocol, callsign };
   }

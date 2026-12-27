@@ -36,18 +36,20 @@ Every **digital** mode’s settings answer the same four questions in the same o
 
 **Per-mode layout** (labels only — no wire values):
 
-| Mode   | Access                           | Call                   | Listen        | You                  |
-| ------ | -------------------------------- | ---------------------- | ------------- | -------------------- |
-| DMR    | colour code, slot, DMR mode      | Talk group/contact     | RX group list | DMR ID, alias        |
-| NXDN   | RAN, rate                        | Call                   | RX group list | Unit ID              |
-| D-STAR | RPT1, RPT2                       | UR call                | repeater-wide | callsign on radio    |
-| YSF    | DG-ID                            | WIRES-X DTMF           | same DG-ID    | callsign on radio    |
-| Tetra  | MCC/MNC, colour code             | Talk group, GSSI       | talk group    | ISSI on radio        |
-| M17    | CAN, Play every CAN              | Destination            | CAN filter    | Default M17 callsign |
-| P25    | RX / TX NAC, squelch, talkaround | Talk group or contact  | RX group list | Unit ID              |
-| dPMR   | Channel code, squelch            | Common ID or called ID | -             | Own ID (configured)  |
+| Mode   | Access                           | Call                    | Listen        | You                  |
+| ------ | -------------------------------- | ----------------------- | ------------- | -------------------- |
+| DMR    | colour code, slot, DMR mode      | Talk group/contact      | RX group list | DMR ID, alias        |
+| NXDN   | RAN, rate                        | Call                    | RX group list | Unit ID              |
+| D-STAR | RPT1, RPT2                       | UR call                 | repeater-wide | callsign on radio    |
+| YSF    | TX and RX DG-ID                  | PTT voice, WIRES-X DTMF | RX DG-ID      | Default YSF callsign |
+| Tetra  | MCC/MNC, colour code             | Talk group, GSSI        | talk group    | ISSI on radio        |
+| M17    | CAN, Play every CAN              | Destination             | CAN filter    | Default M17 callsign |
+| P25    | RX / TX NAC, squelch, talkaround | Talk group or contact   | RX group list | Unit ID              |
+| dPMR   | Channel code, squelch            | Common ID or called ID  | -             | Own ID (configured)  |
 
 Choose **More → M17** in the mode picker. CAN accepts an integer from 0 to 15, with blank using 0. **Play every CAN** opens squelch for any CAN. It starts off, so the panel shows that the channel hears only its own CAN. **Destination** is a list you can search: the fixed rows `ALL`, `ECHO`, `INFO` and `UNLINK`, then your [M17 contacts](README.md#m17-contacts), then any callsign you type (up to nine letters, digits, hyphens, slashes, periods or spaces; a reflector module such as `M17-M17 A` is one destination). A typed callsign appears as a **Typed** row once it is a valid address; pick it to use it. A new channel calls `ALL`. `ECHO`, `INFO` and `UNLINK` are ordinary callsigns that a hotspot gateway acts on. Picking a contact stores a link to it (`destinationRef`) beside its callsign, and the contact's current callsign is what a radio is given, so changing a contact's callsign changes every channel that picked it. If the contact is deleted, the channel keeps calling the callsign it had, and the field says so. **You** shows the radio-wide default set in [Digital IDs](README.md#digital-ids).
+
+**YSF** (More → YSF) has a **TX DG-ID**, sent with every call, and an **RX DG-ID**: blank or 0 hears every DG-ID, any other number hears only that one. Both run 0–99. **PTT voice** is DN (digital narrow, the default) or VW (voice wide). RadioFoundry radios store all three; the WIRES-X DTMF ID stays in Studio. **You** shows the radio-wide default callsign set in [Digital IDs](README.md#digital-ids); a RadioFoundry radio does not transmit YSF without one.
 
 P25 NAC entry accepts three hexadecimal digits. **Any** receives every NAC; an empty TX field means **Same as RX**. Squelch selects all calls or selective listening, and talkaround selects automatic, direct or repeater operation. Talk group 1 is the default talk group.
 
@@ -84,7 +86,7 @@ The channel **view** page (`ChannelViewPage`) answers how to use each mode, not 
 | DMR               | Talk group or private call, timeslot, colour code; optional RX list sentence.                                                                |
 | NXDN              | Talk group or private call and RAN (split TX/RX RAN when they differ); optional RX list.                                                     |
 | D-STAR            | UR call, optional RPT1 gateway.                                                                                                              |
-| YSF               | DG-ID when set.                                                                                                                              |
+| YSF               | TX DG-ID when set.                                                                                                                           |
 | Tetra             | Talk group (or GSSI), optional MCC-MNC network.                                                                                              |
 | M17               | Calls **ECHO** on **CAN 3**. Broadcast displays as **ALL**. A picked contact shows as its name with its callsign: **Reflector (M17-M17 A)**. |
 | P25               | Talk group or private call and NAC; split NAC when they differ.                                                                              |

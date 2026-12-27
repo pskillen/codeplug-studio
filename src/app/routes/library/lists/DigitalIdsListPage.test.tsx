@@ -58,7 +58,9 @@ describe('DigitalIdsListPage', () => {
   it('shows the empty state with no IDs', () => {
     state.initial = [];
     renderPage();
-    expect(screen.getByText('Add a DMR, NXDN or P25 ID, or an M17 callsign.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Add a DMR, NXDN or P25 ID, or an M17 or YSF callsign.'),
+    ).toBeInTheDocument();
   });
 
   it('warns about a protocol with IDs but no default, and names unnamed IDs by number', () => {

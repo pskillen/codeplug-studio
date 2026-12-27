@@ -20,6 +20,7 @@ import { RADIOFOUNDRY_M17_CONTACTS_FEATURE } from '@core/import-export/formats/r
 import { radioFoundryM17ContactsLeftOutNote } from './writeSource.ts';
 import { RADIOFOUNDRY_NXDN_FEATURE } from '@core/import-export/formats/radiofoundry/nxdn.ts';
 import { RADIOFOUNDRY_P25_FEATURE } from '@core/import-export/formats/radiofoundry/p25.ts';
+import { RADIOFOUNDRY_YSF_FEATURE } from '@core/import-export/formats/radiofoundry/ysf.ts';
 
 function regionName(region: RadioFoundryStorageRegion): string {
   switch (region) {
@@ -143,6 +144,22 @@ function dpmrPreflight(
   return { row: { label: 'dPMR', value: 'not in this build', status: 'warn' }, findings };
 }
 
+export const RADIOFOUNDRY_YSF_PARKED_NOTE =
+  "This radio's build doesn't run YSF: its YSF channels will be parked (they tune but stay silent).";
+
+function ysfPreflight(
+  features: readonly string[] | undefined,
+  includesYsf: boolean,
+): { row?: RadioPreflightRow; findings: ExportWarning[] } {
+  if (!includesYsf) return { findings: [] };
+  if (features?.includes(RADIOFOUNDRY_YSF_FEATURE)) {
+    return { row: { label: 'YSF', value: 'runs', status: 'ok' }, findings: [] };
+  }
+  const findings: ExportWarning[] = [];
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_YSF_PARKED_NOTE);
+  return { row: { label: 'YSF', value: 'not in this build', status: 'warn' }, findings };
+}
+
 function m17ContactsPreflight(
   features: readonly string[] | undefined,
   count: number,
@@ -195,6 +212,7 @@ export async function radioFoundryWritePreflight(
     includesNxdn?: boolean;
     includesP25?: boolean;
     includesDpmr?: boolean;
+    includesYsf?: boolean;
     m17ContactCount?: number;
   },
 ): Promise<RadioPreflightResult> {
@@ -214,6 +232,7 @@ export async function radioFoundryWritePreflight(
   const nxdn = nxdnPreflight(version?.features, ctx.includesNxdn === true);
   const p25 = p25Preflight(version?.features, ctx.includesP25 === true);
   const dpmr = dpmrPreflight(version?.features, ctx.includesDpmr === true);
+  const ysf = ysfPreflight(version?.features, ctx.includesYsf === true);
   const m17Contacts = m17ContactsPreflight(version?.features, ctx.m17ContactCount ?? 0);
   const rows = [
     { label: 'Model', value: radio.board.label, status: 'ok' as const },
@@ -226,6 +245,7 @@ export async function radioFoundryWritePreflight(
     ...(nxdn.row ? [nxdn.row] : []),
     ...(p25.row ? [p25.row] : []),
     ...(dpmr.row ? [dpmr.row] : []),
+    ...(ysf.row ? [ysf.row] : []),
     ...(m17Contacts.row ? [m17Contacts.row] : []),
   ];
   const allFindings = [
@@ -233,6 +253,7 @@ export async function radioFoundryWritePreflight(
     ...nxdn.findings,
     ...p25.findings,
     ...dpmr.findings,
+    ...ysf.findings,
     ...m17Contacts.findings,
   ];
   const findings = allFindings.length > 0 ? allFindings : undefined;

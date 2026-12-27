@@ -93,6 +93,7 @@ function mergingSource(
       ...(partial.callsignRecord ? { callsignRecord: partial.callsignRecord } : {}),
       ...(partial.nxdnUnitIdRecord ? { nxdnUnitIdRecord: partial.nxdnUnitIdRecord } : {}),
       ...(partial.p25UnitIdRecord ? { p25UnitIdRecord: partial.p25UnitIdRecord } : {}),
+      ...(partial.ysfCallsignRecord ? { ysfCallsignRecord: partial.ysfCallsignRecord } : {}),
     },
   };
 }
@@ -303,6 +304,36 @@ describe('RadioFoundry settings merge write', () => {
     expect(byKey.get(0x0a02)).toEqual([0x4e, 0x61, 0xbc, 0, 0xee]);
     expect(byKey.get(0x0300)).toEqual([0x11, 0x22]);
     expect(byKey.get(0x0a04)).toEqual([0xd2, 0x04]);
+  });
+
+  it.each([
+    ['replaces the first ten bytes of the YSF callsign', true],
+    ["keeps the radio's own YSF callsign when the codeplug has none", false],
+  ])('writes a YSF tag and %s', async (_what, supplied) => {
+    const { pipe, proto } = await connectScripted();
+    // SP5/P, then two bytes past the ten Studio writes.
+    const stored = [0x53, 0x50, 0x35, 0x2f, 0x50, 0, 0, 0, 0, 0, 0xab, 0xcd];
+    pipe.block(SETTINGS_AREA_ADDRESS).set(
+      sector([
+        { key: 0x0a06, value: encodeM17CallsignRecord('MM9PDY')! },
+        { key: 0x0a67, value: Uint8Array.from(stored) },
+      ]),
+    );
+    const ysfTag = Uint8Array.of(103, 0xff, 0xa9, 0x18, 1, 12, 0, 0);
+    const n0call = [0x4e, 0x30, 0x43, 0x41, 0x4c, 0x4c, 0, 0, 0, 0];
+    proto.armWriteSource(
+      mergingSource({
+        channelTags: new Map([[1, ysfTag]]),
+        ...(supplied ? { ysfCallsignRecord: Uint8Array.from(n0call) } : {}),
+      }),
+    );
+    await proto.download({ progressStage: 'Pre-write read' });
+    await proto.upload(ignoredImage(), {});
+    const entries = readRadioFoundrySettingsArea(pipe.block(SETTINGS_AREA_ADDRESS)).entries;
+    const byKey = new Map(entries.map((entry) => [entry.key, [...entry.value]]));
+    expect(byKey.get(0x0400)).toEqual([...ysfTag]);
+    expect(byKey.get(0x0a67)).toEqual(supplied ? [...n0call, 0xab, 0xcd] : stored);
+    expect(byKey.get(0x0a06)).toEqual([...encodeM17CallsignRecord('MM9PDY')!]);
   });
 
   it('drops every old channel tag on an FM write and leaves a write that does not own the table', async () => {
