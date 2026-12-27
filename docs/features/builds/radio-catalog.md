@@ -14,11 +14,11 @@ A profile can have several instances: different codeplugs, several radios of one
 
 ## Code anchors
 
-| Module (`@core/radio-targets`) | Role                                                                                                                                                                           |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `models.ts`                    | `RADIO_MODELS`: `RadioModel` (manufacturer, label, form factor, `radioClass` `dmr`/`fm`, ordered `firmware[]`); `FirmwareVariant` (`id`, `label`, `kind` `stock`/`mod`/`open`) |
-| `catalog.ts`                   | `RADIO_TARGETS`: each `RadioTarget` references `modelId` + `firmwareId`, traits and egress                                                                                     |
-| `grouping.ts`                  | `groupRadioCatalog`, `groupBuildsByRadio`, `countBuildsByTarget`, `radioTargetDisplayLabel`, `manufacturerForRadioTarget`, `egressSummary`                                     |
+| Module (`@core/radio-targets`) | Role                                                                                                                                                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `models.ts`                    | `RADIO_MODELS`: `RadioModel` (manufacturer, label, form factor, `radioClass` `dmr`/`fm`, ordered `firmware[]`); `FirmwareVariant` (`id`, `label`, `kind` `stock`/`mod`/`open`, optional `prodHidden`) |
+| `catalog.ts`                   | `RADIO_TARGETS`: each `RadioTarget` references `modelId` + `firmwareId`, traits and egress                                                                                                            |
+| `grouping.ts`                  | `groupRadioCatalog`, `groupBuildsByRadio`, `countBuildsByTarget`, `radioTargetDisplayLabel`, `manufacturerForRadioTarget`, `egressSummary`                                                            |
 
 Stock is listed for **every** model. Where no target exists (DM-1701, MD-9600, RT84 and RT90 stock) the row is returned with `supported: false` and the picker shows it disabled as "Not supported". Firmware kinds: **stock** is the factory image, **mod** patches stock firmware (MM9PDY), **open** is a complete rewrite (OpenGD77, RadioFoundry).
 
@@ -27,7 +27,7 @@ Existing builds keep their `radioTargetId`; grouping is derived, so there is no 
 ## New build (`/builds/new`)
 
 - `RadioTargetPicker`: search, All / DMR / FM only, Any firmware / Stock / Mods & open; a section per manufacturer, a card per model, firmware as radio rows with a Mod / Open pill, export-route summary (hidden on narrow screens) and "N builds" for firmware you already have builds on.
-- Sticky footer shows the selection and **Next: name it**. `?target=<radioTargetId>` preselects. Unknown ids are ignored.
+- Sticky footer shows the selection and **Next: name it**. `?target=<radioTargetId>` preselects. Unknown ids are ignored, and so is a firmware that is hidden here.
 - Name step is unchanged; the default name is the display label (`Baofeng DM-32UV · MM9PDY`; stock has no suffix).
 
 ## Export for radio list (`/builds`)
@@ -68,7 +68,7 @@ Evidence is the only hand-kept part of the matrix; every other cell is derived f
 
 ## Adding a radio or firmware
 
-1. Add the model (or a firmware to an existing model) in `models.ts`.
+1. Add the model (or a firmware to an existing model) in `models.ts`. `prodHidden: true` keeps a firmware out of the picker, the support matrix and Start from my radio on production until it is ready ([developer mode](../developer-mode/README.md)).
 2. Add the `RadioTarget` in `catalog.ts` with `modelId` / `firmwareId`; tests in `grouping.test.ts` fail if the references are broken or a pair has two targets.
 3. Follow [adding-a-new-format.md](../import-export/adding-a-new-format.md) / [adding-a-radio-adapter.md](../radio-read-write/adding-a-radio-adapter.md) for the adapters.
 

@@ -1,0 +1,158 @@
+# QYT KT-WP12 (MM9PDY firmware) cable protocol
+
+Protocol version 1. The code is in `src/integrations/radio-io/radios/kt-wp12-mm9pdy/`.
+
+> **Not tested on a radio.** Times marked "about" are the firmware author's estimates.
+
+## Line and frame
+
+115200 baud, 8 data bits, no parity, 1 stop bit. Studio asks, the radio answers.
+
+| Byte   | What                                                        |
+| ------ | ----------------------------------------------------------- |
+| 0, 1   | `C5 5C`                                                     |
+| 2      | Type: the command. The answer has the same type plus 80 hex |
+| 3      | Sequence number. Studio picks it, the answer repeats it     |
+| 4      | Payload length, 0 to 128                                    |
+| 5 …    | Payload                                                     |
+| last 2 | CRC-16 (CCITT-FALSE) over type to payload, high byte first  |
+
+- Numbers in a frame have the high byte first. Memory pages are copied as stored, low byte first.
+- A frame goes out in one write. After a gap of 5 byte times (0.43 ms) inside a frame the radio drops it.
+- A damaged or unknown frame gets no answer.
+- Outside a session the radio sends a line of status text each second. It never holds the byte C5, and Studio skips
+  everything up to `C5 5C`.
+
+## Asking
+
+1. HELLO opens the session. It may be repeated at any time.
+2. One command at a time, each with the next sequence number. The first number is random.
+3. No answer in 0.5 s: Studio sends the same frame again. The radio doesn't do a finished command twice; it repeats the
+   answer. READ is simply done again.
+4. 5 s without any answer: Studio gives up.
+5. END closes the session. 5 s without a good frame closes it too.
+
+The first byte of an answer is a status:
+
+| Status | Means                                              | What Studio does          |
+| ------ | -------------------------------------------------- | ------------------------- |
+| 0      | Done                                               |                           |
+| 1      | Busy                                               | Asks again for up to 10 s |
+| 2      | Wrong payload length                               | Stops                     |
+| 3      | Address or length not allowed                      | Stops                     |
+| 4      | No session                                         | Stops                     |
+| 5      | No load begun                                      | Stops                     |
+| 6      | The memory isn't an MM9PDY codeplug, or is partial | Stops                     |
+| 7      | The checksum differs                               | Stops                     |
+| 8      | The data isn't valid                               | Stops                     |
+| 9      | Refused at the radio                               | Stops                     |
+| 10     | The radio is asking its user                       | Asks again for up to 90 s |
+| 11     | Supply too low to write                            | Stops                     |
+| 12     | The memory doesn't answer, or didn't read back     | Stops                     |
+| 13     | Restore pages out of order                         | Stops (Studio sends none) |
+| 14     | The calibration is blank                           | Stops                     |
+| 15     | Switched off, or still reading its memory          | Asks again for up to 10 s |
+
+Statuses 1, 10, 11 and 15 aren't the last word on a command: the same frame is tried again, not answered from memory.
+Each kind of wait has its own time, so a long question at the radio doesn't use up the 10 s for "busy" after it. While the
+radio is at work on a command it answers any other with 1, and the same frame with nothing until it is done.
+
+After switch-on, after END and after a load the radio needs about 1 s to read its memory.
+
+## Commands
+
+Pages are 64 bytes at multiples of 64.
+
+| Type (hex) | Command                   | Payload                                        | Studio                          |
+| ---------- | ------------------------- | ---------------------------------------------- | ------------------------------- |
+| 01         | HELLO                     | none                                           | Sends it                        |
+| 10         | READ                      | address 2, length 1 (1 to 64), in 0000 to 3FFF | Sends it                        |
+| 11         | BEGIN                     | flags 1: bit 0 = replace what isn't ours       | Session code only; no Write yet |
+| 12         | WRITE                     | address 2, page 64                             | Session code only; no Write yet |
+| 13         | SETTINGS                  | the settings block, 128                        | Session code only; no Write yet |
+| 14         | COMMIT                    | CRC-32 4, title 16, time 4                     | Session code only; no Write yet |
+| 15         | RESTORE                   | address 2, page 64                             | Never sent                      |
+| 16         | SEAL                      | CRC-32 4                                       | Never sent                      |
+| 17         | END                       | none                                           | Sends it                        |
+| 40 to 4F   | Kept for firmware updates |                                                | Never sent                      |
+
+### The answer to HELLO, 42 bytes
+
+| Offset     | Size | What                                                                                                    |
+| ---------- | ---- | ------------------------------------------------------------------------------------------------------- |
+| 0          | 1    | Status, always 0                                                                                        |
+| 1          | 1    | Protocol version, 1                                                                                     |
+| 2          | 3    | Firmware version, as in 0.1.0                                                                           |
+| 5          | 2    | Memory format the firmware knows: major, minor                                                          |
+| 7          | 1    | Memory: 0 closed, 1 being read, 2 good, 3 blank, 4 unknown, 5 other version, 6 half loaded, 7 no answer |
+| 8          | 1    | 1 = a load has begun in this session                                                                    |
+| 9          | 1    | Calibration check: 0 none, 1 good, 2 differs, 3 the calibration is blank                                |
+| 10         | 4    | CRC-32 of the calibration, as read at start-up                                                          |
+| 14         | 1    | Largest payload, 128                                                                                    |
+| 15         | 2    | Channels, 256                                                                                           |
+| 17, 18     | 2    | Channel record size 32, name length 16                                                                  |
+| 19, 20, 21 | 3    | Zones 16, FM presets 16, DTMF memories 8                                                                |
+| 22         | 16   | Title of what is loaded                                                                                 |
+| 38         | 4    | When it was written, Unix seconds                                                                       |
+
+Offsets 9 to 13 count only when the memory is good, and 22 to 41 also when it is half loaded.
+
+## Read and Backup
+
+Studio reads all 256 pages, then reads them all again, and keeps the copy only if both are the same. If they differ it
+keeps neither and says so. Read into library decodes the same copy.
+
+## A load
+
+Studio's session code can carry each step, but nothing in the app uses it yet: **there is no Write for this radio.**
+
+1. **BEGIN** marks the memory "loading" and stops transmitting. If the memory is anything but good or half loaded, it
+   needs flag bit 0, and a full 16 KB backup must be saved first. The radio can't check that one was.
+2. **WRITE** all 140 pages of the tables: 0300 to 05FF and 1000 to 2FFF.
+3. **SETTINGS**, if they are to change. Without it the old ones stay; if there are none the radio won't transmit.
+4. **COMMIT** with a title, the time, and the CRC-32 over 0300 to 05FF followed by 1000 to 2FFF. It takes about 0.9 s.
+5. **END:** the radio starts up from the new memory.
+
+If anything stops in between, the radio receives with its defaults and refuses to transmit until a load is complete.
+
+## The write fence
+
+`writeFence.ts` checks every frame in the one function that writes to the port, whatever the firmware would refuse by
+itself. It lets through HELLO, READ inside the 16 KB, BEGIN, WRITE to one of the 140 table pages, a good SETTINGS block,
+COMMIT and END. Everything else throws before a byte is sent. So Studio can't send a write at 3100 or above, where the
+calibration, identity and factory data are, nor RESTORE, SEAL or a firmware-update command. `writeFence.test.ts` has a
+refusal for each, and pins that no other file of the adapter writes to the port.
+
+## Frames that reach the other firmware
+
+Nobody has tried either case on a radio. This is what can be said from the two protocols.
+
+**This type, stock radio.** The stock radio listens at 9600 baud and wakes to an 8-byte magic
+([stock protocol](../kt-wp12/protocol.md)). Studio never sends that magic from this type.
+
+- When nothing answers, Studio has sent one kind of frame only: HELLO, 7 bytes, about ten times over 5 s. No WRITE can
+  follow, because no session was opened.
+- 7 bytes at 115200 baud last 0.6 ms, less than one character at 9600 baud (1 ms). The stock radio would see at most a
+  stray character or a framing error each time, not the magic.
+- **Unknown until a bench test:** what the stock firmware does with stray characters, in use or while it starts up, and
+  whether opening the port does anything to it.
+
+**Stock type, radio with this firmware.** Studio sends the stock magic at 9600 baud, and nothing more unless the right
+50-byte answer comes.
+
+- A frame needs `C5 5C`, a known type and a matching CRC-16. The magic holds none of that, and at the wrong speed it
+  arrives as other bytes still. The radio should drop it.
+- The radio's status text goes out at 115200 baud, so the stock type may receive garbage instead of silence. It then says
+  that the radio didn't identify itself as a KT-WP12, and that message doesn't mention this firmware.
+- **Unknown until a bench test:** that the radio really ignores it, and which of the two messages the user gets.
+
+## Example frames
+
+| What                             | Frame                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------- |
+| HELLO                            | `c5 5c 01 01 00 c8 9d`                                                    |
+| READ 16 bytes at 1000            | `c5 5c 10 02 03 10 00 10 9a 99`                                           |
+| Its answer                       | `c5 5c 90 02 11 00 c0 85 23 c0 85 23 00 00 00 19 01 02 00 00 32 6d f6 30` |
+| BEGIN over a memory that is ours | `c5 5c 11 03 01 00 83 b2`                                                 |
+| Done                             | `c5 5c 91 03 01 00 5e 8a`                                                 |
+| END                              | `c5 5c 17 06 00 a0 c9`                                                    |
