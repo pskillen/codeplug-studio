@@ -76,6 +76,7 @@ describe('assembledChannelsToRadioDtos digital fields', () => {
       ],
       build,
       egress,
+      null,
     );
     expect(dtos[0]?.mode).toBe('digital');
     expect(dtos[0]?.colorCode).toBe(3);

@@ -65,7 +65,7 @@ describe('assembledChannelsToRadioDtos', () => {
       wireNameOverride: 'WIRE12',
       orderOrSlot: 7,
     };
-    const dtos = assembledChannelsToRadioDtos([row], build, egress);
+    const dtos = assembledChannelsToRadioDtos([row], build, egress, null);
     expect(dtos).toHaveLength(1);
     expect(dtos[0]).toMatchObject({
       slotIndex: 7,
@@ -96,7 +96,7 @@ describe('assembledChannelsToRadioDtos', () => {
       ],
     };
     const row: AssembledChannel = { entity, wireName: 'WIDE', orderOrSlot: 1 };
-    const dtos = assembledChannelsToRadioDtos([row], build, egress);
+    const dtos = assembledChannelsToRadioDtos([row], build, egress, null);
     expect(dtos[0]?.bandwidth).toBe('FM');
   });
 
@@ -119,7 +119,7 @@ describe('assembledChannelsToRadioDtos', () => {
       ],
     };
     const row: AssembledChannel = { entity, wireName: 'ANALOG', orderOrSlot: 1 };
-    const dtos = assembledChannelsToRadioDtos([row], build, egress);
+    const dtos = assembledChannelsToRadioDtos([row], build, egress, null);
     expect(dtos[0]?.bandwidth).toBe('NFM');
   });
 
@@ -138,7 +138,7 @@ describe('assembledChannelsToRadioDtos', () => {
       entity,
       wireName: 'Very Long Channel Name Indeed',
     };
-    const dtos = assembledChannelsToRadioDtos([row], build, egress);
+    const dtos = assembledChannelsToRadioDtos([row], build, egress, null);
     expect(dtos[0]?.wireName.length).toBeLessThanOrEqual(12);
   });
 
@@ -165,7 +165,7 @@ describe('assembledChannelsToRadioDtos', () => {
       orderOrSlot,
     });
     const rows = [mkRow('ch-a', 'A', 3), mkRow('ch-b', 'B', 3)];
-    const dtos = assembledChannelsToRadioDtos(rows, build, egress);
+    const dtos = assembledChannelsToRadioDtos(rows, build, egress, null);
     expect(dtos.map((d) => d.slotIndex).sort()).toEqual([3, 4]);
     const byName = Object.fromEntries(dtos.map((d) => [d.wireName, d.slotIndex]));
     expect(byName.A).toBe(3);
@@ -191,7 +191,7 @@ describe('assembledChannelsToRadioDtos', () => {
       ],
     };
     const row: AssembledChannel = { entity, wireName: 'Airband', orderOrSlot: 1 };
-    const dtos = assembledChannelsToRadioDtos([row], build, egress);
+    const dtos = assembledChannelsToRadioDtos([row], build, egress, null);
     expect(dtos[0]?.bandwidth).toBe('FM');
   });
 
@@ -239,7 +239,9 @@ describe('assembledChannelsToRadioDtos', () => {
       rxFrequency: null,
       modeProfiles: [],
     };
-    expect(assembledChannelsToRadioDtos([{ entity, wireName: 'X' }], build, egress)).toEqual([]);
+    expect(assembledChannelsToRadioDtos([{ entity, wireName: 'X' }], build, egress, null)).toEqual(
+      [],
+    );
   });
 
   it('maps forbidTransmit to rxOnly for UV-5R Mini', () => {
@@ -254,7 +256,12 @@ describe('assembledChannelsToRadioDtos', () => {
         { mode: 'fm' as const, squelch: null, rxTone: 'none', txTone: 'none', bandwidthKHz: 25 },
       ],
     };
-    const dtos = assembledChannelsToRadioDtos([{ entity, wireName: 'Listen' }], build, egress);
+    const dtos = assembledChannelsToRadioDtos(
+      [{ entity, wireName: 'Listen' }],
+      build,
+      egress,
+      null,
+    );
     expect(dtos[0]?.rxOnly).toBe(true);
   });
 
@@ -288,6 +295,9 @@ describe('assembledChannelsToRadioDtos', () => {
       [{ entity, wireName: 'Repeater' }],
       build,
       egress,
+      undefined,
+      undefined,
+      null,
     );
     expect(dtos).toHaveLength(2);
     expect(dtos.map((d) => d.wireName).sort()).toEqual(['Repeater-D', 'Repeater-F']);
@@ -360,7 +370,12 @@ describe('assembledChannelsToRadioDtos', () => {
         },
       ],
     };
-    const dtos = assembledChannelsToRadioDtos([{ entity, wireName: 'hotspot' }], build, egress);
+    const dtos = assembledChannelsToRadioDtos(
+      [{ entity, wireName: 'hotspot' }],
+      build,
+      egress,
+      null,
+    );
     expect(dtos[0]?.wireName).toBe('hotspot');
   });
 
@@ -377,6 +392,9 @@ describe('assembledChannelsToRadioDtos', () => {
       [{ entity, wireName: 'Fusion only' }],
       build,
       egress,
+      undefined,
+      undefined,
+      null,
     );
     expect(dtos).toEqual([]);
     expect(
@@ -421,15 +439,19 @@ describe('assembledChannelsToRadioDtos', () => {
       ],
     };
     expect(
-      assembledChannelsToRadioDtos([{ entity: repeater, wireName: 'GB7GL' }], build, egress)[0]
-        ?.dmrOperatingMode,
+      assembledChannelsToRadioDtos(
+        [{ entity: repeater, wireName: 'GB7GL' }],
+        build,
+        egress,
+        null,
+      )[0]?.dmrOperatingMode,
     ).toBe('repeater');
     expect(
-      assembledChannelsToRadioDtos([{ entity: simplex, wireName: 'Hspt' }], build, egress)[0]
+      assembledChannelsToRadioDtos([{ entity: simplex, wireName: 'Hspt' }], build, egress, null)[0]
         ?.dmrOperatingMode,
     ).toBe('dmo-simplex');
     expect(
-      assembledChannelsToRadioDtos([{ entity: analog, wireName: 'FM' }], build, egress)[0]
+      assembledChannelsToRadioDtos([{ entity: analog, wireName: 'FM' }], build, egress, null)[0]
         ?.dmrOperatingMode,
     ).toBeUndefined();
   });
@@ -453,7 +475,12 @@ describe('assembledChannelsToRadioDtos', () => {
         },
       ],
     };
-    const dtos = assembledChannelsToRadioDtos([{ entity, wireName: 'Edinburgh' }], build, egress);
+    const dtos = assembledChannelsToRadioDtos(
+      [{ entity, wireName: 'Edinburgh' }],
+      build,
+      egress,
+      null,
+    );
     expect(dtos[0]?.location).toEqual({ lat: 55.9533, lon: -3.1883 });
     expect(dtos[0]?.useLocation).toBe(true);
   });

@@ -36,10 +36,15 @@ describe('Mini channel write and read', () => {
               forbidTransmit: 'allow' as const,
             };
             const { build } = newRadioBuildForProfile('project', 'radio-io-uv5r-mini');
-            const dto = assembledChannelsToRadioDtos([{ entity, wireName: 'Test' }], build, {
-              formatId: 'radio-io',
-              profileId: 'radio-io-uv5r-mini',
-            })[0]!;
+            const dto = assembledChannelsToRadioDtos(
+              [{ entity, wireName: 'Test' }],
+              build,
+              {
+                formatId: 'radio-io',
+                profileId: 'radio-io-uv5r-mini',
+              },
+              null,
+            )[0]!;
             // Real writes stamp this in stampUv17ProFlatMemoryChannelBehaviour.
             dto.scanAdd = entity.scanInclusion === 'alwaysScan';
             const read = mapReadChannel(
@@ -68,10 +73,15 @@ describe('Mini channel write and read', () => {
       forbidTransmit: 'forbid' as const,
     };
     const { build } = newRadioBuildForProfile('project', 'radio-io-uv5r-mini');
-    const dto = assembledChannelsToRadioDtos([{ entity, wireName: 'Test' }], build, {
-      formatId: 'radio-io',
-      profileId: 'radio-io-uv5r-mini',
-    })[0]!;
+    const dto = assembledChannelsToRadioDtos(
+      [{ entity, wireName: 'Test' }],
+      build,
+      {
+        formatId: 'radio-io',
+        profileId: 'radio-io-uv5r-mini',
+      },
+      null,
+    )[0]!;
     const read = mapReadChannel(
       decodeChannelRecord(UV5R_MINI_LAYOUT, encodeChannelRecord(UV5R_MINI_LAYOUT, dto), 1),
     )!;
