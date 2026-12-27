@@ -24,7 +24,7 @@ exporting, importing or copying a build doesn't carry it. It never touches the l
 - **Read a radio** shows what the connected radio holds and changes nothing. **Use these settings in this build** takes
   them, and asks first if the build already has a set. A radio with no good settings, a load that never finished or a
   memory that isn't ours brings nothing in, and the page says why.
-- **Transmit ranges** take effect a moment after typing, or on leaving the field, and only when they are good. Until then
+- **Transmit ranges** take effect a moment after typing, or on leaving the field or the page, and only when they are good. Until then
   the last good range stays, and the page says so. No range at all is allowed: the page says the radio never transmits.
   A range wider than Studio's defaults is named.
 - **Start-up text** works the same way: a line with too many characters, or ones the radio lacks, isn't taken.

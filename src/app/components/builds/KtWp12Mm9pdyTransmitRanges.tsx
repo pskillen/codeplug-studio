@@ -66,19 +66,29 @@ export default function KtWp12Mm9pdyTransmitRanges({
   const latest = useRef(rows);
   const nextKey = useRef(ranges.length);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
   const show = (next: Row[]) => {
     latest.current = next;
     setRows(next);
   };
   const settle = () => {
     clearTimeout(timer.current);
+    timer.current = undefined;
     const before = rangesText(rangesOf(latest.current));
     show(latest.current.map(settled));
     const now = rangesOf(latest.current);
     if (rangesText(now) !== before) onChange(now);
   };
+  // Leaving the page counts as leaving the field: what is typed and good is saved.
+  const latestSettle = useRef(settle);
+  useEffect(() => {
+    latestSettle.current = settle;
+  });
+  useEffect(
+    () => () => {
+      if (timer.current !== undefined) latestSettle.current();
+    },
+    [],
+  );
   const type = (key: number, typed: Partial<Pick<Row, 'low' | 'high'>>) => {
     show(latest.current.map((r) => (r.key === key ? { ...r, ...typed } : r)));
     clearTimeout(timer.current);

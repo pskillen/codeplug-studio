@@ -132,8 +132,8 @@ export default function KtWp12Mm9pdyRadioSettingsEditor({
 }: KtWp12Mm9pdyRadioSettingsEditorProps) {
   const { settings, revision, read } = useKtWp12Mm9pdyRadioSettings(buildId);
   const [confirm, setConfirm] = useState<'use' | 'remove' | null>(null);
-  const edit = (change: Partial<RadioSettings>) =>
-    editSettings(buildId, (s) => ({ ...s, ...change }));
+  const edit = (change: (s: RadioSettings) => RadioSettings) =>
+    editSettings(buildId, revision, change);
 
   return (
     <div className={classes.editor}>
@@ -180,7 +180,7 @@ export default function KtWp12Mm9pdyRadioSettingsEditor({
                 {section.id === 'transmit' ? (
                   <KtWp12Mm9pdyTransmitRanges
                     ranges={settings.transmitRanges}
-                    onChange={(transmitRanges) => edit({ transmitRanges })}
+                    onChange={(transmitRanges) => edit((s) => ({ ...s, transmitRanges }))}
                   />
                 ) : null}
                 {SETTING_FIELDS.filter((f) => f.section === section.id).map((field) => (
@@ -189,7 +189,7 @@ export default function KtWp12Mm9pdyRadioSettingsEditor({
                     field={field}
                     value={settings.values[field.name]}
                     onChange={(value) =>
-                      editSettings(buildId, (s) => ({
+                      edit((s) => ({
                         ...s,
                         values: { ...s.values, [field.name]: value },
                       }))
@@ -203,7 +203,7 @@ export default function KtWp12Mm9pdyRadioSettingsEditor({
                         label={label}
                         text={settings.startLines[i]!}
                         onChange={(text) =>
-                          editSettings(buildId, (s) => ({
+                          edit((s) => ({
                             ...s,
                             startLines: i === 0 ? [text, s.startLines[1]] : [s.startLines[0], text],
                           }))

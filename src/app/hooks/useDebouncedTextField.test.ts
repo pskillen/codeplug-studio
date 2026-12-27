@@ -34,11 +34,14 @@ describe('useDebouncedTextField', () => {
     expect(commit.mock.calls).toEqual([['ab']]);
   });
 
-  it('commits nothing once it is gone', () => {
+  it('commits what is pending as it goes away, once, and nothing when nothing is', () => {
     const { commit, result, unmount } = setup();
     act(() => result.current.setValue('ab'));
     unmount();
-    vi.advanceTimersByTime(1000);
-    expect(commit).not.toHaveBeenCalled();
+    expect(commit.mock.calls).toEqual([['ab']]);
+    expect(vi.getTimerCount()).toBe(0);
+    const other = setup();
+    other.unmount();
+    expect(other.commit).not.toHaveBeenCalled();
   });
 });

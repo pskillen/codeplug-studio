@@ -153,6 +153,16 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
     expect(held()).toBeUndefined();
   });
 
+  it('doesn’t put what was typed into a set that replaced the one it was typed in', () => {
+    replaceSettings('b', defaultRadioSettings());
+    show();
+    type(screen.getByLabelText('Start-up text, line 1'), 'TYPED');
+    type(screen.getAllByLabelText('To, MHz')[0]!, '148');
+    act(() => replaceSettings('b', RADIO));
+    wait();
+    expect(held()).toEqual(RADIO);
+  });
+
   it('asks before it removes the settings', () => {
     replaceSettings('b', RADIO);
     show();
@@ -221,6 +231,13 @@ describe('transmit ranges', () => {
     fireEvent.click(button('Remove range 1'));
     expect(held()?.transmitRanges).toEqual([]);
     expect(screen.getByText(/the radio never transmits/)).toBeInTheDocument();
+  });
+
+  it('takes what was typed in another row before one is removed', () => {
+    start();
+    type(to(2), '435');
+    fireEvent.click(button('Remove range 1'));
+    expect(held()?.transmitRanges).toEqual([{ lowHz: 430e6, highHz: 435e6 }]);
   });
 
   it('keep an odd one from a radio until it is changed', () => {

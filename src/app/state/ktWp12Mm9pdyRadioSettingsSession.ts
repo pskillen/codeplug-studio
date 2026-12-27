@@ -53,9 +53,18 @@ export function replaceSettings(buildId: string, settings: RadioSettings | null)
   update(buildId, (s) => ({ ...s, settings, revision: s.revision + 1 }));
 }
 
-/** Change some of the build's settings. Nothing happens for a build that has none. */
-export function editSettings(buildId: string, change: (s: RadioSettings) => RadioSettings): void {
-  update(buildId, (s) => (s.settings ? { ...s, settings: change(s.settings) } : s));
+/**
+ * Change some of the build's settings. Nothing happens for a build that has none, or whose set was replaced since
+ * `revision`: a field saves what was typed as it goes away, and that belongs to the set it was typed in.
+ */
+export function editSettings(
+  buildId: string,
+  revision: number,
+  change: (s: RadioSettings) => RadioSettings,
+): void {
+  update(buildId, (s) =>
+    s.settings && s.revision === revision ? { ...s, settings: change(s.settings) } : s,
+  );
 }
 
 /** Keep what a radio had beside the build's settings. It changes none of them. */

@@ -168,6 +168,49 @@ describe('BuildRadioSettingsPage', () => {
       expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
       expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
     });
+
+    const leaveFor = {
+      'the other build': (view: ReturnType<typeof render>) => view.rerender(ktPage('b')),
+      'another page': (view: ReturnType<typeof render>) => view.unmount(),
+    };
+    it.each(['the other build', 'another page'] as const)(
+      'saves what was just typed in the build it was typed in, on leaving for %s',
+      (where) => {
+        const view = render(ktPage('a'));
+        type(to(1), '148');
+        type(to(2), '435');
+        type(line(), 'TYPED');
+        leaveFor[where](view);
+        const saved = {
+          ...A,
+          transmitRanges: [
+            { lowHz: 144e6, highHz: 148e6 },
+            { lowHz: 430e6, highHz: 435e6 },
+          ],
+          startLines: ['TYPED', ''],
+        };
+        expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(saved);
+        wait();
+        expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(saved);
+        expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
+      },
+    );
+
+    it.each(['the other build', 'another page'] as const)(
+      'saves nothing half-typed or refused, on leaving for %s',
+      (where) => {
+        const view = render(ktPage('a'));
+        type(to(1), '14');
+        type(to(2), '');
+        type(line(), 'Café');
+        fireEvent.click(screen.getByRole('button', { name: 'Add a range' }));
+        type(screen.getAllByLabelText('From, MHz')[2]!, '145');
+        leaveFor[where](view);
+        wait();
+        expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
+        expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
+      },
+    );
   });
 
   it('shows the RT95 editor for stock RT95 Web Serial', () => {

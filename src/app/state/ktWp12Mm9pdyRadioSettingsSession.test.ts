@@ -17,7 +17,7 @@ const other = { ...defaultRadioSettings(), startLines: ['A', 'B'] as [string, st
 describe('ktWp12Mm9pdyRadioSettingsSession', () => {
   it('has none for a build until it is given a set, and keeps builds apart', () => {
     expect(ktWp12Mm9pdySettingsForWrite('a')).toBeUndefined();
-    editSettings('a', () => other);
+    editSettings('a', 0, () => other);
     expect(ktWp12Mm9pdySettingsForWrite('a')).toBeUndefined();
     replaceSettings('a', other);
     expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(other);
@@ -35,10 +35,17 @@ describe('ktWp12Mm9pdyRadioSettingsSession', () => {
     expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(defaultRadioSettings());
   });
 
+  it('takes no edit that was meant for a set since replaced', () => {
+    replaceSettings('a', other);
+    replaceSettings('a', defaultRadioSettings());
+    editSettings('a', 1, () => other);
+    expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(defaultRadioSettings());
+  });
+
   it('counts replacements, not edits', () => {
     const { result } = renderHook(() => useKtWp12Mm9pdyRadioSettings('a'));
     act(() => replaceSettings('a', defaultRadioSettings()));
-    act(() => editSettings('a', () => other));
+    act(() => editSettings('a', 1, () => other));
     expect(result.current).toMatchObject({ settings: other, revision: 1 });
   });
 });
