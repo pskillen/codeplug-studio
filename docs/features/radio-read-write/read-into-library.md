@@ -36,6 +36,7 @@ On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | 
 | Mode              | Mode reported by the radio                             | Yes                | Added if missing; existing modes remain     |
 | Scan inclusion    | Always scan or skip when the radio reports a scan flag | Yes, when reported | Yes, when reported                          |
 | Forbid transmit   | Forbid for receive-only, otherwise allow               | Yes                | Yes                                         |
+| TX permit         | Busy lock or always, when the radio's read carries it  | Yes, when reported | Yes, when reported                          |
 | Power             | Radio power value                                      | Yes                | No, because the radio power ladder is lossy |
 | Name              | Radio name, without splitting callsign and name        | Yes                | No; used for matching                       |
 
@@ -43,7 +44,7 @@ A write chooses the first FM or AM profile. If a channel already has AM and a re
 
 ## Left alone on update
 
-Name, callsign, comment, location, APRS, abbreviation, scan list, TX permit, squelch and profiles of other modes are left alone.
+Name, callsign, comment, location, APRS, abbreviation, scan list, squelch and profiles of other modes are left alone.
 
 ## Not carried
 
@@ -83,5 +84,5 @@ The summary reports channels and zones created, updated or unchanged, entities l
 - Channel matching requires both frequencies and an exact match to a name candidate, which can be a library name, build override or export-shortened name. The read does not split callsigns from names or use fuzzy matching.
 - The UV-5R Mini read drops DTMF signal code, PTT ID mode, voice scramble, RX DTMF, busy channel lockout, frequency hopping and unnamed record bits.
 - The KT-WP12 read drops busy channel lockout, PTT ID mode and signal code, optional signalling, speaker mute, scramble and unnamed record bits. A record the radio holds but Studio cannot read is skipped and named in the read notes.
-- The KT-WP12 (MM9PDY firmware) read drops busy lock, FM presets, DTMF memories, radio settings and transmit ranges. Damaged channels and zone names are skipped and named in the read notes.
+- The KT-WP12 (MM9PDY firmware) read takes busy lock too, and names the channels whose lock was by tone, which Studio can't hold. It drops FM presets, DTMF memories, radio settings and transmit ranges. Damaged channels and zone names are skipped and named in the read notes.
 - The UV-5R Mini read infers AM from the air-band receive frequency.

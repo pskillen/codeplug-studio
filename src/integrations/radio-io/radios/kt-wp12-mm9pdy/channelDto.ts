@@ -34,5 +34,6 @@ export function channelsFromMemory(memory: DecodedMemory): RadioChannelDto[] {
     bandwidth: ch.narrow ? 'NFM' : 'FM',
     scanAdd: ch.scan,
     rxOnly: !ch.transmitAllowed,
+    busyLock: ch.busyLock !== 'off',
   }));
 }

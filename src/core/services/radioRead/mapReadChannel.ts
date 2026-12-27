@@ -29,6 +29,9 @@ export function mapReadChannel(input: ReadChannelInput): MappedReadChannel | nul
         ? {}
         : { scanInclusion: input.scanAdd ? 'alwaysScan' : 'skip' }),
       forbidTransmit: input.rxOnly === true ? 'forbid' : 'allow',
+      ...(input.busyLock === undefined
+        ? {}
+        : { txPermit: input.busyLock ? 'busyLock' : 'permitAlways' }),
       mode: input.analogMode ?? 'fm',
       analog: {
         rxTone: readToneToChannelTone(input.rxTone),
@@ -62,6 +65,7 @@ export function channelFromMappedRead(projectId: string, mapped: MappedReadChann
     power: fields.power,
     scanInclusion: fields.scanInclusion ?? 'default',
     forbidTransmit: fields.forbidTransmit,
+    ...(fields.txPermit === undefined ? {} : { txPermit: fields.txPermit }),
     primaryMode: fields.mode,
     modeProfiles: [analogProfile(mapped)],
   };
@@ -79,9 +83,11 @@ export function applyMappedReadToChannel(channel: Channel, mapped: MappedReadCha
     existing.txTone !== fields.analog.txTone ||
     existing.bandwidthKHz !== fields.analog.bandwidthKHz;
   const scanInclusion = fields.scanInclusion ?? channel.scanInclusion;
+  const txPermit = fields.txPermit ?? channel.txPermit;
   if (
     !changedProfile &&
     scanInclusion === channel.scanInclusion &&
+    txPermit === channel.txPermit &&
     fields.forbidTransmit === channel.forbidTransmit
   )
     return channel;
@@ -96,6 +102,7 @@ export function applyMappedReadToChannel(channel: Channel, mapped: MappedReadCha
     ...channel,
     scanInclusion,
     forbidTransmit: fields.forbidTransmit,
+    txPermit,
     modeProfiles,
     primaryMode:
       channel.modeProfiles.length === 0 && channel.primaryMode == null

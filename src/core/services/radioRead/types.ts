@@ -19,6 +19,8 @@ export interface ReadChannelInput {
   bandwidth: 'FM' | 'NFM';
   scanAdd?: boolean;
   rxOnly?: boolean;
+  /** Left out when the read doesn't carry it: the library channel then keeps its own setting. */
+  busyLock?: boolean;
   analogMode?: 'fm' | 'am';
 }
 
@@ -28,6 +30,7 @@ export interface ReadChannelFields {
   power: number | null;
   scanInclusion?: 'alwaysScan' | 'skip';
   forbidTransmit: 'allow' | 'forbid';
+  txPermit?: 'permitAlways' | 'busyLock';
   mode: 'fm' | 'am';
   analog: { rxTone: ChannelTone; txTone: ChannelTone; bandwidthKHz: 12.5 | 25 };
 }

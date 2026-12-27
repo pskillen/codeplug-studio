@@ -5,6 +5,7 @@ import type { ProgressUpdate } from '../../types.ts';
 import { regionsFromDownload } from '../../backup/regionsFromDownload.ts';
 import { FakeMm9pdyRadio, settle, type FakeRadioOptions } from './__fixtures__/fakeMm9pdyRadio.ts';
 import {
+  FIXTURE_CHANNEL,
   MADE_UP_CALIBRATION,
   buildBlankImage,
   buildForeignImage,
@@ -13,6 +14,7 @@ import {
 import { KT_WP12_MM9PDY_DESCRIPTOR as DESCRIPTOR } from './descriptor.ts';
 import { ADDRESS, KT_WP12_MM9PDY_MODEL_ID, putUint, recordCrc } from './layout.ts';
 import { KtWp12Mm9pdyProtocol } from './protocol.ts';
+import { encodeChannel } from './records.ts';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -118,11 +120,13 @@ describe('KT-WP12 MM9PDY read into library', () => {
       firmwareLabel: 'MM9PDY 0.1.0',
       notes: [],
     });
-    expect(read.channels.map((c) => [c.slotIndex, c.powerPercent, c.scanAdd, c.rxOnly])).toEqual([
-      [1, 100, true, false],
-      [2, 50, true, false],
-      [7, 20, false, true],
-      [256, 100, true, false],
+    expect(
+      read.channels.map((c) => [c.slotIndex, c.powerPercent, c.scanAdd, c.rxOnly, c.busyLock]),
+    ).toEqual([
+      [1, 100, true, false, false],
+      [2, 50, true, false, false],
+      [7, 20, false, true, true],
+      [256, 100, true, false, false],
     ]);
     expect(read.zones).toEqual([
       { wireName: 'Local', channelNumbers: [2] },
@@ -130,6 +134,16 @@ describe('KT-WP12 MM9PDY read into library', () => {
       { wireName: 'Unused', channelNumbers: [] },
       { wireName: 'Zone 16', channelNumbers: [256] },
     ]);
+  });
+
+  it('reads busy lock by tone as busy lock, and says so', async () => {
+    const image = buildMm9pdyImage();
+    image.set(encodeChannel(0, { ...FIXTURE_CHANNEL, busyLock: 'tone' }).bytes, ADDRESS.CHANNELS);
+    const { session } = await connect(image);
+    const read = await settle(DESCRIPTOR.readIntoLibrary!.read(session, {}));
+    expect(read.channels.map((c) => c.busyLock)).toEqual([true, false, true, false]);
+    expect(read.notes).toEqual([expect.stringMatching(/busy lock by tone.*read as that: 1\./)]);
+    expect(read.droppedFields).not.toContain('Busy lock');
   });
 
   it('names a channel that has no name after its number', async () => {

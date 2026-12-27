@@ -51,6 +51,7 @@ function changedFields(before: Channel, after: Channel, mapped: MappedReadChanne
   }
   if (before.scanInclusion !== after.scanInclusion) fields.push('scanInclusion');
   if (before.forbidTransmit !== after.forbidTransmit) fields.push('forbidTransmit');
+  if (before.txPermit !== after.txPermit) fields.push('txPermit');
   return fields;
 }
 

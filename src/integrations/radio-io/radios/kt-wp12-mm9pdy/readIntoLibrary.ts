@@ -10,7 +10,6 @@ import { KtWp12Mm9pdyProtocol } from './protocol.ts';
 
 /** What the radio holds that a library read leaves out. All of it is in a backup. */
 export const KT_WP12_MM9PDY_READ_DROPPED_FIELDS = [
-  'Busy lock',
   'FM presets',
   'DTMF memories',
   'Radio settings and transmit ranges',
@@ -56,6 +55,12 @@ export async function readKtWp12Mm9pdyIntoLibrary(
     ...damageNote('channels', memory.channels),
     ...damageNote('zone names', memory.zones),
   ];
+  const toneLock = [...memory.channels.records].filter(([, ch]) => ch.busyLock === 'tone');
+  if (toneLock.length > 0) {
+    notes.push(
+      `These channels wait for a tone before they transmit (busy lock by tone). Studio has only busy lock for a busy channel, so they were read as that: ${toneLock.map(([n]) => n).join(', ')}.`,
+    );
+  }
   if (memory.journalApplied) {
     notes.push('The radio was still saving an edit made on it. The read has the newer version.');
   }
