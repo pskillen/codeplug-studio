@@ -1,6 +1,4 @@
-import type { RepeaterBookRegion } from './queryRouter.ts';
-
-/** English country names aligned with RepeaterBook export `country` query values. */
+/** English country names for directory search filters (used by RadioID contact search). */
 export const REPEATERBOOK_COUNTRY_NAMES = [
   'Afghanistan',
   'Albania',
@@ -197,64 +195,3 @@ export const REPEATERBOOK_COUNTRY_NAMES = [
   'Zambia',
   'Zimbabwe',
 ] as const;
-
-const GEOCODER_COUNTRY_ALIASES: Record<string, string> = {
-  'United Kingdom of Great Britain and Northern Ireland': 'United Kingdom',
-  'Great Britain': 'United Kingdom',
-  GB: 'United Kingdom',
-  'U.K.': 'United Kingdom',
-  'United States of America': 'United States',
-  USA: 'United States',
-  'U.S.A.': 'United States',
-  Czechia: 'Czech Republic',
-  'Russian Federation': 'Russia',
-  'Republic of Korea': 'South Korea',
-  'Korea, Republic of': 'South Korea',
-  "Korea, Democratic People's Republic of": 'North Korea',
-  'Republic of Moldova': 'Moldova',
-  'The Bahamas': 'Bahamas',
-  'The Gambia': 'Gambia',
-};
-
-const REPEATERBOOK_NA_COUNTRIES = new Set([
-  'United States',
-  'Canada',
-  'Mexico',
-  'Bahamas',
-  'Barbados',
-  'Belize',
-  'Costa Rica',
-  'Cuba',
-  'Dominican Republic',
-  'El Salvador',
-  'Guatemala',
-  'Haiti',
-  'Honduras',
-  'Jamaica',
-  'Nicaragua',
-  'Panama',
-  'Trinidad and Tobago',
-]);
-
-const COUNTRY_NAME_LOOKUP = new Map(
-  REPEATERBOOK_COUNTRY_NAMES.map((name) => [name.toLowerCase(), name]),
-);
-
-/** Map geocoder country labels to RepeaterBook export country names. */
-export function normaliseRepeaterBookCountry(raw: string | null | undefined): string | null {
-  const trimmed = raw?.trim();
-  if (!trimmed) return null;
-
-  const alias =
-    GEOCODER_COUNTRY_ALIASES[trimmed] ?? GEOCODER_COUNTRY_ALIASES[trimmed.toUpperCase()];
-  if (alias) return alias;
-
-  const canonical = COUNTRY_NAME_LOOKUP.get(trimmed.toLowerCase());
-  if (canonical) return canonical;
-
-  return trimmed;
-}
-
-export function repeaterBookRegionForCountry(country: string): RepeaterBookRegion {
-  return REPEATERBOOK_NA_COUNTRIES.has(country) ? 'na' : 'row';
-}

@@ -1,8 +1,7 @@
 /**
  * Identifying User-Agent required by Nominatim's usage policy
  * (https://operations.osmfoundation.org/policies/nominatim/). Kept in sync with the
- * server-side copy in functions/lib/nominatimUpstream.ts — same duplication pattern as
- * RepeaterBook's `REPEATERBOOK_USER_AGENT` (constants.ts vs repeaterbookUpstream.ts).
+ * server-side copy in functions/lib/nominatimUpstream.ts.
  */
 export const NOMINATIM_USER_AGENT =
   'CodeplugStudio/1.0 (+https://codeplug.mm9pdy.net; mm9pdy@gmail.com)';

@@ -9,6 +9,7 @@ import {
   IconTower,
 } from '@tabler/icons-react';
 import type { BadgeCardBadge } from '../lib/badgeCardTypes.ts';
+import { REPEATERBOOK_PAUSED_PATH } from './channelPaths.ts';
 
 export interface ChannelDataSource {
   id: string;
@@ -79,22 +80,6 @@ export const CHANNEL_DATA_SOURCES: readonly ChannelDataSource[] = [
     Icon: IconAntenna,
   },
   {
-    id: 'repeaterbook',
-    title: 'RepeaterBook',
-    subtitle: 'NA & worldwide',
-    description:
-      'Search RepeaterBook for analogue and digital repeaters by callsign, US/Canada state, or country. Requires your token in Settings.',
-    path: '/library/channels/add-from-repeaterbook',
-    badges: [
-      { label: 'NA' },
-      { label: 'ROW' },
-      { label: 'FM' },
-      { label: 'DMR' },
-      { label: 'Verify' },
-    ],
-    Icon: IconGlobe,
-  },
-  {
     id: 'irts',
     title: 'IRTS',
     subtitle: 'Ireland repeaters',
@@ -108,6 +93,16 @@ export const CHANNEL_DATA_SOURCES: readonly ChannelDataSource[] = [
       { label: 'Verify' },
     ],
     Icon: IconTower,
+  },
+  {
+    id: 'repeaterbook',
+    title: 'RepeaterBook',
+    subtitle: 'Paused for now',
+    description:
+      'RepeaterBook search is paused in Studio. Open this to find out why, and where else to look.',
+    path: REPEATERBOOK_PAUSED_PATH,
+    badges: [{ label: 'Paused' }],
+    Icon: IconGlobe,
   },
 ] as const;
 

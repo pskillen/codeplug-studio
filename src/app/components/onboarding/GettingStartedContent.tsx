@@ -27,7 +27,7 @@ const DMR_STEPS = [
   {
     title: 'Import a repeater',
     detail:
-      'Open Channels → Add from… and pick a directory such as RepeaterBook or BrandMeister, then add the site as a channel.',
+      'Open Channels → Add from… and pick a directory such as ukrepeater.net or BrandMeister, then add the site as a channel.',
   },
   {
     title: 'Open the channel',
@@ -82,8 +82,7 @@ export default function GettingStartedContent({ compact = false }: GettingStarte
                 <strong>ukrepeater.net</strong> — UK repeater directory
               </List.Item>
               <List.Item>
-                <strong>RepeaterBook</strong> — wider geographic coverage (add a token in{' '}
-                <strong>Settings</strong> when needed)
+                <strong>IRTS</strong> — repeaters in the Republic of Ireland
               </List.Item>
               <List.Item>
                 <strong>BrandMeister</strong> — DMR repeaters, and talk groups when you want them

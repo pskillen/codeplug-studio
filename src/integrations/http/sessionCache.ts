@@ -3,7 +3,6 @@ export const INTEGRATION_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export const ETCC_CACHE_PREFIX = 'etcc-api:';
 export const BRANDMEISTER_CACHE_PREFIX = 'bm-api:';
-export const REPEATERBOOK_CACHE_PREFIX = 'rb-api:';
 export const IRTS_CACHE_PREFIX = 'irts-api:';
 export const PHOTON_CACHE_PREFIX = 'photon-api:';
 export const CELESTRAK_CACHE_PREFIX = 'celestrak-api:';

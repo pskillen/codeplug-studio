@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Directory verify/lookup buttons for a library channel, placed in the channel editor **Identity** section next to **Callsign** — on both saved channels and the blank New-channel screen — and in the channel view page's collapsed **Directory** panel (Apply & save only). Opens [`RepeaterListingUpdateDialog`](./RepeaterListingUpdateDialog.tsx) to diff and apply repeater field updates from ukrepeater.net, IRTS, RepeaterBook, or BrandMeister (when the channel has a DMR profile).
+Directory verify/lookup buttons for a library channel, placed in the channel editor **Identity** section next to **Callsign** — on both saved channels and the blank New-channel screen — and in the channel view page's collapsed **Directory** panel (Apply & save only). Opens [`RepeaterListingUpdateDialog`](./RepeaterListingUpdateDialog.tsx) to diff and apply repeater field updates from ukrepeater.net, IRTS, or BrandMeister (when the channel has a DMR profile).
 
 ## Props
 
@@ -37,7 +37,7 @@ Renders in the Identity panel, below the callsign field, on both saved and New c
 ## Behaviour
 
 - Buttons disabled when `channel.callsign` is empty; shows a hint to enter a callsign.
-- **RepeaterBook** button disabled without a Settings token; link to Settings when missing.
+- RepeaterBook has no button while access is suspended; a short line links to the page that explains why.
 - **BrandMeister** button shown only when the channel has a DMR mode profile.
 - Buttons lay out on an explicit CSS grid (`repeat(auto-fit, minmax(190px, 1fr))`), not a wrapping flex row — settles into a predictable 1/2/3/4-per-row instead of an uneven wrap at odd container widths.
 - **Title case names — ukrepeater.net and IRTS** checkbox sits on its own row below the button grid (not inline with the buttons — it isn't itself a directory-check action) and is forwarded to the listing mapper on apply; the label names which sources it affects since BrandMeister always uses its own fixed mapping.

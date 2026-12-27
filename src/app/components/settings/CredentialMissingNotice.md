@@ -11,7 +11,7 @@ Replaces terse "token required" lines. Says which credential the action needs an
 | Prop      | Type                   | Notes                                                                    |
 | --------- | ---------------------- | ------------------------------------------------------------------------ |
 | `guide`   | `CredentialGuide`      | From `src/app/lib/credentialGuides.tsx`                                  |
-| `action`  | `string`               | What the operator is doing, e.g. "Searching RepeaterBook"                |
+| `action`  | `string`               | What the operator is doing, e.g. "Searching OpenAIP"                     |
 | `variant` | `'banner' \| 'inline'` | Default `banner` (warning `StatusBanner`); `inline` is a quiet paragraph |
 
 ## Usage
