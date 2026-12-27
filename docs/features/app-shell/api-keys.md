@@ -6,12 +6,11 @@ Issue: [#1390](https://github.com/pskillen/codeplug-studio/issues/1390).
 
 ## Credentials
 
-| Credential           | Required?                        | Unlocks                                                                                       | Reference                                                                 |
-| -------------------- | -------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| RepeaterBook token   | Required for RepeaterBook        | RepeaterBook search (NA + rest of world) and **Check RepeaterBook** on a channel              | [repeaterbook](../../reference/remote-directories/repeaterbook/README.md) |
-| OpenAIP API key      | Required for airband import      | **Add airband from OpenAIP**                                                                  | [openaip](../../reference/remote-directories/openaip/README.md)           |
-| Mapbox access token  | Optional (Photon is the default) | Mapbox geocoding in zone from location, Maidenhead / bearing tools, directory location search | [maidenhead.md](../maidenhead.md)                                         |
-| Google Drive (OAuth) | Optional                         | Open / save project YAML in Drive                                                             | [google-drive.md](../import-export/google-drive.md)                       |
+| Credential           | Required?                        | Unlocks                                                                                       | Reference                                                       |
+| -------------------- | -------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| OpenAIP API key      | Required for airband import      | **Add airband from OpenAIP**                                                                  | [openaip](../../reference/remote-directories/openaip/README.md) |
+| Mapbox access token  | Optional (Photon is the default) | Mapbox geocoding in zone from location, Maidenhead / bearing tools, directory location search | [maidenhead.md](../maidenhead.md)                               |
+| Google Drive (OAuth) | Optional                         | Open / save project YAML in Drive                                                             | [google-drive.md](../import-export/google-drive.md)             |
 
 ## Settings: one block per credential
 
@@ -21,20 +20,22 @@ Issue: [#1390](https://github.com/pskillen/codeplug-studio/issues/1390).
 - **Purpose**: what the key unlocks and where it is used in Studio.
 - **How to get one**: numbered steps with direct links. The steps start expanded while nothing is saved and collapse once a key is saved.
 - **Input**: masked, with a privacy note naming where the key is sent.
-- **Format hint**: non-blocking. Examples: a RepeaterBook token not starting `rbuapp_`, or a Mapbox secret `sk.` token instead of a public `pk.` one.
+- **Format hint**: non-blocking. Example: a Mapbox secret `sk.` token instead of a public `pk.` one.
 - **Status**: `Not set`, `Unsaved changes`, or `Saved in this browser`. **Save** is enabled only while there are unsaved changes; Enter in the field saves.
 
-Guide content lives in `src/app/lib/credentialGuides.tsx`. Both Settings and the point-of-use notices read from it, so they say the same thing. Save state comes from `useStoredCredential`. Feature hooks (`useRepeaterBookSettings`, `useOpenAipSettings`, `useMapSettings`) expose the **saved** value to features and the **draft** to Settings. An unsaved draft therefore never affects a search.
+Guide content lives in `src/app/lib/credentialGuides.tsx`. Both Settings and the point-of-use notices read from it, so they say the same thing. Save state comes from `useStoredCredential`. Feature hooks (`useOpenAipSettings`, `useMapSettings`) expose the **saved** value to features and the **draft** to Settings. An unsaved draft therefore never affects a search.
+
+### RepeaterBook (paused)
+
+RepeaterBook access is [suspended](../../reference/remote-directories/repeaterbook/README.md#suspension-20-december-2026), so its block is a [`RepeaterBookPausedField`](../../../src/app/components/settings/RepeaterBookPausedField.md): a short explanation, no input, and **Remove saved token** when an earlier version saved one.
 
 ## Point of use
 
 When a required key is missing, the feature shows [`CredentialMissingNotice`](../../../src/app/components/settings/CredentialMissingNotice.md). It says what is needed and that it is free, then links to the Settings section (scrolls via `location.state.scrollTo`) and to the provider page.
 
-| Surface                               | Variant |
-| ------------------------------------- | ------- |
-| RepeaterBook directory search         | banner  |
-| OpenAIP airband search                | banner  |
-| Channel editor **Check RepeaterBook** | inline  |
+| Surface                | Variant |
+| ---------------------- | ------- |
+| OpenAIP airband search | banner  |
 
 Optional Mapbox hints (geocode centre field, Maidenhead address lookup, bearing look-up) say that Photon works with no setup. They link to the Mapbox section of Settings.
 

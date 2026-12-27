@@ -1,15 +1,28 @@
 # RepeaterBook Export API reference
 
-Authoritative reference for the **RepeaterBook Export API** used by Codeplug Studio for North America and rest-of-world repeater directory search, import, and verify.
+**Status: suspended.** Studio does not contact RepeaterBook. This page records why, and keeps the API notes and field mapping in case access is agreed again.
 
-This is a **remote directory API**, not a CPS wire format. HTTP clients and normalisation live in [`src/integrations/repeaters/repeaterbook/`](../../../../src/integrations/repeaters/repeaterbook/). Feature behaviour: [repeater directories](../../../features/repeater-directories/README.md).
+This is a **remote directory API**, not a CPS wire format. The HTTP client, parser and mapping were removed with the suspension; git history has them (last in release 2.26.0). Feature behaviour: [repeater directories](../../../features/repeater-directories/README.md).
+
+## Suspension (20 December 2026)
+
+RepeaterBook suspended App #103. The approval (request #181) covered a client-only app: each user's browser or device calling RepeaterBook with that user's own token. Studio's web build instead relayed the token through a Cloudflare Pages Function, because browsers can't set the `User-Agent` RepeaterBook requires and the export endpoints don't allow browser cross-origin calls. That relay was outside the approval. The suspension applies to Studio, not to users' RepeaterBook accounts.
+
+What Studio does now:
+
+- No search, channel check, token prompt or retry for RepeaterBook anywhere in the app. The HTTP client and parser are removed.
+- `/library/channels/add-from-repeaterbook` explains the pause and links to other directories.
+- **Settings → API keys and tokens → RepeaterBook** has no token field. It offers **Remove saved token** when an earlier version saved one.
+- `GET /api/repeaterbook/export` always answers **410** with `code: "integration_suspended"` and a plain message. It never reads the token header and never calls RepeaterBook. It exists for open tabs and installed Android apps that still call it. It avoids 403 and 429 because those versions replace the message for 403 and start a cooldown for 429.
+
+**Don't restore lookups without RepeaterBook's written approval of the exact data route**, including anything that passes through a Studio server.
 
 ## Registration
 
 | Property                  | Value                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | App name                  | Codeplug Studio                                                                                                  |
-| App ID                    | `103`                                                                                                            |
+| App ID                    | `103` (suspended)                                                                                                |
 | User-Agent (prefix match) | `CodeplugStudio/1.0 (+https://codeplug.mm9pdy.net; mm9pdy@gmail.com)`                                            |
 | Token model               | **Distributed** — each user generates `rbuapp_…` from [API Apps](https://www.repeaterbook.com/user/api_apps.php) |
 | Policy                    | [RepeaterBook API wiki](https://www.repeaterbook.com/wiki/doku.php?id=api)                                       |
@@ -23,15 +36,7 @@ No shared `app_` token in source, build artefacts, or documentation.
 | `X-RB-App-Token` | User's `rbuapp_…` token (preferred)                         |
 | `User-Agent`     | Approved string above — **required**; prefix match enforced |
 
-Token stored in browser `localStorage` only (`codeplug-studio:repeaterbookToken`). UI setup flow: [api-keys.md](../../../features/app-shell/api-keys.md).
-
-### Operator token flow
-
-1. Log in to [RepeaterBook](https://www.repeaterbook.com/).
-2. Open [API Apps and Tokens](https://www.repeaterbook.com/user/api_apps.php).
-3. Select **Codeplug Studio** (app ID 103).
-4. Generate token — copy immediately (shown once).
-5. Paste into Codeplug Studio **Settings → API keys and tokens → RepeaterBook** and Save.
+Earlier versions of Studio stored the token in browser `localStorage` (`codeplug-studio:repeaterbookToken`). The current version only reads that key to offer removal.
 
 ## Endpoints
 
@@ -45,8 +50,6 @@ Token stored in browser `localStorage` only (`codeplug-studio:repeaterbookToken`
 **North America (`export.php`):** `callsign`, `city`, `landmark`, `state_id`, `country`, `county`, `frequency`, `mode`, `emcomm`, `stype` (GMRS). Callsign supports `%` wildcards.
 
 **Rest of world (`exportROW.php`):** `callsign`, `city`, `landmark`, `country`, `region`, `frequency`, `mode`.
-
-Studio v1 UI: region selector (NA / ROW), optional `state_id` or `country`, optional callsign; client-side band/mode/geometry filters after fetch.
 
 ## Response shape
 
@@ -72,7 +75,7 @@ Error JSON (HTTP 4xx or `status: "error"`):
 | `ua_mismatch`       | User-Agent does not match approved policy                                                                               |
 | `rate_limited`      | Too many requests — back off immediately ([RepeaterBook API policy](https://www.repeaterbook.com/wiki/doku.php?id=api)) |
 
-HTTP **429** also indicates rate limiting. Studio records a per-provider cooldown (default 60 s; honours `Retry-After`) and blocks further requests until it expires — **no automatic retry**. When a cached response exists, stale data may be served on 429 instead of failing.
+HTTP **429** also indicates rate limiting.
 
 ## Listing record → `RepeaterListing`
 
@@ -108,34 +111,15 @@ Boolean-ish fields use `"Yes"`/`"No"`, `"1"`/`"0"`, or empty string.
 
 If no digital flag matches, default to `fm` when `FM Analog` is Yes; otherwise first advertised mode.
 
-## CORS bridge (Studio)
-
-RepeaterBook does **not** expose browser CORS for export endpoints, and browsers cannot set the approved `User-Agent` on `fetch()`. Studio exposes a same-origin Pages Function proxy:
-
-| Property    | Value                                                                                                |
-| ----------- | ---------------------------------------------------------------------------------------------------- |
-| Studio path | `GET /api/repeaterbook/export?region=na\|row&…`                                                      |
-| Upstream    | `export.php` (NA) or `exportROW.php` (ROW) on `www.repeaterbook.com`                                 |
-| Auth        | Per-user `X-RB-App-Token: rbuapp_…` forwarded browser → function → RepeaterBook only                 |
-| User-Agent  | Set server-side in the Pages Function (approved string above)                                        |
-| Origin gate | Shared allowlist with IRTS — see [build docs](../../../build/README.md#pages-functions-cors-bridges) |
-| Local dev   | Vite `server.proxy` mirrors the path and injects User-Agent upstream                                 |
-
-Deployed with the SPA via `wrangler.toml` + [`functions/api/repeaterbook/export.ts`](../../../functions/api/repeaterbook/export.ts) on every environment (dev / next / staging / prod).
-
 ## CORS (upstream)
 
-Distributed-app approval covers programming integration; the edge proxy satisfies browser same-origin policy and User-Agent enforcement without storing operator tokens at the edge.
+RepeaterBook does not expose browser CORS for the export endpoints, and browsers cannot set the approved `User-Agent` on `fetch()`. A browser-only client is therefore not possible today.
 
 ## Attribution
 
-UI must credit: **Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com/)**.
-
-## Caching
-
-Studio caches export responses in **sessionStorage** for up to **five minutes** per URL and token prefix — minimum necessary per RepeaterBook programming-integration policy. Identical search and verify queries within a tab reuse cached JSON without a second upstream call. See [repeater directories hub](../../../features/repeater-directories/README.md) and [adding a reference source](../../../features/repeater-directories/adding-reference-source.md).
+Any UI showing RepeaterBook data must credit: **Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com/)**.
 
 ## Related
 
 - [repeater directories feature hub](../../../features/repeater-directories/README.md)
-- [IRTS reference](../irts/README.md) — spike noted RepeaterBook ROW as future source
+- [IRTS reference](../irts/README.md)

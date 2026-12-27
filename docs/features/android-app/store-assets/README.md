@@ -41,7 +41,7 @@ Play Store requirements this satisfies: high-res icon ≥512×512 with alpha; fe
 > **KEY FEATURES**
 >
 > - One library, many radios: keep a single master inventory of channels, talk groups, and contacts, then organise it per radio with format builds (zones, scan lists, or flat memory, depending on what your CPS expects).
-> - Pull in real data: search public repeater directories (UK repeater directory, RepeaterBook, BrandMeister) and import listings straight into your library instead of typing frequencies by hand.
+> - Pull in real data: search public repeater directories (UK repeater directory, IRTS Ireland, BrandMeister) and import listings straight into your library instead of typing frequencies by hand.
 > - Built-in frequency grids: add curated channel sets like PMR446, UK CB, and UK simplex calling channels in one step.
 > - Export for your CPS: generate CPS-ready files for supported formats (OpenGD77, DM32, CHIRP, native YAML, and more) from the same library.
 > - USB-OTG programming: on supported Android devices, connect a compatible radio over a USB-OTG cable and program it directly from your phone, alongside file export.

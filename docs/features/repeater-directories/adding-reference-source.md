@@ -12,7 +12,7 @@ Checklist for onboarding a new public repeater directory into Codeplug Studio. F
 ## Session cache
 
 - [ ] Assign a provider id in [`rateLimit.ts`](../../../src/integrations/http/rateLimit.ts) if the API can return **429**.
-- [ ] Cache key = `{prefix}{fullUrl}` with optional suffix (e.g. RepeaterBook token prefix for shared-machine isolation).
+- [ ] Cache key = `{prefix}{fullUrl}` with optional suffix (e.g. a token prefix for shared-machine isolation).
 - [ ] TTL ≤ **5 minutes** (`INTEGRATION_CACHE_TTL_MS`).
 - [ ] Swallow `sessionStorage` quota errors — degrade to uncached fetch.
 - [ ] On **429**, shared fetch layer may serve **stale** cache (even past TTL) when a prior response exists; otherwise record cooldown and throw (no automatic retry).

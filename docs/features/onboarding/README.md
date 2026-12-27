@@ -80,7 +80,7 @@ Once at least one project exists, the inline panel is hidden; **Quick start** re
 ## Copy outline (product)
 
 1. **Main path** — create project → fill library → format build → export for vendor CPS
-2. **Fill your library** — **Channels** → **Add from…**: ukrepeater.net, RepeaterBook, BrandMeister, curated sets; hand-entry optional
+2. **Fill your library** — **Channels** → **Add from…**: ukrepeater.net, IRTS, BrandMeister, curated sets; hand-entry optional
 3. **Optional DMR shortcut** — directory repeater → open channel → BrandMeister talk groups / RX group list
 4. **How Studio differs from a typical CPS** — multi-mode library channels; no hand-multiplying repeater×talk-group rows (RX group list + export expansion); zone-derived scan lists when the radio separates zones and scan lists
 5. **Also useful** — links to **Band plan** and **Maidenhead locator** under **Reference** (outside the main workflow)

@@ -36,12 +36,12 @@ Deployed with the SPA via `wrangler.toml` + `functions/api/irts/repeaters.ts` on
 
 ## Candidates evaluated (spike #273)
 
-| Source                   | Analogue | Digital                               | SPA without proxy         | Verdict                                                           |
-| ------------------------ | -------- | ------------------------------------- | ------------------------- | ----------------------------------------------------------------- |
-| **IRTS Anytone CSV**     | Yes      | DMR (+ limited D-STAR via Chirp only) | No (CORS)                 | **Primary v1**                                                    |
-| BrandMeister             | No       | DMR only                              | Yes                       | Supplement for BM TGs (already shipped)                           |
-| RepeaterBook `exportROW` | Yes      | Yes                                   | Browser + `rbuapp_` token | Shipped — see [RepeaterBook reference](../repeaterbook/README.md) |
-| RadioID.net              | No       | DMR users only                        | No (CORS)                 | **Shipped** — see [radioid reference](../radioid/README.md)       |
+| Source                   | Analogue | Digital                               | SPA without proxy         | Verdict                                                             |
+| ------------------------ | -------- | ------------------------------------- | ------------------------- | ------------------------------------------------------------------- |
+| **IRTS Anytone CSV**     | Yes      | DMR (+ limited D-STAR via Chirp only) | No (CORS)                 | **Primary v1**                                                      |
+| BrandMeister             | No       | DMR only                              | Yes                       | Supplement for BM TGs (already shipped)                             |
+| RepeaterBook `exportROW` | Yes      | Yes                                   | Browser + `rbuapp_` token | Suspended — see [RepeaterBook reference](../repeaterbook/README.md) |
+| RadioID.net              | No       | DMR users only                        | No (CORS)                 | **Shipped** — see [radioid reference](../radioid/README.md)         |
 
 ## Anytone CSV columns (shipped parse)
 
