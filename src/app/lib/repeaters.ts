@@ -1,4 +1,4 @@
-/** Directory operational status (ETCC, RepeaterBook, …). */
+/** Directory operational status (ETCC, …). */
 export function isOperationalStatus(status: string): boolean {
   const normalized = status.trim().toUpperCase();
   return normalized === 'OPERATIONAL' || normalized === 'ON-AIR';

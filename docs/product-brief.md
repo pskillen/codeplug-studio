@@ -21,7 +21,7 @@ This separation means the same repeater channel can appear in a DM-32UV build an
 ## What it does today
 
 - **Library editing** — full CRUD on channels, talk groups, contacts, and zones, in tables/forms and on an embedded map.
-- **Pull in real-world data instead of typing it** — search and bulk-import from UK Repeater (ETCC), BrandMeister, IRTS Ireland, and RepeaterBook for repeater channels; RadioID.net for DMR contacts; OpenAIP for airport/airband frequencies. This is the fast path to a populated library — a few clicks generates a working set of channels rather than hand-entry.
+- **Pull in real-world data instead of typing it** — search and bulk-import from UK Repeater (ETCC), BrandMeister, and IRTS Ireland for repeater channels; RadioID.net for DMR contacts; OpenAIP for airport/airband frequencies. This is the fast path to a populated library — a few clicks generates a working set of channels rather than hand-entry.
 - **Direct-to-radio write (Web Serial)** — in-browser programming for every radio target in the catalog (see table below), bypassing vendor CPS entirely for the write step. Includes a "what will be written vs. kept" retain inspector and a cross-session write-verify platform.
 - **CPS file export** — CSV in each radio's native format (OpenGD77, CHIRP, DM32, Anytone), plus `.neonplug` packages for radios NeonPlug supports.
 - **Native project format** — a YAML file that round-trips a whole project (library + all builds) losslessly; this is also what Google Drive save/load uses.
@@ -60,16 +60,16 @@ Every radio below can be written directly from the browser via Web Serial. Codep
 
 ## Platform / integration features
 
-| Feature                                                             | Status                       |
-| ------------------------------------------------------------------- | ---------------------------- |
-| Google Drive save/load (native YAML)                                | Shipped                      |
-| OneDrive, Dropbox                                                   | Planned, not started         |
-| UK Repeater (ETCC), BrandMeister, IRTS Ireland, RepeaterBook import | Shipped                      |
-| RadioID.net DMR contact import                                      | Shipped                      |
-| OpenAIP airport/airband import                                      | Shipped                      |
-| CPS file import (any vendor)                                        | Not started — see note above |
-| Satellite keps (TLE fetch, library, radio write)                    | Not started                  |
-| Satellite pass-prediction tracking dashboard                        | Not started                  |
+| Feature                                               | Status                       |
+| ----------------------------------------------------- | ---------------------------- |
+| Google Drive save/load (native YAML)                  | Shipped                      |
+| OneDrive, Dropbox                                     | Planned, not started         |
+| UK Repeater (ETCC), BrandMeister, IRTS Ireland import | Shipped                      |
+| RadioID.net DMR contact import                        | Shipped                      |
+| OpenAIP airport/airband import                        | Shipped                      |
+| CPS file import (any vendor)                          | Not started — see note above |
+| Satellite keps (TLE fetch, library, radio write)      | Not started                  |
+| Satellite pass-prediction tracking dashboard          | Not started                  |
 
 ## Explicit non-goals
 

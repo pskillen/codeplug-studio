@@ -24,7 +24,7 @@ Staging and dev preview sites are listed in [docs/build/README.md](docs/build/RE
 - **Build for each radio.** Assemble a build per radio and CPS workflow — group channels into zones, set scan lists, and tune the names each radio shows. The same library channel can appear in several builds.
 - **Write your radio, or export a file.** For every radio in the [support table](#radios-and-supported-features) below, write the build straight to the radio from your browser over Web Serial — no vendor CPS needed for that step. Prefer a file? Export CPS-ready CSVs (OpenGD77, CHIRP, DM32, Anytone) or a NeonPlug package instead.
 - **Import a whole project.** Studio's own YAML file round-trips a project (library + builds) losslessly — this is also what Google Drive save/load uses. Importing directly from a vendor CPS file isn't supported yet.
-- **Pull in repeater and contact data.** Generate a library in a few clicks from third-party sources instead of typing it: repeater directories (UK Repeater, BrandMeister, IRTS Ireland, RepeaterBook), DMR contacts (RadioID.net), and airport/airband frequencies (OpenAIP). This can't backfill an existing codeplug, but it's the fastest way to a populated one.
+- **Pull in repeater and contact data.** Generate a library in a few clicks from third-party sources instead of typing it: repeater directories (UK Repeater, BrandMeister, IRTS Ireland), DMR contacts (RadioID.net), and airport/airband frequencies (OpenAIP). This can't backfill an existing codeplug, but it's the fastest way to a populated one.
 - **Look things up.** Built-in band and Maidenhead locator references, plus a project summary that flags gaps in your library.
 
 ## Radios and supported features

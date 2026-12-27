@@ -82,7 +82,7 @@ Capacitor-based Android shell for Codeplug Studio. Allows operators to carry the
   keep a desktop ready; on a stall, power-cycle the radio into update mode and flash again from the phone or a desktop.
   See [firmware flashing, Android app](../firmware-flashing/README.md#android-app).
 - **Saving files:** see [Saving files](#saving-files) below.
-- **API Proxies:** On Capacitor native, relative `/api/*` (RadioID, RepeaterBook, IRTS) resolve to an absolute origin from `BUILD_ENV` via `resolveApiUrl` (`src/integrations/platform/resolveApiUrl.ts`):
+- **API Proxies:** On Capacitor native, relative `/api/*` (RadioID, IRTS) resolve to an absolute origin from `BUILD_ENV` via `resolveApiUrl` (`src/integrations/platform/resolveApiUrl.ts`):
 
 | `BUILD_ENV`                              | Native API origin                     |
 | ---------------------------------------- | ------------------------------------- |

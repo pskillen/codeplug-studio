@@ -1,18 +1,12 @@
 import { loadRepeaterBookToken, saveRepeaterBookToken } from '@integrations/preferences/index.ts';
 import { useStoredCredential } from './useStoredCredential.ts';
 
+/** RepeaterBook is paused: a token saved by an earlier version can only be removed. */
 export function useRepeaterBookSettings() {
   const credential = useStoredCredential(loadRepeaterBookToken, saveRepeaterBookToken);
 
   return {
-    /** Saved token — what directory search and verify use. */
-    repeaterBookToken: credential.savedValue,
-    /** Settings input draft. */
-    repeaterBookTokenDraft: credential.value,
-    setRepeaterBookToken: credential.setValue,
-    saveToken: credential.save,
-    clearToken: credential.clear,
-    isDirty: credential.isDirty,
     hasToken: credential.hasSavedValue,
+    clearToken: credential.clear,
   };
 }

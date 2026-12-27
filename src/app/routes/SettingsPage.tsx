@@ -3,16 +3,12 @@ import { Link, useLocation } from 'react-router-dom';
 import type { MaidenheadGridMode } from '@core/domain/maidenheadGrid.ts';
 import { useEffect } from 'react';
 import { SETTINGS_MAP_SECTION_ID } from '../lib/settingsSections.ts';
-import {
-  MAPBOX_TOKEN_GUIDE,
-  OPENAIP_API_KEY_GUIDE,
-  REPEATERBOOK_TOKEN_GUIDE,
-} from '../lib/credentialGuides.tsx';
+import { MAPBOX_TOKEN_GUIDE, OPENAIP_API_KEY_GUIDE } from '../lib/credentialGuides.tsx';
 import { useMapSettings } from '../hooks/useMapSettings.ts';
 import { useOpenAipSettings } from '../hooks/useOpenAipSettings.ts';
-import { useRepeaterBookSettings } from '../hooks/useRepeaterBookSettings.ts';
 import { scrollToPageSection } from '../lib/scrollToPageSection.ts';
 import CredentialSetupField from '../components/settings/CredentialSetupField.tsx';
+import RepeaterBookPausedField from '../components/settings/RepeaterBookPausedField.tsx';
 import GoogleDriveConnectSection from '../components/settings/GoogleDriveConnectSection.tsx';
 import { DesignSystemV2Provider, Panel } from '../components/v2/index.ts';
 import classes from './SettingsPage.module.css';
@@ -22,7 +18,6 @@ export default function SettingsPage() {
   const map = useMapSettings();
   const { maidenheadGrid, setMaidenheadGrid } = map;
   const openAip = useOpenAipSettings();
-  const repeaterBook = useRepeaterBookSettings();
 
   useEffect(() => {
     const scrollTo = (location.state as { scrollTo?: string } | null)?.scrollTo;
@@ -60,15 +55,6 @@ export default function SettingsPage() {
           >
             <Stack gap="lg">
               <CredentialSetupField
-                guide={REPEATERBOOK_TOKEN_GUIDE}
-                value={repeaterBook.repeaterBookTokenDraft}
-                onChange={repeaterBook.setRepeaterBookToken}
-                hasSavedValue={repeaterBook.hasToken}
-                isDirty={repeaterBook.isDirty}
-                onSave={repeaterBook.saveToken}
-                onClear={repeaterBook.clearToken}
-              />
-              <CredentialSetupField
                 guide={OPENAIP_API_KEY_GUIDE}
                 value={openAip.openAipApiKeyDraft}
                 onChange={openAip.setOpenAipApiKey}
@@ -86,6 +72,7 @@ export default function SettingsPage() {
                 onSave={map.saveToken}
                 onClear={map.clearToken}
               />
+              <RepeaterBookPausedField />
               <Text size="xs" c="dimmed">
                 Map tiles and geocoding credits —{' '}
                 <Anchor component={Link} to="/attributions" size="xs">

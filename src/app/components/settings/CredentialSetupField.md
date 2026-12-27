@@ -21,16 +21,16 @@ Tells the operator what the key unlocks, whether it is required, and how to get 
 ## Usage
 
 ```tsx
-const repeaterBook = useRepeaterBookSettings();
+const openAip = useStoredCredential(loadOpenAipApiKey, saveOpenAipApiKey);
 
 <CredentialSetupField
-  guide={REPEATERBOOK_TOKEN_GUIDE}
-  value={repeaterBook.repeaterBookTokenDraft}
-  onChange={repeaterBook.setRepeaterBookToken}
-  hasSavedValue={repeaterBook.hasToken}
-  isDirty={repeaterBook.isDirty}
-  onSave={repeaterBook.saveToken}
-  onClear={repeaterBook.clearToken}
+  guide={OPENAIP_API_KEY_GUIDE}
+  value={openAip.value}
+  onChange={openAip.setValue}
+  hasSavedValue={openAip.hasSavedValue}
+  isDirty={openAip.isDirty}
+  onSave={openAip.save}
+  onClear={openAip.clear}
 />;
 ```
 

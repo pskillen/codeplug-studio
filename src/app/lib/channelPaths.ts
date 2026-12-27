@@ -9,3 +9,6 @@ export function channelEditPath(channelId: string): string {
 }
 
 export const NEW_CHANNEL_PATH = '/library/channels/new';
+
+/** Kept for bookmarks and "why is this paused?" links while RepeaterBook access is suspended. */
+export const REPEATERBOOK_PAUSED_PATH = '/library/channels/add-from-repeaterbook';

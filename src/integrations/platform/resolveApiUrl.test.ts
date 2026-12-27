@@ -34,8 +34,8 @@ describe('resolveApiUrl', () => {
     expect(resolveApiUrl('/api/irts/repeaters', 'prod')).toBe(
       `${PROD_API_ORIGIN}/api/irts/repeaters`,
     );
-    expect(resolveApiUrl('api/repeaterbook/export?region=na', 'prod')).toBe(
-      `${PROD_API_ORIGIN}/api/repeaterbook/export?region=na`,
+    expect(resolveApiUrl('api/irts/repeaters?region=na', 'prod')).toBe(
+      `${PROD_API_ORIGIN}/api/irts/repeaters?region=na`,
     );
   });
 

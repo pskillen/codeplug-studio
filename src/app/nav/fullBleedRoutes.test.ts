@@ -12,7 +12,7 @@ describe('isFullBleedPath', () => {
   it('is true for the repeater directory searches with a map on mobile only', () => {
     expect(isFullBleedPath('/library/channels/add-from-ukrepeater', true)).toBe(true);
     expect(isFullBleedPath('/library/channels/add-from-irts/', true)).toBe(true);
-    expect(isFullBleedPath('/library/channels/add-from-repeaterbook', true)).toBe(true);
+    expect(isFullBleedPath('/library/channels/add-from-repeaterbook', true)).toBe(false);
     expect(isFullBleedPath('/library/channels/add-from-brandmeister', true)).toBe(false);
     expect(isFullBleedPath('/library/channels/add-from-ukrepeater')).toBe(false);
   });
@@ -30,7 +30,7 @@ describe('isWideDesktopPath', () => {
   it('is true for the list + map pages only', () => {
     expect(isWideDesktopPath('/library/channels')).toBe(true);
     expect(isWideDesktopPath('/library/zones/')).toBe(true);
-    expect(isWideDesktopPath('/library/channels/add-from-repeaterbook')).toBe(true);
+    expect(isWideDesktopPath('/library/channels/add-from-ukrepeater')).toBe(true);
     expect(isWideDesktopPath('/library/channels/new')).toBe(false);
     expect(isWideDesktopPath('/library/talk-groups')).toBe(false);
     expect(isWideDesktopPath('/tools/nearby')).toBe(false);

@@ -7,19 +7,14 @@ import {
   filterListings,
   searchBrandmeisterByCallsign,
   searchIrtsCatalogue,
-  searchRepeaterBook,
   searchUkRepeaters,
   type ListingGeometryFilter,
   type QueryKind,
-  type RepeaterBookRegion,
   type RepeaterListing,
   type RepeaterSource,
 } from '@integrations/repeaters/index.ts';
-import { filterRepeaterBookListings } from '@integrations/repeaters/repeaterbook/queryRouter.ts';
-import { loadRepeaterBookToken } from '@integrations/preferences/index.ts';
 import { bandFromWireLabel } from '../lib/bands.ts';
 import { useMapSettings } from './useMapSettings.ts';
-import { useRepeaterBookSettings } from './useRepeaterBookSettings.ts';
 
 export interface RepeaterDirectorySearchState {
   query: string;
@@ -38,20 +33,17 @@ function narrowFilterHint(
   bandFilter: string[],
   modeFilter: string[],
   geometryFilter: ListingGeometryFilter,
-  locatorFilter?: string,
 ): string {
   const parts: string[] = [];
   if (bandFilter.length) parts.push('band');
   if (modeFilter.length) parts.push('mode');
   if (geometryFilter !== 'all') parts.push('geometry');
-  if (locatorFilter?.trim()) parts.push('locator');
   if (!parts.length) return '';
   return ` Try clearing ${parts.join(' or ')} filters.`;
 }
 
 export function useRepeaterDirectorySearch(source: RepeaterSource) {
   const { mapboxToken } = useMapSettings();
-  const { hasToken: hasRepeaterBookToken } = useRepeaterBookSettings();
   const [query, setQuery] = useState('');
   const [operationalOnly, setOperationalOnly] = useState(true);
   const [bandFilter, setBandFilter] = useState<string[]>([]);
@@ -61,10 +53,6 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<QueryKind | null>(null);
-  const [region, setRegion] = useState<RepeaterBookRegion>('na');
-  const [stateId, setStateId] = useState('');
-  const [country, setCountry] = useState('');
-  const [locatorFilter, setLocatorFilter] = useState('');
   const [fetchedListings, setFetchedListings] = useState<RepeaterListing[]>([]);
 
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -76,21 +64,8 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
         modes: modeFilter as ChannelMode[],
         geometry: geometryFilter,
       });
-    if (source !== 'repeaterbook' || !locatorFilter.trim()) {
-      return fetchedListings;
-    }
-    return filterRepeaterBookListings(fetchedListings, {
-      locatorPrefix: locatorFilter,
-    });
-  }, [
-    fetchedListings,
-    locatorFilter,
-    source,
-    operationalOnly,
-    bandFilter,
-    modeFilter,
-    geometryFilter,
-  ]);
+    return fetchedListings;
+  }, [fetchedListings, source, operationalOnly, bandFilter, modeFilter, geometryFilter]);
 
   const search = useCallback(
     async (queryOverride?: string) => {
@@ -133,39 +108,6 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
           return;
         }
 
-        if (source === 'repeaterbook') {
-          const token = loadRepeaterBookToken();
-          if (!token.trim()) {
-            setError('RepeaterBook token required.');
-            return;
-          }
-          const results = await searchRepeaterBook(
-            {
-              region,
-              token,
-              callsign: trimmed || undefined,
-              stateId: region === 'na' ? stateId : undefined,
-              country: country || undefined,
-            },
-            {
-              operationalOnly,
-              bands: bandFilter.length ? bandFilter : undefined,
-              geometry: geometryFilter,
-              modes: modeFilter.length ? (modeFilter as ChannelMode[]) : undefined,
-            },
-          );
-          setKind(null);
-          setFetchedListings(results);
-          const visible = locatorFilter.trim()
-            ? filterRepeaterBookListings(results, { locatorPrefix: locatorFilter })
-            : results;
-          if (visible.length === 0) {
-            const narrow = narrowFilterHint(bandFilter, modeFilter, geometryFilter, locatorFilter);
-            setError(`No repeaters matched your search on RepeaterBook.${narrow}`);
-          }
-          return;
-        }
-
         if (!trimmed) {
           setError('Enter a callsign, locator, or town.');
           return;
@@ -202,19 +144,7 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
         setLoading(false);
       }
     },
-    [
-      query,
-      operationalOnly,
-      bandFilter,
-      modeFilter,
-      geometryFilter,
-      mapboxToken,
-      source,
-      region,
-      stateId,
-      country,
-      locatorFilter,
-    ],
+    [query, bandFilter, modeFilter, mapboxToken, source],
   );
 
   return {
@@ -237,14 +167,5 @@ export function useRepeaterDirectorySearch(source: RepeaterSource) {
     kind,
     listings,
     search,
-    region,
-    setRegion,
-    stateId,
-    setStateId,
-    country,
-    setCountry,
-    locatorFilter,
-    setLocatorFilter,
-    hasToken: source === 'repeaterbook' ? hasRepeaterBookToken : true,
   };
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { MAPBOX_TOKEN_GUIDE, REPEATERBOOK_TOKEN_GUIDE } from '../../lib/credentialGuides.tsx';
+import { MAPBOX_TOKEN_GUIDE, OPENAIP_API_KEY_GUIDE } from '../../lib/credentialGuides.tsx';
 import type { CredentialGuide } from '../../lib/credentialGuides.tsx';
 import { DesignSystemV2Provider } from '../v2/index.ts';
 import CredentialSetupField from './CredentialSetupField.tsx';
@@ -29,23 +29,23 @@ function Harness({ guide, initial = '' }: { guide: CredentialGuide; initial?: st
 
 describe('CredentialSetupField', () => {
   it('shows purpose, requirement, and open setup steps when nothing is saved', () => {
-    render(<Harness guide={REPEATERBOOK_TOKEN_GUIDE} />);
-    expect(screen.getByText('Required for RepeaterBook')).toBeInTheDocument();
+    render(<Harness guide={OPENAIP_API_KEY_GUIDE} />);
+    expect(screen.getByText('Required for airband import')).toBeInTheDocument();
     expect(screen.getByText('Not set')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'API Apps and Tokens' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'openaip.net' })).toHaveAttribute(
       'href',
-      'https://www.repeaterbook.com/user/api_apps.php',
+      'https://www.openaip.net/',
     );
-    expect(
-      screen.getByText(/How to get a RepeaterBook API token/).closest('details'),
-    ).toHaveAttribute('open');
+    expect(screen.getByText(/How to get an? OpenAIP API key/).closest('details')).toHaveAttribute(
+      'open',
+    );
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   it('flags unsaved edits, then confirms the save', () => {
-    render(<Harness guide={REPEATERBOOK_TOKEN_GUIDE} />);
-    fireEvent.change(screen.getByLabelText(/RepeaterBook API token/), {
-      target: { value: 'rbuapp_abc' },
+    render(<Harness guide={OPENAIP_API_KEY_GUIDE} />);
+    fireEvent.change(screen.getByLabelText(/OpenAIP API key/), {
+      target: { value: 'abc123' },
     });
     expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
 

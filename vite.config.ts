@@ -2,7 +2,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
-import { REPEATERBOOK_USER_AGENT } from './src/integrations/repeaters/repeaterbook/constants';
 import { NOMINATIM_USER_AGENT } from './src/integrations/geocoding/nominatimConstants';
 import { RADIOID_USER_AGENT } from './src/integrations/radioid/constants';
 
@@ -26,17 +25,6 @@ const DOM_TESTS_OUTSIDE_APP: string[] = [
 ];
 
 const isGitHubActions = process.env.GITHUB_ACTIONS === 'true';
-
-function rewriteRepeaterBookExportProxyPath(proxyPath: string): string {
-  const queryStart = proxyPath.indexOf('?');
-  const query = queryStart >= 0 ? proxyPath.slice(queryStart + 1) : '';
-  const params = new URLSearchParams(query);
-  const region = params.get('region');
-  params.delete('region');
-  const upstreamPath = region === 'row' ? '/api/exportROW.php' : '/api/export.php';
-  const rest = params.toString();
-  return rest ? `${upstreamPath}?${rest}` : upstreamPath;
-}
 
 // Mirrors buildNominatimSearchUpstreamUrl in functions/lib/nominatimUpstream.ts — without a
 // pinned `format`, Nominatim serves its interactive HTML search UI (redirecting to
@@ -83,20 +71,6 @@ export default defineConfig(({ mode }) => {
           target: 'https://www.irts.ie',
           changeOrigin: true,
           rewrite: () => '/dnloads/repeaters_Anytone578.csv',
-        },
-        '/api/repeaterbook/export': {
-          target: 'https://www.repeaterbook.com',
-          changeOrigin: true,
-          rewrite: rewriteRepeaterBookExportProxyPath,
-          configure: (proxy) => {
-            proxy.on('proxyReq', (proxyReq, req) => {
-              proxyReq.setHeader('User-Agent', REPEATERBOOK_USER_AGENT);
-              const token = req.headers['x-rb-app-token'];
-              if (typeof token === 'string' && token.trim()) {
-                proxyReq.setHeader('X-RB-App-Token', token);
-              }
-            });
-          },
         },
         '/api/radioid-static/user.csv': {
           target: 'https://radioid.net',

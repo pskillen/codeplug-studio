@@ -1,0 +1,23 @@
+.text {
+  margin: 0;
+  max-width: 70ch;
+  font-size: var(--dsv2-font-body);
+  color: var(--dsv2-text-secondary);
+  line-height: 1.5;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  max-width: 70ch;
+  font-size: var(--dsv2-font-body);
+  color: var(--dsv2-text-secondary);
+  line-height: 1.5;
+}
+
+.list a {
+  color: var(--dsv2-accent);
+}
