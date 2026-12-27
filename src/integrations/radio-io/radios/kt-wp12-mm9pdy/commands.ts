@@ -1,10 +1,7 @@
 /** Cable protocol v1: the commands Studio uses, and the fields of the HELLO answer. */
 import { decodeText } from './layout.ts';
 
-/**
- * Putting a backup back, approving the calibration and firmware updates exist in the protocol, are not here, and are
- * refused by the fence.
- */
+/** Firmware updates exist in the protocol, are not here, and are refused by the fence. */
 export const COMMAND = {
   HELLO: 0x01,
   READ: 0x10,
@@ -12,6 +9,10 @@ export const COMMAND = {
   WRITE: 0x12,
   SETTINGS: 0x13,
   COMMIT: 0x14,
+  /** One page of a backup. The first one asks at the radio. */
+  RESTORE: 0x15,
+  /** Asks at the radio whether it may transmit on its calibration. */
+  SEAL: 0x16,
   END: 0x17,
 } as const;
 

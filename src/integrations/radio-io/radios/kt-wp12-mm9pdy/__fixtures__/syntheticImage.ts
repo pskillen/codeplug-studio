@@ -28,8 +28,8 @@ import {
   type ChannelRecord,
 } from '../records.ts';
 
-/** Where these images keep their calibration. Made up, like its bytes. */
-export const MADE_UP_CALIBRATION = { start: 0x3200, end: 0x3280 };
+/** Where the calibration check looks. The bytes these images have there are made up. */
+export const MADE_UP_CALIBRATION = { start: 0x3c00, end: 0x3e00 };
 
 /** Put the CRC-32 at the end of a block. */
 export function sealBlock(block: Uint8Array): Uint8Array {
@@ -120,8 +120,21 @@ export function storedSettings(settings: RadioSettings, sequence: number): Uint8
   return sealBlock(block);
 }
 
+/** The page that belongs to one radio, with a calibration check over `calibrationCrc`. */
+export function makeRadioPage(calibrationCrc: number, sequence = 1): Uint8Array {
+  const radioPage = new Uint8Array(RADIO_PAGE_SIZE);
+  radioPage.set([0x52, 1]);
+  putUint(radioPage, 4, 4, sequence);
+  putUint(radioPage, 8, 4, calibrationCrc);
+  putUint(radioPage, 12, 2, 0x10000 - 4);
+  putUint(radioPage, 18, 2, 48);
+  return sealBlock(radioPage);
+}
+
 export function buildMm9pdyImage(opts?: {
   header?: Partial<Parameters<typeof makeHeader>[0]>;
+  /** Default `good`. */
+  check?: 'good' | 'none' | 'differs';
 }): Uint8Array {
   const image = new Uint8Array(IMAGE_SIZE).fill(0xff);
   image.set(makeHeader({ sequence: 3, title: 'Older' }), ADDRESS.HEADER_COPIES[0]);
@@ -129,13 +142,10 @@ export function buildMm9pdyImage(opts?: {
 
   const calibration = image.subarray(MADE_UP_CALIBRATION.start, MADE_UP_CALIBRATION.end);
   for (let i = 0; i < calibration.length; i++) calibration[i] = (i * 7) & 0xff;
-  const radioPage = new Uint8Array(RADIO_PAGE_SIZE);
-  radioPage.set([0x52, 1]);
-  putUint(radioPage, 4, 4, 1);
-  putUint(radioPage, 8, 4, crc32Ieee(calibration));
-  putUint(radioPage, 12, 2, 0x10000 - 4);
-  putUint(radioPage, 18, 2, 48);
-  image.set(sealBlock(radioPage), ADDRESS.RADIO_PAGE_COPIES[0]);
+  if (opts?.check !== 'none') {
+    const crc = opts?.check === 'differs' ? 1 : crc32Ieee(calibration);
+    image.set(makeRadioPage(crc), ADDRESS.RADIO_PAGE_COPIES[0]);
+  }
 
   image.set(storedSettings(FIXTURE_SETTINGS, 2), ADDRESS.SETTINGS_COPIES[0]);
   image.set(
@@ -160,6 +170,13 @@ export function buildMm9pdyImage(opts?: {
 /** A memory in some other firmware's layout: bytes that mean nothing here. */
 export function buildForeignImage(): Uint8Array {
   return Uint8Array.from({ length: IMAGE_SIZE }, (_, i) => (i * 31 + (i >> 8)) & 0xff);
+}
+
+/** The same radio with something else in its memory: `image` up to 30FF, and `radio` from 3100 on. */
+export function onRadio(image: Uint8Array, radio: Uint8Array): Uint8Array {
+  const both = image.slice();
+  both.set(radio.subarray(0x3100), 0x3100);
+  return both;
 }
 
 export function buildBlankImage(): Uint8Array {

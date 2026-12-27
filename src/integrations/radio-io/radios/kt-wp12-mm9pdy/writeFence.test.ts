@@ -6,7 +6,7 @@ import { RadioInterlockError } from '../../kit/errors.ts';
 import { FIXTURE_SETTINGS, sealBlock } from './__fixtures__/syntheticImage.ts';
 import { encodeSettings } from './blocks.ts';
 import { COMMAND } from './commands.ts';
-import { TABLE_PAGE_ADDRESSES } from './layout.ts';
+import { RESTORE_PAGE_ADDRESSES, TABLE_PAGE_ADDRESSES } from './layout.ts';
 import { assertCommandAllowed } from './writeFence.ts';
 
 const at = (address: number, ...rest: number[]) =>
@@ -42,13 +42,34 @@ describe('KT-WP12 MM9PDY write fence', () => {
     refused(COMMAND.WRITE, page(0x1000, 126));
   });
 
-  it('refuses every command but the seven Studio uses, whatever it carries', () => {
+  it('refuses every command but the nine Studio uses, whatever it carries', () => {
     const used = new Set<number>(Object.values(COMMAND));
     for (let type = 0; type <= 0xff; type++) {
       if (used.has(type)) continue;
       for (const length of [0, 1, 4, 66]) refused(type, new Uint8Array(length));
     }
-    for (const never of [0x15, 0x16, 0x40, 0x4f]) expect(used.has(never)).toBe(false);
+    for (let never = 0x40; never <= 0x4f; never++) expect(used.has(never)).toBe(false);
+  });
+
+  it('lets a RESTORE through at exactly the 196 pages below 3100, of all 65536 addresses', () => {
+    const allowed: number[] = [];
+    for (let address = 0; address <= 0xffff; address++) {
+      try {
+        assertCommandAllowed(COMMAND.RESTORE, page(address));
+        allowed.push(address);
+      } catch (err) {
+        if (!(err instanceof RadioInterlockError)) throw err;
+      }
+    }
+    expect(allowed).toEqual(Array.from({ length: 196 }, (_, i) => i * 64));
+    expect(Math.max(...allowed)).toBe(0x30c0);
+    expect(RESTORE_PAGE_ADDRESSES).toEqual(allowed.reverse());
+  });
+
+  it('refuses a RESTORE that is not one page, and a SEAL that is not one checksum', () => {
+    for (const length of [0, 63, 65, 126]) refused(COMMAND.RESTORE, page(0x1000, length));
+    assertCommandAllowed(COMMAND.SEAL, new Uint8Array(4));
+    for (const length of [0, 3, 5, 66]) refused(COMMAND.SEAL, new Uint8Array(length));
   });
 
   it('refuses a READ outside the memory', () => {

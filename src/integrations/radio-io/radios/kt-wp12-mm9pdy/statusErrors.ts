@@ -1,4 +1,5 @@
 /** The status byte of an answer as a typed error with a message for the user. */
+import { COMMAND } from './commands.ts';
 import {
   RadioNoResponseError,
   RadioProtocolError,
@@ -87,6 +88,38 @@ const TEXT: Record<number, { message: string; retry: RadioRetryAdvice }> = {
   },
 };
 
+const NO_AGREEMENT = 'either somebody said no, or nobody answered in time';
+
+/** Where a status means something else to the user than after another command. */
+const TEXT_FOR: Record<number, typeof TEXT> = {
+  [COMMAND.RESTORE]: {
+    [STATUS.REFUSED]: {
+      message: `The restore wasn’t agreed at the radio: ${NO_AGREEMENT}.`,
+      retry: 'reconnect',
+    },
+  },
+  [COMMAND.SEAL]: {
+    [STATUS.MEMORY_NOT_OURS]: {
+      message:
+        'The radio’s memory holds no complete MM9PDY codeplug, so it can’t remember that transmitting is allowed. Write a codeplug to it first.',
+      retry: 'none',
+    },
+    [STATUS.CRC_DIFFERS]: {
+      message:
+        'This radio’s calibration has changed since that backup was made, so Studio won’t allow transmitting on it.',
+      retry: 'none',
+    },
+    [STATUS.REFUSED]: {
+      message: `Transmitting wasn’t agreed at the radio: ${NO_AGREEMENT}.`,
+      retry: 'reconnect',
+    },
+    [STATUS.CALIBRATION_BLANK]: {
+      message: 'The radio’s calibration is blank, so it can’t be allowed to transmit.',
+      retry: 'none',
+    },
+  },
+};
+
 export class RadioStatusError extends RadioProtocolError {
   constructor(
     readonly status: number,
@@ -103,7 +136,7 @@ export function statusError(
   command: number,
   sent: RadioSentState,
 ): RadioStatusError {
-  const known = TEXT[status];
+  const known = TEXT_FOR[command]?.[status] ?? TEXT[status];
   return adviseRadioError(
     new RadioStatusError(
       status,

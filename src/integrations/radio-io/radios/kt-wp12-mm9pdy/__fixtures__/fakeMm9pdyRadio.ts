@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { RadioClosedError, RadioTimeoutError } from '../../../kit/errors.ts';
 import { crc32Ieee } from '../../../kit/checksums.ts';
 import type { BytePipe } from '../../../types.ts';
-import { decodeHeader, decodeSettings } from '../blocks.ts';
+import { decodeHeader, decodeJournal, decodeRadioPage, decodeSettings } from '../blocks.ts';
 import { MEMORY_STATES, type MemoryState } from '../commands.ts';
 import { FrameReader, buildFrame, type Frame } from '../frame.ts';
 import {
@@ -15,12 +15,21 @@ import {
   SETTINGS_SIZE,
   decodeText,
   isBlank,
+  isOneValue,
   putUint,
   u32,
 } from '../layout.ts';
 import { tablesCrc } from '../image.ts';
-import { MADE_UP_CALIBRATION, makeHeader, sealBlock, settingsNumber } from './syntheticImage.ts';
+import {
+  MADE_UP_CALIBRATION,
+  makeHeader,
+  makeRadioPage,
+  sealBlock,
+  settingsNumber,
+} from './syntheticImage.ts';
 
+/** The first page of a restore, and how far down the next one is. */
+const RESTORE_TOP = 0x30c0;
 const ANSWER_MS = 5;
 const SESSION_MS = 5_000;
 const READ_MEMORY_MS = 1_000;
@@ -34,6 +43,8 @@ const LENGTHS: Record<number, number> = {
   0x12: 66,
   0x13: SETTINGS_SIZE,
   0x14: 24,
+  0x15: 66,
+  0x16: 4,
   0x17: 0,
 };
 
@@ -50,6 +61,16 @@ export interface FakeRadioOptions {
   /** Reports this whatever the image holds. */
   memory?: MemoryState;
   commitMs?: number;
+  /** What the person at the radio does with a question, and after how long. Default yes, after 3 s. */
+  person?: 'yes' | 'no' | 'nobody';
+  personMs?: number;
+  /** What it found its calibration's checksum to be at start-up, if that isn't what the image says. */
+  calibrationCrc?: number;
+  /**
+   * What it calls its memory while a restore isn't finished. The protocol document leaves that open, so by default it
+   * goes by the headers it holds at that moment.
+   */
+  unfinishedRestore?: MemoryState;
   /** Default 0.1.0. */
   firmware?: readonly [number, number, number];
   protocolVersion?: number;
@@ -70,6 +91,13 @@ export class FakeMm9pdyRadio implements BytePipe {
   /** The command being done (no answer yet), or the last one done. */
   private last: { frame: Frame; answer: Uint8Array | null } | null = null;
   private loadBegun = false;
+  /** One restore: agreed at the radio in this session, and the page it took last. */
+  private restoreAgreed = false;
+  private restoredTo: number | null = null;
+  private restoreUnfinished = false;
+  private sealed = false;
+  /** The question on its screen: what it is about, and since when. */
+  private question: { about: string; since: number } | null = null;
   private readingUntil = 0;
   private sessionTimer: ReturnType<typeof setTimeout> | undefined;
   private textTimer: ReturnType<typeof setInterval> | undefined;
@@ -146,6 +174,7 @@ export class FakeMm9pdyRadio implements BytePipe {
   private get memory(): MemoryState {
     if (this.opts.memory) return this.opts.memory;
     if (Date.now() < this.readingUntil) return 'being-read';
+    if (this.restoreUnfinished && this.opts.unfinishedRestore) return this.opts.unfinishedRestore;
     const head = decodeHeader(this.image);
     if (head.state === 'ok') return head.header.complete ? 'good' : 'half-loaded';
     if (head.state !== 'none') return 'other-version';
@@ -201,8 +230,41 @@ export class FakeMm9pdyRadio implements BytePipe {
   /** The radio reads its memory again after every END, and after a session with a load in it that just stopped. */
   private closeSession(ended = false): void {
     this.sessionOpen = false;
-    if (ended || this.loadBegun) this.readingUntil = Date.now() + READ_MEMORY_MS;
+    const wrote = this.loadBegun || this.restoredTo !== null || this.sealed;
+    if (ended || wrote) this.readingUntil = Date.now() + READ_MEMORY_MS;
+    if (this.restoredTo !== null) this.finishEdit();
     this.loadBegun = false;
+    this.restoreAgreed = false;
+    this.restoredTo = null;
+    this.sealed = false;
+    this.question = null;
+  }
+
+  /** Starting from a memory that is ours, it puts an edit that was cut off in its place. */
+  private finishEdit(): void {
+    const head = decodeHeader(this.image);
+    const edit = decodeJournal(this.image);
+    if (head.state !== 'ok' || !head.header.complete || !edit) return;
+    this.image.set(edit.page, edit.address);
+    this.image.fill(0xff, ADDRESS.JOURNAL_RECORD, ADDRESS.JOURNAL_RECORD + 16);
+  }
+
+  /** Ask the person at the radio. `null` once they agreed, else the status to answer with. */
+  private asks(about: string): 9 | 10 | null {
+    this.question ??= { about, since: Date.now() };
+    if (this.question.about !== about) this.question = { about, since: Date.now() };
+    const { person = 'yes', personMs = 3_000 } = this.opts;
+    if (person === 'nobody' || Date.now() - this.question.since < personMs) return 10;
+    this.question = null;
+    return person === 'yes' ? null : 9;
+  }
+
+  private get calibration(): Uint8Array {
+    return this.image.subarray(MADE_UP_CALIBRATION.start, MADE_UP_CALIBRATION.end);
+  }
+
+  private get calibrationCrc(): number {
+    return this.opts.calibrationCrc ?? crc32Ieee(this.calibration);
   }
 
   /** Over the older copy, numbered on from the newer one. */
@@ -290,9 +352,37 @@ export class FakeMm9pdyRadio implements BytePipe {
         });
         return status(0);
       }
-      // RESTORE and SEAL, which Studio never sends: refused at the radio.
+      case 0x15: {
+        if (at % 64 || at > RESTORE_TOP) return status(3);
+        if (notNow) return notNow;
+        const next = this.restoredTo === null ? RESTORE_TOP : this.restoredTo - 64;
+        if (at !== next && at !== this.restoredTo) return status(13);
+        if (!this.restoreAgreed) {
+          const not = this.asks('Restore a backup?');
+          if (not) return status(not);
+          this.restoreAgreed = true;
+        }
+        this.image.set(payload.subarray(2), at);
+        this.restoredTo = at;
+        this.restoreUnfinished = at !== 0;
+        return status(0);
+      }
+      case 0x16: {
+        if (notNow) return notNow;
+        if (memory !== 'good') return status(6);
+        if (isOneValue(this.calibration)) return status(14);
+        const crc = new DataView(payload.buffer, payload.byteOffset).getUint32(0);
+        if (crc !== this.calibrationCrc) return status(7);
+        const not = this.asks('Allow transmit?');
+        if (not) return status(not);
+        this.sealed = true;
+        const pages = ADDRESS.RADIO_PAGE_COPIES;
+        this.image.set(makeRadioPage(crc, 2), pages[0]);
+        this.image.set(makeRadioPage(crc, 1), pages[1]);
+        return status(0);
+      }
       default:
-        return status(9);
+        throw new Error(`The pretend radio has no command ${type}`);
     }
   }
 
@@ -304,11 +394,15 @@ export class FakeMm9pdyRadio implements BytePipe {
     a.set([0, this.opts.protocolVersion ?? 1, ...firmware, 1, 0, MEMORY_STATES.indexOf(memory)]);
     a[8] = this.loadBegun ? 1 : 0;
     if (memory === 'good') {
-      a[9] = 1;
-      view.setUint32(
-        10,
-        crc32Ieee(this.image.subarray(MADE_UP_CALIBRATION.start, MADE_UP_CALIBRATION.end)),
-      );
+      const kept = decodeRadioPage(this.image)?.calibrationCrc;
+      a[9] = isOneValue(this.calibration)
+        ? 3
+        : kept === undefined
+          ? 0
+          : kept === this.calibrationCrc
+            ? 1
+            : 2;
+      view.setUint32(10, this.calibrationCrc);
     }
     a[14] = 128;
     view.setUint16(15, 256);

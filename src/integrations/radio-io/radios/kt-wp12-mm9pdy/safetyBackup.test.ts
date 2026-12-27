@@ -136,7 +136,7 @@ describe('the replace interlock', () => {
     proof.readAgain(HELLO, again);
     for (const array of [arrays.first, arrays.second, proof.image, saved, again]) {
       array[0x2000]! ^= 1;
-      expect(() => proof.assertComplete(link)).not.toThrow();
+      expect(() => proof.assertComplete(link, 'load')).not.toThrow();
     }
     expect(proof.image).toEqual(buildForeignImage());
   });

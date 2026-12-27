@@ -49,7 +49,7 @@ The first byte of an answer is a status:
 | 10     | The radio is asking its user                       | Asks again for up to 90 s |
 | 11     | Supply too low to write                            | Stops                     |
 | 12     | The memory doesn't answer, or didn't read back     | Stops                     |
-| 13     | Restore pages out of order                         | Stops (Studio sends none) |
+| 13     | Restore pages out of order                         | Stops                     |
 | 14     | The calibration is blank                           | Stops                     |
 | 15     | Switched off, or still reading its memory          | Asks again for up to 10 s |
 
@@ -63,18 +63,18 @@ After switch-on, after END and after a load the radio needs about 1 s to read it
 
 Pages are 64 bytes at multiples of 64.
 
-| Type (hex) | Command                   | Payload                                        | Studio             |
-| ---------- | ------------------------- | ---------------------------------------------- | ------------------ |
-| 01         | HELLO                     | none                                           | Sends it           |
-| 10         | READ                      | address 2, length 1 (1 to 64), in 0000 to 3FFF | Sends it           |
-| 11         | BEGIN                     | flags 1: bit 0 = replace what isn't ours       | Sends it in a load |
-| 12         | WRITE                     | address 2, page 64                             | Sends it in a load |
-| 13         | SETTINGS                  | the settings block, 128                        | Sends it in a load |
-| 14         | COMMIT                    | CRC-32 4, title 16, time 4                     | Sends it in a load |
-| 15         | RESTORE                   | address 2, page 64                             | Never sent         |
-| 16         | SEAL                      | CRC-32 4                                       | Never sent         |
-| 17         | END                       | none                                           | Sends it           |
-| 40 to 4F   | Kept for firmware updates |                                                | Never sent         |
+| Type (hex) | Command                   | Payload                                        | Studio                             |
+| ---------- | ------------------------- | ---------------------------------------------- | ---------------------------------- |
+| 01         | HELLO                     | none                                           | Sends it                           |
+| 10         | READ                      | address 2, length 1 (1 to 64), in 0000 to 3FFF | Sends it                           |
+| 11         | BEGIN                     | flags 1: bit 0 = replace what isn't ours       | Sends it in a load                 |
+| 12         | WRITE                     | address 2, page 64                             | Sends it in a load                 |
+| 13         | SETTINGS                  | the settings block, 128                        | Sends it in a load                 |
+| 14         | COMMIT                    | CRC-32 4, title 16, time 4                     | Sends it in a load                 |
+| 15         | RESTORE                   | address 2, page 64, in 0000 to 30FF, top down  | Sends it to put a backup back      |
+| 16         | SEAL                      | CRC-32 4, over 3C00 to 3DFF of a saved backup  | Sends it for the calibration check |
+| 17         | END                       | none                                           | Sends it                           |
+| 40 to 4F   | Kept for firmware updates |                                                | Never sent                         |
 
 ### The answer to HELLO, 42 bytes
 
@@ -145,7 +145,7 @@ that it is the same radio and the same memory before BEGIN.
 `safetyBackup.ts` holds the proof, and `link.ts` checks it in the function that sends the frame. BEGIN goes out with
 bit 0 set only when all of these hold; otherwise it throws before a byte is sent.
 
-- The backup was read over this connection, from a memory that is blank, unknown or of another version.
+- The backup was made for this, over this connection, from a memory that is blank, unknown or of another version.
 - It is all 16 KB, and two reads of it were the same.
 - It was saved as a file, and that file, opened again, holds the same bytes. A save that failed or never ended doesn't
   count. A browser can't tell, so the user's word below matters.
@@ -159,9 +159,26 @@ and never tries again with the flag.
 
 `writeFence.ts` checks every frame in the one function that writes to the port, whatever the firmware would refuse by
 itself. It lets through HELLO, READ inside the 16 KB, BEGIN, WRITE to one of the 140 table pages, a good SETTINGS block,
-COMMIT and END. Everything else throws before a byte is sent. So Studio can't send a write at 3100 or above, where the
-calibration, identity and factory data are, nor RESTORE, SEAL or a firmware-update command. `writeFence.test.ts` has a
-refusal for each, and pins that no other file of the adapter writes to the port.
+COMMIT, RESTORE to one of the 196 pages from 0000 to 30C0, SEAL with one checksum, and END. Everything else throws before
+a byte is sent. So Studio can't send a write at 3100 or above, where the calibration, identity and factory data are, nor
+a firmware-update command. `writeFence.test.ts` has a refusal for each, and pins that no other file of the adapter writes
+to the port.
+
+### Only its own radio
+
+RESTORE and SEAL go by a saved backup file, and only to the radio it came from. The same function refuses them, with no way
+round, unless all of this holds (`restoreInterlock.ts`, `savedBackup.ts`):
+
+- **The file is whole.** It is a full backup of a KT-WP12 that Studio read over a cable, made with this type or with the
+  stock KT-WP12 type. Its parts cover all 16 KB once and match their checksums in the archive. Its calibration, and the
+  whole part from 3100 up, aren't blank.
+- **The radio is the file's.** Everything from 3100 up was read since the last HELLO, and is byte for byte the file's.
+  Another radio on the cable needs a HELLO of its own, and that forgets what was read.
+- **RESTORE:** the page is the file's at that address, and what the radio holds now was saved first, with the same proof as
+  for [the replace flag](#the-replace-flag).
+- **SEAL:** the checksum is the file's. What the radio reports about its calibration is never used.
+
+An archive tool can change a file and give it new checksums. From 3100 up the radio itself shows that; below, nothing does.
 
 ## Frames that reach the other firmware
 

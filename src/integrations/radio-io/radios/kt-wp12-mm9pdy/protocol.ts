@@ -28,12 +28,14 @@ import {
   PAGE_SIZE,
   SETTINGS_SIZE,
   TABLE_SPANS,
-  WORKING_STATE_SIZE,
+  WORKING_STATE,
+  sameButWorkingState,
+  sameBytes,
 } from './layout.ts';
 import { KtWp12Mm9pdyLink } from './link.ts';
 import { buildLoad, type RadioLoad } from './loadImage.ts';
 import type { SettingsPlan } from './settingsPlan.ts';
-import { SafetyBackup, needsReplace, sameBytes, sameHello } from './safetyBackup.ts';
+import { SafetyBackup, needsReplace, sameHello } from './safetyBackup.ts';
 
 export const READ_STAGE = 'Reading the radio';
 export const CHECK_STAGE = 'Reading it again to compare';
@@ -72,17 +74,6 @@ const finishing = (cur: number, { onProgress, signal }: Opts) =>
 
 const stopped = (message: string, retry: RadioRetryAdvice, sent: RadioSentState) =>
   adviseRadioError(new RadioProtocolError(message), { retry, sent });
-
-const WORKING_STATE = {
-  start: ADDRESS.WORKING_STATE,
-  end: ADDRESS.WORKING_STATE + ADDRESS.WORKING_STATE_COPIES * WORKING_STATE_SIZE,
-};
-
-/** Equal but for the working state, which the radio writes by itself while it is on. */
-function sameButWorkingState(a: Uint8Array, b: Uint8Array): boolean {
-  const { start, end } = WORKING_STATE;
-  return a.every((v, i) => v === b[i] || (i >= start && i < end));
-}
 
 /**
  * Say what the radio is left with when a load stops part-way, and what to say if it was the user's Cancel that stopped

@@ -48,6 +48,18 @@ export const TABLE_PAGE_ADDRESSES: readonly number[] = TABLE_SPANS.flatMap(({ st
   Array.from({ length: (end - start) / PAGE_SIZE }, (_, i) => start + i * PAGE_SIZE),
 );
 
+/** Calibration, identity and factory data start here. Studio never writes from this address on. */
+export const OWN_AREA = { start: 0x3100, end: IMAGE_SIZE } as const;
+
+/** The part the calibration check covers. */
+export const CALIBRATION = { start: 0x3c00, end: 0x3e00 } as const;
+
+/** Every page address a restore sends, in the order the radio wants them: 30C0 first, down to 0000. 196 of them. */
+export const RESTORE_PAGE_ADDRESSES: readonly number[] = Array.from(
+  { length: OWN_AREA.start / PAGE_SIZE },
+  (_, i) => OWN_AREA.start - (i + 1) * PAGE_SIZE,
+);
+
 export type RecordKind = 'C' | 'Z' | 'F' | 'D';
 
 export const u16 = (b: Uint8Array, at: number): number => b[at]! | (b[at + 1]! << 8);
@@ -60,6 +72,21 @@ export function putUint(b: Uint8Array, at: number, size: 2 | 3 | 4, value: numbe
 }
 
 export const isBlank = (b: Uint8Array): boolean => b.every((v) => v === 0xff);
+/** One value all through, whichever it is: nothing was ever stored there. */
+export const isOneValue = (b: Uint8Array): boolean => b.every((v) => v === b[0]);
+export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** The radio writes this by itself while it is on. */
+export const WORKING_STATE = {
+  start: ADDRESS.WORKING_STATE,
+  end: ADDRESS.WORKING_STATE + ADDRESS.WORKING_STATE_COPIES * WORKING_STATE_SIZE,
+} as const;
+
+export function sameButWorkingState(a: Uint8Array, b: Uint8Array): boolean {
+  const { start, end } = WORKING_STATE;
+  return a.length === b.length && a.every((v, i) => v === b[i] || (i >= start && i < end));
+}
 
 /** A record's check covers its kind letter, its index and its bytes, so a good record in the wrong place fails. */
 export function recordCrc(kind: RecordKind, index: number, record: Uint8Array): number {

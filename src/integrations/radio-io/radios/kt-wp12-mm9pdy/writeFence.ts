@@ -8,6 +8,7 @@ import { COMMAND } from './commands.ts';
 import {
   FORMAT_MAJOR,
   IMAGE_SIZE,
+  OWN_AREA,
   PAGE_SIZE,
   SETTINGS_SIZE,
   TABLE_PAGE_ADDRESSES,
@@ -74,6 +75,19 @@ export function assertCommandAllowed(type: number, payload: Uint8Array): void {
       return;
     case COMMAND.COMMIT:
       return hasLength(24);
+    case COMMAND.RESTORE: {
+      hasLength(2 + PAGE_SIZE);
+      const at = (payload[0]! << 8) | payload[1]!;
+      if (at % PAGE_SIZE !== 0 || at + PAGE_SIZE > OWN_AREA.start) {
+        refuse(
+          `0x${at.toString(16).toUpperCase().padStart(4, '0')} is not a page a restore may write. ` +
+            'Calibration, identity and factory data are never written',
+        );
+      }
+      return;
+    }
+    case COMMAND.SEAL:
+      return hasLength(4);
     default:
       refuse(`command ${type.toString(16)} is not one Studio uses`);
   }
