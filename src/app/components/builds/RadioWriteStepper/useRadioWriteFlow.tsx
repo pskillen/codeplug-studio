@@ -436,7 +436,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       };
       const promise = runPrepare()
         .then((result) => {
-          if (ac.signal.aborted) throw ac.signal.reason;
+          // Connect may already be awaiting this result. Skip stale UI updates only.
+          if (ac.signal.aborted) return result;
           channelSettingsRef.current = parts.codeplug ? result.channelSettings : undefined;
           prepareWarningsRef.current = warningsForParts(parts, result);
           projectionRefusalsRef.current = parts.codeplug
@@ -1247,7 +1248,9 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           settingsChanged: settingsAppliedRef.current,
           channelCount: (result.channels ?? image.channels).length,
           warnings: [
-            ...(p.codeplug ? (result.projectionWarnings ?? image.warnings) : image.contactWarnings),
+            ...(p.codeplug && result.projectionWarnings
+              ? result.projectionWarnings
+              : warningsForParts(p, image)),
             ...(result.warnings ?? []),
           ],
           writeTimings: result.timings ?? null,
