@@ -60,7 +60,7 @@ export function assertOwnRadio(file: unknown, read: OwnAreaRead): asserts file i
   if (file.hasSameOwnArea(area)) return;
   refuse(
     file.hasSameCalibration(area)
-      ? 'The identity or factory data in this backup isn’t this radio’s. Use a backup made from this radio.'
+      ? 'The identity or factory data in this backup doesn’t match this radio: either the backup came from another radio, or that part of this radio has changed since it was made. Studio won’t restore it here, or allow transmitting on it.'
       : 'This backup doesn’t match this radio: either it came from another radio, or this radio’s calibration has changed since it was made. Studio won’t restore it here, or allow transmitting on it.',
   );
 }

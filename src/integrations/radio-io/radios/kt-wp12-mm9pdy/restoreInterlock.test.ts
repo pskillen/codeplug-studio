@@ -127,7 +127,7 @@ describe('RESTORE', () => {
     ],
     [
       'a backup with other factory data and the same calibration',
-      /identity or factory data/,
+      /identity or factory data.*another radio, or that part of this radio has changed since/,
       OWN_RADIO_INTERLOCK_KEY,
       ({ link, replaces }) => {
         const other = stockData();
