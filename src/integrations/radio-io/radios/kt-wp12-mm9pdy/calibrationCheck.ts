@@ -1,4 +1,7 @@
-/** Whether the radio transmits, as far as its calibration check goes, in words for the user. One place for all screens. */
+/**
+ * Whether the radio transmits, as far as its calibration check goes, in words for the user. One place for all screens.
+ * What to do about a check not done is the app's to say (`ktWp12Mm9pdyCalibrationText.ts`): not every site offers it.
+ */
 import type { RadioHello } from './commands.ts';
 
 export type CalibrationCheckState = 'good' | 'none' | 'differs' | 'blank' | 'no-codeplug';
@@ -17,7 +20,7 @@ const CHECKS: Record<CalibrationCheckState, Omit<CalibrationCheck, 'state'>> = {
   },
   none: {
     label: 'Not done: the radio won’t transmit',
-    text: 'The radio won’t transmit until its calibration has been checked. Use Allow transmitting on the Backup / Restore page, with the backup you saved from this radio.',
+    text: 'The radio won’t transmit until its calibration has been checked.',
   },
   differs: {
     label: 'Differs: the radio won’t transmit',

@@ -141,7 +141,8 @@ radio says.
 | Blank     | There is no calibration to approve. The radio only receives                       |
 | Not known | The radio holds no complete MM9PDY codeplug, so it receives only and does not say |
 
-Studio shows it after a backup, a read, a write, a restore and the check itself. If the calibration has changed since the
+Studio shows it after a backup, a read, a write, a restore and the check itself. Where Allow transmitting is hidden, no
+screen points to it. If the calibration has changed since the
 backup was made, Studio won't allow transmitting on it: a new backup would only record the changed calibration.
 
 ## The wrong radio type

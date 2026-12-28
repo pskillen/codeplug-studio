@@ -144,7 +144,7 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
 
   it.each([
     ['good', 'good', /Good: transmitting is allowed\. A write doesn’t change that\.$/],
-    ['none', 'none', /won’t transmit after it either.*use Allow transmitting/],
+    ['none', 'none', /won’t transmit after it either.*Use Allow transmitting/],
     ['differs', 'differs', /won’t transmit after it either: its calibration isn’t the one/],
   ] as const)('says how a check that is %s stands, before and after', async (_, check, says) => {
     const { gate, finish } = await atReview(buildMm9pdyImage({ check }));

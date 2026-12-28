@@ -673,7 +673,9 @@ export default function BuildRadioBackupPage() {
                   : restoreAvailable
                     ? 'Restore writes selected restorable regions from this zip. Inspect-only regions are never sent.'
                     : ktWp12Mm9pdyModel
-                      ? 'This radio has its own restore: choose the file under Use a saved backup, above.'
+                      ? ktWp12Mm9pdyHidden
+                        ? RADIO_RESTORE_PROD_DISABLED_MESSAGE
+                        : 'This radio has its own restore: choose the file under Use a saved backup, above.'
                       : 'Restore not available for this radio yet. Backup and inspect are available.'}
               </Text>
             </FormSection>

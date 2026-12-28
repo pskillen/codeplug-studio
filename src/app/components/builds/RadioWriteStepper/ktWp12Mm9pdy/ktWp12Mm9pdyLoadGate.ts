@@ -15,6 +15,7 @@ import type { SafetyBackup } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/
 import type { SettingsPlan } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts';
 import { KtWp12Mm9pdyProtocol } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
 import type { MemoryMap, RadioSession } from '@integrations/radio-io/types.ts';
+import { calibrationCheckText } from '../../../../services/ktWp12Mm9pdyCalibrationText.ts';
 import type { RadioReviewGate } from '../../../../services/egress/radioSettingsParts.ts';
 import { KtWp12Mm9pdyBackupGate } from '../../KtWp12Mm9pdyRestore/ktWp12Mm9pdyBackupGate.ts';
 
@@ -60,7 +61,7 @@ export class KtWp12Mm9pdyLoadGate extends KtWp12Mm9pdyBackupGate implements Radi
   doneNote(): string | null {
     const { identity } = this.radio;
     if (!identity) return null;
-    const { label, text } = calibrationCheck(identity);
-    return `Calibration check: ${label}. ${text}`;
+    const check = calibrationCheck(identity);
+    return `Calibration check: ${check.label}. ${calibrationCheckText(check)}`;
   }
 }

@@ -135,7 +135,9 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
     });
     expect(held()).toEqual(own);
     expect(screen.getByText(/leaves them out.*unknown value 14/)).toBeInTheDocument();
-    expect(screen.getByText('Calibration check: It won’t transmit.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Calibration check: It won’t transmit\. Use Allow transmitting/),
+    ).toBeInTheDocument();
     fireEvent.click(button('Use these settings in this build'));
     expect(held()).toEqual(own);
     answer('Cancel');
@@ -146,6 +148,14 @@ describe('KtWp12Mm9pdyRadioSettingsEditor', () => {
     // The fields show the new set too.
     expect(screen.getByLabelText('Start-up text, line 1')).toHaveValue('FROM RADIO');
     expect(screen.getByLabelText('From, MHz')).toHaveValue('145');
+  });
+
+  it('doesn’t point to Allow transmitting on production, where it is hidden', () => {
+    vi.stubGlobal('__BUILD_ENV__', 'prod');
+    setRead('b', { readAt: 0, settings: RADIO, unknown: [], calibration: NOT_DONE });
+    show();
+    vi.unstubAllGlobals();
+    expect(screen.getByText('Calibration check: It won’t transmit.')).toBeInTheDocument();
   });
 
   it('uses what was read at once in a build that has none', () => {

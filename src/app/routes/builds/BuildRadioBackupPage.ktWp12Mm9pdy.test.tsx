@@ -294,11 +294,16 @@ describe('The page of a KT-WP12 MM9PDY', () => {
     await text(/This radio has its own restore/);
   });
 
-  it('has neither job where the radio type is hidden', () => {
+  it('has neither job where the radio type is hidden, and doesn’t point to them', async () => {
     vi.stubGlobal('__BUILD_ENV__', 'prod');
+    plugIn(ours('none'));
     renderPage();
     expect(button('Backup radio')).toBeInTheDocument();
     expect(screen.queryByText('Use a saved backup')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Allow transmitting' })).toBeNull();
+    await click(button('Backup radio'));
+    const note = await until(() => screen.queryByTestId('kt-wp12-mm9pdy-calibration-check'));
+    expect(note).toHaveTextContent('Not done: the radio won’t transmit');
+    expect(document.body).not.toHaveTextContent(/Allow transmitting|own restore/);
   });
 });

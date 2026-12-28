@@ -8,6 +8,7 @@ import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/c
 import type { SettingsPlan } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts';
 import { rangesText } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import { UNFINISHED_LOAD } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/protocol.ts';
+import { calibrationCheckText } from '../../../../services/ktWp12Mm9pdyCalibrationText.ts';
 import SafetyBackupSteps from '../../KtWp12Mm9pdyRestore/SafetyBackupSteps.tsx';
 import { Section } from '../reviewSectionParts.tsx';
 import type { KtWp12Mm9pdyLoadGate } from './ktWp12Mm9pdyLoadGate.ts';
@@ -102,7 +103,7 @@ export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
 
 const AFTER_LOAD: Record<CalibrationCheckState, string> = {
   good: 'A write doesn’t change that.',
-  none: 'A write doesn’t change that, so the radio won’t transmit after it either. When the write is done, use Allow transmitting on the Backup / Restore page, with a backup you saved from this radio.',
+  none: 'A write doesn’t change that, so the radio won’t transmit after it either.',
   differs:
     'A write doesn’t change that, so the radio won’t transmit after it either: its calibration isn’t the one that was checked.',
   blank: 'A write doesn’t change that, so the radio won’t transmit after it either.',
@@ -119,7 +120,7 @@ export function KtWp12Mm9pdyLoadSection({ check }: { check: CalibrationCheck | n
         </Text>
         {check ? (
           <Text size="sm">
-            Calibration check: {check.label}. {AFTER_LOAD[check.state]}
+            Calibration check: {check.label}. {calibrationCheckText(check, AFTER_LOAD[check.state])}
           </Text>
         ) : null}
         <Text size="sm">

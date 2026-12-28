@@ -12,6 +12,7 @@ import {
   type RadioSettings,
   type SettingField,
 } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
+import { calibrationCheckText } from '../../services/ktWp12Mm9pdyCalibrationText.ts';
 import { useDebouncedTextField } from '../../hooks/useDebouncedTextField.ts';
 import {
   editSettings,
@@ -113,7 +114,7 @@ function ReadPanel({ read, onUse }: { read: KtWp12Mm9pdySettingsRead; onUse: () 
         ))}
       </ul>
       <StatusBanner tone={read.calibration.state === 'good' ? 'info' : 'warning'}>
-        Calibration check: {read.calibration.text}
+        Calibration check: {calibrationCheckText(read.calibration)}
       </StatusBanner>
       {read.unknown.length > 0 ? (
         <StatusBanner tone="warning">
