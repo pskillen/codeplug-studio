@@ -59,7 +59,10 @@ import {
 } from './radioIoRt95Mm9pdyProjection.ts';
 import { foldRt95StockNames, pushRt95ChannelRoundTripWarnings } from './radioIoRt95Channels.ts';
 import { hasMxNChannelExpansion, hasZoneScanSet } from '@core/radio-targets/index.ts';
-import { effectiveForbidTransmit } from '@core/import-export/channelBehaviourDefaults/index.ts';
+import {
+  effectiveForbidTransmit,
+  resolveEffectiveTxPermit,
+} from '@core/import-export/channelBehaviourDefaults/index.ts';
 import { buildZoneBehaviourContext } from '@core/import-export/zoneBehaviourDefaults/index.ts';
 import {
   resolveZoneScanSets,
@@ -2063,11 +2066,7 @@ export function buildRadioWriteProjection(
     library,
     egress,
     fkMaps,
-    {
-      ...(nxdnOn ? { nxdn: true } : {}),
-      // This type only, until the shared path passes the library: then this goes, and every radio gets it.
-      ...(egress.profileId === 'radio-io-kt-wp12-mm9pdy' ? { libraryChannelDefaults: true } : {}),
-    },
+    nxdnOn ? { nxdn: true } : undefined,
   );
   const dtos = channelResult.dtos;
   warnings.push(...channelResult.warnings);
@@ -2272,7 +2271,21 @@ export function buildRadioWriteProjection(
     });
     organisation = { zones: projected.zones, writeUv5rMiniZones: true };
   } else if (egress.profileId === 'radio-io-kt-wp12-mm9pdy') {
+    const { channelBehaviourContext } = mergeExportOptions(
+      build,
+      egress.formatId,
+      { profileId: egress.profileId },
+      library,
+    );
     const projected = projectKtWp12Mm9pdy({
+      busyLockNumbers: new Set(
+        projectionAssembled.channels
+          .filter(
+            ({ entity }) =>
+              resolveEffectiveTxPermit(entity, channelBehaviourContext) === 'busyLock',
+          )
+          .flatMap(({ entity }) => numbersBySourceChannelId.get(entity.id) ?? []),
+      ),
       channels: stampUv17ProFlatMemoryChannelBehaviour(
         dtos,
         projectionAssembled,

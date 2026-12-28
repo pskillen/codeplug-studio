@@ -84,6 +84,8 @@ function radioText(
 
 export function projectKtWp12Mm9pdy(input: {
   channels: readonly RadioChannelDto[];
+  /** Channels that don't transmit while the channel is busy. */
+  busyLockNumbers: ReadonlySet<number>;
   /** From the shared zone builder, uncapped, wire names already resolved. */
   zones: readonly RadioZoneDto[];
   warnings: ExportWarning[];
@@ -91,6 +93,7 @@ export function projectKtWp12Mm9pdy(input: {
   const { warnings } = input;
   const channels = input.channels.map((ch) => ({
     ...ch,
+    ...(input.busyLockNumbers.has(ch.slotIndex) ? { busyLock: true } : {}),
     wireName: radioText(
       ch.wireName,
       LIMITS.NAME_LENGTH,

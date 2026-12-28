@@ -16,6 +16,10 @@ import {
   exportChannelEligibilityWarnings,
   type LibrarySlice,
 } from '@core/services/assemble.ts';
+import { buildBlankImage } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/syntheticImage.ts';
+import { ADDRESS, CHANNEL_SIZE } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/layout.ts';
+import { buildLoad } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/loadImage.ts';
+import { decodeChannel } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/records.ts';
 import { buildRadioWriteProjection } from './radioIoWriteProjection.ts';
 
 const PROFILE = 'radio-io-kt-wp12-mm9pdy';
@@ -154,9 +158,21 @@ describe('KT-WP12 MM9PDY projection', () => {
   });
 
   describe('forbid transmit and busy lock', () => {
+    /** As the record sent to the radio has them. */
     const both = (over: Partial<Channel>, opts: ProjectOptions) => {
-      const [only] = project([ch('a', 145.5, over)], [], {}, opts).channels;
-      return [only!.rxOnly ?? false, only!.busyLock ?? false];
+      const { channels } = project([ch('a', 145.5, over)], [], {}, opts);
+      const { image } = buildLoad({
+        channels,
+        zones: [],
+        radioImage: buildBlankImage(),
+        memory: 'blank',
+      });
+      const record = decodeChannel(
+        0,
+        image.subarray(ADDRESS.CHANNELS, ADDRESS.CHANNELS + CHANNEL_SIZE),
+      );
+      if (record.state !== 'ok') throw new Error(`The channel's record is ${record.state}`);
+      return [!record.value.transmitAllowed, record.value.busyLock === 'carrier'];
     };
     const forbidAndLock = { forbidTransmit: true, txPermit: 'busyLock' } as const;
 
@@ -190,27 +206,21 @@ describe('KT-WP12 MM9PDY projection', () => {
       ).toBe(false);
     });
 
-    // Their writes ignore the library's defaults today. Changing that is a decision of its own.
+    // The library's defaults on the other radios' writes: src/test/radioIoLibraryDefaults.test.ts.
     it.each(
       getFormatProfiles('radio-io')
         .map((p) => p.profileId)
         .filter((id) => id !== PROFILE),
-    )('leave a write to %s as it was', (profileId) => {
-      const channels = [
-        ch('a', 145.5),
-        ch('b', 145.6, { forbidTransmit: 'forbid', txPermit: 'busyLock' }),
-      ];
-      const zones = [zone('z1', 'Local', ['a', 'b'])];
-      const plain = project(channels, zones, {}, { profileId });
-      const withDefaults = project(
+    )('put no busy lock in a write to %s', (profileId) => {
+      const channels = [ch('a', 145.5), ch('b', 145.6, { txPermit: 'busyLock' })];
+      const written = project(
         channels,
-        zones,
+        [zone('z1', 'Local', ['a', 'b'])],
         {},
         { profileId, libraryDefaults: forbidAndLock },
-      );
-      expect(plain.channels.length).toBeGreaterThan(0);
-      expect(withDefaults).toEqual(plain);
-      expect(withDefaults.channels.some((c) => 'busyLock' in c)).toBe(false);
+      ).channels;
+      expect(written.length).toBeGreaterThan(0);
+      expect(written.some((c) => 'busyLock' in c)).toBe(false);
     });
   });
 });

@@ -53,8 +53,7 @@ read notes name the channels that had the second.
 - Names are cut to 16 characters (zones 12) and reduced to the characters the radio has.
 - Each channel gets one scan flag, from its scan choice in the build.
 - **Forbid transmit and busy lock** come from the build, the channel or the library's defaults, in Studio's usual order.
-  Busy lock is written as the radio's lock on a busy channel. The library's defaults count for this radio type; the
-  other radios' cable writes don't use them yet.
+  Busy lock is written as the radio's lock on a busy channel.
 
 ## When the radio's memory isn't a finished MM9PDY codeplug
 

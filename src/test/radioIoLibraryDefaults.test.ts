@@ -34,6 +34,12 @@ import { encodeBtechChannelFresh } from '@integrations/radio-io/radios/btech-fam
 import { KT_WP12_LAYOUT } from '@integrations/radio-io/radios/btech-family/layout.ts';
 import { encodeDm32ChannelRecord } from '@integrations/radio-io/radios/dm32uv/channelCodec.ts';
 import { encodeDm32ScanList } from '@integrations/radio-io/radios/dm32uv/scanListCodec.ts';
+import {
+  ADDRESS as KT_WP12_MM9PDY_ADDRESS,
+  CHANNEL_SIZE as KT_WP12_MM9PDY_CHANNEL_SIZE,
+  IMAGE_SIZE as KT_WP12_MM9PDY_IMAGE_SIZE,
+} from '@integrations/radio-io/radios/kt-wp12-mm9pdy/layout.ts';
+import { buildLoad as buildKtWp12Mm9pdyLoad } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/loadImage.ts';
 import { encodeChannelRecord as encodeOpenGd77 } from '@integrations/radio-io/radios/opengd77/channelCodec.ts';
 import {
   decodeChannelRecord as decodeRt95,
@@ -151,6 +157,18 @@ function recordForbidsTransmit(profileId: string, dto: RadioChannelDto): boolean
       return allFf(encodeUv17Pro(UV21_PRO_V2_LAYOUT, dto).subarray(4, 8));
     case 'radio-io-kt-wp12':
       return allFf(encodeBtechChannelFresh(KT_WP12_LAYOUT, dto).record.subarray(4, 8));
+    case 'radio-io-kt-wp12-mm9pdy': {
+      const { image } = buildKtWp12Mm9pdyLoad({
+        channels: [dto],
+        zones: [],
+        radioImage: new Uint8Array(KT_WP12_MM9PDY_IMAGE_SIZE).fill(0xff),
+        memory: 'blank',
+      });
+      const at =
+        KT_WP12_MM9PDY_ADDRESS.CHANNELS + (dto.slotIndex - 1) * KT_WP12_MM9PDY_CHANNEL_SIZE;
+      expect(allFf(image.subarray(at, at + KT_WP12_MM9PDY_CHANNEL_SIZE))).toBe(false);
+      return (image[at + 9]! & 0x03) === 0; // 1 allows transmitting
+    }
     case 'radio-io-opengd77-1701':
     case 'radio-io-opengd77-md9600':
       return (encodeOpenGd77(dto)[0x33]! & 0x04) !== 0;
