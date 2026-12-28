@@ -41,7 +41,7 @@ import {
   defaultCpsZipFileName,
 } from '../../services/buildCpsExportService.ts';
 import { useBuildCpsExportFileNames } from '../../hooks/useBuildCpsExportFileNames.ts';
-import { useBuildOwnAllowCount } from '../../hooks/useBuildOwnAllowCount.ts';
+import { useBuildDefaultNotes } from '../../hooks/useBuildDefaultNotes.ts';
 import { loadLibrarySlice } from '../../lib/loadLibrarySlice.ts';
 import { importRadioFoundryCodeplug } from '../../services/radiofoundryCodeplugImportService.ts';
 
@@ -119,7 +119,7 @@ export default function ExportBuildCpsPanel({
     profileId,
     runtimeExportOverrides,
   );
-  const ownAllowCount = useBuildOwnAllowCount(build, activeEgress, activeProjectId);
+  const buildDefaultNotes = useBuildDefaultNotes(build, activeEgress, activeProjectId);
   const hasChannels = Boolean(activeProjectId) && (channelCount ?? 0) > 0;
   const exportShipped = formatEntry?.exportStatus === 'shipped';
   const interchangeFolderId = activeProject?.interchange?.googleDrive?.folderId;
@@ -228,8 +228,12 @@ export default function ExportBuildCpsPanel({
         setCodeplugImportMessage(result.message);
         return;
       }
-      setCodeplugImportMessage(describeCodeplugImport(result.channelCount, result.zoneCount));
-      setCodeplugImportWarnings(result.warnings);
+      const note = result.transmitNote;
+      const summary = describeCodeplugImport(result.channelCount, result.zoneCount);
+      setCodeplugImportMessage(note && !note.receiveOnly ? `${summary} ${note.message}` : summary);
+      setCodeplugImportWarnings(
+        note?.receiveOnly ? [note.message, ...result.warnings] : result.warnings,
+      );
       const channels = await persistence.listChannels(activeProjectId);
       setChannelCount(channels.length);
     } catch (err) {
@@ -307,7 +311,7 @@ export default function ExportBuildCpsPanel({
       resolvedSettings={resolvedSettings}
       formatDefaults={formatDefaults}
       defaultScanValue={defaultScanValue}
-      ownAllowCount={ownAllowCount}
+      buildDefaultNotes={buildDefaultNotes}
       onExportSettingsPatch={(patch) => void handleExportSettingsPatch(patch)}
       onExportInclusionChange={(field, checked) => void handleExportInclusionChange(field, checked)}
     />

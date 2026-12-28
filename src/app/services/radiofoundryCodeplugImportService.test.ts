@@ -80,7 +80,13 @@ describe('importRadioFoundryCodeplug', () => {
 
     const result = await importRadioFoundryCodeplug(PROJECT_ID, handBuiltImage(), store);
 
-    expect(result).toEqual({ ok: true, channelCount: 1, zoneCount: 1, warnings: [] });
+    expect(result).toEqual({
+      ok: true,
+      channelCount: 1,
+      zoneCount: 1,
+      warnings: [],
+      transmitNote: { receiveOnly: false, message: expect.stringMatching(/^1 channel that can/) },
+    });
     expect(putChannel).toHaveBeenCalledTimes(1);
     expect(putZone).toHaveBeenCalledTimes(1);
     const channel = putChannel.mock.calls[0]?.[0];

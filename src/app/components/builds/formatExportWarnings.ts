@@ -1,4 +1,7 @@
-import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import type {
+  BuildDefaultExportWarning,
+  ExportWarning,
+} from '@core/import-export/exportWarning.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import type { MemberCapWarningKind } from '@core/import-export/exportWarning.ts';
 
@@ -48,6 +51,10 @@ export interface FormattedExportWarnings {
   generalInfo: string[];
   /** Orphan / unlinked inclusion lines — folded as one accordion section. */
   unlinkedGroup: UnlinkedExportGroup | null;
+  /** Build defaults in place (`info`). Shown open, never folded into the notes. */
+  buildDefaults: BuildDefaultExportWarning[];
+  /** A receive-only build with channels that still transmit. */
+  buildDefaultProblems: BuildDefaultExportWarning[];
   memberCapGroups: MemberCapGroup[];
   /** Real problems: still too long after shortening, or shortening disabled while over the limit. */
   shortenedProblemGroups: WireNameShorteningGroup[];
@@ -201,6 +208,8 @@ export function formatExportWarnings(warnings: ExportWarning[]): FormattedExport
   const general: string[] = [];
   const generalInfo: string[] = [];
   const unlinkedItems: string[] = [];
+  const buildDefaults: BuildDefaultExportWarning[] = [];
+  const buildDefaultProblems: BuildDefaultExportWarning[] = [];
   const shortenedGroupsMap = new Map<string, WireNameShorteningGroup>();
   const memberCapGroupsMap = new Map<string, MemberCapGroup>();
 
@@ -265,6 +274,11 @@ export function formatExportWarnings(warnings: ExportWarning[]): FormattedExport
         break;
       }
 
+      case 'build_default': {
+        (warning.severity === 'info' ? buildDefaults : buildDefaultProblems).push(warning);
+        break;
+      }
+
       case 'zone_order':
       case 'zone_scan_set': {
         general.push(formatExportWarning(warning));
@@ -325,6 +339,8 @@ export function formatExportWarnings(warnings: ExportWarning[]): FormattedExport
     general,
     generalInfo,
     unlinkedGroup,
+    buildDefaults,
+    buildDefaultProblems,
     memberCapGroups,
     shortenedProblemGroups,
     shortenedInfoGroups,

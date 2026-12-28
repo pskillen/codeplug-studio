@@ -10,6 +10,7 @@ import {
   showsDefaultScanInclusion,
 } from '@core/radio-targets/index.ts';
 import { buildUsesFlatMemoryList } from '@core/domain/exportOrderOrSlot.ts';
+import type { BuildDefaultExportWarning } from '@core/import-export/exportWarning.ts';
 import type { FormatExportDefaults } from '@core/import-export/types.ts';
 import { FieldCard } from '../fields/Fields.tsx';
 import ExportNameSettingsFields from './ExportNameSettingsFields.tsx';
@@ -39,8 +40,8 @@ export interface ExportBuildSettingsSectionsProps {
   resolvedSettings: ResolvedBuildExportSettings;
   formatDefaults: FormatExportDefaults;
   defaultScanValue: DefaultScanInclusion;
-  /** Channels in the build set to Allow TX themselves; shown when the build default is RX only. */
-  ownAllowCount?: number;
+  /** What the build's channel defaults change, and the channels that keep their own setting. */
+  buildDefaultNotes?: readonly BuildDefaultExportWarning[];
   onExportSettingsPatch: (patch: Partial<BuildExportSettings>) => void;
   onExportInclusionChange: (
     field:
@@ -69,7 +70,7 @@ export default function ExportBuildSettingsSections({
   resolvedSettings,
   formatDefaults,
   defaultScanValue,
-  ownAllowCount,
+  buildDefaultNotes,
   onExportSettingsPatch,
   onExportInclusionChange,
 }: ExportBuildSettingsSectionsProps) {
@@ -252,7 +253,7 @@ export default function ExportBuildSettingsSections({
       >
         <ChannelBehaviourExportOverrides
           exportSettings={build.exportSettings}
-          ownAllowCount={ownAllowCount}
+          notes={buildDefaultNotes}
           disabled={saving}
           onPatch={onExportSettingsPatch}
         />

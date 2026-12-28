@@ -1,4 +1,8 @@
-import { Stack, Text } from '@mantine/core';
+import { Stack } from '@mantine/core';
+import type {
+  BuildDefaultExportWarning,
+  BuildDefaultField,
+} from '@core/import-export/exportWarning.ts';
 import type { BuildExportSettings } from '@core/models/formatBuild.ts';
 import type {
   AnalogSquelchMode,
@@ -6,6 +10,7 @@ import type {
   SendTalkerAliasMode,
   TxPermitMode,
 } from '@core/models/channelBehaviourDefaults.ts';
+import BuildDefaultNote from './BuildDefaultNote.tsx';
 import { OverrideField } from '../v2/index.ts';
 import ForbidTransmitSegment from '../channels/ForbidTransmitSegment.tsx';
 import TxPermitSegment from '../channels/TxPermitSegment.tsx';
@@ -15,15 +20,15 @@ import AnalogSquelchModeSegment from '../channels/AnalogSquelchModeSegment.tsx';
 export interface ChannelBehaviourExportOverridesProps {
   exportSettings: BuildExportSettings | undefined;
   disabled?: boolean;
-  /** Channels in the build set to Allow TX themselves. Shown when the build default is RX only. */
-  ownAllowCount?: number;
+  /** What each default changes in this build, shown under its field. */
+  notes?: readonly BuildDefaultExportWarning[];
   onPatch: (patch: Partial<BuildExportSettings>) => void;
 }
 
 export default function ChannelBehaviourExportOverrides({
   exportSettings,
   disabled = false,
-  ownAllowCount = 0,
+  notes = [],
   onPatch,
 }: ChannelBehaviourExportOverridesProps) {
   const forbidEnabled = exportSettings?.defaultForbidTransmit !== undefined;
@@ -35,6 +40,11 @@ export default function ChannelBehaviourExportOverrides({
   const txPermitValue: TxPermitMode = exportSettings?.defaultTxPermit ?? 'permitAlways';
   const talkerAliasValue: SendTalkerAliasMode = exportSettings?.defaultSendTalkerAlias ?? 'on';
   const squelchValue: AnalogSquelchMode = exportSettings?.defaultAnalogSquelchMode ?? 'carrier';
+
+  const effect = (field: BuildDefaultField) => {
+    const note = notes.find((row) => row.field === field);
+    return note ? <BuildDefaultNote warning={note} /> : null;
+  };
 
   return (
     <Stack gap="md">
@@ -53,13 +63,7 @@ export default function ChannelBehaviourExportOverrides({
             onPatch({ defaultForbidTransmit: value === 'default' ? 'allow' : value })
           }
         />
-        {exportSettings?.defaultForbidTransmit === 'forbid' && ownAllowCount > 0 ? (
-          <Text size="sm" c="orange" mt={4}>
-            {ownAllowCount === 1
-              ? '1 channel in this build is set to Allow TX itself, so it will still transmit. To make it receive only here, set it to Default in the library.'
-              : `${ownAllowCount} channels in this build are set to Allow TX themselves, so they will still transmit. To make them receive only here, set them to Default in the library.`}
-          </Text>
-        ) : null}
+        {effect('transmit')}
       </OverrideField>
 
       <OverrideField
@@ -76,6 +80,7 @@ export default function ChannelBehaviourExportOverrides({
             onPatch({ defaultTxPermit: value === 'default' ? 'permitAlways' : value })
           }
         />
+        {effect('txPermit')}
       </OverrideField>
 
       <OverrideField
@@ -92,6 +97,7 @@ export default function ChannelBehaviourExportOverrides({
             onPatch({ defaultSendTalkerAlias: value === 'default' ? 'on' : value })
           }
         />
+        {effect('talkerAlias')}
       </OverrideField>
 
       <OverrideField
@@ -108,6 +114,7 @@ export default function ChannelBehaviourExportOverrides({
             onPatch({ defaultAnalogSquelchMode: value === 'default' ? 'carrier' : value })
           }
         />
+        {effect('analogSquelch')}
       </OverrideField>
     </Stack>
   );

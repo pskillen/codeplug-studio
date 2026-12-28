@@ -1,6 +1,10 @@
-import type { ExportWarning } from '@core/import-export/exportWarning.ts';
-import { summariseExportWarnings } from '@core/import-export/exportWarning.ts';
+import type {
+  BuildDefaultExportWarning,
+  ExportWarning,
+} from '@core/import-export/exportWarning.ts';
+import { buildDefaultTitle, summariseExportWarnings } from '@core/import-export/exportWarning.ts';
 import { Accordion, Alert, List, Stack, Text } from '@mantine/core';
+import BuildDefaultNote from '../../builds/BuildDefaultNote.tsx';
 import {
   formatExportWarnings,
   memberCapGroupIntro,
@@ -90,6 +94,29 @@ function MemberCapGroupPanel({ group }: { group: MemberCapGroup }) {
   );
 }
 
+function BuildDefaultList({ warnings }: { warnings: readonly BuildDefaultExportWarning[] }) {
+  return warnings.map((warning) => (
+    <div key={warning.field}>
+      <Text size="sm" fw={600}>
+        {buildDefaultTitle(warning)}
+      </Text>
+      <BuildDefaultNote warning={warning} />
+    </div>
+  ));
+}
+
+/** Build defaults in place: expected, but worth seeing, so open rather than folded into the notes. */
+function BuildDefaultsSection({ warnings }: { warnings: readonly BuildDefaultExportWarning[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <Alert color="blue" title="Settings this build changes" data-testid="warnings-list-build">
+      <Stack gap="sm">
+        <BuildDefaultList warnings={warnings} />
+      </Stack>
+    </Alert>
+  );
+}
+
 function notesSummaryLine(
   formatted: ReturnType<typeof formatExportWarnings>,
   infoCount: number,
@@ -118,6 +145,7 @@ function ProblemGroups({
 
   const groups = (
     <Stack gap="sm">
+      <BuildDefaultList warnings={formatted.buildDefaultProblems} />
       {general.map((warning, index) => (
         <Text key={`general-${index}`} size="sm">
           {warning}
@@ -234,6 +262,7 @@ function chipSummary(warnings: readonly ExportWarning[]): string {
 function hasProblems(formatted: ReturnType<typeof formatExportWarnings>): boolean {
   return (
     formatted.general.length > 0 ||
+    formatted.buildDefaultProblems.length > 0 ||
     formatted.unlinkedGroup != null ||
     formatted.memberCapGroups.length > 0 ||
     formatted.shortenedProblemGroups.length > 0
@@ -249,6 +278,7 @@ export default function WarningsList({
 }: WarningsListProps) {
   const formatted = formatExportWarnings([...warnings]);
   const { info } = summariseExportWarnings(warnings);
+  const foldedCount = info - formatted.buildDefaults.length;
 
   if (mode === 'chip') {
     return (
@@ -287,7 +317,12 @@ export default function WarningsList({
                 {hasProblems(formatted) ? (
                   <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion />
                 ) : null}
-                <NotesSection formatted={formatted} infoCount={info} channelLabel={channelLabel} />
+                <BuildDefaultsSection warnings={formatted.buildDefaults} />
+                <NotesSection
+                  formatted={formatted}
+                  infoCount={foldedCount}
+                  channelLabel={channelLabel}
+                />
               </Stack>
             </Accordion.Panel>
           </Accordion.Item>
@@ -302,7 +337,8 @@ export default function WarningsList({
       {hasProblems(formatted) ? (
         <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion={false} />
       ) : null}
-      <NotesSection formatted={formatted} infoCount={info} channelLabel={channelLabel} />
+      <BuildDefaultsSection warnings={formatted.buildDefaults} />
+      <NotesSection formatted={formatted} infoCount={foldedCount} channelLabel={channelLabel} />
     </Stack>
   );
 }

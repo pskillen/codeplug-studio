@@ -29,6 +29,7 @@ import { WarningsList } from '@app/components/egress';
 ## Behaviour
 
 - **`full`** — yellow problems block (open) with accordion groups per kind; notes folded (`"<n> names shortened cleanly"` or `"<n> notes"`).
+- **Build defaults** (`kind: 'build_default'`) — in `full` and `recap` they sit in their own open blue block, "Settings this build changes", and are not counted in the folded notes. A receive-only build with channels that still transmit is a problem, so it is in the yellow block.
 - **`problems`** — problems only; renders nothing when the list has no problems. Every warning with severity `problem` appears here, including a wire name with remediation `shortened`; a plain cut to fit (severity `info`) is a note.
 - **`chip`** — one-line count via `summariseExportWarnings`.
 - **`recap`** — chip summary plus a folded Details accordion for everything else.
@@ -36,6 +37,7 @@ import { WarningsList } from '@app/components/egress';
 
 ## Related
 
+- [BuildDefaultNote](../../builds/BuildDefaultNote.md)
 - [Import / export feature hub](../../../../docs/features/import-export/README.md)
 - `formatExportWarnings.ts` — grouping logic
 - [display.md](../../../../docs/reference/styleguide/display.md) — where each mode is used

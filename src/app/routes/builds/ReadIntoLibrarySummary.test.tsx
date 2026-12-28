@@ -80,4 +80,16 @@ describe('ReadIntoLibrarySummary', () => {
       screen.getByText('Left out of the build (still in your library): 0 channels, 1 zone'),
     ).toBeInTheDocument();
   });
+
+  it('warns when the channels it stored as Default end up receive only', () => {
+    renderSummary({ ...summary, transmitNote: { message: 'Now RX only.', receiveOnly: true } });
+    expect(screen.getByText('These channels are receive only')).toBeInTheDocument();
+    expect(screen.getByText('Now RX only.')).toBeInTheDocument();
+  });
+
+  it('mentions the stored setting without a warning otherwise', () => {
+    renderSummary({ ...summary, transmitNote: { message: 'Set to Default.', receiveOnly: false } });
+    expect(screen.getByText('Set to Default.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

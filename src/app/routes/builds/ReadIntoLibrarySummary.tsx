@@ -1,9 +1,9 @@
-import { Group, List, Stack, Text, Title } from '@mantine/core';
+import { Alert, Group, List, Stack, Text, Title } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import type { RadioReadSummary } from '../../services/radioReadIntoLibrary.ts';
 
 export default function ReadIntoLibrarySummary({ summary }: { summary: RadioReadSummary }) {
-  const { channels, zones, build, buildNote, droppedFields, notes } = summary;
+  const { channels, zones, build, buildNote, droppedFields, notes, transmitNote } = summary;
   const readZones = zones.created + zones.updated + zones.unchanged > 0;
   const details = [...notes, ...zones.warnings];
 
@@ -36,6 +36,13 @@ export default function ReadIntoLibrarySummary({ summary }: { summary: RadioRead
         <Text size="sm" c="dimmed">
           {buildNote}
         </Text>
+      ) : null}
+      {transmitNote?.receiveOnly ? (
+        <Alert color="orange" title="These channels are receive only">
+          {transmitNote.message}
+        </Alert>
+      ) : transmitNote ? (
+        <Text size="sm">{transmitNote.message}</Text>
       ) : null}
       <Group>
         <Link to="/library/channels">Open channels</Link>
