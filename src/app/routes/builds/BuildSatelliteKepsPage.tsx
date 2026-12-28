@@ -46,6 +46,7 @@ import {
 } from '../../services/satelliteKepsWriteAdapters.ts';
 import { useRadioWriteDialog } from '../../components/builds/RadioWriteDialog/useRadioWriteDialog.tsx';
 import KepsLastUpdated from '../../components/library/KepsLastUpdated.tsx';
+import { BuildEgressMissing, BuildPageLoading } from './BuildEgressState.tsx';
 import { useBuildLayout } from './BuildLayoutContext.tsx';
 import classes from './BuildExportPage.module.css';
 
@@ -109,6 +110,21 @@ function isPreviewParentRow(row: SatellitePreviewRow): row is SatellitePreviewPa
 }
 
 export default function BuildSatelliteKepsPage() {
+  const { build, egressPaths, egressPathsLoading } = useBuildLayout();
+  if (egressPathsLoading) return <BuildPageLoading />;
+  if (egressPaths.length === 0) {
+    return (
+      <BuildEgressMissing
+        title="Satellite keps"
+        message="This build has no direct connection to a radio, so satellite data can't be written from here."
+        buildId={build.id}
+      />
+    );
+  }
+  return <SatelliteKepsPage />;
+}
+
+function SatelliteKepsPage() {
   const { build: contextBuild, egressPaths, activeEgress } = useBuildLayout();
   const buildRef = useRef(contextBuild);
   const [savedBuild, setSavedBuild] = useState<RadioBuild | null>(null);

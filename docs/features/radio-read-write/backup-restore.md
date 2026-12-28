@@ -89,7 +89,7 @@ Leaving the Backup / Restore page discards the RAM session. The zip on disk is t
 
 Still **per-build** because that is the only radio I/O door today (egress + descriptor). The **file is not owned by the build**. A radio-level UI can come later.
 
-**Strip tab:** **Backup / Restore**, after Satellite keps (when present), before About. Shown when the build has a Web Serial egress (`findRadioIoEgress`).
+**Strip tab:** **Backup / Restore**, after Satellite keps (when present), before About. Shown when the build has a Web Serial egress (`findRadioIoEgress`). Opened at its own address (a reload or a bookmark), the page shows **Loading…** until the build's egress paths have been read; a build without that egress gets a plain message and a link back to Export.
 
 **Route:** `/builds/:id/backup`. `/radio-info` and `/radio-image` redirect here.
 
