@@ -117,7 +117,7 @@ where that area is blank or can't be read, is refused, and there is no way round
 1. Studio reads the radio twice and compares it with the file.
 2. Review says what is replaced. Restore can be pressed once a fresh backup of what the radio holds now has been saved,
    and the user has said that it is saved and that the memory may be replaced. This goes for a second go too.
-3. The radio asks "Restore a backup?". A no, or no answer in time, changes nothing.
+3. The radio asks "Restore a backup?". It asks for about half a minute. A no, or no answer, changes nothing.
 4. Studio sends 0000 to 30FF, reads the radio back, and reports success only if it matches.
 
 Calibration, identity and factory data are never written. A restore that is cut off leaves part of each memory in the
@@ -132,18 +132,21 @@ the file holds and not by the type that made it, and Done says it again.
 
 The radio transmits only while its calibration is the one it was approved with. After the first write, choose this radio's
 saved backup and press **Allow transmitting** on the same page. Studio sends a checksum taken from the file, never the radio's
-own. If the radio's calibration matches it, the radio asks "Allow transmit?", and afterwards Studio reports what the
-radio says.
+own. If the radio's calibration matches it, the radio asks "Allow transmit?" for about half a
+minute, and afterwards Studio reports what the radio says.
 
 | Check     | Means                                                                             |
 | --------- | --------------------------------------------------------------------------------- |
 | Not done  | Nobody has approved the calibration. The radio only receives                      |
-| Good      | Transmitting is allowed                                                           |
+| Good      | Transmitting is allowed, in the transmit ranges                                   |
 | Differs   | The calibration has changed since it was approved. The radio only receives        |
 | Blank     | There is no calibration to approve. The radio only receives                       |
 | Not known | The radio holds no complete MM9PDY codeplug, so it receives only and does not say |
 
-Studio shows it after a backup, a read, a write, a restore and the check itself. Where Allow transmitting is hidden, no
+The radio also keeps to its own band limits, and answers "Out of range" outside them. If a VFO says "Set frequency", type a
+frequency or pick a channel.
+
+Studio shows the check after a backup, a read, a write, a restore and the check itself. Where Allow transmitting is hidden, no
 screen points to it. If the calibration has changed since the
 backup was made, Studio won't allow transmitting on it: a new backup would only record the changed calibration.
 

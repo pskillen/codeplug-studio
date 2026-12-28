@@ -161,6 +161,9 @@ function Done({ view }: { view: BackupJobView }) {
             : 'It was agreed at the radio, but the radio doesn’t say its check is good.'}
       </Text>
       <CalibrationCheckNote check={check} />
+      {check.state === 'good' ? (
+        <Text size="sm">If a VFO says “Set frequency”, type a frequency or pick a channel.</Text>
+      ) : null}
     </Stack>
   );
 }
@@ -190,8 +193,8 @@ export default function KtWp12Mm9pdyRestoreDialog({
       <Stack gap="sm">
         {view.asking ? (
           <Alert color="blue" title={`The radio asks “${QUESTION[job]}”`} role="status">
-            Answer on the radio. Take your time, but don’t leave it: if nobody answers for a while,
-            that counts as a no.
+            Answer on the radio. It asks for about half a minute. If nobody answers, nothing has
+            changed and you can start again.
           </Alert>
         ) : null}
         <StageProgress

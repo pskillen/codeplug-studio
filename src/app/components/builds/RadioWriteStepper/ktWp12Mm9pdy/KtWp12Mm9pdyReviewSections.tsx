@@ -1,8 +1,9 @@
 /** The KT-WP12 MM9PDY's part of Review: what is in the radio now, the backup, and what a load means for it. */
 import { Alert, Stack, Text } from '@mantine/core';
-import type {
-  CalibrationCheck,
-  CalibrationCheckState,
+import {
+  OWN_BAND_LIMITS,
+  type CalibrationCheck,
+  type CalibrationCheckState,
 } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/calibrationCheck.ts';
 import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/commands.ts';
 import type { SettingsPlan } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/settingsPlan.ts';
@@ -66,7 +67,7 @@ export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
       <Stack gap="xs">
         {source === 'defaults' ? (
           <Alert color="orange" title="The radio gets the default settings">
-            {WHOSE.defaults} It may transmit on {rangesText(ranges)}.
+            {WHOSE.defaults} It may transmit on {rangesText(ranges)}. {OWN_BAND_LIMITS}
           </Alert>
         ) : (
           <Text size="sm">
@@ -78,7 +79,9 @@ export function KtWp12Mm9pdySettingsSection({ plan }: { plan: SettingsPlan }) {
             These settings have no transmit range.
           </Alert>
         ) : (
-          <Text size="sm">Transmit ranges: {rangesText(ranges)}.</Text>
+          <Text size="sm">
+            Transmit ranges: {rangesText(ranges)}. {OWN_BAND_LIMITS}
+          </Text>
         )}
         {wider.length > 0 ? (
           <Alert color="orange" title="Wider than Studio’s default ranges">

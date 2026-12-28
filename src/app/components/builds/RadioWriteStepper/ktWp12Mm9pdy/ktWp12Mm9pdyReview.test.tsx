@@ -18,6 +18,7 @@ import {
   sealBlock,
   storedSettings,
 } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/syntheticImage.ts';
+import { OWN_BAND_LIMITS } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/calibrationCheck.ts';
 import { encodeSettings } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/blocks.ts';
 import { KT_WP12_MM9PDY_DESCRIPTOR as DESCRIPTOR } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/descriptor.ts';
 import { ADDRESS } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/layout.ts';
@@ -316,7 +317,7 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
     const warning = screen.getByText('The radio gets the default settings').closest('[role=alert]');
     expect(warning).toHaveTextContent(/radio has none that are good, so it gets the defaults/);
     expect(warning).toHaveTextContent(
-      `It may transmit on ${rangesText(defaultRadioSettings().transmitRanges)}.`,
+      `It may transmit on ${rangesText(defaultRadioSettings().transmitRanges)}. ${OWN_BAND_LIMITS}`,
     );
     expect(screen.queryByText(/^Transmit ranges: .*\.$/)).toBeNull();
     expect(screen.getAllByText(/gets the defaults/)).toHaveLength(1);
@@ -337,6 +338,9 @@ describe('Review for a KT-WP12 MM9PDY load', () => {
       'Transmit ranges: 144 to 146 MHz → 144 to 148 MHz',
       'Light level: 3 → 5',
     ]);
+    expect(
+      screen.getByText(`Transmit ranges: 144 to 148 MHz. ${OWN_BAND_LIMITS}`),
+    ).toBeInTheDocument();
     expect(screen.getByText('Wider than Studio’s default ranges')).toBeInTheDocument();
     expect(await finish()).toBeNull();
     expect(sent(pipe)).toEqual([encodeSettings(settings).bytes]);

@@ -33,7 +33,9 @@ const job = useKtWp12Mm9pdyRestore({ egress, descriptor, onCheck: setCheck });
 - For a backup made with the stock type, Review warns that it was read only once.
 - When the file holds no complete MM9PDY codeplug, whichever type made it, Review says why and that the radio will only
   receive until a codeplug is written. Done says the same, from the same function (`onlyReceivesText`).
-- While the radio asks its question the dialog names it. Cancel says what it left behind: nothing, or part of a restore.
+- While the radio asks its question the dialog names it and says that it asks for about half a minute. Cancel says what it
+  left behind: nothing, or part of a restore.
+- After a good check, Done says what to do when a VFO says "Set frequency".
 - **Try again** starts from connecting, with a new backup and unticked boxes.
 - `onCheck` gets what the radio last said about its calibration check, or `null` when a job left that open.
 - The page leaves the section out where the radio type's Write is hidden.

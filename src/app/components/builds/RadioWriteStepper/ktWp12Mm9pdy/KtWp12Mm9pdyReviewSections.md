@@ -35,8 +35,9 @@ reviewSectionsFor(descriptor, { ...ctx, gate });
   before stays valid. A browser can't tell whether a file was saved, so there the user's tick is what says it.
 - The answers live in the session's `SafetyBackup`. The function that sends the load checks it again, so a gate that lets
   go too early sends nothing.
-- **Radio settings:** says whether the build's, the radio's own or the defaults are sent, names the transmit ranges, and
-  lists every change to what the radio holds, ranges first. A radio that keeps its own settings can have some too: what
+- **Radio settings:** says whether the build's, the radio's own or the defaults are sent, names the transmit ranges,
+  adds that the radio also keeps to its own band limits, and lists every change to what the radio holds, ranges first.
+  A radio that keeps its own settings can have some too: what
   Studio can't send back as it is, such as a value out of bounds. The defaults, no range at all, and ranges wider than
   the defaults each get an orange note, which for the defaults names the ranges. None of it holds up Write. The build's settings reach the load through
   `RadioWriteExtras.organisation`.

@@ -38,8 +38,9 @@ keeps it until another is chosen.
 - **With no range the radio never transmits.** That is allowed, and the page and Review both say so.
 - A typed range starts below its end, stays inside one receive band, and has both ends on the radio's 62.5 Hz step.
   Studio names the nearest step and doesn't round by itself.
-- A range read from a radio may break those rules, for instance reach outside the bands. The radio keeps to its bands as
-  well, so it does no harm. Studio shows it with a note and keeps it until it is edited.
+- A range read from a radio may break those rules, for instance reach outside the bands. That does no harm, as the
+  radio also keeps to its own band limits, and answers "Out of range" outside them. Review says so too.
+  Studio shows such a range with a note and keeps it until it is edited.
 - A range outside 144 to 146 or 430 to 440 MHz is the user's choice. Review names it.
 
 ## Whose settings a load sends

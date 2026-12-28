@@ -293,12 +293,14 @@ describe('Allow transmitting on the page of a KT-WP12 MM9PDY', () => {
     const pipe = plugIn(ours());
     await allow(stockData());
     await text(/The radio asks “Allow transmit\?”/);
+    await text(/asks for about half a minute.*nothing has changed and you can start again/);
     await text(/It was agreed at the radio, and the radio says its check is good/);
+    await text(/If a VFO says “Set frequency”, type a frequency or pick a channel/);
     expect(screen.getByTestId('egress-step-label')).toHaveTextContent('3 of 3 · Done');
     expect(sent(pipe, COMMAND.RESTORE)).toEqual([]);
     await click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
     expect(screen.getByTestId('kt-wp12-mm9pdy-calibration-check')).toHaveTextContent(
-      'Good: transmitting is allowed',
+      /Good: transmitting is allowed.*own band limits, and answers “Out of range” outside them/,
     );
   });
 

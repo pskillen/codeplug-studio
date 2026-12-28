@@ -58,7 +58,10 @@ export interface RadioLoad {
 const numberAndName = (n: number, name?: string) => (name ? `${n} "${name}"` : `${n}`);
 const mhz = (hz: number) => `${(hz / 1e6).toFixed(7).replace(/0{1,4}$/, '')} MHz`;
 
-/** Whether the radio may transmit there: the check it makes itself, on the frequency as stored. */
+/**
+ * Whether the transmit ranges allow it, on the frequency as stored. The radio makes this check too, but also keeps to its
+ * own band limits, which Studio doesn't look at: true doesn't promise that it transmits.
+ */
 const mayTransmit = (hz: number, ranges: readonly TransmitRange[]): boolean => {
   const stored = Math.round(hz / FREQUENCY_UNIT_HZ) * FREQUENCY_UNIT_HZ;
   return ranges.some((r) => stored >= r.lowHz && stored <= r.highHz);
@@ -72,7 +75,7 @@ function settingsFindings(
   if (source === 'defaults') return;
   const ranges = rangesText(settings.transmitRanges);
   const where = ranges
-    ? `It transmits on ${ranges}.`
+    ? `The transmit ranges are ${ranges}.`
     : 'It has no transmit range, so it never transmits.';
   if (source === 'radio') {
     const but = changes.length > 0 ? ', apart from the changes listed under Radio settings' : '';
