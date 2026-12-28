@@ -39,6 +39,8 @@ export interface ExportBuildSettingsSectionsProps {
   resolvedSettings: ResolvedBuildExportSettings;
   formatDefaults: FormatExportDefaults;
   defaultScanValue: DefaultScanInclusion;
+  /** Channels in the build set to Allow TX themselves; shown when the build default is RX only. */
+  ownAllowCount?: number;
   onExportSettingsPatch: (patch: Partial<BuildExportSettings>) => void;
   onExportInclusionChange: (
     field:
@@ -67,6 +69,7 @@ export default function ExportBuildSettingsSections({
   resolvedSettings,
   formatDefaults,
   defaultScanValue,
+  ownAllowCount,
   onExportSettingsPatch,
   onExportInclusionChange,
 }: ExportBuildSettingsSectionsProps) {
@@ -245,10 +248,11 @@ export default function ExportBuildSettingsSections({
 
       <FieldCard
         title="Channel behaviour"
-        description="Optional build overrides for library behavioural defaults. When set, these win over library defaults and per-channel overrides at export."
+        description="What this build uses for channels set to Default, instead of the library defaults. A channel with its own setting keeps it."
       >
         <ChannelBehaviourExportOverrides
           exportSettings={build.exportSettings}
+          ownAllowCount={ownAllowCount}
           disabled={saving}
           onPatch={onExportSettingsPatch}
         />

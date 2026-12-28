@@ -94,7 +94,8 @@ export default function ZoneBehaviourDefaultsEditor({
           />
           <p className={classes.segmentHint} style={{ marginTop: 8 }}>
             On = include; off = exclude. Used when a build makes scan lists from zones (for example
-            DM32 or Anytone). Per-member and per-build overrides still win when set.
+            DM32 or Anytone). A build can set its own default, and a member&apos;s own setting beats
+            both.
           </p>
         </div>
       </Panel>

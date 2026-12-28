@@ -1,4 +1,4 @@
-import { Stack } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import type { BuildExportSettings } from '@core/models/formatBuild.ts';
 import type {
   AnalogSquelchMode,
@@ -15,12 +15,15 @@ import AnalogSquelchModeSegment from '../channels/AnalogSquelchModeSegment.tsx';
 export interface ChannelBehaviourExportOverridesProps {
   exportSettings: BuildExportSettings | undefined;
   disabled?: boolean;
+  /** Channels in the build set to Allow TX themselves. Shown when the build default is RX only. */
+  ownAllowCount?: number;
   onPatch: (patch: Partial<BuildExportSettings>) => void;
 }
 
 export default function ChannelBehaviourExportOverrides({
   exportSettings,
   disabled = false,
+  ownAllowCount = 0,
   onPatch,
 }: ChannelBehaviourExportOverridesProps) {
   const forbidEnabled = exportSettings?.defaultForbidTransmit !== undefined;
@@ -37,7 +40,7 @@ export default function ChannelBehaviourExportOverrides({
     <Stack gap="md">
       <OverrideField
         label="Transmit permission"
-        description="Build-level default for forbid transmit."
+        description="For channels whose own transmit setting is Default."
         overridden={forbidEnabled}
         onOverride={() => onPatch({ defaultForbidTransmit: forbidValue })}
         onReset={() => onPatch({ defaultForbidTransmit: undefined })}
@@ -50,6 +53,13 @@ export default function ChannelBehaviourExportOverrides({
             onPatch({ defaultForbidTransmit: value === 'default' ? 'allow' : value })
           }
         />
+        {exportSettings?.defaultForbidTransmit === 'forbid' && ownAllowCount > 0 ? (
+          <Text size="sm" c="orange" mt={4}>
+            {ownAllowCount === 1
+              ? '1 channel in this build is set to Allow TX itself, so it will still transmit. To make it receive only here, set it to Default in the library.'
+              : `${ownAllowCount} channels in this build are set to Allow TX themselves, so they will still transmit. To make them receive only here, set them to Default in the library.`}
+          </Text>
+        ) : null}
       </OverrideField>
 
       <OverrideField

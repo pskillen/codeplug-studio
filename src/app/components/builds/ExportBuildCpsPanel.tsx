@@ -41,6 +41,7 @@ import {
   defaultCpsZipFileName,
 } from '../../services/buildCpsExportService.ts';
 import { useBuildCpsExportFileNames } from '../../hooks/useBuildCpsExportFileNames.ts';
+import { useBuildOwnAllowCount } from '../../hooks/useBuildOwnAllowCount.ts';
 import { loadLibrarySlice } from '../../lib/loadLibrarySlice.ts';
 import { importRadioFoundryCodeplug } from '../../services/radiofoundryCodeplugImportService.ts';
 
@@ -118,6 +119,7 @@ export default function ExportBuildCpsPanel({
     profileId,
     runtimeExportOverrides,
   );
+  const ownAllowCount = useBuildOwnAllowCount(build, activeEgress, activeProjectId);
   const hasChannels = Boolean(activeProjectId) && (channelCount ?? 0) > 0;
   const exportShipped = formatEntry?.exportStatus === 'shipped';
   const interchangeFolderId = activeProject?.interchange?.googleDrive?.folderId;
@@ -305,6 +307,7 @@ export default function ExportBuildCpsPanel({
       resolvedSettings={resolvedSettings}
       formatDefaults={formatDefaults}
       defaultScanValue={defaultScanValue}
+      ownAllowCount={ownAllowCount}
       onExportSettingsPatch={(patch) => void handleExportSettingsPatch(patch)}
       onExportInclusionChange={(field, checked) => void handleExportInclusionChange(field, checked)}
     />

@@ -20,8 +20,8 @@ order. Individual controls within a section gate on `build.radioTargetId` catalo
    that scan lists use library membership + per-channel assignment instead of an export
    default, plus zone-derived scan list creation and AT-D890UV scan timing where
    applicable
-6. **Channel behaviour** — build-level overrides for library behavioural defaults,
-   always shown (fields inside gate by mode support)
+6. **Channel behaviour** — build defaults that replace the library's for channels set
+   to Default, always shown; a channel's own setting beats them
 7. **Digital ID directory** — `ExportDirectoryProjectionFields`; self-gates and renders
    nothing when the target has no dual-bank directory trait
    8a. **Put Zone on a P-key** — RT95 MM9PDY target only. Optional (`exportSettings.rt95ZoneKey`, off by default); P1-P6 and FUNC group 1/2. Write sets that one key to DIR.
@@ -35,19 +35,20 @@ These section names are the vocabulary phase 8's Resolution view attributes valu
 
 ## Props
 
-| Prop                      | Type                          | Description                                                                       |
-| ------------------------- | ----------------------------- | --------------------------------------------------------------------------------- |
-| `build`                   | `FormatBuild` / `RadioBuild`  | Active radio build                                                                |
-| `formatId`                | `string`                      | Active egress format — pathway copy only (e.g. naming card “radio write” wording) |
-| `profileId`               | `string`                      | Active egress profile — directory projection trait gates                          |
-| `saving`                  | `boolean`                     | Disables controls while persisting                                                |
-| `settingsError`           | `string \| null`              | Inclusion save error message                                                      |
-| `profileNameLimit`        | `number?`                     | Active pathway wire name cap for naming fields                                    |
-| `resolvedSettings`        | `ResolvedBuildExportSettings` | Merged radio defaults + stored `exportSettings`                                   |
-| `formatDefaults`          | `FormatExportDefaults`        | Catalog **default egress** format defaults for scan inclusion hint                |
-| `defaultScanValue`        | `DefaultScanInclusion`        | Effective default scan behaviour                                                  |
-| `onExportSettingsPatch`   | `(patch) => void`             | Persists `build.exportSettings` partial updates                                   |
-| `onExportInclusionChange` | `(field, checked) => void`    | Persists unlinked entity inclusion flags                                          |
+| Prop                      | Type                          | Description                                                                              |
+| ------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `build`                   | `FormatBuild` / `RadioBuild`  | Active radio build                                                                       |
+| `formatId`                | `string`                      | Active egress format — pathway copy only (e.g. naming card “radio write” wording)        |
+| `profileId`               | `string`                      | Active egress profile — directory projection trait gates                                 |
+| `saving`                  | `boolean`                     | Disables controls while persisting                                                       |
+| `settingsError`           | `string \| null`              | Inclusion save error message                                                             |
+| `profileNameLimit`        | `number?`                     | Active pathway wire name cap for naming fields                                           |
+| `resolvedSettings`        | `ResolvedBuildExportSettings` | Merged radio defaults + stored `exportSettings`                                          |
+| `formatDefaults`          | `FormatExportDefaults`        | Catalog **default egress** format defaults for scan inclusion hint                       |
+| `defaultScanValue`        | `DefaultScanInclusion`        | Effective default scan behaviour                                                         |
+| `ownAllowCount`           | `number?`                     | Channels in the build set to Allow TX themselves (see `ChannelBehaviourExportOverrides`) |
+| `onExportSettingsPatch`   | `(patch) => void`             | Persists `build.exportSettings` partial updates                                          |
+| `onExportInclusionChange` | `(field, checked) => void`    | Persists unlinked entity inclusion flags                                                 |
 
 ## Behaviour
 
