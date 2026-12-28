@@ -9,6 +9,7 @@ import { BuildService } from '../../state/buildService.ts';
 import { persistence } from '../../state/persistence.ts';
 import { useFormatBuild } from '../../state/useFormatBuilds.ts';
 import { useProjects } from '../../state/useProjects.ts';
+import { BuildPageLoading } from './BuildEgressState.tsx';
 import { BuildLayoutProvider } from './BuildLayoutContext.tsx';
 import {
   readStoredActiveEgressId,
@@ -28,6 +29,8 @@ export default function BuildLayout() {
   serviceRef.current ??= new BuildService(persistence);
 
   const [egressPaths, setEgressPaths] = useState<EgressPath[]>([]);
+  /** The build `egressPaths` were first read for. */
+  const [egressPathsReadFor, setEgressPathsReadFor] = useState<string | null>(null);
   /** Operator override for this mount of a build; cleared when `id` changes. */
   const [activeEgressOverrideId, setActiveEgressOverrideId] = useState<string | null>(null);
   const [trackedBuildId, setTrackedBuildId] = useState(id);
@@ -57,6 +60,7 @@ export default function BuildLayout() {
       const paths = await serviceRef.current!.listEgressPaths(activeProjectId, id);
       if (!cancelled) {
         setEgressPaths(orderedEgressPaths(build, paths));
+        setEgressPathsReadFor(id);
       }
     };
     void load();
@@ -87,11 +91,7 @@ export default function BuildLayout() {
   }, [build, egressPaths, preferredEgressId]);
 
   if (loading) {
-    return (
-      <FormPage title="Loading…">
-        <span />
-      </FormPage>
-    );
+    return <BuildPageLoading />;
   }
 
   if (!build || !id) {
@@ -110,6 +110,7 @@ export default function BuildLayout() {
         build,
         buildId: id,
         egressPaths,
+        egressPathsLoading: egressPathsReadFor !== id,
         activeEgress,
         setActiveEgressId,
         reloadEgressPaths,

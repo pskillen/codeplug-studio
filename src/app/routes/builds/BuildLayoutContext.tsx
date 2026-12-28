@@ -6,6 +6,8 @@ export interface BuildLayoutContextValue {
   build: RadioBuild;
   buildId: string;
   egressPaths: EgressPath[];
+  /** True until this build's egress paths have been read: `egressPaths` is not its answer yet. */
+  egressPathsLoading?: boolean;
   activeEgress: EgressPath | null;
   setActiveEgressId: (id: string) => void;
   reloadEgressPaths: () => Promise<void>;

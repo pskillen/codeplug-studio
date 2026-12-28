@@ -4,8 +4,9 @@
  */
 
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Alert, FileButton, Group, Stack, Table, Text } from '@mantine/core';
+import type { EgressPath } from '@core/models/egressPath.ts';
 import type { PlannedStage, ProgressUpdate, RadioSession } from '@integrations/radio-io/types.ts';
 import { planForOperation } from '@integrations/radio-io/plannedStages.ts';
 import { FormPage, FormSection } from '../../components/ui/index.ts';
@@ -90,6 +91,7 @@ import {
 import { persistence } from '../../state/persistence.ts';
 import { ProjectContext } from '../../state/ProjectContext.ts';
 import { atD890BackupContainsAirSecuritySeed } from './atD890AirSecurityBackup.ts';
+import { BuildEgressMissing, BuildPageLoading } from './BuildEgressState.tsx';
 import { useBuildLayout } from './BuildLayoutContext.tsx';
 import ReadIntoLibraryPanel from './ReadIntoLibraryPanel.tsx';
 
@@ -129,15 +131,30 @@ function BackupRadioLabel({ backup }: { backup: RadioBackupThisSession }) {
 }
 
 export default function BuildRadioBackupPage() {
-  const { build, egressPaths } = useBuildLayout();
+  const { build, egressPaths, egressPathsLoading } = useBuildLayout();
+  const radioEgress = findRadioIoEgress(egressPaths);
+  if (egressPathsLoading) return <BuildPageLoading />;
+  if (!radioEgress) {
+    return (
+      <BuildEgressMissing
+        title="Backup / Restore"
+        message="This build has no direct connection to a radio, so there is nothing to back up or restore here."
+        buildId={build.id}
+      />
+    );
+  }
+  return <RadioBackupPage radioEgress={radioEgress} />;
+}
+
+function RadioBackupPage({ radioEgress }: { radioEgress: EgressPath }) {
+  const { build } = useBuildLayout();
   const projects = useContext(ProjectContext);
   const readProjectId =
     !projects?.loading && projects?.activeProjectId === build.projectId ? build.projectId : null;
-  const radioEgress = findRadioIoEgress(egressPaths);
   const navigate = useNavigate();
   const backupsThisSession = useBackupsThisSession(build.id);
-  const descriptor = radioEgress ? descriptorsForEgress(radioEgress)[0] : undefined;
-  const profileId = radioEgress?.profileId ?? '';
+  const descriptor = descriptorsForEgress(radioEgress)[0];
+  const profileId = radioEgress.profileId;
   const linkChoice = useRadioLinkChoice(descriptor);
 
   const sessionRef = useRef<RadioSession | null>(null);
@@ -162,7 +179,7 @@ export default function BuildRadioBackupPage() {
   const [vital, setVital] = useState<AtD890VitalSession | null>(null);
   const [safety, setSafety] = useState<Rt95SafetyBackupResult | null>(null);
   const [untriedTickedFor, setUntriedTickedFor] = useState<string | null>(null);
-  const restoreEgress = radioEgress ?? egressPaths[0]!;
+  const restoreEgress = radioEgress;
   const restoreFlow = useRadioRestoreFlow({
     egress: restoreEgress,
     descriptor,
@@ -194,10 +211,6 @@ export default function BuildRadioBackupPage() {
       if (session) void closeRadioSession(session);
     };
   }, []);
-
-  if (!radioEgress) {
-    return <Navigate to={`/builds/${build.id}/export`} replace />;
-  }
 
   const descriptors = descriptorsForEgress(radioEgress);
   const serialOk = isRadioSerialSupported();
@@ -292,7 +305,7 @@ export default function BuildRadioBackupPage() {
 
   async function handleReadIntoLibrary() {
     const hook = descriptor?.readIntoLibrary;
-    if (busy || !readLinkOk || !readProjectId || !hook || !radioEgress) return;
+    if (busy || !readLinkOk || !readProjectId || !hook) return;
     setReadOutcome(null);
     beginBusy('library-read');
     const { signal } = abortRef.current!;
@@ -343,7 +356,7 @@ export default function BuildRadioBackupPage() {
     const { signal } = abortRef.current!;
     setPlan(descriptor ? planForOperation(descriptor, 'backup', {}) : undefined);
     try {
-      const { session } = await openRadioSessionForEgress(radioEgress!, {
+      const { session } = await openRadioSessionForEgress(radioEgress, {
         forcePortSelection: true,
         purpose: 'read',
         link: linkChoice.link,
@@ -391,7 +404,7 @@ export default function BuildRadioBackupPage() {
     setVital(null);
     beginBusy('vital-read');
     try {
-      const { session } = await openRadioSessionForEgress(radioEgress!, {
+      const { session } = await openRadioSessionForEgress(radioEgress, {
         forcePortSelection: true,
         purpose: 'read',
       });
@@ -418,7 +431,7 @@ export default function BuildRadioBackupPage() {
     setSafety(null);
     beginBusy('safety-read');
     try {
-      const { session } = await openRadioSessionForEgress(radioEgress!, {
+      const { session } = await openRadioSessionForEgress(radioEgress, {
         forcePortSelection: true,
         purpose: 'read',
       });
