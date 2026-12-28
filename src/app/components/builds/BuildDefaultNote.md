@@ -6,9 +6,11 @@ Say what one build default does to the build's channels: how many follow it inst
 
 ## Props
 
-| Prop      | Type                        | Description                                |
-| --------- | --------------------------- | ------------------------------------------ |
-| `warning` | `BuildDefaultExportWarning` | One note from `buildDefaultNotes` in core. |
+| Prop      | Type                        | Description                                                |
+| --------- | --------------------------- | ---------------------------------------------------------- |
+| `warning` | `BuildDefaultExportWarning` | One field from the channel behaviour report.               |
+| `links`   | boolean                     | Link to library channels from settings.                    |
+| `review`  | boolean                     | Show the decision and cancellation advice while connected. |
 
 ## Usage
 
@@ -18,8 +20,7 @@ Say what one build default does to the build's channels: how many follow it inst
 
 ## Behaviour
 
-- Channels are named callsign first, then name. Up to five are named in line; more are folded under "Channels (n)".
-- The "keep their own setting" line is bold only when the note is a problem: a receive-only build with channels that still transmit.
+The result comes first. RX-only exceptions always show their count and up to five identities, callsign first. For longer lists show two examples and a disclosure. `ChannelBreakdown` takes `rows`, `description`, optional `links` and optional `exceptions`. It mounts 25 rows at a time with search by callsign and name. Settings also uses it for matching overrides. Review keeps inspection in the dialog.
 
 ## Related
 

@@ -74,12 +74,12 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 ### Cable Write
 
-| Field                 | Written over the cable                                                                                                                 |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| TX deny               | Every radio Studio writes: the channel is receive only on the radio. On the AT-D890UV it also moves channels between banks (see below) |
-| Busy Lock / TX Permit | KT-WP12 (MM9PDY firmware) only                                                                                                         |
-| Send Talker Alias     | RadioFoundry radios only                                                                                                               |
-| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                                      |
+| Field                 | Written over the cable                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| TX deny               | Studio sends the RX-only setting to every supported radio. On the AT-D890UV it also moves channels between banks (see below) |
+| Busy Lock / TX Permit | KT-WP12 (MM9PDY firmware) only                                                                                               |
+| Send Talker Alias     | RadioFoundry radios only                                                                                                     |
+| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                            |
 
 **AT-D890UV receive-only channels:** the radio keeps receive-only broadcast FM and airband channels in banks of their own, so making such a channel receive only moves it, whichever layer sets it.
 
@@ -90,12 +90,13 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 ## Telling the operator
 
-A build default changes what the library says, and a channel's own setting beats the build. Neither is an error, but both can surprise, so `buildDefaultNotes` (core) makes one structured note per build default that changes a channel or that a channel beats. It counts the channels that follow the default and names the ones that keep their own setting. Defaults the pathway doesn't write are left out.
+The [build settings, file checks and Write flow](../features/builds/README.md#channel-settings-in-a-build) use `channelBehaviourReport`. The summary counts applicable build defaults and distinct channels with settings of their own. Matching overrides still count. A field the output cannot carry is labelled in settings and preview and excluded from its checks.
 
-- **Info** normally: shown open under "Settings this build changes", and never stops a Write.
-- **Problem** when the build is **RX only** and channels set to Allow TX will still transmit, so a Write stops on Review.
+- A **problem** pauses Write when a channel explicitly allows TX and the effective default is **RX only**, whether inherited from the library or chosen on the build.
+- A **notice** shows changed Default channels and other differing choices, including a build explicitly allowing TX over a receive-only library. Notices use info severity and never pause Write.
+- An explicit setting that agrees with the default is visible in settings without creating an event. A later change to the default leaves it in place.
 
-Zone-member scan defaults have no such note.
+Zone-member scanning has a separate resolver and no build notice. These explanations describe the projected settings. Hardware limitations can still apply, including [stock KT-WP12 TX inhibit](radios/qyt/kt-wp12/capabilities.md#rx-only-channels).
 
 ## Channels read from a radio
 
@@ -110,7 +111,7 @@ A radio stores whether a channel may transmit, not why. A cable Read and a codep
 - **Channel defaults** — `/library/channels/defaults` (nested under Channels)
 - **Channel editor** — Frequencies tab (transmit, TX permit); Modes → DMR subtab (talker alias); Modes → analog subtab (squelch mode)
 - **Build export** — optional build default segments. Under each, the panel says how many channels follow it instead of the library default and names the channels that keep their own setting
-- **Export, Review and Write** — the same notes, in an open block; see [Telling the operator](#telling-the-operator)
+- **Export and Write** — checks show changes and exceptions. Review repeats build problems only. See [Telling the operator](#telling-the-operator)
 - **Wire preview Resolution** — per-channel-row effective value + winning layer for each
   field, plus optional list columns — see
   [wire-preview.md — Resolution view](../features/builds/wire-preview.md#resolution-view)

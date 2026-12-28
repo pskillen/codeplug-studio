@@ -35,20 +35,20 @@ These section names are the vocabulary phase 8's Resolution view attributes valu
 
 ## Props
 
-| Prop                      | Type                                    | Description                                                                       |
-| ------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
-| `build`                   | `FormatBuild` / `RadioBuild`            | Active radio build                                                                |
-| `formatId`                | `string`                                | Active egress format — pathway copy only (e.g. naming card “radio write” wording) |
-| `profileId`               | `string`                                | Active egress profile — directory projection trait gates                          |
-| `saving`                  | `boolean`                               | Disables controls while persisting                                                |
-| `settingsError`           | `string \| null`                        | Inclusion save error message                                                      |
-| `profileNameLimit`        | `number?`                               | Active pathway wire name cap for naming fields                                    |
-| `resolvedSettings`        | `ResolvedBuildExportSettings`           | Merged radio defaults + stored `exportSettings`                                   |
-| `formatDefaults`          | `FormatExportDefaults`                  | Catalog **default egress** format defaults for scan inclusion hint                |
-| `defaultScanValue`        | `DefaultScanInclusion`                  | Effective default scan behaviour                                                  |
-| `buildDefaultNotes`       | `readonly BuildDefaultExportWarning[]?` | What the build's channel defaults change (see `ChannelBehaviourExportOverrides`)  |
-| `onExportSettingsPatch`   | `(patch) => void`                       | Persists `build.exportSettings` partial updates                                   |
-| `onExportInclusionChange` | `(field, checked) => void`              | Persists unlinked entity inclusion flags                                          |
+| Prop                      | Type                          | Description                                                                       |
+| ------------------------- | ----------------------------- | --------------------------------------------------------------------------------- |
+| `build`                   | `FormatBuild` / `RadioBuild`  | Active radio build                                                                |
+| `formatId`                | `string`                      | Active egress format — pathway copy only (e.g. naming card “radio write” wording) |
+| `profileId`               | `string`                      | Active egress profile — directory projection trait gates                          |
+| `saving`                  | `boolean`                     | Disables controls while persisting                                                |
+| `settingsError`           | `string \| null`              | Inclusion save error message                                                      |
+| `profileNameLimit`        | `number?`                     | Active pathway wire name cap for naming fields                                    |
+| `resolvedSettings`        | `ResolvedBuildExportSettings` | Merged radio defaults + stored `exportSettings`                                   |
+| `formatDefaults`          | `FormatExportDefaults`        | Catalog **default egress** format defaults for scan inclusion hint                |
+| `defaultScanValue`        | `DefaultScanInclusion`        | Effective default scan behaviour                                                  |
+| `buildDefaultNotes`       | `BuildSettingsCheck?`         | What the build's channel defaults change (see `ChannelBehaviourExportOverrides`)  |
+| `onExportSettingsPatch`   | `(patch) => void`             | Persists `build.exportSettings` partial updates                                   |
+| `onExportInclusionChange` | `(field, checked) => void`    | Persists unlinked entity inclusion flags                                          |
 
 ## Behaviour
 
