@@ -3,6 +3,7 @@ import {
   readTransmitNote,
   type ReadTransmitNote,
 } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import type { BuildExportSettings } from '@core/models/radioBuild.ts';
 import { getImportAdapter } from '@core/import-export/registry.ts';
 import type { BinaryCpsImportResult } from '@core/import-export/types.ts';
 import type { ProjectPersistence, PutResult } from '@integrations/persistence/index.ts';
@@ -37,6 +38,8 @@ export async function importRadioFoundryCodeplug(
   bytes: Uint8Array,
   store: ProjectPersistence = persistence,
   profileId?: string,
+  /** The build the operator imports from: its own transmit default decides what they are told. */
+  exportSettings?: BuildExportSettings,
 ): Promise<RadioFoundryCodeplugImportResult> {
   const adapter = getImportAdapter('radiofoundry');
   if (!isBinaryCpsImportAdapter(adapter)) {
@@ -71,6 +74,7 @@ export async function importRadioFoundryCodeplug(
     transmitNote: readTransmitNote({
       count: parsed.channels.filter((row) => row.forbidTransmit === 'default').length,
       libraryDefaults: meta?.channelDefaults,
+      exportSettings,
     }),
   };
 }

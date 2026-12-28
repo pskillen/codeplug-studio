@@ -136,6 +136,7 @@ export async function applyRadioReadToLibrary({
           ok: false,
           message: `${buildResult.message} ${saved()} The build may have been partially saved.`,
         };
+      const readIds = new Set(channelPlan.slotToChannelId.values());
       const transmitNote = readTransmitNote({
         count:
           channelPlan.creates.filter((row) => row.channel.forbidTransmit === 'default').length +
@@ -144,6 +145,9 @@ export async function applyRadioReadToLibrary({
               row.changedFields.includes('forbidTransmit') &&
               row.after.forbidTransmit === 'default',
           ).length,
+        followingCount: library.channels.filter(
+          (row) => readIds.has(row.id) && row.forbidTransmit === 'default',
+        ).length,
         libraryDefaults: library.channelDefaults,
         exportSettings: buildPlan.build.exportSettings,
       });

@@ -301,6 +301,19 @@ describe('library defaults that change more than the channel record', () => {
     },
   );
 
+  it('does not count a broadcast FM channel the AT-D890UV cable Write leaves out', async () => {
+    const library = libraryOf([
+      channel('default', 'fm', 98_000_000),
+      { ...channel('default', 'fm', 145_500_000), id: 'two-metres' },
+    ]);
+    const prepared = await prepare('radio-io-at-d890uv', library, {
+      defaultForbidTransmit: 'forbid',
+    } as BuildExportSettings);
+    expect(prepared.warnings.find((row) => row.kind === 'build_default')).toMatchObject({
+      changedCount: 1,
+    });
+  });
+
   it.each([
     { profileId: 'radio-io-dm32uv', include: true },
     { profileId: 'radio-io-dm32uv', include: false },

@@ -1631,6 +1631,28 @@ function stampOpenGd77ChannelBehaviour(
   });
 }
 
+/** The assembled channels a cable Write carries: the AT-D890UV leaves out its broadcast FM bank. */
+export function channelsInCableWrite(
+  assembled: AssembledBuild,
+  build: RadioBuild,
+  library: LibrarySlice,
+  egress: RadioWireEgressIds,
+): AssembledBuild['channels'] {
+  if (!isAtD890RadioIoProfileId(egress.profileId)) return assembled.channels;
+  const options = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
+  const { fmBroadcastChannels } = partitionAnytoneChannels(
+    assembled,
+    options.channelBehaviourContext,
+  );
+  const leftOut = new Set(fmBroadcastChannels.map((row) => row.entity.id));
+  return assembled.channels.filter((row) => !leftOut.has(row.entity.id));
+}
+
 /** DMR-bank-only assembled view for AT-D890UV serial Write (CSV parity for AM air / FM broadcast). */
 function buildAtD890DmrBankAssembled(
   sourceAssembled: AssembledBuild,

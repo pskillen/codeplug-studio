@@ -154,6 +154,26 @@ describe('applyRadioReadToLibrary', () => {
     expect(updated.modeProfiles.map((p) => p.mode)).toEqual(['fm', 'am']);
     expect(updated.modeProfiles[1]).toMatchObject({ mode: 'am', rxTone: '88.5' });
   });
+  it('says what Default means for the channels read, and repeats it while they are receive only', async () => {
+    const args = { ...(await setup()), read: read(modProfile) };
+    expect(await applyRadioReadToLibrary(args)).toMatchObject({
+      summary: {
+        transmitNote: { receiveOnly: false, message: expect.stringMatching(/^1 channel/) },
+      },
+    });
+    const quiet = await applyRadioReadToLibrary(args);
+    expect(quiet.ok && quiet.summary.transmitNote).toBeUndefined();
+
+    const [build] = await args.persistence.listRadioBuilds(args.projectId);
+    const saved = await args.persistence.putRadioBuild(
+      { ...build!, exportSettings: { ...build!.exportSettings, defaultForbidTransmit: 'forbid' } },
+      build!.revision,
+    );
+    expect(saved.ok).toBe(true);
+    expect(await applyRadioReadToLibrary(args)).toMatchObject({
+      summary: { channels: { unchanged: 1 }, transmitNote: { receiveOnly: true } },
+    });
+  });
   it('rejects unknown profiles and reports partial saves on build conflict', async () => {
     const args = { ...(await setup()), read: read('unknown') };
     expect(await applyRadioReadToLibrary(args)).toMatchObject({

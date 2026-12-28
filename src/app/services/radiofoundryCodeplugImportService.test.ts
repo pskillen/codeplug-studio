@@ -1,3 +1,4 @@
+import type { BuildExportSettings } from '@core/models/radioBuild.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { isBinaryCpsImportAdapter } from '@core/import-export/importAdapter.ts';
 import { getImportAdapter } from '@core/import-export/registry.ts';
@@ -100,6 +101,20 @@ describe('importRadioFoundryCodeplug', () => {
     expect(await store.listChannels(PROJECT_ID)).toHaveLength(1);
     expect(await store.listZones(PROJECT_ID)).toHaveLength(1);
     expect(await store.listOwnDigitalIds(PROJECT_ID)).toHaveLength(1);
+  });
+
+  it('says the channels are receive only when the build is RX only', async () => {
+    const store = new InMemoryProjectPersistence();
+    const result = await importRadioFoundryCodeplug(
+      PROJECT_ID,
+      handBuiltImage(),
+      store,
+      undefined,
+      { defaultForbidTransmit: 'forbid' } as BuildExportSettings,
+    );
+    expect(result).toMatchObject({
+      transmitNote: { receiveOnly: true, message: expect.stringContaining('This build is set to') },
+    });
   });
 
   it('passes warnings through and still writes the rows', async () => {

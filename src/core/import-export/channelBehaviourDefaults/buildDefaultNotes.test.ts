@@ -105,6 +105,13 @@ describe('readTransmitNote', () => {
     ).toMatchObject({ receiveOnly: true });
     expect(
       readTransmitNote({ count: 1, libraryDefaults: rxOnly, exportSettings: build('allow') }),
-    ).toMatchObject({ receiveOnly: false });
+    ).toMatchObject({ receiveOnly: false, message: expect.stringMatching(/in this build, which/) });
+  });
+
+  it('repeats the receive-only warning, and only that, when nothing changed', () => {
+    const again = { count: 0, followingCount: 3, libraryDefaults: library };
+    expect(readTransmitNote(again)).toBeNull();
+    const exportSettings = { defaultForbidTransmit: 'forbid' } as BuildExportSettings;
+    expect(readTransmitNote({ ...again, exportSettings })!.message).toMatch(/^3 channels/);
   });
 });

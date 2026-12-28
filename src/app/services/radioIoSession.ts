@@ -67,6 +67,7 @@ import {
   assembledHasM17Channels,
   assembledHasNxdnContent,
   buildRadioWriteProjection,
+  channelsInCableWrite,
   type BuildRadioWriteProjectionContext,
 } from './radioIoWriteProjection.ts';
 import { isMm9pdyAtD890RadioIoProfileId } from '@core/import-export/formatProfiles.ts';
@@ -811,7 +812,7 @@ export async function prepareRadioWriteImage(
       profileId: egress.profileId,
       exportSettings: build.exportSettings,
       libraryDefaults: library.channelDefaults,
-      channels: assembled.channels.map((row) => row.entity),
+      channels: channelsInCableWrite(assembled, build, library, egress).map((row) => row.entity),
     }),
   ];
   const warnings = [

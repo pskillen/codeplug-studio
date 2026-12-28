@@ -222,6 +222,7 @@ export default function ExportBuildCpsPanel({
         bytes,
         undefined,
         profileId || undefined,
+        build.exportSettings,
       );
       if (!result.ok) {
         setCodeplugImportFailed(true);
