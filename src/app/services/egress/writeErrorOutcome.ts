@@ -29,7 +29,7 @@ export interface WriteErrorContext {
   link?: 'serial' | 'ble';
   /**
    * An earlier try, since the page opened, stopped after data went out and none has finished since (`useEarlierTry`).
-   * A try that sends nothing then leaves the radio as that one did, so it never claims that nothing was written.
+   * Whatever this try did, the radio may still hold part of that one: no text here then says that nothing was written.
    */
   earlierTryStopped?: boolean;
   /** Studio build, for the debug text: pass __BUILD_VERSION__ and __BUILD_ENV__. */
@@ -110,26 +110,41 @@ function fallbackDebugText(err: unknown, ctx: WriteErrorContext, message: string
 
 /** "Nothing was written." and its variants, wherever they sit in a module's message. */
 const NOTHING_CLAIM =
-  /[.;:]?\s*\bnothing was (?:written|sent|saved|restored|changed)\b[^.;]*[.;]?\s*(\S?)/gi;
+  /[.;:,]?\s*(?:\bso\s+)?\b(?:nothing (?:was|has been)|no block was) (?:written|sent|saved|restored|changed)\b[^.;]*[.;]?\s*(\S?)/gi;
 
-function withoutNothingClaim(message: string): string {
-  const text = message
+function withoutNothingClaim(text: string): string {
+  return text
     .replace(
       NOTHING_CLAIM,
       (_m, next: string, at: number) => (at === 0 ? '' : next ? '. ' : '.') + next.toUpperCase(),
     )
-    .trim();
+    .trimEnd();
+}
+
+function asSentence(text: string): string {
   return text === '' || /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-/** What a try that sent nothing leaves behind when an earlier one stopped part way. */
-function afterEarlierTry(outcome: WriteErrorOutcome, ctx: WriteErrorContext): WriteErrorOutcome {
+/**
+ * The one rule after a try that stopped part way: every outcome names that try, and none keeps a claim that nothing
+ * was written, in its message or its debug text, whatever this try's own error says.
+ */
+function afterEarlierTry(thisTry: WriteErrorOutcome, ctx: WriteErrorContext): WriteErrorOutcome {
   const restore = ctx.phase === 'restore' || ctx.job === 'restore';
+  const outcome = {
+    ...thisTry,
+    debugText: thisTry.debugText.split('\n').map(withoutNothingClaim).join('\n'),
+  };
+  if (outcome.sent !== 'nothing-sent' && outcome.sent !== 'nothing-saved') {
+    const own = asSentence(withoutNothingClaim(outcome.message));
+    const held = `The radio may also hold part of the earlier ${restore ? 'restore' : 'write'}.`;
+    return { ...outcome, message: [own, held].filter(Boolean).join(' ') };
+  }
   const cancelled = outcome.kind === 'cancelled';
   // "No port chosen, so nothing happened. …" and "Write cancelled. Nothing was written." keep their first clause.
   const reason = cancelled
     ? `${/^[^.,]+/.exec(outcome.message)?.[0] ?? 'Cancelled'}.`
-    : withoutNothingClaim(outcome.message);
+    : asSentence(withoutNothingClaim(outcome.message));
   const state = `This try ${outcome.sent === 'nothing-saved' ? 'saved' : 'sent'} nothing, but the radio may still hold part of the earlier ${restore ? 'restore' : 'write'}.`;
   const next = restore ? 'restore' : 'write';
   const retry = cancelled ? 'reconnect' : outcome.retry;
@@ -146,8 +161,7 @@ function afterEarlierTry(outcome: WriteErrorOutcome, ctx: WriteErrorContext): Wr
 
 export function classifyWriteError(err: unknown, ctx: WriteErrorContext): WriteErrorOutcome {
   const outcome = classifyThisTry(err, ctx);
-  const untouched = outcome.sent === 'nothing-sent' || outcome.sent === 'nothing-saved';
-  return ctx.earlierTryStopped && untouched ? afterEarlierTry(outcome, ctx) : outcome;
+  return ctx.earlierTryStopped ? afterEarlierTry(outcome, ctx) : outcome;
 }
 
 function classifyThisTry(err: unknown, ctx: WriteErrorContext): WriteErrorOutcome {
@@ -167,6 +181,8 @@ function classifyThisTry(err: unknown, ctx: WriteErrorContext): WriteErrorOutcom
     } else if (e?.name === 'RadioLinkAuthError') {
       message = 'The radio wants pairing first.';
     }
+    // The texts above assume that nothing went out; the driver may say otherwise.
+    if (e?.sent === 'may-hold-part') message = withoutNothingClaim(message);
   }
 
   if (ctx.userCancelled && e?.cancelMessage) {
