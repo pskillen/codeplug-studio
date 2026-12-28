@@ -82,12 +82,21 @@ const fileText = (file: SavedBackup): string =>
 function Review({ gate, file }: { gate: KtWp12Mm9pdyRestoreGate; file: SavedBackup }) {
   return (
     <Stack gap="sm">
-      <Text size="sm">
-        The backup is from this radio: {fileText(file)}.
-        {file.fromStockType
-          ? ' It was made with the stock KT-WP12 type, so it probably holds the stock firmware’s codeplug. The MM9PDY firmware can’t use that.'
-          : ''}
-      </Text>
+      <Text size="sm">The backup is from this radio: {fileText(file)}.</Text>
+      {file.fromStockType ? (
+        <Alert color="orange" title="This backup was made with the stock KT-WP12 type">
+          <Stack gap="xs">
+            <Text size="sm">
+              That type reads the radio only once. If it misread a channel or a setting, nobody can
+              tell, and the mistake goes onto the radio.
+            </Text>
+            <Text size="sm">
+              The backup probably holds the stock firmware’s codeplug, which the MM9PDY firmware
+              can’t use. The radio will then only receive until you write a codeplug to it.
+            </Text>
+          </Stack>
+        </Alert>
+      ) : null}
       <Alert color="red" title="This restore replaces what is in the radio">
         The radio now holds {(gate.memory && HOLDS[gate.memory]) ?? HOLDS_OTHER}. All of it is
         replaced: channels, zones, FM presets, DTMF memories, settings and transmit ranges. The
@@ -169,7 +178,7 @@ export default function KtWp12Mm9pdyRestoreDialog({
   const steps: EgressStep[] = STEPS[job].map(([id, label], i) => ({
     id,
     label,
-    status: i < at || step === 'done' ? 'done' : i > at ? 'pending' : error ? 'error' : 'current',
+    status: i < at ? 'done' : i > at ? 'pending' : error ? 'error' : 'current',
   }));
   const cancelled = error?.kind === 'cancelled';
   const reviewing = step === 'review' && gate !== null && file !== null && !error;

@@ -108,7 +108,7 @@ never been tried on a real radio, and the page says so.
 
 **Which backups count.** A Studio backup zip with all 16 KB in it, read over the cable, that passes its own checksum and
 length checks. It may come from this radio type or from the [stock type](../kt-wp12/README.md). The stock type reads the
-memory once, so a byte it misread below 3100 can't be noticed. A partly read file or a debug capture doesn't count.
+memory once, so a byte it misread below 3100 can't be noticed; Review says so. A partly read file or a debug capture doesn't count.
 
 **Only the radio it came from.** Studio compares everything from 3100 up, where the calibration and identity are, with the
 connected radio, in the same session, and the function that sends the frame checks that it did. Another radio's backup, or a radio
@@ -124,7 +124,8 @@ Calibration, identity and factory data are never written. A restore that is cut 
 radio; Studio says so, and restoring the same backup again starts from the top and puts it right.
 
 A backup from the stock firmware goes back exactly as it was, but the MM9PDY firmware can't use it: the radio receives with
-its defaults and doesn't transmit until a codeplug is written, or the stock firmware is back on it.
+its defaults and doesn't transmit until a codeplug is written, or the stock firmware is back on it. Review says that too,
+for a backup made with the stock type.
 
 ## Allowing the radio to transmit
 

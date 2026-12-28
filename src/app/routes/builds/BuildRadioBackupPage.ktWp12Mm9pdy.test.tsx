@@ -1,5 +1,5 @@
 /** Restore and Allow transmitting for a KT-WP12 MM9PDY, from the page to the pretend radio and back. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
@@ -135,7 +135,10 @@ async function toReview(file: Uint8Array) {
 }
 async function agree() {
   await click(button('Save backup now'));
-  const [saved, replace] = screen.getAllByRole('checkbox') as [HTMLElement, HTMLElement];
+  const [saved, replace] = within(screen.getByRole('dialog')).getAllByRole('checkbox') as [
+    HTMLElement,
+    HTMLElement,
+  ];
   await click(saved);
   await click(replace);
 }
@@ -145,6 +148,7 @@ describe('Restore on the page of a KT-WP12 MM9PDY', () => {
     const pipe = plugIn(ours());
     await toReview(stockData());
     expect(screen.getByText(/The radio now holds a complete MM9PDY codeplug/)).toBeInTheDocument();
+    expect(screen.queryByText(/reads the radio only once/)).toBeNull();
     expect(button('Restore to this radio')).toBeDisabled();
     await agree();
     const { image } = openRadioBackupZip(downloads[0]!.bytes);
@@ -153,6 +157,7 @@ describe('Restore on the page of a KT-WP12 MM9PDY', () => {
     await click(button('Restore to this radio'));
     await text(/The radio asks “Restore a backup\?”/);
     await text(/The backup is back on the radio/);
+    expect(screen.getByTestId('egress-step-label')).toHaveTextContent('4 of 4 · Done');
     expect(screen.getByText(/belongs to the firmware the radio ran/)).toBeInTheDocument();
     expect(screen.getAllByText(/Calibration check: Not known/)).not.toHaveLength(0);
     expect(pipe.image).toEqual(stockData());
@@ -164,6 +169,37 @@ describe('Restore on the page of a KT-WP12 MM9PDY', () => {
     await click(button('Save backup now'));
     await click(screen.getAllByRole('checkbox')[only]!);
     expect(button('Restore to this radio')).toBeDisabled();
+  });
+
+  it('says what a backup made with the stock type may do, before anything is agreed', async () => {
+    plugIn(ours());
+    renderPage();
+    await choose(backupZip(stockData(), { modelId: 'QYT KT-WP12' }));
+    await click(button('Restore this backup'));
+    await until(() => screen.queryByRole('button', { name: 'Restore to this radio' }));
+    expect(button('Restore to this radio')).toBeDisabled();
+    expect(screen.getByText(/reads the radio only once.*misread a channel/)).toBeInTheDocument();
+    expect(screen.getByText(/only receive until you write a codeplug/)).toBeInTheDocument();
+  });
+
+  it('no longer shows the calibration check it saw before a restore that was cut off', async () => {
+    const pipe = plugIn(ours());
+    renderPage();
+    await click(button('Backup radio'));
+    await text(/Clone image is saved on this build/);
+    await click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await until(() => screen.queryByTestId('kt-wp12-mm9pdy-calibration-check'));
+    await choose(backupZip(stockData()));
+    await click(button('Restore this backup'));
+    await until(() => screen.queryByRole('button', { name: 'Restore to this radio' }));
+    await agree();
+    await click(button('Restore to this radio'));
+    await until(() =>
+      new Set(sent(pipe, COMMAND.RESTORE).map((f) => f.payload.join())).size > 20 ? true : null,
+    );
+    await click(button('Cancel'));
+    await text(/^Restore cancelled.*restore the same backup again/);
+    expect(screen.queryByTestId('kt-wp12-mm9pdy-calibration-check')).toBeNull();
   });
 
   it('refuses another radio’s backup before Review, with no way to go on', async () => {
@@ -234,6 +270,7 @@ describe('Allow transmitting on the page of a KT-WP12 MM9PDY', () => {
     await allow(stockData());
     await text(/The radio asks “Allow transmit\?”/);
     await text(/It was agreed at the radio, and the radio says its check is good/);
+    expect(screen.getByTestId('egress-step-label')).toHaveTextContent('3 of 3 · Done');
     expect(sent(pipe, COMMAND.RESTORE)).toEqual([]);
     await click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
     expect(screen.getByTestId('kt-wp12-mm9pdy-calibration-check')).toHaveTextContent(
