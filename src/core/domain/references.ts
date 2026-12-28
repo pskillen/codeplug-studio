@@ -7,6 +7,7 @@ import type {
 } from '../models/library.ts';
 import type { DigitalChannelMode, EntityRefKind } from '../models/libraryTypes.ts';
 import { channelDisplayLabel } from './channelNaming.ts';
+import { modeDisplayName } from './modeProfiles.ts';
 import { directZoneMemberZoneIds, normalizeZoneMemberEntry } from './zoneMembers.ts';
 import { resolveEffectiveZoneChannelIds } from './zoneHierarchy.ts';
 
@@ -171,8 +172,8 @@ export function findReferencesTo(library: Library, target: ReferenceTarget): Ent
             fromId: channel.id,
             fromName: channel.name,
             relationship: refsCall
-              ? `channel ${profile.mode.toUpperCase()} call`
-              : `channel ${profile.mode.toUpperCase()} RX group list`,
+              ? `channel ${modeDisplayName(profile.mode)} call`
+              : `channel ${modeDisplayName(profile.mode)} RX group list`,
           });
           break;
         }
@@ -400,7 +401,7 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           fromName: channel.name,
           targetKind: profile.contactRef.kind,
           targetId: profile.contactRef.id,
-          relationship: `channel ${profile.mode.toUpperCase()} call`,
+          relationship: `channel ${modeDisplayName(profile.mode)} call`,
         });
       }
       if (profile.rxGroupListId && !rxGroupListIds.has(profile.rxGroupListId)) {
@@ -410,7 +411,7 @@ export function findDanglingReferences(library: Library): DanglingReference[] {
           fromName: channel.name,
           targetKind: 'rxGroupList',
           targetId: profile.rxGroupListId,
-          relationship: `channel ${profile.mode.toUpperCase()} RX group list`,
+          relationship: `channel ${modeDisplayName(profile.mode)} RX group list`,
         });
       }
     }

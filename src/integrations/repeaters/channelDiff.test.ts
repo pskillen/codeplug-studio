@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Channel } from '@core/models/library.ts';
 import { newChannel } from '@core/domain/factories.ts';
 import { locatorToCoords } from '@core/domain/maidenhead.ts';
+import { defaultModeProfile } from '@core/domain/modeProfiles.ts';
 import { diffChannelFromListing } from './channelDiff.ts';
 import type { RepeaterListing } from './types.ts';
 
@@ -50,6 +51,12 @@ describe('diffChannelFromListing', () => {
     };
     const rows = diffChannelFromListing(baseChannel(), listing);
     expect(rows.some((r) => r.field === 'comment')).toBe(false);
+  });
+
+  it('shows dPMR as its standard writes it', () => {
+    const channel = baseChannel({ modeProfiles: [defaultModeProfile('dpmr')] });
+    const rows = diffChannelFromListing(channel, baseListing);
+    expect(rows.some((r) => r.local === 'dPMR')).toBe(true);
   });
 
   it('includes comment row for ukrepeater listings', () => {
