@@ -1,7 +1,10 @@
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
-import { buildDefaultNotes } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import {
+  channelBehaviourReport,
+  type ChannelBehaviourSummary,
+} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { getExportAdapter } from '@core/import-export/registry.ts';
 import { pushStockChannelLocationNote } from '@core/radio-targets/channelLocationNotes.ts';
 import {
@@ -102,6 +105,7 @@ export {
 };
 
 export interface ExportBuildAllResult {
+  channelSettings: ChannelBehaviourSummary;
   assembled: AssembledBuild;
   files: Record<string, string>;
   warnings: ExportWarning[];
@@ -120,12 +124,8 @@ function channelLocationExportNotes(build: RadioBuild, assembled: AssembledBuild
   return notes;
 }
 
-function buildDefaultExportNotes(
-  build: RadioBuild,
-  library: LibrarySlice,
-  assembled: AssembledBuild,
-): ExportWarning[] {
-  return buildDefaultNotes({
+function exportBehaviour(build: RadioBuild, library: LibrarySlice, assembled: AssembledBuild) {
+  return channelBehaviourReport({
     formatId: assembled.formatId,
     profileId: assembled.profileId,
     exportSettings: build.exportSettings,
@@ -253,12 +253,13 @@ export function exportBuildFile({
     return { content, warnings: [], assembled };
   }
 
+  const behaviour = exportBehaviour(build, library, assembled);
   const result = adapter.serialiseFile(assembled, fileName, exportOptions);
   const warnings = dedupeWarnings([
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
-    ...buildDefaultExportNotes(build, library, assembled),
+    ...behaviour.notes,
     ...adapter.collectExportWarnings(assembled, exportOptions),
     ...result.warnings,
   ]);
@@ -284,12 +285,13 @@ export function exportBuildAll({
     throw new Error(`Format ${egress.formatId} does not support multi-file CPS export`);
   }
 
+  const behaviour = exportBehaviour(build, library, assembled);
   const files: Record<string, string> = {};
   const warnings: ExportWarning[] = [
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
-    ...buildDefaultExportNotes(build, library, assembled),
+    ...behaviour.notes,
     ...adapter.collectExportWarnings(assembled, exportOptions),
   ];
 
@@ -307,7 +309,12 @@ export function exportBuildAll({
 
   appendAnytoneLstManifest(egress.formatId as FormatId, files, exportFileNames, exportOptions);
 
-  return { assembled, files, warnings: dedupeWarnings(warnings) };
+  return {
+    channelSettings: behaviour.summary,
+    assembled,
+    files,
+    warnings: dedupeWarnings(warnings),
+  };
 }
 
 /** Serialise a single CPS file (CHIRP memory CSV). */
@@ -334,16 +341,18 @@ export function exportBuildSingleFile({
 
   const fileName =
     options?.fileName ?? adapter.defaultFileName(exportOptions.profileId ?? egress.profileId);
+  const behaviour = exportBehaviour(build, library, assembled);
   const result = adapter.serialise(assembled, exportOptions);
   const warnings = dedupeWarnings([
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
-    ...buildDefaultExportNotes(build, library, assembled),
+    ...behaviour.notes,
     ...result.warnings,
   ]);
 
   return {
+    channelSettings: behaviour.summary,
     assembled,
     files: { [fileName]: result.content },
     warnings,
@@ -353,6 +362,7 @@ export function exportBuildSingleFile({
 }
 
 export interface ExportBuildBinaryResult {
+  channelSettings: ChannelBehaviourSummary;
   assembled: AssembledBuild;
   bytes: Uint8Array;
   fileName: string;
@@ -377,15 +387,17 @@ export function exportBuildBinary({
   if (!isBinaryCpsExportAdapter(adapter)) {
     throw new Error(`Format ${egress.formatId} does not support binary CPS export`);
   }
+  const behaviour = exportBehaviour(build, library, assembled);
   const result = adapter.serialise(assembled, exportOptions);
   const warnings = dedupeWarnings([
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
-    ...buildDefaultExportNotes(build, library, assembled),
+    ...behaviour.notes,
     ...result.warnings,
   ]);
   return {
+    channelSettings: behaviour.summary,
     assembled,
     bytes: result.bytes,
     fileName: adapter.defaultFileName,

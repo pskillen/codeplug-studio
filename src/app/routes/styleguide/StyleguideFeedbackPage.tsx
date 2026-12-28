@@ -56,7 +56,7 @@ export default function StyleguideFeedbackPage() {
 
       <StyleguideSection
         title="Warnings list"
-        description="Export and write warnings — problems open, notes folded; same component in four modes."
+        description="Problems need review. Notices explain what the build changes. Details stay folded."
       >
         <Stack gap="lg">
           <div>
@@ -64,6 +64,7 @@ export default function StyleguideFeedbackPage() {
             <WarningsList
               warnings={DEMO_WARNINGS}
               mode="full"
+              channelSettings={{ channelCount: 50, buildDefaults: 2, overrideChannels: 3 }}
               channelLabel={styleguideChannelLabel}
             />
           </div>

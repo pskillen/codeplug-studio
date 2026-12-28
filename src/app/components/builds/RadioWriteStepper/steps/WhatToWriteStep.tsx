@@ -192,6 +192,11 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
           {view.buildChecks.status === 'ready' ? (
             <>
               <WarningsList
+                operation="write"
+                channelSettings={view.parts.codeplug ? view.buildChecks.channelSettings : undefined}
+                settingsLink={
+                  view.busy ? undefined : { buildId: config.buildId, onClose: actions.onClose }
+                }
                 warnings={view.buildChecks.warnings}
                 mode="full"
                 channelLabel={view.channelLabel}

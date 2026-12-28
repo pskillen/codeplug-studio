@@ -320,11 +320,11 @@ describe('useRadioWriteFlow build checks', () => {
         />
       </MantineProvider>,
     );
-    expect(screen.getByText('1 problems · 3 notes')).toBeTruthy();
+    expect(screen.getByText('1 problem · 3 details')).toBeTruthy();
     fireEvent.click(screen.getByText('Details'));
     expect(screen.getByText('Channel CH1 is outside receive range')).toBeTruthy();
-    expect(screen.getByText('3 notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('3 notes'));
+    expect(screen.getByText('3 details')).toBeTruthy();
+    fireEvent.click(screen.getByText('3 details'));
     expect(screen.getByText('Channel names shortened (2)')).toBeTruthy();
     expect(screen.getByText('Skipped AO-91: wrong mode')).toBeTruthy();
   });

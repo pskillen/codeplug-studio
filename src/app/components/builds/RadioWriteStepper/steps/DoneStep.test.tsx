@@ -130,8 +130,8 @@ describe('DoneBody keps summary', () => {
         },
       }),
     );
-    expect(screen.getByText('2 notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 notes'));
+    expect(screen.getByText('2 details')).toBeTruthy();
+    fireEvent.click(screen.getByText('2 details'));
     expect(screen.getByText('Skipped AO-27: out of band')).toBeTruthy();
     expect(screen.getByText('Skipped SO-50 / SSTV: not chosen')).toBeTruthy();
   });
@@ -152,8 +152,8 @@ describe('DoneBody keps summary', () => {
         },
       }),
     );
-    expect(screen.getByText('2 notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 notes'));
+    expect(screen.getByText('2 details')).toBeTruthy();
+    fireEvent.click(screen.getByText('2 details'));
     expect(screen.getByText('Skipped sat-x: no FM pair')).toBeTruthy();
     expect(screen.getByText('Skipped sat-y / tx-z: unsupported mode')).toBeTruthy();
   });

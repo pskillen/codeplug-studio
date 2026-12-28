@@ -271,6 +271,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const projectionRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const kepsRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const kepsWarningsRef = useRef<readonly ExportWarning[]>([]);
+  const channelSettingsRef = useRef<WriteFlowView['buildChecks']['channelSettings']>(undefined);
   const prepareWarningsRef = useRef<readonly ExportWarning[]>([]);
   const buildRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const preflightFindingsRef = useRef<readonly ExportWarning[]>([]);
@@ -331,7 +332,13 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     const mergedWarnings = [...prepareWarningsRef.current, ...kepsWarningsRef.current];
     buildRefusalsRef.current = mergedRefusals;
     buildWarningsRef.current = mergedWarnings;
-    setBuildChecks({ status, warnings: mergedWarnings, refusals: mergedRefusals, ...extra });
+    setBuildChecks({
+      status,
+      channelSettings: channelSettingsRef.current,
+      warnings: mergedWarnings,
+      refusals: mergedRefusals,
+      ...extra,
+    });
   }
 
   useEffect(() => {
@@ -378,6 +385,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   useEffect(() => {
     if (!isOpen || !activeProjectId) return;
     if (!writesToRadioImage(parts)) {
+      channelSettingsRef.current = undefined;
       prepareWarningsRef.current = [];
       projectionRefusalsRef.current = [];
       queueMicrotask(() => publishBuildChecks(parts.keps && kepsWriteFn ? 'ready' : 'idle'));
@@ -420,6 +428,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       };
       const promise = runPrepare()
         .then((result) => {
+          if (ac.signal.aborted) throw ac.signal.reason;
+          channelSettingsRef.current = parts.codeplug ? result.channelSettings : undefined;
           prepareWarningsRef.current = warningsForParts(parts, result);
           projectionRefusalsRef.current = parts.codeplug
             ? (descriptor?.checkWriteProjection?.({
@@ -435,6 +445,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         })
         .catch((err) => {
           if (ac.signal.aborted) throw err;
+          channelSettingsRef.current = undefined;
           prepareWarningsRef.current = [];
           projectionRefusalsRef.current = [];
           if (err instanceof RadioWriteBlockedError) {
@@ -1074,6 +1085,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             result: prepared,
           };
         }
+        channelSettingsRef.current = p.codeplug ? prepared.channelSettings : undefined;
         prepareWarningsRef.current = warningsForParts(p, prepared);
         projectionRefusalsRef.current = p.codeplug
           ? (descriptor?.checkWriteProjection?.({
@@ -1221,7 +1233,10 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           contactsWritten: p.contacts,
           settingsChanged: settingsAppliedRef.current,
           channelCount: (result.channels ?? image.channels).length,
-          warnings: [...(result.projectionWarnings ?? image.warnings), ...(result.warnings ?? [])],
+          warnings: [
+            ...(p.codeplug ? (result.projectionWarnings ?? image.warnings) : image.contactWarnings),
+            ...(result.warnings ?? []),
+          ],
           writeTimings: result.timings ?? null,
         };
         await afterUpload(

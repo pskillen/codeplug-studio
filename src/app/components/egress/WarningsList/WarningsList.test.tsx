@@ -76,9 +76,9 @@ describe('WarningsList', () => {
       cleanShorten(2),
     ];
     wrap(<WarningsList warnings={warnings} mode="full" />);
-    expect(screen.getByText('Export warnings')).toBeTruthy();
-    expect(screen.getByText('2 names shortened cleanly')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 names shortened cleanly'));
+    expect(screen.getByText('Check before export')).toBeTruthy();
+    expect(screen.getByText('2 names shortened')).toBeTruthy();
+    fireEvent.click(screen.getByText('2 names shortened'));
     expect(screen.getByText('Channel names shortened (2)')).toBeTruthy();
   });
 
@@ -105,12 +105,12 @@ describe('WarningsList', () => {
         mode="chip"
       />,
     );
-    expect(screen.getByText('1 problems · 1 notes')).toBeTruthy();
+    expect(screen.getByText('1 problem · 1 detail')).toBeTruthy();
   });
 
   it('recap folds everything under one line', () => {
     wrap(<WarningsList warnings={[cleanShorten(1)]} mode="recap" />);
-    expect(screen.getByText('1 notes, no problems')).toBeTruthy();
+    expect(screen.getByText('No problems · 1 detail')).toBeTruthy();
     expect(screen.getByText('Details')).toBeTruthy();
   });
 
@@ -130,7 +130,7 @@ describe('WarningsList', () => {
     wrap(
       <WarningsList warnings={warnings} mode="full" channelLabel={() => 'GB3XX — Glasgow North'} />,
     );
-    fireEvent.click(screen.getByText('1 names shortened cleanly'));
+    fireEvent.click(screen.getByText('1 name shortened'));
     expect(screen.getByText(/GB3XX — Glasgow North/)).toBeTruthy();
   });
 
@@ -156,15 +156,15 @@ describe('WarningsList', () => {
     ];
     wrap(<WarningsList warnings={warnings} mode="full" />);
 
-    expect(screen.getByText('Export warnings')).toBeTruthy();
+    expect(screen.getByText('Check before export')).toBeTruthy();
     const unlinkedControl = screen.getByRole('button', { name: /Export unlinked items \(2\)/ });
     expect(unlinkedControl).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByTestId('warnings-list-notes')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('3 names shortened cleanly'));
+    fireEvent.click(screen.getByText('3 names shortened'));
     expect(screen.getByText(/"Aberdeen Approach" → "Aber Approach"/)).toBeTruthy();
   });
 
-  it('renders clean shortens as info only — no Export warnings alert', () => {
+  it('renders clean shortens as info only — no Check before export alert', () => {
     wrap(
       <WarningsList
         warnings={[
@@ -183,9 +183,9 @@ describe('WarningsList', () => {
       />,
     );
 
-    expect(screen.queryByText('Export warnings')).toBeNull();
+    expect(screen.queryByText('Check before export')).toBeNull();
     expect(screen.getByTestId('warnings-list-notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 names shortened cleanly'));
+    fireEvent.click(screen.getByText('2 names shortened'));
     expect(screen.getByText(/"Aberdeen Approach" → "Aber Approach"/)).toBeTruthy();
   });
 
@@ -208,12 +208,12 @@ describe('WarningsList', () => {
       />,
     );
 
-    expect(screen.getByText('Export warnings')).toBeTruthy();
+    expect(screen.getByText('Check before export')).toBeTruthy();
     expect(screen.getByTestId('warnings-list-notes')).toBeTruthy();
     const problemChannels = screen.getByRole('button', { name: /Channel names shortened \(1\)/ });
     fireEvent.click(problemChannels);
     expect(screen.getByText(/still too long/)).toBeTruthy();
-    fireEvent.click(screen.getByText('1 names shortened cleanly'));
+    fireEvent.click(screen.getByText('1 name shortened'));
     expect(screen.getByText(/"Aberdeen Approach" → "Aber Approach"/)).toBeTruthy();
   });
 
@@ -231,7 +231,7 @@ describe('WarningsList', () => {
       />,
     );
 
-    expect(screen.getByText('Export warnings')).toBeTruthy();
+    expect(screen.getByText('Check before export')).toBeTruthy();
     expect(screen.getByText('Build exceeded profile channel cap')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByTestId('warnings-list-notes')).toBeNull();
@@ -280,8 +280,8 @@ describe('WarningsList', () => {
       reason: 'wrong mode',
     });
     wrap(<WarningsList warnings={warnings} mode="full" />);
-    expect(screen.getByText('1 notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('1 notes'));
+    expect(screen.getByText('1 detail')).toBeTruthy();
+    fireEvent.click(screen.getByText('1 detail'));
     expect(screen.getByText('Skipped AO-91: wrong mode')).toBeTruthy();
   });
 });
@@ -348,6 +348,8 @@ describe('WarningsList problems mode shows every problem (G55)', () => {
 describe('build defaults in place', () => {
   const note: ExportWarning = {
     kind: 'build_default',
+    source: 'build',
+    changed: [],
     severity: 'info',
     field: 'transmit',
     buildValue: 'Allow TX',
@@ -359,10 +361,63 @@ describe('build defaults in place', () => {
   it('shows them open and leaves them out of the folded notes', () => {
     wrap(<WarningsList warnings={[note, cleanShorten(1)]} mode="full" />);
     const block = screen.getByTestId('warnings-list-build');
-    expect(block).toHaveTextContent('Transmit permission: Allow TX in this build');
-    expect(block).toHaveTextContent('3 channels set to Default use Allow TX here');
+    expect(block).toHaveTextContent('3 channels use Allow TX in this build');
+    expect(block).toHaveTextContent('The library default is RX only.');
     expect(block).toHaveTextContent('GB3XX — Repeater');
-    expect(screen.getByText('1 names shortened cleanly')).toBeInTheDocument();
+    expect(screen.getByText('1 name shortened')).toBeInTheDocument();
+  });
+
+  it('counts open notices separately from details and keeps the TX result visible on Done', () => {
+    const danger: ExportWarning = {
+      ...note,
+      field: 'transmit',
+      buildValue: 'RX only',
+      severity: 'problem',
+      kept: [{ channelId: 'b', value: 'Allow TX', label: 'Harbour' }],
+    };
+    wrap(
+      <WarningsList
+        warnings={[danger, { ...note, field: 'txPermit' }, cleanShorten(1)]}
+        mode="recap"
+      />,
+    );
+    expect(screen.getByRole('heading', { name: '1 channel still allows TX' })).toBeVisible();
+    expect(screen.getByText('1 problem · 1 notice · 1 detail')).toBeVisible();
+  });
+
+  it('shows an inherited RX only exception before expanding a large, searchable list', async () => {
+    const kept = Array.from({ length: 1001 }, (_, i) => ({
+      channelId: String(i),
+      label: 'GB3' + i + ' — Hill ' + i,
+      value: 'Allow TX',
+    }));
+    wrap(
+      <WarningsList
+        warnings={[
+          {
+            ...note,
+            source: 'library',
+            changedCount: 0,
+            buildValue: 'RX only',
+            severity: 'problem',
+            kept,
+          },
+        ]}
+        mode="problems"
+      />,
+    );
+    expect(screen.getByText('1001 channels still allow TX')).toBeVisible();
+    expect(screen.getByText(/uses the library default of RX only/)).toBeVisible();
+    expect(screen.getByText('GB30 — Hill 0')).toBeVisible();
+    expect(screen.queryByText('GB31000 — Hill 1000')).toBeNull();
+    fireEvent.click(screen.getByText(/Show all 1001/));
+    const search = await screen.findByLabelText('Find by callsign or name');
+    fireEvent.click(screen.getByText('Next'));
+    expect(screen.getByText('GB325 — Hill 25')).toBeVisible();
+    fireEvent.change(search, { target: { value: 'gb31000' } });
+    expect(screen.getByText('GB31000 — Hill 1000')).toBeVisible();
+    fireEvent.change(search, { target: { value: 'hill 999' } });
+    expect(screen.getByText('GB3999 — Hill 999')).toBeVisible();
   });
 
   it('shows no folded notes when they are the only info', () => {
@@ -379,7 +434,7 @@ describe('build defaults in place', () => {
         mode="problems"
       />,
     );
-    expect(screen.getByText('Export warnings')).toBeInTheDocument();
+    expect(screen.getByText('Check before writing')).toBeInTheDocument();
     expect(screen.getByText('GB3XX — Repeater')).toBeInTheDocument();
   });
 });
