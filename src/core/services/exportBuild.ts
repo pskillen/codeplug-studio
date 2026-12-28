@@ -1,6 +1,7 @@
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
+import { buildDefaultNotes } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { getExportAdapter } from '@core/import-export/registry.ts';
 import { pushStockChannelLocationNote } from '@core/radio-targets/channelLocationNotes.ts';
 import {
@@ -117,6 +118,20 @@ function channelLocationExportNotes(build: RadioBuild, assembled: AssembledBuild
     assembled.channels.map((row) => row.entity),
   );
   return notes;
+}
+
+function buildDefaultExportNotes(
+  build: RadioBuild,
+  library: LibrarySlice,
+  assembled: AssembledBuild,
+): ExportWarning[] {
+  return buildDefaultNotes({
+    formatId: assembled.formatId,
+    profileId: assembled.profileId,
+    exportSettings: build.exportSettings,
+    libraryDefaults: library.channelDefaults,
+    channels: assembled.channels.map((row) => row.entity),
+  });
 }
 
 function assembleForExport(
@@ -243,6 +258,7 @@ export function exportBuildFile({
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
+    ...buildDefaultExportNotes(build, library, assembled),
     ...adapter.collectExportWarnings(assembled, exportOptions),
     ...result.warnings,
   ]);
@@ -273,6 +289,7 @@ export function exportBuildAll({
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
+    ...buildDefaultExportNotes(build, library, assembled),
     ...adapter.collectExportWarnings(assembled, exportOptions),
   ];
 
@@ -322,6 +339,7 @@ export function exportBuildSingleFile({
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
+    ...buildDefaultExportNotes(build, library, assembled),
     ...result.warnings,
   ]);
 
@@ -364,6 +382,7 @@ export function exportBuildBinary({
     ...projectionWarnings,
     ...exportInclusionWarnings(build, library, assembled),
     ...channelLocationExportNotes(build, assembled),
+    ...buildDefaultExportNotes(build, library, assembled),
     ...result.warnings,
   ]);
   return {

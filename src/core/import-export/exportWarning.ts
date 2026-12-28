@@ -130,6 +130,23 @@ export type ZoneScanSetExportWarning = {
   severity: 'problem';
 } & ZoneScanSetWarningDetail;
 
+export type BuildDefaultField = 'transmit' | 'txPermit' | 'talkerAlias' | 'analogSquelch';
+
+/** A build default in place: how many channels it changes, and which keep their own setting. */
+export interface BuildDefaultExportWarning {
+  kind: 'build_default';
+  /** `problem` only for a receive-only build with channels that still transmit. */
+  severity: ExportWarningSeverity;
+  field: BuildDefaultField;
+  /** Display labels, e.g. "RX only". */
+  buildValue: string;
+  libraryValue: string;
+  /** Channels on Default that get a different value from the library's because of this build. */
+  changedCount: number;
+  /** Channels whose own setting differs from the build's, so beats it. */
+  kept: { channelId: string; label: string; value: string }[];
+}
+
 /** Structured export/write warning — replaces the old free-text `warnings: string[]` channel. */
 export type ExportWarning =
   | WireNameExportWarning
@@ -138,6 +155,7 @@ export type ExportWarning =
   | GeneralExportWarning
   | ZoneScanSetExportWarning
   | KepsExcludedExportWarning
+  | BuildDefaultExportWarning
   | { kind: 'zone_order'; severity: 'problem'; zoneName: string };
 
 /** Push a plain informational/problem note with no further structure. */
@@ -178,6 +196,35 @@ export function pushUnlinkedWarning(warnings: ExportWarning[], message: string):
   warnings.push({ kind: 'unlinked', severity: 'problem', message });
 }
 
+const BUILD_DEFAULT_TITLES: Record<BuildDefaultField, string> = {
+  transmit: 'Transmit permission',
+  txPermit: 'TX permit',
+  talkerAlias: 'Talker alias',
+  analogSquelch: 'Analog squelch',
+};
+
+export function buildDefaultTitle(warning: BuildDefaultExportWarning): string {
+  return `${BUILD_DEFAULT_TITLES[warning.field]}: ${warning.buildValue} in this build`;
+}
+
+/** The channels that follow the build default, or null when it changes none. */
+export function buildDefaultChangedText(warning: BuildDefaultExportWarning): string | null {
+  const { changedCount: count } = warning;
+  if (count === 0) return null;
+  return `${count} ${count === 1 ? 'channel' : 'channels'} set to Default ${count === 1 ? 'uses' : 'use'} ${warning.buildValue} here, not the library's ${warning.libraryValue}.`;
+}
+
+/** The channels that beat the build default, without naming them; null when there are none. */
+export function buildDefaultKeptText(warning: BuildDefaultExportWarning): string | null {
+  const count = warning.kept.length;
+  if (count === 0) return null;
+  const one = count === 1;
+  if (warning.field === 'transmit' && warning.severity === 'problem') {
+    return `${count} ${one ? 'channel in this build is' : 'channels in this build are'} set to Allow TX ${one ? 'itself, so it' : 'themselves, so they'} will still transmit. To make ${one ? 'it' : 'them'} receive only here, set ${one ? 'it' : 'them'} to Default in the library.`;
+  }
+  return `${count} ${one ? 'channel keeps its' : 'channels keep their'} own setting instead: ${warning.kept[0]!.value}.`;
+}
+
 /** Render a warning back to a single sentence — for logs and test assertions. UI must not parse this. */
 export function formatExportWarning(warning: ExportWarning): string {
   switch (warning.kind) {
@@ -211,6 +258,14 @@ export function formatExportWarning(warning: ExportWarning): string {
       return `Zone "${warning.zoneName}": its order did not fit on the radio, so its channels appear in channel-number order.`;
     case 'keps_excluded':
       return `Skipped ${warning.label ?? warning.satelliteId}: ${warning.reason}`;
+    case 'build_default':
+      return [
+        `${buildDefaultTitle(warning)}.`,
+        buildDefaultChangedText(warning),
+        buildDefaultKeptText(warning),
+      ]
+        .filter(Boolean)
+        .join(' ');
   }
 }
 
@@ -268,5 +323,7 @@ export function exportWarningIdentity(warning: ExportWarning): string {
         warning.transmitterId ?? '',
         warning.reason,
       ].join('\0');
+    case 'build_default':
+      return `build_default\0${warning.field}`;
   }
 }

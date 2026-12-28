@@ -205,3 +205,27 @@ describe.each(['dm32', 'neonplug'])('%s "… Scan" channel', (formatId) => {
     },
   );
 });
+
+describe.each(Object.keys(FORMATS))('%s file export notes', (formatId) => {
+  it('names the channels that still transmit in a receive-only build', () => {
+    const pair = newRadioBuildForProfile('p1', FORMATS[formatId]!.profileId);
+    const args = {
+      egress: pair.egress,
+      build: {
+        ...pair.build,
+        exportSettings: { ...pair.build.exportSettings, defaultForbidTransmit: 'forbid' as const },
+      },
+      library: libraryOf((['default', 'allow', 'forbid'] as const).map(channel), false),
+    };
+    const { warnings } =
+      formatId === 'chirp'
+        ? exportBuildSingleFile(args)
+        : formatId === 'radiofoundry'
+          ? exportBuildBinary(args)
+          : exportBuildAll(args);
+    const notes = warnings.filter((row) => row.kind === 'build_default');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ field: 'transmit', severity: 'problem', changedCount: 1 });
+    expect(notes[0]!.kept.map((row) => row.label)).toEqual([expect.stringContaining('Allowed')]);
+  });
+});

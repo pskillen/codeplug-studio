@@ -3,6 +3,7 @@
  * No PROGRAM frame bytes here — integrations/radio-io owns protocol.
  */
 
+import { buildDefaultNotes } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -798,7 +799,17 @@ export async function prepareRadioWriteImage(
     projectionContext,
   );
   // The same "left out / skipped" notes a file export shows, as info: what the radio did not get.
-  const droppedNotes = exportChannelEligibilityWarnings(build, library);
+  // With them, the build defaults in place and the channels that keep their own setting.
+  const droppedNotes = [
+    ...exportChannelEligibilityWarnings(build, library),
+    ...buildDefaultNotes({
+      formatId: egress.formatId,
+      profileId: egress.profileId,
+      exportSettings: build.exportSettings,
+      libraryDefaults: library.channelDefaults,
+      channels: assembled.channels.map((row) => row.entity),
+    }),
+  ];
   const warnings = [
     ...projectionWarnings,
     ...projection.warnings,
