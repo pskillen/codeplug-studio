@@ -35,6 +35,14 @@ See [profiles.md](profiles.md) for egress profile limits and the CHIRP runtime p
 
 Native YAML remains **project interchange** (library + all radio builds + egress paths) on **Summary**. It is not created via the new-build flow.
 
+## Channel settings in a build
+
+**Export settings → Channel behaviour** shows the library value, saved build defaults, and which included channels have their own settings. A matching override stays visible because it will keep its value if the default changes. Counts cover the selected output and count each library channel once, even when several radio entries are created. Expand a group to see affected channels. Search longer lists by callsign or name and follow a channel link to inspect it.
+
+File **Checks** and **What to write** show channel settings for the selected output. **In this build** explains changes without adding a step. Routine details stay folded. **Check before writing** names channels that still allow TX despite an RX-only default inherited from the library or set by the build. Write pauses on **Review** each time. Cancel to edit the channels. Choosing **Default** in the library affects every build using that channel. Choosing **Allow TX** as the build default over an RX-only library is a visible notice.
+
+See [channel behavioural defaults](../../reference/channel-behavioural-defaults.md), [BuildDefaultNote](../../../src/app/components/builds/BuildDefaultNote.md) and [WarningsList](../../../src/app/components/egress/WarningsList/WarningsList.md).
+
 ## Export vs Overview
 
 | Surface                               | Owns                                                                                                                                |

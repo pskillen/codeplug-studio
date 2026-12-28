@@ -2,17 +2,20 @@
 
 ## Purpose
 
-Render export/write warning lists the same way everywhere: problems with counts, notes folded behind one summary line, channel wire-name rows showing callsign then name when an `entityId` is present.
+Render export/write warning lists the same way everywhere: problems and notices open, details folded behind a count, channel wire-name rows showing callsign then name when an `entityId` is present.
 
 ## Props
 
-| Prop           | Type                                        | Description                                                                        |
-| -------------- | ------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `warnings`     | `readonly ExportWarning[]`                  | Structured warnings from core export/write projection.                             |
-| `mode`         | `'full' \| 'problems' \| 'chip' \| 'recap'` | Layout for step 1, Review, tight space, or Done recap.                             |
-| `channelLabel` | `(entityId: string) => string \| undefined` | Optional map from channel library id to display label (callsign then name).        |
-| `emptyText`    | `string`                                    | Shown in `full` and `recap` when there are no warnings (default `"No warnings."`). |
-| `testId`       | `string`                                    | Root `data-testid` (default `warnings-list`).                                      |
+| Prop              | Type                                        | Description                                                                        |
+| ----------------- | ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `warnings`        | `readonly ExportWarning[]`                  | Structured warnings from core export/write projection.                             |
+| `mode`            | `'full' \| 'problems' \| 'chip' \| 'recap'` | Layout for step 1, Review, tight space, or Done recap.                             |
+| `channelSettings` | `ChannelBehaviourSummary`                   | Counts from the checked output                                                     |
+| `settingsLink`    | `{ buildId, onClose }`                      | Close the dialog and return to Channel behaviour                                   |
+| `operation`       | `'write' or 'export'`                       | Name the upcoming action                                                           |
+| `channelLabel`    | `(entityId: string) => string \| undefined` | Optional map from channel library id to display label (callsign then name).        |
+| `emptyText`       | `string`                                    | Shown in `full` and `recap` when there are no warnings (default `"No warnings."`). |
+| `testId`          | `string`                                    | Root `data-testid` (default `warnings-list`).                                      |
 
 ## Usage
 
@@ -28,12 +31,11 @@ import { WarningsList } from '@app/components/egress';
 
 ## Behaviour
 
-- **`full`** — yellow problems block (open) with accordion groups per kind; notes folded (`"<n> names shortened cleanly"` or `"<n> notes"`).
-- **Build defaults** (`kind: 'build_default'`) — in `full` and `recap` they sit in their own open blue block, "Settings this build changes", and are not counted in the folded notes. A receive-only build with channels that still transmit is a problem, so it is in the yellow block.
-- **`problems`** — problems only; renders nothing when the list has no problems. Every warning with severity `problem` appears here, including a wire name with remediation `shortened`; a plain cut to fit (severity `info`) is a note.
-- **`chip`** — one-line count via `summariseExportWarnings`.
-- **`recap`** — chip summary plus a folded Details accordion for everything else.
-- Shortening rows use `channelLabel` on the original side when `entityId` is set; exported side stays the wire string.
+- **Full** shows the applicable override summary, problems, open behaviour notices and folded details. The settings link is available before connecting or downloading.
+- **Problems** shows only build problems, including Allow TX over an inherited or explicit RX-only default. Inspection stays in the dialog.
+- **Chip** counts problems, notices and details separately via `formatExportWarnings`.
+- **Recap** keeps transmit exceptions above the folded details.
+- Name shortening rows use `channelLabel` for the original when available. The exported side keeps the wire name.
 
 ## Related
 

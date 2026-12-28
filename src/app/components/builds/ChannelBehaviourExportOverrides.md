@@ -6,14 +6,14 @@ Optional build defaults for channel behaviour on the Export panel. Each field ha
 
 ## Props
 
-| Prop             | Type                                              | Description                             |
-| ---------------- | ------------------------------------------------- | --------------------------------------- |
-| `exportSettings` | `BuildExportSettings \| undefined`                | Current build settings                  |
-| `disabled`       | `boolean`                                         | Disable controls                        |
-| `notes`          | `readonly BuildDefaultExportWarning[]` (optional) | What each default changes in this build |
-| `onPatch`        | `(patch) => void`                                 | Merge into export settings              |
+| Prop             | Type                               | Description                             |
+| ---------------- | ---------------------------------- | --------------------------------------- |
+| `exportSettings` | `BuildExportSettings \| undefined` | Current build settings                  |
+| `disabled`       | `boolean`                          | Disable controls                        |
+| `notes`          | `BuildSettingsCheck` (optional)    | What each default changes in this build |
+| `onPatch`        | `(patch) => void`                  | Merge into export settings              |
 
-Each field shows its note ([BuildDefaultNote](BuildDefaultNote.md)): how many channels follow the build default instead of the library's, and which channels keep their own setting. `ExportBuildCpsPanel` gets the notes from `useBuildDefaultNotes`, for the channels the build assembles on the active pathway. A field the pathway doesn't write has no note.
+Each field shows its note ([BuildDefaultNote](BuildDefaultNote.md)): how many channels follow the build default instead of the library's, and which channels keep their own setting. `ExportBuildCpsPanel` gets the notes from `useBuildDefaultNotes`, for the channels the build assembles on the active pathway. A field the pathway cannot carry is labelled. The summary counts matching overrides as well. The panel shows loading and retry states and links to channels from the affected lists.
 
 ## Related
 
