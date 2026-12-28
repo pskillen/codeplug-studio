@@ -51,7 +51,7 @@ describe('radio read mapping', () => {
         txFrequency: 145000000,
         power: 20,
         scanInclusion: 'alwaysScan',
-        forbidTransmit: 'allow',
+        forbidTransmit: 'default',
         mode: 'fm',
         analog: { rxTone: 'none', txTone: 'none', bandwidthKHz: 12.5 },
       },
@@ -137,6 +137,16 @@ describe('radio read mapping', () => {
       applyMappedReadToChannel({ ...am, modeProfiles: [], primaryMode: null }, mapped())
         .primaryMode,
     ).toBe('fm');
+  });
+  it('keeps an own Allow TX, and never stores one from a read', () => {
+    const fresh = channelFromMappedRead('project', mapped());
+    expect(fresh.forbidTransmit).toBe('default');
+    const allowed = { ...fresh, forbidTransmit: 'allow' as const };
+    expect(applyMappedReadToChannel(allowed, mapped())).toBe(allowed);
+    const forbidden = { ...fresh, forbidTransmit: 'forbid' as const };
+    expect(applyMappedReadToChannel(forbidden, mapped()).forbidTransmit).toBe('default');
+    const rxOnly = mapReadChannel({ ...input, rxOnly: true })!;
+    expect(applyMappedReadToChannel(allowed, rxOnly).forbidTransmit).toBe('forbid');
   });
   it('takes busy lock from a read that carries it, and leaves the channel’s own otherwise', () => {
     const on = mapReadChannel({ ...input, busyLock: true })!;

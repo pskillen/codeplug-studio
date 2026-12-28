@@ -29,7 +29,8 @@ export interface ReadChannelFields {
   txFrequency: number;
   power: number | null;
   scanInclusion?: 'alwaysScan' | 'skip';
-  forbidTransmit: 'allow' | 'forbid';
+  /** The radio can't say why a channel may transmit, so that is `default`, never an own `allow`. */
+  forbidTransmit: 'default' | 'forbid';
   txPermit?: 'permitAlways' | 'busyLock';
   mode: 'fm' | 'am';
   analog: { rxTone: ChannelTone; txTone: ChannelTone; bandwidthKHz: 12.5 | 25 };

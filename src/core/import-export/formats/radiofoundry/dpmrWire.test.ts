@@ -265,7 +265,7 @@ describe('RadioFoundry dPMR file and import', () => {
     expect(initial).toMatchObject({
       name: 'Initial',
       primaryMode: 'dpmr',
-      forbidTransmit: 'allow',
+      forbidTransmit: 'default',
     });
     expect(initial!.modeProfiles).toEqual([
       dpmrProfile({ channelCode: 5, commonId: 12, squelchMode: 'all' }),

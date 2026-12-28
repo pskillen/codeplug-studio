@@ -348,7 +348,7 @@ describe('RadioFoundry M17 import', () => {
     const parsed = parseRadioFoundryCodeplug(image, 'p');
     expect(parsed.channels[0]).toMatchObject({
       primaryMode: 'm17',
-      forbidTransmit: 'allow',
+      forbidTransmit: 'default',
       modeProfiles: [{ mode: 'm17', can: 3, playEveryCan: true, destination: 'ECHO' }],
     });
     expect(parsed.ownDigitalIds.find((row) => row.protocol === 'm17')).toMatchObject({
