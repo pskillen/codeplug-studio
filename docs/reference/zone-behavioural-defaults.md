@@ -6,17 +6,17 @@ Feature hubs: [library](../features/library/README.md) · [zone grouping](../fea
 
 ## Cascade layers
 
-Precedence (later wins when set):
+A more specific setting beats a more general one. Precedence (later wins when set):
 
 1. **Library** — `Library.zoneDefaults` / `ProjectMeta.zoneDefaults`
-2. **Member** — `ZoneMemberEntry.includeInScanList` (`default` \| `include` \| `skip`)
-3. **Build** — `BuildExportSettings.defaultIncludeInZoneDerivedScanList?`
+2. **Build** — `BuildExportSettings.defaultIncludeInZoneDerivedScanList?`
+3. **Member** — `ZoneMemberEntry.includeInScanList` (`default` \| `include` \| `skip`)
 4. **Projection** — `ZoneGroupingZoneEntry.scanMemberInclusion[channelId]` on the **exported** zone
 
 ```text
 Library.zoneDefaults.includeInZoneDerivedScanList
-  → ZoneMemberEntry.includeInScanList (or default)
   → Build.exportSettings.defaultIncludeInZoneDerivedScanList (when set)
+  → ZoneMemberEntry.includeInScanList (unless default)
   → ZoneGroupingZoneEntry.scanMemberInclusion[channelId] (when set)
   → resolveEffectiveIncludeInZoneDerivedScanList()
   → zone-derived scan derive / wire preview zone Resolution section
@@ -44,11 +44,11 @@ Native YAML: `library.zoneDefaults` and mirrored `project.zoneDefaults`. Schema 
 
 Legacy boolean: `false` → `skip`; omit / `true` → `default`.
 
-## Build export overrides
+## Build default
 
 Optional on `BuildExportSettings`:
 
-- `defaultIncludeInZoneDerivedScanList` — `boolean` when set (wins over library + member)
+- `defaultIncludeInZoneDerivedScanList` — `boolean`. When set, replaces the library default for members left on `default`; a member's own include or skip still beats it
 
 Passed via `CpsExportOptions.zoneBehaviourContext` (`mergeExportOptions`), for file export, the wire preview and a cable Write alike.
 
