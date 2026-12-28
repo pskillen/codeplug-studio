@@ -6,11 +6,11 @@ Picker modal for channel import sources — built-in channel sets and external d
 
 ## Props
 
-| Prop      | Type                           | Description                                 |
-| --------- | ------------------------------ | ------------------------------------------- |
-| `opened`  | `boolean`                      | Modal visibility                            |
-| `onClose` | `() => void`                   | Close handler                               |
-| `sources` | `readonly AddFromDataSource[]` | Optional; defaults to `CHANNEL_ADD_SOURCES` |
+| Prop      | Type                           | Description                                                                                                                                                 |
+| --------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `opened`  | `boolean`                      | Modal visibility                                                                                                                                            |
+| `onClose` | `() => void`                   | Close handler                                                                                                                                               |
+| `sources` | `readonly AddFromDataSource[]` | Optional; defaults to `channelAddSources(…)`, without dPMR446 where [dPMR is hidden](../../../../docs/features/developer-mode/README.md#dpmr-prod-and-next) |
 
 ## Behaviour
 

@@ -53,7 +53,6 @@ import {
 } from '@core/radios/radiofoundry/firmware.ts';
 import { sanitiseAsciiWireString } from '@core/import-export/sanitiseAsciiWireString.ts';
 import { filterExpandedRowsByOverrides } from '@core/domain/formatBuildOverrides.ts';
-import { RADIOFOUNDRY_STORED_MODES } from './radiofoundryExportModes.ts';
 import { expandChannelsForTarget } from '@core/import-export/channelExpansion/targetChannelRows.ts';
 import { radioTargetIdForProfile } from '@core/radio-targets/index.ts';
 import {
@@ -429,7 +428,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
   if (supported.length === 0) {
     pushGeneralWarning(
       warnings,
-      `Channel "${label}" was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      `Channel "${label}" was dropped. This codeplug can't store its mode.`,
     );
     return null;
   }
@@ -437,7 +436,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     if (asKeptMode(profile.mode)) continue;
     pushGeneralInfoWarning(
       warnings,
-      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug can't store it.`,
     );
   }
   if (supported.length === 1) return supported[0]!;

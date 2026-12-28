@@ -453,6 +453,14 @@ function buildSentence(
         );
         usedKeys.add('dgId');
       }
+      if (profile.rxDgId) {
+        sentence.push(
+          { text: sentence.length > 0 ? ' Hears only DG-ID ' : 'Hears only DG-ID ' },
+          { text: String(profile.rxDgId), strong: true },
+          { text: '.' },
+        );
+        usedKeys.add('rxDgId');
+      }
       return { sentence, usedKeys };
     }
     case 'tetra': {
