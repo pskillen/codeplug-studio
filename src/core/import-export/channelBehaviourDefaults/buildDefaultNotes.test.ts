@@ -108,6 +108,12 @@ describe('readTransmitNote', () => {
     ).toMatchObject({ receiveOnly: false, message: expect.stringMatching(/in this build, which/) });
   });
 
+  it('does not suggest the library could silence a build set to Allow TX', () => {
+    const exportSettings = { defaultForbidTransmit: 'allow' } as BuildExportSettings;
+    const note = readTransmitNote({ count: 1, libraryDefaults: library, exportSettings })!;
+    expect(note.message).toMatch(/It still transmits in this build, which is set to Allow TX\.$/);
+  });
+
   it('repeats the receive-only warning, and only that, when nothing changed', () => {
     const again = { count: 0, followingCount: 3, libraryDefaults: library };
     expect(readTransmitNote(again)).toBeNull();

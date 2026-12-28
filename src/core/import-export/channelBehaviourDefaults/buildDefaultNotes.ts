@@ -191,14 +191,18 @@ export function readTransmitNote(args: {
       receiveOnly: true,
     };
   }
-  if (libraryForbids) {
+  const transmits = one ? 'It still transmits' : 'They still transmit';
+  if (buildDefault === 'allow') {
+    const elsewhere = libraryForbids
+      ? ` Your library default is RX only, so ${one ? 'it is' : 'they are'} receive only in a build without that setting.`
+      : '';
     return {
-      message: `${stored} ${one ? 'It still transmits' : 'They still transmit'} in this build, which is set to Allow TX. Your library default is RX only, so ${one ? 'it is' : 'they are'} receive only in a build without that setting.`,
+      message: `${stored} ${transmits} in this build, which is set to Allow TX.${elsewhere}`,
       receiveOnly: false,
     };
   }
   return {
-    message: `${stored} ${one ? 'It still transmits' : 'They still transmit'}, unless you set the library or a build to RX only.`,
+    message: `${stored} ${transmits}, unless you set the library or a build to RX only.`,
     receiveOnly: false,
   };
 }
