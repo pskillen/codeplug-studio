@@ -8,7 +8,7 @@ import type {
 } from '@core/models/zoneBehaviourDefaults.ts';
 import { DEFAULT_ZONE_BEHAVIOUR_DEFAULTS } from '@core/models/zoneBehaviourDefaults.ts';
 
-export type ZoneBehaviourResolutionLayer = 'library' | 'member' | 'build' | 'projection';
+export type ZoneBehaviourResolutionLayer = 'library' | 'build' | 'member' | 'projection';
 
 export interface ResolvedZoneBehaviourField<T> {
   value: T;
@@ -43,7 +43,7 @@ export function normalizeIncludeInScanListOverride(
 }
 
 export interface ResolveIncludeInZoneDerivedScanListArgs {
-  /** Member override; omit / `default` defers to library + build. */
+  /** Member override; omit / `default` defers to build, then library. */
   memberOverride?: IncludeInZoneDerivedScanListOverride | null;
   channelId: string;
   context?: ZoneBehaviourContext;
@@ -51,54 +51,29 @@ export interface ResolveIncludeInZoneDerivedScanListArgs {
   projection?: Record<string, ZoneScanMemberProjection> | null;
 }
 
-export function resolveEffectiveIncludeInZoneDerivedScanList(
-  args: ResolveIncludeInZoneDerivedScanListArgs,
-): EffectiveIncludeInZoneDerivedScanList {
-  const library = libraryZoneBehaviourDefaults(args.context?.libraryDefaults);
-  let value: EffectiveIncludeInZoneDerivedScanList = library.includeInZoneDerivedScanList
-    ? 'include'
-    : 'skip';
-
-  const member = args.memberOverride ?? 'default';
-  if (member === 'include' || member === 'skip') {
-    value = member;
-  }
-
-  const build = args.context?.buildOverrides?.defaultIncludeInZoneDerivedScanList;
-  if (build !== undefined) {
-    value = build ? 'include' : 'skip';
-  }
-
-  const projected = args.projection?.[args.channelId];
-  if (projected === 'include' || projected === 'skip') {
-    value = projected;
-  }
-
-  return value;
-}
-
+/**
+ * The most specific setting that is set wins: the exported zone's own choice, then the zone
+ * member's, then the build default, then the library default. The layer is the one that decided.
+ */
 export function resolveIncludeInZoneDerivedScanListWithLayer(
   args: ResolveIncludeInZoneDerivedScanListArgs,
 ): ResolvedZoneBehaviourField<EffectiveIncludeInZoneDerivedScanList> {
-  const library = libraryZoneBehaviourDefaults(args.context?.libraryDefaults);
-  const member = args.memberOverride ?? 'default';
-  const build = args.context?.buildOverrides?.defaultIncludeInZoneDerivedScanList;
   const projected = args.projection?.[args.channelId];
-  const value = resolveEffectiveIncludeInZoneDerivedScanList(args);
+  if (projected === 'include' || projected === 'skip') {
+    return { value: projected, layer: 'projection' };
+  }
+  const member = args.memberOverride;
+  if (member === 'include' || member === 'skip') return { value: member, layer: 'member' };
+  const build = args.context?.buildOverrides?.defaultIncludeInZoneDerivedScanList;
+  if (build !== undefined) return { value: build ? 'include' : 'skip', layer: 'build' };
+  const library = libraryZoneBehaviourDefaults(args.context?.libraryDefaults);
+  return { value: library.includeInZoneDerivedScanList ? 'include' : 'skip', layer: 'library' };
+}
 
-  if (projected !== undefined && value === projected) {
-    return { value, layer: 'projection' };
-  }
-  if (build !== undefined && value === (build ? 'include' : 'skip')) {
-    return { value, layer: 'build' };
-  }
-  if (member !== 'default' && value === member) {
-    return { value, layer: 'member' };
-  }
-  if (value === (library.includeInZoneDerivedScanList ? 'include' : 'skip')) {
-    return { value, layer: 'library' };
-  }
-  return { value, layer: 'projection' };
+export function resolveEffectiveIncludeInZoneDerivedScanList(
+  args: ResolveIncludeInZoneDerivedScanListArgs,
+): EffectiveIncludeInZoneDerivedScanList {
+  return resolveIncludeInZoneDerivedScanListWithLayer(args).value;
 }
 
 export function effectiveIncludeInZoneDerivedScanList(

@@ -75,9 +75,9 @@ describe('zoneDerivedScanLists members', () => {
     ).toEqual([]);
   });
 
-  it('honours build-wide defaultIncludeInZoneDerivedScanList', () => {
+  it('honours build-wide defaultIncludeInZoneDerivedScanList, but not over a member', () => {
     const z = zone(PARENT_ID, [
-      { kind: 'channel', channelId: CHANNEL_A },
+      { kind: 'channel', channelId: CHANNEL_A, includeInScanList: 'include' },
       { kind: 'channel', channelId: CHANNEL_B },
     ]);
     expect(
@@ -86,7 +86,7 @@ describe('zoneDerivedScanLists members', () => {
           defaultIncludeInZoneDerivedScanList: false,
         }),
       }),
-    ).toEqual([]);
+    ).toEqual([CHANNEL_A]);
   });
 
   it('counts expanded projections and honour projection-key skips', () => {

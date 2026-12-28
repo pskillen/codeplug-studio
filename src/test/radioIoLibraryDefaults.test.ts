@@ -200,7 +200,7 @@ const CASES: {
   libraryForbids: boolean;
   exportSettings?: BuildExportSettings;
   /** Receive only, by the channel's own setting. */
-  expected: Partial<Record<ForbidTransmitOverride, boolean>>;
+  expected: Record<ForbidTransmitOverride, boolean>;
 }[] = [
   {
     name: 'library allows',
@@ -216,14 +216,13 @@ const CASES: {
     name: 'library forbids, build allows',
     libraryForbids: true,
     exportSettings: { defaultForbidTransmit: 'allow' },
-    // A channel's own "forbid" is left out: OpenGD77 cable Write keeps it, the others let the build win.
-    expected: { default: false, allow: false },
+    expected: { default: false, allow: false, forbid: true },
   },
   {
     name: 'library allows, build forbids',
     libraryForbids: false,
     exportSettings: { defaultForbidTransmit: 'forbid' },
-    expected: { default: true, allow: true, forbid: true },
+    expected: { default: true, allow: false, forbid: true },
   },
 ];
 
