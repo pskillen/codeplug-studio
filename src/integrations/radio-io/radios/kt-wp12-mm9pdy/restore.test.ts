@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RadioInterlockError, RadioIoError } from '../../kit/errors.ts';
 import type { ProgressUpdate } from '../../types.ts';
-import { ADDRESS } from './layout.ts';
+import { ADDRESS, WORKING_STATE } from './layout.ts';
 import { FakeMm9pdyRadio, settle, type FakeRadioOptions } from './__fixtures__/fakeMm9pdyRadio.ts';
 import { savedFile } from './__fixtures__/savedFile.ts';
 import {
@@ -239,6 +239,39 @@ describe('a restore', () => {
     expect(err).toMatchObject({ sent: 'write-complete', retry: 'reconnect' });
     expect(err.message).toMatch(says);
     expect(err.cancelMessage).toBe(err.message);
+  });
+
+  it.each<[string, () => Uint8Array, () => Uint8Array, boolean]>([
+    ['accepts', ours, stockData, true],
+    ['reports', stockData, ours, false],
+  ])(
+    '%s a changed working state, as the radio does or doesn’t work from the restored memory',
+    async (_, inFile, before, fine) => {
+      const { pipe, radio } = await connect(before());
+      agree(await settle(radio.prepareRestore(savedFile(inFile()), {})));
+      const onProgress = (p: ProgressUpdate) => {
+        if (p.stage === RESTORE_STAGE && p.cur === p.max) pipe.image[WORKING_STATE.start]! ^= 1;
+      };
+      const work = radio.restore({ onProgress });
+      if (fine) {
+        expect((await settle(work)).memory).toBe('good');
+      } else {
+        const err = await failure(work);
+        expect(err).toMatchObject({ sent: 'write-complete' });
+        expect(err.message).toMatch(/differs from the backup: from [0-9A-F]{4} on\./);
+      }
+    },
+  );
+
+  it('runs once for each time it was prepared, even when nothing changed', async () => {
+    const { pipe, radio } = await connect(ours(), { person: 'no' });
+    agree(await settle(radio.prepareRestore(savedFile(stockData()), {})));
+    expect(await failure(radio.restore({}))).toMatchObject({ sent: 'nothing-saved' });
+    const asked = sent(pipe, COMMAND.RESTORE).length;
+    const err = await failure(radio.restore({}));
+    expect(err).toMatchObject({ sent: 'nothing-sent' });
+    expect(err.message).toMatch(/no restore prepared/);
+    expect(sent(pipe, COMMAND.RESTORE)).toHaveLength(asked);
   });
 
   it('isn’t a success when it couldn’t be read back', async () => {
