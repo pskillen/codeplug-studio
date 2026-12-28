@@ -4,7 +4,7 @@ Build Export panel control for `BuildExportSettings.defaultIncludeInZoneDerivedS
 
 ## Purpose
 
-Optional build-wide override of library `zoneDefaults.includeInZoneDerivedScanList` for zone-derived scan list membership. Orthogonal to channel `defaultScanInclusion`.
+Optional build default for zone-derived scan list membership, in place of library `zoneDefaults.includeInZoneDerivedScanList`. It applies to zone members set to **Default**: a member's own include or skip, and a choice on this build's Zones page, both beat it. Orthogonal to channel `defaultScanInclusion`.
 
 ## Props
 

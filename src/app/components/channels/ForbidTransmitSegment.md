@@ -26,7 +26,7 @@ import ForbidTransmitSegment from '@app/components/channels/ForbidTransmitSegmen
 
 - **Allow TX** → channel may transmit on export.
 - **RX only** → receive-only; the radio will not transmit on this channel.
-- **Default** (when `includeDefault`) → library behavioural defaults and build export overrides.
+- **Default** (when `includeDefault`) → the build's default when it has one, otherwise the library default. Any other choice beats both.
 - Indicator colour follows the shared `allowForbid` preset (teal when Allow TX, orange when RX only).
 
 On the channel editor this control lives in the **Transmit** panel, at `layout="row"` so the control no longer forces the panel to full-width single-column. Vendor-neutral field name (`forbidTransmit`); wire mapping is format-specific.

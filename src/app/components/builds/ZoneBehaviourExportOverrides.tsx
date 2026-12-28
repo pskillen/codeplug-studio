@@ -20,7 +20,7 @@ export default function ZoneBehaviourExportOverrides({
     <Stack gap="xs">
       <Switch
         label="Override zone-derived scan membership default"
-        description="When enabled, wins over library zone defaults and per-member Default overrides for zone-derived scan lists. Does not change channel Skip / scanInclusion."
+        description="Replaces the library zone default for members set to Default. A member with its own setting keeps it, and so does a choice made on this build's Zones page. Does not change channel Skip / scanInclusion."
         checked={overrideEnabled}
         disabled={disabled}
         onChange={(event) =>

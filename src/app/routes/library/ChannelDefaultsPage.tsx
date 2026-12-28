@@ -24,8 +24,8 @@ export default function ChannelDefaultsPage() {
       >
         <h1 className={classes.title}>Channel defaults</h1>
         <p className={classes.blurb}>
-          Library-wide behavioural defaults for channels. Per-channel and per-build overrides take
-          precedence when set.
+          Used for channels set to Default. A build can set its own defaults, and a channel&apos;s
+          own setting beats both.
         </p>
         <ChannelBehaviourDefaultsEditor
           projectId={projectId}

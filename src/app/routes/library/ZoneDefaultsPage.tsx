@@ -25,7 +25,7 @@ export default function ZoneDefaultsPage() {
         <h1 className={classes.title}>Zone defaults</h1>
         <p className={classes.blurb}>
           Choose whether zone members are included in or excluded from zone-derived scan lists by
-          default. Per-member and per-build overrides still win when set.
+          default. A build can set its own default, and a member&apos;s own setting beats both.
         </p>
         <ZoneBehaviourDefaultsEditor
           projectId={projectId}

@@ -53,7 +53,7 @@ export default function AnalogSquelchModeSegment({
       description={
         includeDefault
           ? 'Default uses the analog squelch setting on export. Carrier opens on signal; Tone waits for the RX CTCSS or DCS.'
-          : 'Sets analog squelch for this build’s export, instead of each channel’s own setting.'
+          : 'Sets analog squelch in this build for channels set to Default. A channel with its own setting keeps it.'
       }
       value={wireValue}
       onChange={(next) => {
