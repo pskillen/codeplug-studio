@@ -172,8 +172,8 @@ describe('dPMR with the gate closed', () => {
   it('is not in a build’s list of supported modes', () => {
     show(<RadioRfCapabilitiesSection radioTargetId="baofeng-dm32uv-radiofoundry" />);
     expect(screen.getByText('FM, DMR, M17, NXDN, P25, YSF')).toBeInTheDocument();
-    expect(screen.queryByText(/DPMR/)).toBeNull();
+    expect(screen.queryByText(/dpmr/i)).toBeNull();
     act(() => setDeveloperMode(true));
-    expect(screen.getByText('FM, DMR, M17, NXDN, P25, DPMR, YSF')).toBeInTheDocument();
+    expect(screen.getByText('FM, DMR, M17, NXDN, P25, dPMR, YSF')).toBeInTheDocument();
   });
 });
