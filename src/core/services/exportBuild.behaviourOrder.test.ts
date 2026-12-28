@@ -129,13 +129,19 @@ const FORMATS: Record<
   },
 };
 
-function receiveOnly(formatId: string, library: LibrarySlice, settings: BuildExportSettings) {
+function receiveOnly(
+  formatId: string,
+  library: LibrarySlice,
+  settings: BuildExportSettings,
+  layout?: Pair['build']['layout'],
+) {
   const { profileId, read } = FORMATS[formatId]!;
   const pair = newRadioBuildForProfile('p1', profileId);
   expect(pair.egress.formatId).toBe(formatId);
   const build = {
     ...pair.build,
     exportSettings: { ...pair.build.exportSettings, ...settings },
+    ...(layout ? { layout } : {}),
   };
   return read({ ...pair, build }, library);
 }
@@ -168,6 +174,34 @@ describe.each(Object.keys(FORMATS))('%s file export', (formatId) => {
         Allowed: false,
         Forbid: true,
       });
+    },
+  );
+});
+
+describe.each(['dm32', 'neonplug'])('%s "… Scan" channel', (formatId) => {
+  it.each([
+    { first: 'forbid', library: false, build: undefined, expected: false },
+    { first: 'allow', library: true, build: undefined, expected: true },
+    { first: 'forbid', library: true, build: 'allow', expected: false },
+    { first: 'allow', library: false, build: 'forbid', expected: true },
+  ] as const)(
+    'follows library $library, build $build, not the first channel ($first)',
+    ({ first, library, build, expected }) => {
+      const flags = receiveOnly(
+        formatId,
+        libraryOf([channel(first, 0)], library),
+        { exportZoneDerivedScanLists: true, defaultForbidTransmit: build },
+        {
+          sections: [
+            {
+              kind: 'zoneGrouping',
+              zones: [{ id: 'zone', name: 'Zone', channelIds: [first], exportScanList: true }],
+            },
+          ],
+        },
+      );
+      expect(flags.get('Zone Scan')).toBe(expected);
+      expect(flags.get(NAMES[first])).toBe(first === 'forbid');
     },
   );
 });
