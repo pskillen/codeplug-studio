@@ -156,6 +156,7 @@ describe('a restore', () => {
     change(pipe.image);
     const err = await failure(radio.restore({}));
     expect(err).toMatchObject({ sent: 'nothing-sent' });
+    expect(err.message).toMatch(/isn’t the radio Studio read.*Start the restore again/);
     expect(sent(pipe, COMMAND.RESTORE)).toEqual([]);
   });
 
@@ -273,7 +274,11 @@ describe('allowing the radio to transmit', () => {
   it.each<[string, () => Uint8Array, RegExp]>([
     ['no codeplug', buildBlankImage, /Write a codeplug to it first/],
     ['stock data', stockData, /Write a codeplug to it first/],
-    ['a blank calibration', () => ours().fill(0xff, 0x3c00, 0x3e00), /calibration is blank/],
+    [
+      'a blank calibration',
+      () => ours().fill(0xff, 0x3c00, 0x3e00),
+      /blank, so it can’t be allowed/,
+    ],
     [
       'a changed calibration',
       () => {

@@ -88,6 +88,14 @@ describe('RESTORE', () => {
     expect(sent(radio, COMMAND.RESTORE)).toEqual([]);
   });
 
+  it('forgets which radio it read once the session is closed', async () => {
+    const { link } = await connected();
+    const file = savedFile(stockData());
+    expect(() => link.assertOwnRadio(file)).not.toThrow();
+    await settle(link.end());
+    expect(() => link.assertOwnRadio(file)).toThrow(RadioInterlockError);
+  });
+
   it('lets no frame at all through that would write at 3100 or above', () => {
     let seed = 7;
     const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
