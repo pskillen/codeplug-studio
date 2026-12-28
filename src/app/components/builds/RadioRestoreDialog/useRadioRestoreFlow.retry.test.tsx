@@ -64,13 +64,40 @@ describe.each(['radio-io-uv5r-mini', 'radio-io-uv5r-mini-mm9pdy'])('%s', (profil
       expect(result.current.view.retryLabel).toBe('Restore again');
 
       const sent = radio.wAddresses().length;
+      const open = vi.spyOn(radioIo, link === 'ble' ? 'openBleLink' : 'openWebSerialPipe');
+      for (const failure of [
+        new RadioClosedError('no link'),
+        Object.assign(new Error('x'), { name: 'NotFoundError' }),
+      ]) {
+        open.mockClear();
+        open.mockRejectedValueOnce(failure);
+        await act(async () => {
+          result.current.actions.onRetry();
+          result.current.actions.onRetry();
+        });
+        await waitFor(() => expect(result.current.view.errorOutcome).not.toBeNull());
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(result.current.view.errorOutcome).toMatchObject({
+          kind: 'error',
+          sent: 'may-hold-part',
+          message: expect.stringMatching(
+            /This try sent nothing, but the radio may still hold part of the earlier restore\. Reconnect and restore again\.$/,
+          ),
+        });
+        expect(result.current.view.errorOutcome?.message).not.toMatch(/nothing was/i);
+        expect(result.current.view.retryLabel).toBe('Reconnect and try again');
+      }
+      expect(radio.wAddresses()).toHaveLength(sent);
+
       await act(async () => result.current.actions.onRetry());
       await waitFor(() => expect(result.current.view.step).toBe('review'), { timeout: 20_000 });
       expect(result.current.view.errorOutcome).toBeNull();
+      expect(result.current.view.earlierTryStopped).toBe(true);
       await act(async () => result.current.actions.onRestore());
       await waitFor(() => expect(['restart', 'done']).toContain(result.current.view.step), {
         timeout: 20_000,
       });
+      expect(result.current.view.earlierTryStopped).toBe(false);
       expect(radio.wAddresses().length - sent).toBeGreaterThan(sent);
       expect(chooser).toHaveBeenCalledTimes(link === 'ble' ? 1 : 0);
     },

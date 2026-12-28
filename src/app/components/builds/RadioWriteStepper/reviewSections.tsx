@@ -21,6 +21,7 @@ import type { AtD890ReviewController } from './d890/atD890ReviewController.ts';
 import type { Rt95ReviewController } from './rt95/rt95ReviewController.ts';
 import type { RadioIdentityView } from './types.ts';
 import type { WriteParts } from './writeParts.ts';
+import { nothingSentYetText } from '../../../services/egress/writeErrorOutcome.ts';
 import type { RadioReviewGate } from '../../../services/egress/radioSettingsParts.ts';
 
 export interface ReviewContext {
@@ -32,6 +33,8 @@ export interface ReviewContext {
   estimateSeconds: number | null;
   /** The radio's read happens inside upload(): Review has the ident only. */
   identityOnly: boolean;
+  /** An earlier write stopped part way: the radio may hold part of it. */
+  earlierTryStopped?: boolean;
   /** The radio restarts after the write. */
   restartsAfterWrite: boolean;
   /** AT-D890UV only: this Review's range, receive-only channels and live choices. */
@@ -176,7 +179,7 @@ export function genericReviewSections(
   }
   out.push(
     <Text key="nothing-written" size="sm" c="dimmed">
-      Nothing has been written yet.
+      {nothingSentYetText(ctx.earlierTryStopped ? 'write' : null)}
     </Text>,
   );
   if (descriptor) {

@@ -6,6 +6,7 @@ import type {
   RestoreFlowActions,
   RestoreFlowView,
 } from '../../components/builds/RadioRestoreDialog/useRadioRestoreFlow.ts';
+import { classifyWriteError } from '../../services/egress/writeErrorOutcome.ts';
 import type { WriteShellOptions } from '../../services/egress/writeShellOptions.ts';
 import { createMemoryMap } from '@integrations/radio-io/kit/memoryMap.ts';
 import { RADIO_BACKUP_FORMAT, RADIO_BACKUP_VERSION } from '@integrations/radio-io/backup/index.ts';
@@ -58,37 +59,29 @@ const noop: RestoreFlowActions = {
 };
 
 export default function RadioRestoreDialogDemo() {
-  const [mode, setMode] = useState<'review' | 'refusal' | null>(null);
+  const [mode, setMode] = useState<'review' | 'refusal' | 'earlier' | null>(null);
 
   const view: RestoreFlowView =
-    mode === 'refusal'
+    mode === 'earlier'
       ? {
           open: true,
           step: 'connect',
           busy: false,
           errorOutcome: {
-            kind: 'error',
-            retry: 'none',
-            sent: 'nothing-sent',
-            message:
-              'Restore refused — connected serial "SN-FULL-WRONG-123" does not match backup serial "SN-FULL-STYLEGUIDE-0099887766".',
-            debugText: 'error: RadioRestoreError\ncode: serial-mismatch',
-            code: 'serial-mismatch',
+            ...classifyWriteError(new Error('The radio did not answer. Nothing was written.'), {
+              phase: 'preflight',
+              job: 'restore',
+              earlierTryStopped: true,
+              transmitStarted: false,
+              userCancelled: false,
+              radioLabel: 'AT-D890UV',
+              profileId: 'radio-io-at-d890uv',
+            }),
+            debugText: 'error: RadioTimeoutError\ncode: timeout',
           },
-          retryLabel: null,
-          preflight: {
-            status: 'refused',
-            identity: { model: 'AT-D890UV' },
-            rows: [
-              { label: 'Model', value: 'AT-D890UV', status: 'ok' },
-              { label: 'Serial', value: 'SN-FULL-WRONG-123', status: 'ok' },
-              {
-                label: 'Serial matches the backup',
-                value: 'SN-FULL-STYLEGUIDE-0099887766',
-                status: 'warn',
-              },
-            ],
-          },
+          retryLabel: 'Reconnect and try again',
+          earlierTryStopped: true,
+          preflight: { status: 'refused', rows: [] },
           identity: null,
           rangeMismatch: false,
           regionIds: ['channels'],
@@ -98,16 +91,36 @@ export default function RadioRestoreDialogDemo() {
           restoreRows: [],
           restartSecondsLeft: 0,
         }
-      : mode === 'review'
+      : mode === 'refusal'
         ? {
             open: true,
-            step: 'review',
+            step: 'connect',
             busy: false,
-            errorOutcome: null,
+            errorOutcome: {
+              kind: 'error',
+              retry: 'none',
+              sent: 'nothing-sent',
+              message:
+                'Restore refused — connected serial "SN-FULL-WRONG-123" does not match backup serial "SN-FULL-STYLEGUIDE-0099887766".',
+              debugText: 'error: RadioRestoreError\ncode: serial-mismatch',
+              code: 'serial-mismatch',
+            },
             retryLabel: null,
-            preflight: { status: 'passed', rows: [] },
-            identity: { label: 'AT-D890UV', serial: 'SN-FULL-STYLEGUIDE-0099887766' },
-            rangeMismatch: true,
+            preflight: {
+              status: 'refused',
+              identity: { model: 'AT-D890UV' },
+              rows: [
+                { label: 'Model', value: 'AT-D890UV', status: 'ok' },
+                { label: 'Serial', value: 'SN-FULL-WRONG-123', status: 'ok' },
+                {
+                  label: 'Serial matches the backup',
+                  value: 'SN-FULL-STYLEGUIDE-0099887766',
+                  status: 'warn',
+                },
+              ],
+            },
+            identity: null,
+            rangeMismatch: false,
             regionIds: ['channels'],
             backup: DEMO_BACKUP,
             progress: null,
@@ -115,22 +128,39 @@ export default function RadioRestoreDialogDemo() {
             restoreRows: [],
             restartSecondsLeft: 0,
           }
-        : {
-            open: false,
-            step: 'connect',
-            busy: false,
-            errorOutcome: null,
-            retryLabel: null,
-            preflight: { status: 'checking', rows: [] },
-            identity: null,
-            rangeMismatch: false,
-            regionIds: [],
-            backup: null,
-            progress: null,
-            restoreStartedAt: null,
-            restoreRows: [],
-            restartSecondsLeft: 0,
-          };
+        : mode === 'review'
+          ? {
+              open: true,
+              step: 'review',
+              busy: false,
+              errorOutcome: null,
+              retryLabel: null,
+              preflight: { status: 'passed', rows: [] },
+              identity: { label: 'AT-D890UV', serial: 'SN-FULL-STYLEGUIDE-0099887766' },
+              rangeMismatch: true,
+              regionIds: ['channels'],
+              backup: DEMO_BACKUP,
+              progress: null,
+              restoreStartedAt: null,
+              restoreRows: [],
+              restartSecondsLeft: 0,
+            }
+          : {
+              open: false,
+              step: 'connect',
+              busy: false,
+              errorOutcome: null,
+              retryLabel: null,
+              preflight: { status: 'checking', rows: [] },
+              identity: null,
+              rangeMismatch: false,
+              regionIds: [],
+              backup: null,
+              progress: null,
+              restoreStartedAt: null,
+              restoreRows: [],
+              restartSecondsLeft: 0,
+            };
 
   return (
     <>
@@ -140,6 +170,9 @@ export default function RadioRestoreDialogDemo() {
         </Button>
         <Button variant="secondary" size="sm" onClick={() => setMode('refusal')}>
           Restore · serial mismatch
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setMode('earlier')}>
+          Restore · retry after a part restore
         </Button>
       </Group>
       <RadioRestoreDialog

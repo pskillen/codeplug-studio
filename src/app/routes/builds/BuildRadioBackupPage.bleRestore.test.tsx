@@ -114,7 +114,7 @@ describe('BuildRadioBackupPage restore over Bluetooth', () => {
     const box = screen.getByRole('checkbox', {
       name: 'Write this MM9PDY radio over Bluetooth anyway',
     });
-    expect(screen.getByText(/may be left with part of the new codeplug/)).toBeInTheDocument();
+    expect(screen.getByText(/may be left with an incomplete codeplug/)).toBeInTheDocument();
     expect(box).not.toBeChecked();
     expect(restore).toBeDisabled();
     fireEvent.click(box);

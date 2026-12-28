@@ -33,6 +33,7 @@ import {
   retryLabelFor,
   type WriteErrorOutcome,
 } from '../../../services/egress/writeErrorOutcome.ts';
+import { useEarlierTry } from '../../egress/useEarlierTry.ts';
 import { closeRadioSession, openRadioSessionForEgress } from '../../../services/radioIoSession.ts';
 import {
   newTrack,
@@ -94,6 +95,8 @@ export interface BackupJobView {
   startedAt: number | null;
   error: WriteErrorOutcome | null;
   retryLabel: string | null;
+  /** An earlier restore stopped part way and none has finished since. */
+  earlierTryStopped: boolean;
   result: BackupJobResult | null;
 }
 
@@ -105,6 +108,9 @@ export interface BackupJobActions {
   retry(): void;
   close(): void;
 }
+
+/** This restore always sends the whole codeplug memory. */
+const RESTORE_PART = 'codeplug';
 
 const ALLOW_PLAN: PlannedStage[] = [
   { label: COMPARE_CALIBRATION_STAGE, weight: 3 },
@@ -140,6 +146,7 @@ export function useKtWp12Mm9pdyRestore({
   const sessionRef = useRef<RadioSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sentRef = useRef(false);
+  const earlierTry = useEarlierTry(egress.profileId);
   const stageRef = useRef<string | undefined>(undefined);
   const coalescerRef = useRef<ReturnType<typeof createProgressCoalescer> | null>(null);
 
@@ -172,19 +179,32 @@ export function useKtWp12Mm9pdyRestore({
     }
   }
 
-  async function fail(err: unknown, signal: AbortSignal, connected: boolean): Promise<void> {
+  async function fail(
+    err: unknown,
+    signal: AbortSignal,
+    connected: boolean,
+    failedJob: BackupJob,
+  ): Promise<void> {
     await release();
     coalescerRef.current?.flush();
     const outcome = classifyWriteError(err, {
       phase: connected ? 'restore' : 'connect',
       transmitStarted: sentRef.current,
+      ...(failedJob === 'restore'
+        ? { job: 'restore' as const, earlierTryStopped: earlierTry.isStopped() }
+        : {}),
       userCancelled: signal.aborted,
       radioLabel: descriptor?.label ?? 'radio',
       profileId: egress.profileId,
       stage: stageRef.current,
       build: { version: __BUILD_VERSION__, env: __BUILD_ENV__ },
     });
-    if (outcome.kind === 'cancelled' && !(err as { cancelMessage?: string }).cancelMessage) {
+    if (failedJob === 'restore') earlierTry.failed(outcome, [RESTORE_PART]);
+    if (
+      outcome.kind === 'cancelled' &&
+      !outcome.fromEarlierTry &&
+      !(err as { cancelMessage?: string }).cancelMessage
+    ) {
       outcome.message =
         !connected && !signal.aborted
           ? 'No port chosen, so nothing happened.'
@@ -243,7 +263,7 @@ export function useKtWp12Mm9pdyRestore({
       onCheck(check);
       patch({ step: 'done', busy: false, result: { check, already } });
     } catch (err) {
-      if (abortRef.current === abort) await fail(err, signal, connected);
+      if (abortRef.current === abort) await fail(err, signal, connected, job);
     }
   }
 
@@ -256,6 +276,7 @@ export function useKtWp12Mm9pdyRestore({
     patch({ step: 'running', busy: true, startedAt: Date.now() });
     try {
       const hello = await radio.restore({ onProgress, signal });
+      earlierTry.finished([RESTORE_PART]);
       await release();
       const check = calibrationCheck(hello);
       onCheck(check);
@@ -265,7 +286,7 @@ export function useKtWp12Mm9pdyRestore({
         result: { check, memoryText: restoredMemoryText(prepared, hello) },
       });
     } catch (err) {
-      if (abortRef.current === abort) await fail(err, signal, true);
+      if (abortRef.current === abort) await fail(err, signal, true, 'restore');
     }
   }
 
@@ -273,6 +294,7 @@ export function useKtWp12Mm9pdyRestore({
   return {
     view: {
       ...state,
+      earlierTryStopped: earlierTry.stopped,
       asking: busy && step === 'running' && progress?.stage === ASK_STAGE && progress.cur === 0,
       progress,
       rows: stageRows(track, { finished: step === 'done', startActive: busy }),

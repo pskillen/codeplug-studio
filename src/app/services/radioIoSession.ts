@@ -387,7 +387,7 @@ export async function openRadioSessionForEgress(
           >);
     if (!opts?.grantedPort) opts?.onGrant?.(granted);
     const pipe = await openBleLink(granted.device, granted.specs).catch((err: unknown) => {
-      // No link was ever made: the error copy says "couldn't connect", not "dropped".
+      // No link the radio could use was ever open: the error copy says "couldn't open", not "dropped".
       const name = (err as { name?: unknown } | null)?.name;
       if (name === 'RadioClosedError' || name === 'NetworkError') {
         Object.assign(err as object, { linkNeverOpened: true });

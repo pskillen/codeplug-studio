@@ -156,6 +156,8 @@ export interface WriteFlowView {
   busy: boolean;
   errorOutcome: WriteErrorOutcome | null;
   retryLabel: string | null;
+  /** An earlier write stopped part way and none has finished since: Review doesn't say nothing was written. */
+  earlierTryStopped?: boolean;
   /** The chosen link has never written this target: warning and box on step 1, nothing connects until ticked. */
   untriedWrite?: { warning: string; label: string; checked: boolean };
   /** The box offered with the link's confirmable refusal; unset for every other error. */

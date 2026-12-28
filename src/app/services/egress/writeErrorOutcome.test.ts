@@ -11,6 +11,7 @@ import {
   classifyWriteError,
   reportWriteError,
   retryLabelFor,
+  reviewCancelText,
   sentStateLabel,
   type WriteErrorContext,
 } from './writeErrorOutcome.ts';
@@ -25,6 +26,79 @@ function ctx(partial: Partial<WriteErrorContext> = {}): WriteErrorContext {
     ...partial,
   };
 }
+
+describe('a try that sends nothing after one that stopped part way', () => {
+  const HELD = 'This try sent nothing, but the radio may still hold part of the earlier write.';
+  const classify = (err: unknown, partial: Partial<WriteErrorContext> = {}) =>
+    classifyWriteError(err, ctx({ earlierTryStopped: true, ...partial }));
+
+  it.each([
+    ['No answer. Nothing was written.', 'No answer.'],
+    ['Nothing was sent; update Studio first.', 'Update Studio first.'],
+    ['The radio said no; nothing was sent.', 'The radio said no.'],
+    ['It is busy. Nothing was sent to the radio. Try later.', 'It is busy. Try later.'],
+    ['Timed out', 'Timed out.'],
+  ])('%s', (message, reason) => {
+    const outcome = classify(new Error(message));
+    expect(outcome.message).toBe(`${reason} ${HELD} Reconnect and write again.`);
+    expect(outcome).toMatchObject({
+      kind: 'error',
+      sent: 'may-hold-part',
+      retry: 'reconnect',
+      fromEarlierTry: true,
+    });
+  });
+
+  it('says restore in a restore', () => {
+    const outcome = classify(new Error('No answer. Nothing was restored.'), {
+      phase: 'preflight',
+      job: 'restore',
+    });
+    expect(outcome.message).toBe(
+      'No answer. This try sent nothing, but the radio may still hold part of the earlier restore. Reconnect and restore again.',
+    );
+  });
+
+  it('a refusal still offers no retry', () => {
+    const outcome = classify(new RadioInterlockError('Locked. Nothing was written.'));
+    expect(outcome.retry).toBe('none');
+    expect(outcome.message).toBe(`Locked. ${HELD} Put this right, then write again.`);
+  });
+
+  it('a cancelled try stays cancelled, and says it too', () => {
+    const err = Object.assign(new Error('x'), { name: 'NotFoundError' });
+    const outcome = classify(err, { phase: 'connect' });
+    expect(outcome.kind).toBe('cancelled');
+    expect(outcome.message).toBe(`No port chosen. ${HELD} Reconnect and write again.`);
+  });
+
+  it('leaves a try that did send, or that finished, alone', () => {
+    const sent = { transmitStarted: true };
+    const timeout = new RadioTimeoutError();
+    expect(classify(timeout, sent)).toEqual(classifyWriteError(timeout, ctx(sent)));
+    expect(classify(new Error('x'), { ...sent, uploadFinished: true }).sent).toBe('write-complete');
+  });
+});
+
+it('a Bluetooth drop during a restore speaks of the backup', () => {
+  const outcome = classifyWriteError(
+    new RadioClosedError('gone'),
+    ctx({ phase: 'restore', link: 'ble', transmitStarted: true }),
+  );
+  expect(outcome.message).toContain(
+    'dropped during the restore. The radio holds part of the backup',
+  );
+  expect(outcome.message).not.toContain('new codeplug');
+});
+
+it('Review says what the radio may hold, and what Cancel does', () => {
+  expect(reviewCancelText(null, 0)).toBe(
+    'Nothing has been written yet. Cancel leaves the radio as it is.',
+  );
+  expect(reviewCancelText('restore', 20)).toBe(
+    'This try has sent nothing yet, but the radio may still hold part of the earlier restore. Cancel writes nothing, but the radio restarts (about 20 s).',
+  );
+});
 
 describe('classifyWriteError', () => {
   it('picker NotFoundError while connecting is cancelled with the no-port wording', () => {

@@ -273,8 +273,18 @@ describe('Restore on the page of a KT-WP12 MM9PDY', () => {
     await text(/^Restore cancelled.*restore the same backup again/);
     expect(screen.getByText('The restore isn’t finished')).toBeInTheDocument();
     expect(pipe.image).not.toEqual(stockData());
+    const connect = cable.connect;
+    cable.connect = async () => {
+      throw new Error('No answer. Nothing was sent.');
+    };
+    await click(button('Reconnect and try again'));
+    await text(/^No answer\. This try sent nothing, but .* part of the earlier restore/);
+    expect(screen.queryByText('Nothing was restored')).toBeNull();
+    cable.connect = connect;
     await click(button('Reconnect and try again'));
     await until(() => screen.queryByRole('button', { name: 'Restore to this radio' }));
+    expect(screen.getByText(/may still hold part of the earlier restore/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing has been sent yet/)).toBeNull();
     await agree();
     await click(button('Restore to this radio'));
     await text(/The backup is back on the radio/);
