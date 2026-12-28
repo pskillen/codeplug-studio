@@ -256,6 +256,17 @@ describe.each(PROFILES)('$profileId cable Write', ({ profileId, analogOnly }) =>
     60_000,
   );
 
+  it('says which channels keep transmitting in a receive-only build', async () => {
+    const prepared = await prepare(profileId, libraryOf(testChannels(analogOnly)), {
+      defaultForbidTransmit: 'forbid',
+    } as BuildExportSettings);
+    const notes = prepared.warnings.filter((row) => row.kind === 'build_default');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ field: 'transmit', severity: 'problem' });
+    expect(notes[0]!.kept.every((row) => row.channelId.startsWith('allow-'))).toBe(true);
+    expect(notes[0]!.kept.length).toBeGreaterThan(0);
+  });
+
   it('factory library defaults write the same as none stored', async () => {
     const channels = testChannels(analogOnly);
     const factory = await prepare(profileId, libraryOf(channels));
