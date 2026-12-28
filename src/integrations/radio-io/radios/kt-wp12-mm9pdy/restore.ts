@@ -203,18 +203,29 @@ function differences(
   return found;
 }
 
-const RESTORED: Partial<Record<MemoryState, string>> = {
-  good: 'The radio works from the restored codeplug.',
-  'half-loaded':
-    'The backup was made after a load that never finished. The radio receives with its defaults and refuses to transmit until a codeplug is written to it.',
+const NO_USE: Partial<Record<MemoryState, string>> = {
+  blank: 'The backup holds a blank codeplug memory.',
+  'half-loaded': 'The backup was made after a load that never finished.',
   'other-version':
-    'The restored data is in a version of the MM9PDY format that this firmware doesn’t use. The radio receives with its defaults and refuses to transmit until a codeplug is written to it.',
+    'The backup is in a version of the MM9PDY format that this firmware doesn’t use.',
 };
 const NOT_OURS =
-  'The restored data isn’t an MM9PDY codeplug: it belongs to the firmware the radio ran when the backup was made. It is all there for that firmware. The MM9PDY firmware doesn’t know it, so until a codeplug is written to it the radio receives with its defaults and refuses to transmit.';
+  'The backup isn’t an MM9PDY codeplug. It probably belongs to the firmware the radio ran when it was made, and only that firmware can use it.';
 
-/** What the memory a restore left means under this firmware. */
-export const restoredMemoryText = ({ memory }: RadioHello): string => RESTORED[memory] ?? NOT_OURS;
+/**
+ * Why the radio only receives once it holds this memory, or `null` when it works from it. The one rule for Review, which
+ * goes by the file, and for Done.
+ */
+export function onlyReceivesText(memory: MemoryState): string | null {
+  if (memory === 'good') return null;
+  return `${NO_USE[memory] ?? NOT_OURS} After the restore the radio receives with its defaults and refuses to transmit until a codeplug is written to it.`;
+}
+
+/** What the memory a restore left means: whether the radio works from it is the radio's word, why not is the file's. */
+export function restoredMemoryText(file: SavedBackup, { memory }: RadioHello): string {
+  if (memory === 'good') return 'The radio works from the restored codeplug.';
+  return onlyReceivesText(file.memory) ?? onlyReceivesText(memory)!;
+}
 
 export interface AllowTransmittingResult {
   /** What the radio said last. */

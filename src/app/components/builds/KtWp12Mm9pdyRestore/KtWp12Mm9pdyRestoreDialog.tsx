@@ -3,6 +3,7 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { Alert, Stack, Text } from '@mantine/core';
 import type { MemoryState } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/commands.ts';
 import type { RadioSentState } from '@integrations/radio-io/kit/errors.ts';
+import { onlyReceivesText } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/restore.ts';
 import type { SavedBackup } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/savedBackup.ts';
 import { EgressShell, ErrorPanel, StageProgress, type EgressStep } from '../../egress/index.ts';
 import { Button } from '../../v2/index.ts';
@@ -80,21 +81,19 @@ const fileText = (file: SavedBackup): string =>
   `${file.fileName}, made ${new Date(file.capturedAt).toLocaleString()}`;
 
 function Review({ gate, file }: { gate: KtWp12Mm9pdyRestoreGate; file: SavedBackup }) {
+  const onlyReceives = onlyReceivesText(file.memory);
   return (
     <Stack gap="sm">
       <Text size="sm">The backup is from this radio: {fileText(file)}.</Text>
       {file.fromStockType ? (
         <Alert color="orange" title="This backup was made with the stock KT-WP12 type">
-          <Stack gap="xs">
-            <Text size="sm">
-              That type reads the radio only once. If it misread a channel or a setting, nobody can
-              tell, and the mistake goes onto the radio.
-            </Text>
-            <Text size="sm">
-              The backup probably holds the stock firmware’s codeplug, which the MM9PDY firmware
-              can’t use. The radio will then only receive until you write a codeplug to it.
-            </Text>
-          </Stack>
+          That type reads the radio only once. If it misread a channel or a setting, nobody can
+          tell, and the mistake goes onto the radio.
+        </Alert>
+      ) : null}
+      {onlyReceives ? (
+        <Alert color="orange" title="The radio will only receive until you write a codeplug to it">
+          {onlyReceives}
         </Alert>
       ) : null}
       <Alert color="red" title="This restore replaces what is in the radio">

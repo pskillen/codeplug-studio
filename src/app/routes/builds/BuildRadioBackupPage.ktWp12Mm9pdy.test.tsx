@@ -10,6 +10,7 @@ import {
 } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/fakeMm9pdyRadio.ts';
 import { backupZip } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/__fixtures__/savedFile.ts';
 import {
+  buildBlankImage,
   buildForeignImage,
   buildMm9pdyImage,
   onRadio,
@@ -171,15 +172,38 @@ describe('Restore on the page of a KT-WP12 MM9PDY', () => {
     expect(button('Restore to this radio')).toBeDisabled();
   });
 
-  it('says what a backup made with the stock type may do, before anything is agreed', async () => {
+  const ONLY_RECEIVES = /will only receive until you write a codeplug/;
+  const READ_ONCE = /reads the radio only once.*misread a channel/;
+  const [OWN, STOCK] = ['QYT KT-WP12 MM9PDY', 'QYT KT-WP12'];
+  it.each<[string, string, () => Uint8Array, RegExp | null]>([
+    ['stock data', OWN, stockData, /isn’t an MM9PDY codeplug/],
+    ['stock data', STOCK, stockData, /isn’t an MM9PDY codeplug/],
+    ['a blank memory', OWN, () => onRadio(buildBlankImage(), ours()), /holds a blank/],
+    [
+      'a half loaded memory',
+      OWN,
+      () => buildMm9pdyImage({ check: 'none', header: { complete: false } }),
+      /a load that never finished/,
+    ],
+    [
+      'another version',
+      OWN,
+      () => buildMm9pdyImage({ check: 'none', header: { major: 2 } }),
+      /this firmware doesn’t use/,
+    ],
+    ['a good codeplug', OWN, ours, null],
+    ['a good codeplug', STOCK, ours, null],
+  ])('Review of %s, saved as %s, says what follows from it', async (_, modelId, inFile, why) => {
     plugIn(ours());
     renderPage();
-    await choose(backupZip(stockData(), { modelId: 'QYT KT-WP12' }));
+    await choose(backupZip(inFile(), { modelId }));
     await click(button('Restore this backup'));
     await until(() => screen.queryByRole('button', { name: 'Restore to this radio' }));
     expect(button('Restore to this radio')).toBeDisabled();
-    expect(screen.getByText(/reads the radio only once.*misread a channel/)).toBeInTheDocument();
-    expect(screen.getByText(/only receive until you write a codeplug/)).toBeInTheDocument();
+    expect(screen.queryAllByText(READ_ONCE)).toHaveLength(modelId === STOCK ? 1 : 0);
+    expect(screen.queryAllByText(ONLY_RECEIVES)).toHaveLength(why ? 1 : 0);
+    if (why) expect(screen.getByText(why)).toHaveTextContent(/refuses to transmit until/);
+    else expect(screen.queryByText(/refuses to transmit until/)).toBeNull();
   });
 
   it('no longer shows the calibration check it saw before a restore that was cut off', async () => {

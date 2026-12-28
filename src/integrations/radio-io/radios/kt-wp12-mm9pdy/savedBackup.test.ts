@@ -32,6 +32,18 @@ describe('a backup that may go back on a radio', () => {
     expect(file.calibrationCrc).toBe(crc32Ieee(image.subarray(0x3c00, 0x3e00)));
   });
 
+  it.each([
+    ['good', buildMm9pdyImage()],
+    ['half-loaded', buildMm9pdyImage({ header: { complete: false } })],
+    ['other-version', buildMm9pdyImage({ header: { major: 2 } })],
+    ['blank', onRadio(buildBlankImage(), buildMm9pdyImage())],
+    ['unknown', onRadio(buildForeignImage(), buildMm9pdyImage())],
+  ])('knows that its memory is %s, whichever type made it', (memory, image) => {
+    for (const modelId of ['QYT KT-WP12 MM9PDY', 'QYT KT-WP12']) {
+      expect(open(backupZip(image, { modelId })).memory).toBe(memory);
+    }
+  });
+
   it.each<[string, RegExp, () => Uint8Array]>([
     [
       'of another radio',

@@ -21,6 +21,7 @@ import {
   ASK_STAGE,
   RESTORE_READ_BACK_STAGE,
   RESTORE_STAGE,
+  onlyReceivesText,
   restoredMemoryText,
 } from './restore.ts';
 import type { SafetyBackup } from './safetyBackup.ts';
@@ -89,6 +90,7 @@ describe('a restore', () => {
       'other-version',
       /doesn’t use/,
     ],
+    ['a blank memory', () => onRadio(buildBlankImage(), ours()), ours, 'unknown', /holds a blank/],
   ])('of %s puts back exactly what the file holds', async (_, inFile, before, memory, says) => {
     const { pipe, radio } = await connect(before());
     const file = savedFile(inFile());
@@ -96,7 +98,11 @@ describe('a restore', () => {
     expect(sent(pipe, COMMAND.RESTORE)).toEqual([]);
     const hello = await settle(radio.restore({}));
     expect(hello.memory).toBe(memory);
-    expect(restoredMemoryText(hello)).toMatch(says);
+    expect(restoredMemoryText(file, hello)).toMatch(says);
+    // What Review said, going by the file alone.
+    expect(onlyReceivesText(file.memory)).toBe(
+      memory === 'good' ? null : restoredMemoryText(file, hello),
+    );
     expect(pipe.image).toEqual(inFile());
     const pages = [...new Set(sent(pipe, COMMAND.RESTORE).map(at))];
     expect(pages).toEqual(Array.from({ length: 196 }, (_, i) => 0x30c0 - i * 64));

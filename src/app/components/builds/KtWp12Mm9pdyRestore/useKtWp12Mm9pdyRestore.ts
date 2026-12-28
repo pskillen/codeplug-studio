@@ -250,7 +250,8 @@ export function useKtWp12Mm9pdyRestore({
   async function runRestore(): Promise<void> {
     const radio = sessionRef.current?.radio;
     const abort = abortRef.current;
-    if (!abort || !(radio instanceof KtWp12Mm9pdyProtocol)) return;
+    const prepared = state.file;
+    if (!abort || !prepared || !(radio instanceof KtWp12Mm9pdyProtocol)) return;
     const { signal } = abort;
     patch({ step: 'running', busy: true, startedAt: Date.now() });
     try {
@@ -261,7 +262,7 @@ export function useKtWp12Mm9pdyRestore({
       patch({
         step: 'done',
         busy: false,
-        result: { check, memoryText: restoredMemoryText(hello) },
+        result: { check, memoryText: restoredMemoryText(prepared, hello) },
       });
     } catch (err) {
       if (abortRef.current === abort) await fail(err, signal, true);

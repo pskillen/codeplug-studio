@@ -18,8 +18,10 @@ import {
   DTMF_SIZE,
   FM_PRESET_SIZE,
   IMAGE_SIZE,
+  OWN_AREA,
   TABLE_SPANS,
   ZONE_SIZE,
+  isBlank,
 } from './layout.ts';
 import {
   decodeChannel,
@@ -132,6 +134,17 @@ export function decodeMemory(stored: Uint8Array): DecodedMemory {
     workingState: decodeWorkingState(image),
     journalApplied: image !== stored,
   };
+}
+
+/** What a whole image is to the MM9PDY firmware, by the same header rules as the radio's. */
+export function memoryStateOf(
+  image: Uint8Array,
+): 'good' | 'half-loaded' | 'other-version' | 'blank' | 'unknown' {
+  const head = decodeHeader(image);
+  if (head.state === 'ok') return head.header.complete ? 'good' : 'half-loaded';
+  if (head.state === 'other-version') return 'other-version';
+  // What is above belongs to the radio, and is there whatever the codeplug memory holds.
+  return isBlank(image.subarray(0, OWN_AREA.start)) ? 'blank' : 'unknown';
 }
 
 /** The CRC-32 a COMMIT carries: over the two table spans, one after the other. */

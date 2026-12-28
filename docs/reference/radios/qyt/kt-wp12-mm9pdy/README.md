@@ -124,8 +124,9 @@ Calibration, identity and factory data are never written. A restore that is cut 
 radio; Studio says so, and restoring the same backup again starts from the top and puts it right.
 
 A backup from the stock firmware goes back exactly as it was, but the MM9PDY firmware can't use it: the radio receives with
-its defaults and doesn't transmit until a codeplug is written, or the stock firmware is back on it. Review says that too,
-for a backup made with the stock type.
+its defaults and doesn't transmit until a codeplug is written, or the stock firmware is back on it. The same goes for a
+backup of a blank or half loaded memory, or of another version of the format. Review says so before anything is agreed, by what
+the file holds and not by the type that made it, and Done says it again.
 
 ## Allowing the radio to transmit
 

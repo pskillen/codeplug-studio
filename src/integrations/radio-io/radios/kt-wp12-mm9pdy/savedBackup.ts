@@ -8,6 +8,7 @@ import { RadioBackupError } from '../../backup/types.ts';
 import { parseRadioBackupZip, type ParsedRadioBackupZip } from '../../backup/parse.ts';
 import { zipMemberChecksums } from '../../backup/zipChecksums.ts';
 import { KT_WP12_MODEL_IDS } from '../btech-family/layout.ts';
+import { memoryStateOf } from './image.ts';
 import {
   CALIBRATION,
   IMAGE_SIZE,
@@ -82,6 +83,11 @@ export class SavedBackup {
   /** A copy of all 16 KB. */
   get image(): Uint8Array {
     return this.#image.slice();
+  }
+
+  /** What its codeplug memory is to the MM9PDY firmware, whichever radio type made the backup. */
+  get memory(): ReturnType<typeof memoryStateOf> {
+    return memoryStateOf(this.#image);
   }
 
   /** What the radio is asked to approve: over the calibration in this file, never what a radio reports. */
