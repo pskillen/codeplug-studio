@@ -8,6 +8,7 @@ import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/formatBuild.ts';
 import { assemble } from '@core/services/assemble.ts';
 import { loadLibrarySlice } from '../lib/loadLibrarySlice.ts';
+import { channelsInCableWrite } from '../services/radioIoWriteProjection.ts';
 import { persistence } from '../state/persistence.ts';
 
 const NONE: readonly BuildDefaultExportWarning[] = [];
@@ -34,7 +35,7 @@ export function useBuildDefaultNotes(
     let cancelled = false;
     void loadLibrarySlice(persistence, projectId).then((library) => {
       if (cancelled) return;
-      const { channels } = assemble(build, library, { formatId, profileId });
+      const assembled = assemble(build, library, { formatId, profileId });
       setLoaded({
         build,
         notes: buildDefaultNotes({
@@ -42,7 +43,9 @@ export function useBuildDefaultNotes(
           profileId,
           exportSettings: build.exportSettings,
           libraryDefaults: library.channelDefaults,
-          channels: channels.map((row) => row.entity),
+          channels: channelsInCableWrite(assembled, build, library, { formatId, profileId }).map(
+            (row) => row.entity,
+          ),
         }),
       });
     });
