@@ -11,6 +11,7 @@ Shows the connected radio identity and pre-flight checklist rows on the Write di
 | `status`    | `'checking' \| 'passed' \| 'refused'` | Badge and body state                                            |
 | `identity?` | `RadioPreflightIdentity`              | Reserved for a future identity header (rows carry values today) |
 | `rows`      | `readonly RadioPreflightRow[]`        | Model, serial, firmware, storage, …                             |
+| `job?`      | `'write' \| 'restore'`                | What the refused badge says cannot be done (default `write`)    |
 | `testId?`   | `string`                              | Root `data-testid` (default `preflight-card`)                   |
 
 ## Usage

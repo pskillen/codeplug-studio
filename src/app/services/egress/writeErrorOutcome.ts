@@ -316,11 +316,11 @@ export function retryLabelFor(outcome: WriteErrorOutcome, phase: WriteErrorPhase
   return null;
 }
 
-export function sentStateLabel(sent: RadioSentState): string {
+export function sentStateLabel(sent: RadioSentState, job: 'write' | 'restore' = 'write'): string {
   if (sent === 'nothing-sent') return 'Nothing sent';
   if (sent === 'nothing-saved') return 'Nothing saved';
-  if (sent === 'write-complete') return 'Write finished';
-  return 'May hold part of the write';
+  if (sent === 'write-complete') return job === 'restore' ? 'Restore finished' : 'Write finished';
+  return `May hold part of the ${job}`;
 }
 
 /** Review, before this try sends anything: what the radio holds, and what Cancel does. */

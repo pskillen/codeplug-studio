@@ -341,6 +341,9 @@ describe('sentStateLabel', () => {
     expect(sentStateLabel('nothing-sent')).toBe('Nothing sent');
     expect(sentStateLabel('nothing-saved')).toBe('Nothing saved');
     expect(sentStateLabel('may-hold-part')).toBe('May hold part of the write');
+    expect(sentStateLabel('nothing-sent', 'restore')).toBe('Nothing sent');
+    expect(sentStateLabel('may-hold-part', 'restore')).toBe('May hold part of the restore');
+    expect(sentStateLabel('write-complete', 'restore')).toBe('Restore finished');
   });
 });
 
