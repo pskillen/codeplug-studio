@@ -145,6 +145,36 @@ describe('useRadioWriteFlow build checks', () => {
     expect(prepareRadioWriteImage).toHaveBeenCalledTimes(2);
   });
 
+  it('leaves channel settings and problems out of a contacts-only check and recap', async () => {
+    const contact: ExportWarning = { kind: 'general', severity: 'info', message: 'Contact note' };
+    const problem: ExportWarning = {
+      kind: 'general',
+      severity: 'problem',
+      message: 'Channel issue',
+    };
+    vi.mocked(prepareRadioWriteImage).mockResolvedValueOnce({
+      warnings: [problem, contact],
+      channelSettings: { channelCount: 1, buildDefaults: 1, overrideChannels: 1 },
+      contactWarnings: [contact],
+      organisation: {},
+      channels: [],
+    });
+    vi.mocked(uploadPreparedRadioWrite).mockResolvedValueOnce({
+      projectionWarnings: [problem, contact],
+    });
+    const { result } = mount();
+    act(() =>
+      result.current.open({ codeplug: false, contacts: true, settings: false, keps: false }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(result.current.view.buildChecks.channelSettings).toBeUndefined();
+    expect(result.current.view.buildChecks.warnings).toEqual([contact]);
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(result.current.view.summary?.warnings).toEqual([contact]);
+  });
+
   it('a notes-only build goes from Read to Writing with no Review', async () => {
     vi.mocked(prepareRadioWriteImage).mockResolvedValueOnce({
       image: undefined,
