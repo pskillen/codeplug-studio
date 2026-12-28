@@ -124,7 +124,9 @@ Each entity wire page offers **Hide items not to be included in export** above t
   a Zone-derived scan include/skip count for zones). Hideable, off by default, same
   column-visibility picker as the existing **Details** column.
 
-Both readings reuse the existing `resolve*WithLayer` cascades unchanged
+Both readings use the same `resolve*WithLayer` cascades as export and cable Write, where the more
+specific setting wins (library, then build, then the channel's or zone member's own, then the
+exported zone's choice)
 (`@core/import-export/channelBehaviourDefaults/resolve.ts`,
 `@core/import-export/zoneBehaviourDefaults/resolve.ts`) via
 `src/app/lib/wirePreviewResolution.ts`. **Wire-name layer attribution** is not a stored

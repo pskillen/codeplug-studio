@@ -65,7 +65,7 @@ Some CPS builds spell analogue `Anlaog` — accept on import; export uses fixtur
 
 ### TX Admit mapping
 
-Maps resolved `txPermit` from the [behavioural defaults cascade](../../channel-behavioural-defaults.md) (library → channel → build):
+Maps resolved `txPermit` from the [behavioural defaults cascade](../../channel-behavioural-defaults.md) (library → build → channel, the last one set wins):
 
 | Resolved `txPermit` | DM-32 `TX Admit` wire |
 | ------------------- | --------------------- |
