@@ -378,7 +378,7 @@ export function assembledChannelsToRadioDtos(
   channels: readonly AssembledChannel[],
   build: RadioBuild,
   egress: RadioWireEgressIds,
-  library?: LibrarySlice,
+  library: LibrarySlice | null,
 ): RadioChannelDto[] {
   return assembledChannelsToRadioDtosWithWarnings(
     channels,
@@ -395,7 +395,8 @@ interface ProjectChannelsArgs {
   assembled: Pick<AssembledBuild, 'channels' | 'channelMemorySlots' | 'profileId'> &
     Partial<AssembledBuild>;
   build: RadioBuild;
-  library?: LibrarySlice;
+  /** `null` drops the library's channel defaults: only for callers with no library to hand. */
+  library: LibrarySlice | null;
   egress: RadioWireEgressIds;
   fkMaps?: RadioChannelFkMaps;
   options?: RadioChannelProjectionOptions;
@@ -449,8 +450,13 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
   const { assembled, build, egress, fkMaps, options } = args;
   const warnings: ExportWarning[] = [];
   const rule = radioTargetRule(build, args.leanOnly);
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
   const library = args.library ?? emptyLibraryFor(assembled.channels);
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
   const perChannelNames = rule === 'mixedOnePerChannel' || rule === 'dmrNxdnSplit';
   const resolutions = perChannelNames
     ? new Map(
@@ -596,9 +602,9 @@ export function assembledChannelsToRadioDtosWithWarnings(
   channels: readonly AssembledChannel[],
   build: RadioBuild,
   egress: RadioWireEgressIds,
-  fkMaps?: RadioChannelFkMaps,
-  channelMemorySlots?: readonly ExportMemorySlot[],
-  library?: LibrarySlice,
+  fkMaps: RadioChannelFkMaps | undefined,
+  channelMemorySlots: readonly ExportMemorySlot[] | undefined,
+  library: LibrarySlice | null,
   options?: RadioChannelProjectionOptions,
 ): AssembledChannelsToRadioDtosResult {
   return projectChannelsToRadioDtos({

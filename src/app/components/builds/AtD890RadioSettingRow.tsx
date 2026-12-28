@@ -181,7 +181,8 @@ function AtD890RadioSettingRowView({
 /**
  * The page holds about a hundred rows and re-renders on every store change, so a row re-renders
  * only when something it shows changed. `onSet` and `onClear` are ignored on purpose: callers
- * build them from the build id and field id alone, so a new closure never means new behaviour.
+ * build them from the build id and field id alone. That holds only within one build, so the page
+ * keys the editor by build; without that, a row could go on writing to the build just left.
  */
 const AtD890RadioSettingRow = memo(AtD890RadioSettingRowView, (a, b) => {
   const sameField =

@@ -17,7 +17,7 @@ Library.channelDefaults
   → Channel / mode-profile override (or `default`)
   → Build.exportSettings override (when set)
   → resolveEffective*()
-  → export serialiser / resolution summary UI
+  → export serialiser / cable Write / resolution summary UI
 ```
 
 - TX deny and TX permit resolve against **channel** fields.
@@ -59,7 +59,7 @@ Optional effective values on `BuildExportSettings` (win over library + channel w
 - `defaultSendTalkerAlias` — `on` \| `off`
 - `defaultAnalogSquelchMode` — `carrier` \| `tone`
 
-Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExportOptions` + `assemble` library slice).
+Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExportOptions` + `assemble` library slice). File export, the wire preview and a cable Write all resolve the same three layers: `mergeExportOptions` requires its library argument, so a caller cannot leave the library tier out by accident.
 
 ## Export status (shipped vs deferred)
 
@@ -69,6 +69,24 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 | Busy Lock / TX Permit | Shipped         | Shipped Anytone + DM32 `TX Admit`; export loss OpenGD77/CHIRP        |
 | Send Talker Alias     | Shipped         | Shipped Anytone; export loss DM32/OpenGD77/CHIRP                     |
 | Analog Squelch Mode   | Shipped         | Shipped Anytone + DM32 `RX Squelch Mode`; export loss OpenGD77/CHIRP |
+
+### Cable Write
+
+| Field                 | Written over the cable                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| TX deny               | Every radio Studio writes: the channel is receive only on the radio. On the AT-D890UV it also moves channels between banks (see below) |
+| Busy Lock / TX Permit | Not written on any radio, whichever layer sets it                                                                                      |
+| Send Talker Alias     | RadioFoundry radios only                                                                                                               |
+| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                                      |
+
+**AT-D890UV receive-only channels:** the radio keeps receive-only broadcast FM and airband channels in banks of their own, so making such a channel receive only moves it, whichever layer sets it.
+
+- **Broadcast FM (87.5–108 MHz):** left out of a cable Write, and so is a zone that holds nothing else. Review warns. Use the Anytone CSV files, which carry them in `FM.CSV`.
+- **Airband:** written to the AM airband bank when at least one airband channel is in a zone. With none in a zone, a cable Write leaves the radio's AM airband bank alone and Review warns; file export still writes `AMAir.CSV`.
+
+**Scan carriers:** the `… Scan` channel Studio adds for a zone-derived scan list (DM-32UV, AT-D890UV) has no setting of its own, so on a cable Write it follows the build default, then the library: receive only when the result is **forbid**, able to transmit otherwise. Its scan list is written the same either way. File export applies the same defaults, except that the DM-32UV CSV copies the transmit setting of the library's first channel, so an **allow** or **forbid** set on that channel carries over unless the build sets a default.
+
+**OpenGD77 radios:** a channel's own **forbid** stays receive only on a cable Write even when the build default is **allow**. File export lets the build win.
 
 ## Orthogonal: scan inclusion
 

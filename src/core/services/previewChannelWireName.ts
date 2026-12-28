@@ -25,10 +25,13 @@ export function previewGeneratedChannelWireName(
 ): string {
   const defaultEgress = resolveBuildDefaultEgress(build);
   const formatId = options?.formatId ?? defaultEgress?.formatId ?? '';
-  const merged = mergeExportOptions(build, formatId, {
-    ...options,
-    profileId: options?.profileId ?? defaultEgress?.profileId,
-  });
+  // Names only: no library default changes a channel's wire name.
+  const merged = mergeExportOptions(
+    build,
+    formatId,
+    { ...options, profileId: options?.profileId ?? defaultEgress?.profileId },
+    null,
+  );
   const profileId = merged.profileId ?? defaultEgress?.profileId;
   const reserved = new Set<string>();
   const warnings: ExportWarning[] = [];

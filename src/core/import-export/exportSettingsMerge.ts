@@ -110,12 +110,15 @@ function applyFormatExportDefaults(defaults: FormatExportDefaults): CpsExportOpt
  * `formatId` comes from the egress path (build no longer carries `formatId`/`profileId`, #654).
  * Pass `options.profileId` (usually the active egress profile) so wire-name shortening
  * can resolve profile limits — without it, CHIRP/etc. skip shortening.
+ *
+ * `library` carries the library-wide channel and zone defaults. It is required so that a caller
+ * cannot drop that layer by accident; pass `null` only where no library default can matter.
  */
 export function mergeExportOptions(
   build: RadioBuild,
   formatId: string,
-  options?: CpsExportOptions,
-  library?: Pick<LibrarySlice, 'channelDefaults' | 'zoneDefaults'>,
+  options: CpsExportOptions | undefined,
+  library: Pick<LibrarySlice, 'channelDefaults' | 'zoneDefaults'> | null,
 ): CpsExportOptions {
   const formatDefaults = getFormatExportDefaults(formatId, options?.profileId);
   const stored = build.exportSettings ?? {};

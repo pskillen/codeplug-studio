@@ -13,7 +13,7 @@ Brandmeister AirSecurity on the MM9PDY AT-D890UV radio settings page. The operat
 ## Usage
 
 ```tsx
-<AtD890AirSecuritySeedCard egress={egress} />
+<AtD890AirSecuritySeedCard key={build.id} egress={egress} />
 ```
 
 ## Behaviour
@@ -24,7 +24,7 @@ Brandmeister AirSecurity on the MM9PDY AT-D890UV radio settings page. The operat
 - **Warning.** Always: _Backups contain the seed. Clearing the seed does not remove it from backups you have already taken._ After a write: _Seed written. The radio restarts; wait about 20 seconds._ After a clear: _Seed cleared. The radio restarts; wait about 20 seconds._
 - **DMR ID.** When the paste is accepted and it is an `otpauth://totp/` link whose label starts with `BrandMeister:` (any case) plus a DMR ID, and that ID is not one of this library's DMR IDs, the card says _The link is for DMR ID {id}, which is not one of this library's DMR IDs._ Write seed stays available. A refused paste does not show it. Self-care text does not show it.
 - **Turning it on in Brandmeister.** Under the buttons, a numbered list _Turn on AirSecurity in Brandmeister_: write the seed and wait for **Seed set**; on a DMR channel that transmits with this DMR ID, press the BM AirSecurity key, then PTT briefly; the radio shows the number it calls, 9 and six digits; enter those six digits (without the 9) as the code in Brandmeister Selfcare straight away, because the code changes every 30 seconds.
-- **Wiped.** The field is cleared and the parsed bytes are zeroed after Write seed, after Clear seed, and when the card unmounts. Nothing is written to browser storage, the project, a build override, the settings session, a URL, the console, or an error message.
+- **Wiped.** The field is cleared and the parsed bytes are zeroed after Write seed, after Clear seed, and when the card unmounts. The page keys the card by build, so going to another build wipes it too. Nothing is written to browser storage, the project, a build override, the settings session, a URL, the console, or an error message.
 
 ## Related
 

@@ -50,7 +50,7 @@ Optional on `BuildExportSettings`:
 
 - `defaultIncludeInZoneDerivedScanList` — `boolean` when set (wins over library + member)
 
-Passed via `CpsExportOptions.zoneBehaviourContext` (`mergeExportOptions`).
+Passed via `CpsExportOptions.zoneBehaviourContext` (`mergeExportOptions`), for file export, the wire preview and a cable Write alike.
 
 ## Per-exported-zone projection
 

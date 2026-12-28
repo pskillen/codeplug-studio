@@ -55,6 +55,7 @@ import {
 } from './radioIoRt95Mm9pdyProjection.ts';
 import { foldRt95StockNames, pushRt95ChannelRoundTripWarnings } from './radioIoRt95Channels.ts';
 import { hasMxNChannelExpansion, hasZoneScanSet } from '@core/radio-targets/index.ts';
+import { effectiveForbidTransmit } from '@core/import-export/channelBehaviourDefaults/index.ts';
 import { buildZoneBehaviourContext } from '@core/import-export/zoneBehaviourDefaults/index.ts';
 import {
   resolveZoneScanSets,
@@ -285,7 +286,12 @@ function buildDm32Organisation(
   /** Slots reserved for zone scan carriers — never steal their scanListId via shared members. */
   const carrierSlots = new Set<number>();
 
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
   const zoneResolutions = resolutionsByLibraryEntityId(build, library, 'zone', egress);
   const reservedScanNames = new Set<string>();
   const reservedCarrierNames = new Set(channels.map((c) => c.wireName));
@@ -308,6 +314,11 @@ function buildDm32Organisation(
     { defaultScanInclusion: 'scan' },
   );
   const masterOn = scanMasterEnabled(merged);
+  // A scan carrier has no channel setting of its own: the build default decides, then the library.
+  const carrierRxOnly = effectiveForbidTransmit(
+    { forbidTransmit: 'default' },
+    merged.channelBehaviourContext,
+  );
 
   for (const zone of assembled.zones) {
     if (zones.length >= maxZones) break;
@@ -380,6 +391,7 @@ function buildDm32Organisation(
               mode: 'analog',
               scanListId: listIndex,
               scanAdd: true,
+              ...(carrierRxOnly ? { rxOnly: true } : {}),
             });
             // synthetic id map — carrier not in library
             numbers.set(`scan-carrier:${zone.zoneId}`, [carrierSlot]);
@@ -1079,7 +1091,7 @@ interface OwnRadioIdList {
 function buildOwnRadioIdList(
   assembled: AssembledBuild,
   build: RadioBuild,
-  library: Pick<LibrarySlice, 'talkGroups' | 'digitalContacts'>,
+  library: LibrarySlice,
   egress: RadioWireEgressIds,
   maxRadioIds: number,
   nameLimit: number,
@@ -1127,7 +1139,12 @@ function buildOwnRadioIdList(
   }
 
   if (hasMxNChannelExpansion(build.radioTargetId)) {
-    const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
+    const merged = mergeExportOptions(
+      build,
+      egress.formatId,
+      { profileId: egress.profileId },
+      library,
+    );
     const expanded = filterExpandedRowsByOverrides(
       expandAllMxNChannels({
         assembled,
@@ -1523,10 +1540,16 @@ function stampUv17ProFlatMemoryChannelBehaviour(
   channels: RadioChannelDto[],
   assembled: AssembledBuild,
   build: RadioBuild,
+  library: LibrarySlice,
   egress: RadioWireEgressIds,
   numbersBySourceChannelId: Map<string, number[]>,
 ): RadioChannelDto[] {
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
   const scanContext = buildScanContext(
     merged.defaultScanInclusion != null
       ? { defaultScanInclusion: merged.defaultScanInclusion }
@@ -1570,10 +1593,11 @@ function stampOpenGd77ChannelBehaviour(
   channels: RadioChannelDto[],
   assembled: AssembledBuild,
   build: RadioBuild,
+  library: LibrarySlice,
   numbersBySourceChannelId: Map<string, number[]>,
   profileId: string,
 ): RadioChannelDto[] {
-  const merged = mergeExportOptions(build, 'radio-io', { profileId });
+  const merged = mergeExportOptions(build, 'radio-io', { profileId }, library);
   const scanContext = buildScanContext(
     merged.defaultScanInclusion != null
       ? { defaultScanInclusion: merged.defaultScanInclusion }
@@ -1606,13 +1630,19 @@ function stampOpenGd77ChannelBehaviour(
 function buildAtD890DmrBankAssembled(
   sourceAssembled: AssembledBuild,
   build: RadioBuild,
+  library: LibrarySlice,
   egress: RadioWireEgressIds,
   warnings: ExportWarning[],
   nxdnOn: boolean,
 ): AssembledBuild {
   // NXDN-only channels are eligible on MM9PDY; without NXDN output they have nowhere to go.
   const assembled = nxdnOn ? sourceAssembled : dropNxdnOnlyChannels(sourceAssembled);
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
   const context = merged.channelBehaviourContext;
   const { dmrChannels, fmBroadcastChannels } = partitionAnytoneChannels(assembled, context);
 
@@ -1653,10 +1683,16 @@ function buildAtD890DmrBankAssembled(
 function buildAtD890AmAirOrganisation(
   assembled: AssembledBuild,
   build: RadioBuild,
+  library: LibrarySlice,
   egress: RadioWireEgressIds,
   warnings: ExportWarning[],
 ): { amAirChannels: RadioAmAirChannelDto[]; amZones: RadioAmZoneDto[] } | undefined {
-  const merged = mergeExportOptions(build, egress.formatId, { profileId: egress.profileId });
+  const merged = mergeExportOptions(
+    build,
+    egress.formatId,
+    { profileId: egress.profileId },
+    library,
+  );
   const context = merged.channelBehaviourContext;
   const ordered = orderedAmAirChannels(assembled, context);
   const { amZones: partitionedAmZones } = partitionAnytoneZones(assembled, context);
@@ -2008,7 +2044,7 @@ export function buildRadioWriteProjection(
   }
 
   const projectionAssembled = isAtD890RadioIoProfileId(egress.profileId)
-    ? buildAtD890DmrBankAssembled(assembled, build, egress, warnings, nxdnOn)
+    ? buildAtD890DmrBankAssembled(assembled, build, library, egress, warnings, nxdnOn)
     : isMm9pdyRt95RadioIoProfileId(egress.profileId)
       ? rt95Mm9pdyZoneOrderedAssembled(assembled)
       : isMm9pdyUv5rMiniProfileId(egress.profileId)
@@ -2107,7 +2143,7 @@ export function buildRadioWriteProjection(
       channels = channels.map((ch) => (ch.empty || ch.nxdn ? ch : { ...ch, clearNxdnBytes: true }));
     }
     numbersBySourceChannelId = org.numbersBySourceChannelId;
-    const amAir = buildAtD890AmAirOrganisation(assembled, build, egress, warnings);
+    const amAir = buildAtD890AmAirOrganisation(assembled, build, library, egress, warnings);
     const ownId = nxdnOn ? atD890NxdnOwnId(projectionAssembled, warnings) : undefined;
     organisation = {
       zones: org.zones,
@@ -2133,6 +2169,7 @@ export function buildRadioWriteProjection(
       dtos,
       assembled,
       build,
+      library,
       numbersBySourceChannelId,
       egress.profileId,
     );
@@ -2155,6 +2192,7 @@ export function buildRadioWriteProjection(
       dtos,
       projectionAssembled,
       build,
+      library,
       egress,
       numbersBySourceChannelId,
     );
@@ -2200,6 +2238,7 @@ export function buildRadioWriteProjection(
       dtos,
       projectionAssembled,
       build,
+      library,
       egress,
       numbersBySourceChannelId,
     );
@@ -2227,6 +2266,7 @@ export function buildRadioWriteProjection(
       dtos,
       assembled,
       build,
+      library,
       egress,
       numbersBySourceChannelId,
     );
