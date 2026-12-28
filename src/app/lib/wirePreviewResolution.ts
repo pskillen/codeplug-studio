@@ -1,3 +1,4 @@
+import { channelBehaviourFieldsWritten } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 /**
  * Per-row "why is it this?" resolution — the row-editor reading absorbed from the deleted
  * `/builds/:id/export-resolution` About route (ux-proposal.md §1). Reuses the existing
@@ -74,6 +75,10 @@ export function channelWireResolutionRows(
   library: Pick<LibrarySlice, 'channelDefaults'>,
 ): ResolutionFieldRow[] {
   const context = buildChannelBehaviourContext(library.channelDefaults, build.exportSettings);
+  const written = channelBehaviourFieldsWritten(
+    build.defaultEgressFormatId ?? '',
+    build.defaultEgressProfileId ?? '',
+  );
   const forbid = resolveForbidTransmitWithLayer(channel, context);
   const txPermit = resolveTxPermitWithLayer(channel, context);
   const dmr = findDmrProfile(channel);
@@ -91,7 +96,9 @@ export function channelWireResolutionRows(
       key: 'txPermit',
       label: 'TX permit',
       value: txPermitLabel(txPermit.value),
-      layer: layerLabel(txPermit.layer),
+      layer:
+        layerLabel(txPermit.layer) +
+        (written.includes('txPermit') ? '' : ' · Not carried by this output'),
     },
   ];
 
@@ -101,7 +108,9 @@ export function channelWireResolutionRows(
       key: 'talkerAlias',
       label: 'Talker alias (DMR)',
       value: sendTalkerAliasLabel(talkerAlias.value),
-      layer: layerLabel(talkerAlias.layer),
+      layer:
+        (talkerAlias.layer === 'channel' ? 'Mode override' : layerLabel(talkerAlias.layer)) +
+        (written.includes('talkerAlias') ? '' : ' · Not carried by this output'),
     });
   }
 
@@ -111,7 +120,9 @@ export function channelWireResolutionRows(
       key: 'squelch',
       label: 'Analog squelch',
       value: analogSquelchModeLabel(squelch.value),
-      layer: layerLabel(squelch.layer),
+      layer:
+        (squelch.layer === 'channel' ? 'Mode override' : layerLabel(squelch.layer)) +
+        (written.includes('analogSquelch') ? '' : ' · Not carried by this output'),
     });
   }
 

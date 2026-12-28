@@ -250,6 +250,7 @@ export function useBuildWirePreview(
 
   return {
     build,
+    previewBuild,
     rows,
     allRows,
     hiddenRowCount,

@@ -124,6 +124,14 @@ export default function BuildFlatMemoryChannelsPage() {
 
   const egress = useMemo(() => egressIdentityForBuild(build, activeEgress), [build, activeEgress]);
 
+  const previewBuild = useMemo(
+    () => ({
+      ...build,
+      defaultEgressFormatId: egress.formatId,
+      defaultEgressProfileId: egress.profileId,
+    }),
+    [build, egress],
+  );
   const exportOptions = useMemo(
     () => mergeExportOptions(build, egress.formatId, { profileId: egress.profileId }, librarySlice),
     [build, egress.formatId, egress.profileId, librarySlice],
@@ -438,7 +446,7 @@ export default function BuildFlatMemoryChannelsPage() {
           nameLimit={nameLimit}
           onWireNameChange={setRowWireName}
           channelsById={channelById}
-          build={build}
+          build={previewBuild}
           library={librarySlice}
           inclusionColumn={{
             saving,
@@ -485,7 +493,7 @@ export default function BuildFlatMemoryChannelsPage() {
         opened={selectedRowKey !== null}
         onClose={() => setSelectedRowKey(null)}
         row={activeRow}
-        build={build}
+        build={previewBuild}
         entityKind="channel"
         library={librarySlice}
         nameLimit={nameLimit}

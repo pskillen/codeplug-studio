@@ -16,7 +16,7 @@ export function layerLabel(layer: BehaviourResolutionLayer): string {
     case 'channel':
       return 'Channel override';
     case 'build':
-      return 'Build override';
+      return 'Build default';
   }
 }
 
@@ -27,9 +27,9 @@ export function zoneLayerLabel(layer: ZoneBehaviourResolutionLayer): string {
     case 'member':
       return 'Member override';
     case 'build':
-      return 'Build override';
+      return 'Build default';
     case 'projection':
-      return 'Zone projection';
+      return 'Exported zone override';
   }
 }
 
