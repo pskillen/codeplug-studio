@@ -55,7 +55,7 @@ describe('Mini channel write and read', () => {
               txFrequency: entity.txFrequency,
               power,
               scanInclusion: entity.scanInclusion,
-              forbidTransmit: 'allow',
+              forbidTransmit: 'default',
               mode: 'fm',
               analog: { rxTone: profile.rxTone, txTone: profile.txTone, bandwidthKHz },
             });

@@ -451,7 +451,7 @@ function readChannels(
       location: location.location,
       useLocation: location.useLocation,
       scanInclusion: flag4 & FLAG4_SCAN_SKIP ? 'skip' : 'alwaysScan',
-      forbidTransmit: flag4 & FLAG4_RX_ONLY ? 'forbid' : 'allow',
+      forbidTransmit: flag4 & FLAG4_RX_ONLY ? 'forbid' : 'default',
       primaryMode: modeByte === 1 ? 'dmr' : 'fm',
       modeProfiles: [
         modeByte === 1
@@ -659,7 +659,7 @@ function applyLiveM17(
     playEveryCan: !decoded.squelchOn,
     destination: decoded.destination,
   };
-  channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+  channel.forbidTransmit = tag.txAllowed ? 'default' : 'forbid';
   if (tag.baseStandsAlone) {
     channel.modeProfiles = [...channel.modeProfiles, profile];
     return;
@@ -763,7 +763,7 @@ function applyLiveNxdn(
       rxGroupListId: null,
       nxdnRate: block.rate,
     };
-    channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+    channel.forbidTransmit = tag.txAllowed ? 'default' : 'forbid';
     channel.modeProfiles = [profile];
     channel.primaryMode = 'nxdn';
   }
@@ -869,7 +869,7 @@ function applyLiveP25(
       contactRef: p25Target(slot === 0 ? undefined : contacts.bySlot.get(slot)),
       rxGroupListId: null,
     };
-    channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+    channel.forbidTransmit = tag.txAllowed ? 'default' : 'forbid';
     channel.modeProfiles = [profile];
     channel.primaryMode = 'p25';
   }
@@ -910,7 +910,7 @@ function applyLiveDpmr(
     ownId: configured ? dialed(block.ownAddress, 'own ID', true) : null,
     squelchMode: block.squelch === 'all' ? 'all' : null,
   };
-  channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+  channel.forbidTransmit = tag.txAllowed ? 'default' : 'forbid';
   channel.modeProfiles = [profile];
   channel.primaryMode = 'dpmr';
 }
@@ -929,7 +929,7 @@ function applyLiveYsf(
   const value = firstSettingsEntry(area, CHANNEL_TAG_KEY_FIRST + tag.channelNumber - 1)?.value;
   if (!channel || !value) return;
   const block = decodeYsfChannelBlock(value.subarray((value[4]! & 0x04) !== 0 ? 9 : 5));
-  channel.forbidTransmit = tag.txAllowed ? 'allow' : 'forbid';
+  channel.forbidTransmit = tag.txAllowed ? 'default' : 'forbid';
   channel.modeProfiles = [
     {
       mode: 'ysf',

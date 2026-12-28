@@ -179,7 +179,7 @@ describe('parseRadioFoundryCodeplug', () => {
     expect(fm?.power).toBeNull();
     expect(fm?.primaryMode).toBe('fm');
     expect(fm?.scanInclusion).toBe('alwaysScan');
-    expect(fm?.forbidTransmit).toBe('allow');
+    expect(fm?.forbidTransmit).toBe('default');
     expect(fm?.useLocation).toBe(false);
     expect(fm?.modeProfiles[0]).toMatchObject({
       mode: 'fm',

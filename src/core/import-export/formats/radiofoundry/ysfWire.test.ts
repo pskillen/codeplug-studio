@@ -264,7 +264,7 @@ describe('RadioFoundry YSF import', () => {
     build.channels[1]!.entity.forbidTransmit = 'forbid';
     const parsed = parseRadioFoundryCodeplug(radiofoundryExportAdapter.serialise(build).bytes, 'p');
     const [send, wide, fm] = parsed.channels;
-    expect(send).toMatchObject({ name: 'Send 12', primaryMode: 'ysf', forbidTransmit: 'allow' });
+    expect(send).toMatchObject({ name: 'Send 12', primaryMode: 'ysf', forbidTransmit: 'default' });
     expect(send!.modeProfiles).toEqual([ysfProfile({ dgId: 12, rxDgId: 0, voiceMode: 'dn' })]);
     expect(wide).toMatchObject({ primaryMode: 'ysf', forbidTransmit: 'forbid' });
     expect(wide!.modeProfiles).toEqual([ysfProfile({ dgId: 1, rxDgId: 2, voiceMode: 'vw' })]);

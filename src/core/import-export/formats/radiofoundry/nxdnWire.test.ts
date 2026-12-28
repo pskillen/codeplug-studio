@@ -354,7 +354,7 @@ describe('RadioFoundry NXDN file and import', () => {
       [1234, true],
       [4321, false],
     ]);
-    expect(group).toMatchObject({ name: 'Group', primaryMode: 'nxdn', forbidTransmit: 'allow' });
+    expect(group).toMatchObject({ name: 'Group', primaryMode: 'nxdn', forbidTransmit: 'default' });
     expect(group!.modeProfiles).toEqual([
       {
         mode: 'nxdn',
