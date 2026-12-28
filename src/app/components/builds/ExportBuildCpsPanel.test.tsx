@@ -608,6 +608,7 @@ describe('ExportBuildCpsPanel', () => {
       expect.any(Uint8Array),
       undefined,
       expect.any(String),
+      expect.any(Object),
     );
     expect(screen.queryByText('Check these after the import')).not.toBeInTheDocument();
   });

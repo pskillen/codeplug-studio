@@ -19,7 +19,7 @@ Say what one build default does to the build's channels: how many follow it inst
 ## Behaviour
 
 - Channels are named callsign first, then name. Up to five are named in line; more are folded under "Channels (n)".
-- The "keep their own setting" line is orange only when the note is a problem: a receive-only build with channels that still transmit.
+- The "keep their own setting" line is bold only when the note is a problem: a receive-only build with channels that still transmit.
 
 ## Related
 

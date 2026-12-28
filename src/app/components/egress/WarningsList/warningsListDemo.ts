@@ -21,6 +21,27 @@ export function styleguideWarningsListDemo(): ExportWarning[] {
       count: 24,
       cap: 16,
     },
+    {
+      kind: 'build_default',
+      severity: 'problem',
+      field: 'transmit',
+      buildValue: 'RX only',
+      libraryValue: 'Allow TX',
+      changedCount: 12,
+      kept: [
+        { channelId: 'ch-demo-2', label: 'GB3XX — Demo repeater', value: 'Allow TX' },
+        { channelId: 'ch-demo-3', label: 'Simplex', value: 'Allow TX' },
+      ],
+    },
+    {
+      kind: 'build_default',
+      severity: 'info',
+      field: 'talkerAlias',
+      buildValue: 'Off',
+      libraryValue: 'On',
+      changedCount: 9,
+      kept: [{ channelId: 'ch-demo-4', label: 'GB3YY — DMR repeater', value: 'On' }],
+    },
   ];
 
   for (let i = 0; i < 46; i++) {

@@ -163,26 +163,38 @@ export interface ReadTransmitNote {
  * may transmit, so those channels are stored as Default and follow the build or library default.
  */
 export function readTransmitNote(args: {
+  /** Channels this read or import set to Default. */
   count: number;
+  /** All channels it matched that are on Default, when more than `count` (a repeated read). */
+  followingCount?: number;
   libraryDefaults: ChannelBehaviourDefaults | null | undefined;
   exportSettings?: BuildExportSettings;
 }): ReadTransmitNote | null {
-  const { count } = args;
+  const buildDefault = args.exportSettings?.defaultForbidTransmit;
+  const libraryForbids = libraryBehaviourDefaults(args.libraryDefaults).forbidTransmit;
+  const receiveOnly = buildDefault ? buildDefault === 'forbid' : libraryForbids;
+  // Receive only is worth repeating on a read that changed nothing; the rest is not.
+  const count = receiveOnly ? (args.followingCount ?? args.count) : args.count;
   if (count === 0) return null;
   const one = count === 1;
   const them = one ? 'it' : 'them';
   const stored = `${count} ${one ? 'channel' : 'channels'} that can transmit on the radio ${one ? 'is' : 'are'} set to Default for transmit.`;
-  const buildDefault = args.exportSettings?.defaultForbidTransmit;
   if (buildDefault === 'forbid') {
     return {
       message: `${stored} This build is set to RX only, so it makes ${them} receive only. To transmit, set Allow TX on the channel or change the build.`,
       receiveOnly: true,
     };
   }
-  if (buildDefault === undefined && libraryBehaviourDefaults(args.libraryDefaults).forbidTransmit) {
+  if (receiveOnly) {
     return {
       message: `${stored} Your library default is RX only, so ${one ? 'it is' : 'they are'} receive only. To transmit, set Allow TX on the channel or change the library default.`,
       receiveOnly: true,
+    };
+  }
+  if (libraryForbids) {
+    return {
+      message: `${stored} ${one ? 'It still transmits' : 'They still transmit'} in this build, which is set to Allow TX. Your library default is RX only, so ${one ? 'it is' : 'they are'} receive only in a build without that setting.`,
+      receiveOnly: false,
     };
   }
   return {

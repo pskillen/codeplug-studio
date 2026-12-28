@@ -21,7 +21,7 @@ export default function BuildDefaultNote({ warning }: BuildDefaultNoteProps) {
     <Stack gap={4} mt={4} data-testid={`build-default-${warning.field}`}>
       {changed ? <Text size="sm">{changed}</Text> : null}
       {kept ? (
-        <Text size="sm" c={warning.severity === 'problem' ? 'orange' : undefined}>
+        <Text size="sm" fw={warning.severity === 'problem' ? 600 : undefined}>
           {kept}
         </Text>
       ) : null}
