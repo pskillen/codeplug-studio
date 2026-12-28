@@ -182,6 +182,17 @@ export const TRAIT_PROFILES: Record<string, TraitProfile> = {
     label: 'QYT KT-WP12',
     traits: [BuildCapabilityTrait.FlatMemoryList, BuildCapabilityTrait.PerChannelScanFlag],
   },
+  /** Web Serial: KT-WP12 with the MM9PDY firmware. A zone is the scan list; one scan flag per channel. */
+  'radio-io-kt-wp12-mm9pdy': {
+    profileId: 'radio-io-kt-wp12-mm9pdy',
+    formatId: 'radio-io',
+    label: 'QYT KT-WP12 (MM9PDY firmware)',
+    traits: [
+      BuildCapabilityTrait.ZoneGrouping,
+      BuildCapabilityTrait.ZoneAsScanList,
+      BuildCapabilityTrait.PerChannelScanFlag,
+    ],
+  },
   /** Web Serial — RT95 MM9PDY modded firmware: zones (MMD1) over the flat 200-channel list. */
   'radio-io-rt95-mm9pdy': {
     profileId: 'radio-io-rt95-mm9pdy',

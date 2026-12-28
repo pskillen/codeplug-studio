@@ -16,6 +16,12 @@ vi.mock('../../state/useFormatBuilds.ts', () => ({
   }),
 }));
 
+const site = vi.hoisted(() => ({ prod: false }));
+
+vi.mock('../../hooks/useFirmwareOffered.ts', () => ({
+  useFirmwareOffered: () => (fw: { prodHidden?: boolean }) => !(site.prod && fw.prodHidden),
+}));
+
 function renderPage(url = '/builds/new') {
   return render(
     <MemoryRouter initialEntries={[url]}>
@@ -66,6 +72,18 @@ describe('NewBuildPage', () => {
   it('does not show prefer-NeonPlug warning on New Radio (export-time only)', () => {
     renderPage();
     expect(screen.queryByText(DM32_PREFER_NEONPLUG_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('takes the radio from the address only where that radio is offered', () => {
+    const url = '/builds/new?target=qyt-kt-wp12-mm9pdy';
+    const { unmount } = renderPage(url);
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled();
+    unmount();
+    site.prod = true;
+    renderPage(url);
+    site.prod = false;
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
+    expect(screen.getByText('Choose a radio and firmware')).toBeInTheDocument();
   });
 
   it('filters by search and firmware kind', () => {

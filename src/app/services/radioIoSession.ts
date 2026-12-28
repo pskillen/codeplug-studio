@@ -25,6 +25,7 @@ import {
   isRadioCloneHydrationBag,
   type RadioCloneHydrationBag,
 } from '@core/models/radioCloneHydration.ts';
+import { otherFirmwareOffered } from './otherFirmwareOffered.ts';
 import {
   createRadioSession,
   listDescriptorsForProfile,
@@ -344,6 +345,7 @@ export async function openRadioSessionForEgress(
 
   const wantsBle = opts?.grantedPort ? opts.grantedPort.transport === 'ble' : opts?.link === 'ble';
   const bleWrite = wantsBle && (opts?.purpose === 'write' || opts?.purpose === 'restore');
+  const otherFirmware = otherFirmwareOffered(descriptor);
   const handshake = async (pipe: BytePipe): Promise<OpenRadioSessionResult> => {
     const radio = descriptor.protocolFactory();
     // A Bluetooth Restore that has to check the firmware first opens with the read handshake, as Write does.
@@ -352,6 +354,7 @@ export async function openRadioSessionForEgress(
       signal: opts?.signal,
       handshake: opts?.purpose === 'restore' && !checksFirmware ? 'none' : 'read',
       ...(opts?.captureFactorySector ? { captureFactorySector: true as const } : {}),
+      ...(otherFirmware.length > 0 ? { otherFirmware } : {}),
     });
     const session = createRadioSession({ descriptor, pipe, radio });
     if (checksFirmware) {
@@ -715,7 +718,7 @@ export async function prepareRadioWriteImage(
   const descriptor = descriptorsForEgress(egress)[0];
   if (descriptor && resolveRadioWriteGate(descriptor, undefined, egress.profileId) === 'hidden') {
     throw new RadioWriteBlockedError(
-      resolveRadioWriteProdDisabledMessage(egress.profileId),
+      resolveRadioWriteProdDisabledMessage(egress.profileId, descriptor),
       undefined,
       {
         retry: 'none',
@@ -1265,7 +1268,7 @@ export async function uploadPreparedRadioWrite(
     ) === 'hidden'
   ) {
     throw new RadioWriteBlockedError(
-      resolveRadioWriteProdDisabledMessage(egress.profileId),
+      resolveRadioWriteProdDisabledMessage(egress.profileId, session.descriptor),
       undefined,
       { retry: 'none', sent: 'nothing-sent' },
     );

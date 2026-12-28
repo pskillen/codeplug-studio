@@ -5,6 +5,7 @@ import {
   radioModelDisplayLabel,
   radioModelFor,
   type FirmwareKind,
+  type FirmwareOffered,
   type FirmwareVariant,
   type RadioClass,
   type RadioModel,
@@ -89,6 +90,8 @@ export interface RadioCatalogFilter {
   radioClass?: RadioClass | 'all';
   /** `stock` = factory firmware only; `modded` = mods and open firmware; `any` = no filter. */
   firmware?: 'any' | 'stock' | 'modded';
+  /** Leaves out firmware this site doesn't offer. Default: everything. */
+  firmwareOffered?: FirmwareOffered;
 }
 
 function firmwareMatches(kind: FirmwareKind, filter: RadioCatalogFilter['firmware']): boolean {
@@ -120,6 +123,7 @@ export function groupRadioCatalog(filter: RadioCatalogFilter = {}): Manufacturer
 
     const rows: FirmwareRow[] = [];
     for (const firmware of model.firmware) {
+      if (filter.firmwareOffered && !filter.firmwareOffered(firmware)) continue;
       if (!firmwareMatches(firmware.kind, filter.firmware)) continue;
       if (!modelHit && !firmware.label.toLowerCase().includes(query)) continue;
       const target = radioTargetForModelFirmware(model.id, firmware.id);

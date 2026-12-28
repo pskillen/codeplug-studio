@@ -18,10 +18,11 @@ export { isProdBuildEnv };
  * ({@link resolveProdFeatureGate}): Write is prod-hidden when the profile carries `prodWriteDisabled`, or when the
  * descriptor does and this is not the native app (the companion app is a dedicated environment, so OTG Write stays
  * open there). Developer mode on this device shows it on prod (#1650).
+ * `writeUnavailable` comes first and is the same on every site: Studio has no Write for that radio, so nothing shows it.
  */
 export function resolveRadioWriteGate(
   descriptor:
-    | (Pick<RadioDescriptor, 'prodWriteDisabled'> &
+    | (Pick<RadioDescriptor, 'prodWriteDisabled' | 'writeUnavailable'> &
         Partial<Pick<RadioDescriptor, 'compatibleProfiles'>>)
     | undefined,
   buildEnv: string = __BUILD_ENV__,
@@ -30,6 +31,7 @@ export function resolveRadioWriteGate(
   /** The Bluetooth link in play: its `prodWriteDisabled` hides Write over it on prod (no native-app exemption). */
   linkSpec?: Pick<BleLinkSpec, 'prodWriteDisabled' | 'untriedWrite'>,
 ): RadioWriteGate {
+  if (descriptor?.writeUnavailable) return 'hidden';
   // Per-profile flag: no native-platform exemption (for a profile whose firmware is unreleased).
   const profileDisabled =
     profileId !== undefined &&
@@ -64,9 +66,19 @@ export const RADIO_WRITE_PROD_DISABLED_MESSAGE =
 export const RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY =
   'Direct serial Write to this radio is disabled on the production site.';
 
-const WRITE_ONLY_PROFILE_IDS: ReadonlySet<string> = new Set(['radio-io-at-d890uv-radiofoundry']);
+/** Radios Studio reads and backs up but can't write to yet, on any site. */
+export const RADIO_WRITE_NOT_BUILT_MESSAGE = 'Studio can’t write to this radio’s firmware yet.';
 
-export function resolveRadioWriteProdDisabledMessage(profileId?: string): string {
+const WRITE_ONLY_PROFILE_IDS: ReadonlySet<string> = new Set([
+  'radio-io-at-d890uv-radiofoundry',
+  'radio-io-kt-wp12-mm9pdy',
+]);
+
+export function resolveRadioWriteProdDisabledMessage(
+  profileId?: string,
+  descriptor?: Pick<RadioDescriptor, 'writeUnavailable'>,
+): string {
+  if (descriptor?.writeUnavailable) return RADIO_WRITE_NOT_BUILT_MESSAGE;
   if (profileId !== undefined && WRITE_ONLY_PROFILE_IDS.has(profileId)) {
     return RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY;
   }

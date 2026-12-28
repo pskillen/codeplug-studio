@@ -9,6 +9,8 @@ Shows a radio or Write dialog error with a consistent layout: what reached the r
 | Prop         | Type                | Description                                                                 |
 | ------------ | ------------------- | --------------------------------------------------------------------------- |
 | `outcome`    | `WriteErrorOutcome` | Classified error (`kind: 'error'` only; cancelled outcomes render nothing). |
+| `title`      | `string`            | Heading, when the one from `outcome.sent` doesn't suit the job.             |
+| `sentLabel`  | `string`            | Chip text, when `sentStateLabel` doesn't suit the job.                      |
 | `retryLabel` | `string \| null`    | From `retryLabelFor`; no button when null.                                  |
 | `onRetry`    | `() => void`        | Retry handler; paired with `retryLabel`.                                    |
 | `wayOut`     | `ReactNode`         | Extra actions (pending-units clear, Change the ticks, …).                   |
@@ -27,8 +29,8 @@ Shows a radio or Write dialog error with a consistent layout: what reached the r
 
 ## Behaviour
 
-- Title comes from `outcome.sent`; chip text from `sentStateLabel`.
-- Copy debug text puts `message` and `debugText` on the clipboard. The Debug details block is open by default, so selecting and copying the panel text includes the trace.
+- Title comes from `outcome.sent`; chip text from `sentStateLabel`. `title` and `sentLabel` replace them for a job that isn't a Write.
+- Copy debug text puts `message` and `debugText` on the clipboard. The Debug details block is open by default, so selecting and copying the panel text includes the trace. Long lines in it wrap anywhere, so a stack URL can't widen the panel on a phone.
 - Does not decide retry wording itself.
 
 ## Related

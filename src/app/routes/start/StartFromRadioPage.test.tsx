@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
+import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { RadioLibraryRead } from '@integrations/radio-io/readIntoLibrary.ts';
@@ -121,6 +122,7 @@ describe('StartFromRadioPage', () => {
     expect(radios.map((r) => r.textContent)).toEqual([
       'Baofeng UV-5R MiniStock or MM9PDY firmware',
       'QYT KT-WP12 / Anysecu WP-9900Stock firmware',
+      'QYT KT-WP12 / Anysecu WP-9900MM9PDY firmware',
     ]);
   });
 
@@ -155,6 +157,19 @@ describe('StartFromRadioPage', () => {
     const steps = within(screen.getByRole('list', { name: 'Next steps' })).getAllByRole('listitem');
     expect(steps[0]).toHaveTextContent('Arrange your zones');
     expect(screen.queryByText(/Update your radio’s firmware/)).not.toBeInTheDocument();
+  });
+
+  it('does not offer Write as a next step for a radio Studio can’t write', async () => {
+    UV5R_MINI_DESCRIPTOR.writeUnavailable = true;
+    onTestFinished(() => void delete UV5R_MINI_DESCRIPTOR.writeUnavailable);
+    vi.mocked(applyRadioReadToLibrary).mockResolvedValue(outcomeFor('baofeng-uv5r-mini', 2));
+    renderPage();
+    goToRead();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'See next steps' }));
+    const steps = screen.getByRole('list', { name: 'Next steps' });
+    expect(steps).toHaveTextContent('Studio can’t write to this radio’s firmware yet.');
+    expect(steps).not.toHaveTextContent('Write to the radio from here');
   });
 
   it('keeps the project after a failed read and reuses it when trying again', async () => {

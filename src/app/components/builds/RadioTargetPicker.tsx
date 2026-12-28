@@ -5,6 +5,7 @@ import {
   type FirmwareRow,
   type RadioCatalogFilter,
 } from '@core/radio-targets/index.ts';
+import { useFirmwareOffered } from '../../hooks/useFirmwareOffered.ts';
 import { SearchInput, SegmentedControl } from '../v2/index.ts';
 import { FirmwareKindPill, RadioClassPill } from './RadioModelPills.tsx';
 import classes from './RadioTargetPicker.module.css';
@@ -90,9 +91,10 @@ export default function RadioTargetPicker({
   const [radioClass, setRadioClass] = useState<ClassFilter>('all');
   const [firmware, setFirmware] = useState<FirmwareFilter>('any');
 
+  const firmwareOffered = useFirmwareOffered();
   const groups = useMemo(
-    () => groupRadioCatalog({ query, radioClass, firmware }),
-    [query, radioClass, firmware],
+    () => groupRadioCatalog({ query, radioClass, firmware, firmwareOffered }),
+    [query, radioClass, firmware, firmwareOffered],
   );
 
   return (

@@ -32,6 +32,7 @@ export {
   radioModelDisplayLabel,
   radioModelFor,
   type FirmwareKind,
+  type FirmwareOffered,
   type FirmwareVariant,
   type RadioClass,
   type RadioFormFactor,

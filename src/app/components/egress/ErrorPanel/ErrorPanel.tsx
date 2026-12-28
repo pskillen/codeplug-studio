@@ -13,6 +13,8 @@ export interface ErrorPanelProps {
   testId?: string;
   /** Overrides the default sent-state title (e.g. file export failures). */
   title?: string;
+  /** Overrides the chip under the title, for a job that isn't a write. */
+  sentLabel?: string;
 }
 
 function titleForSent(sent: WriteErrorOutcome['sent']): string {
@@ -29,6 +31,7 @@ export default function ErrorPanel({
   wayOut,
   testId = 'error-panel',
   title,
+  sentLabel,
 }: ErrorPanelProps) {
   const [copied, setCopied] = useState(false);
   if (outcome.kind === 'cancelled') return null;
@@ -46,7 +49,7 @@ export default function ErrorPanel({
       <Text fw={600} mb={4}>
         {title ?? titleForSent(outcome.sent)}
       </Text>
-      <span className={classes.chip}>{sentStateLabel(outcome.sent)}</span>
+      <span className={classes.chip}>{sentLabel ?? sentStateLabel(outcome.sent)}</span>
       <Text size="sm">{outcome.message}</Text>
       {retryLabel && onRetry ? (
         <div style={{ marginTop: 8 }}>
@@ -58,7 +61,15 @@ export default function ErrorPanel({
       {wayOut}
       <details open style={{ marginTop: 8 }} data-testid={`${testId}-debug`}>
         <summary>Debug details</summary>
-        <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0' }}>
+        <pre
+          style={{
+            whiteSpace: 'pre-wrap',
+            // A long stack URL would otherwise widen the whole panel past a phone's edge.
+            overflowWrap: 'anywhere',
+            fontSize: 12,
+            margin: '8px 0',
+          }}
+        >
           {outcome.debugText}
         </pre>
         <Button variant="secondary" size="sm" onClick={() => void copy()}>

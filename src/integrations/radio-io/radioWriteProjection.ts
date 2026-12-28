@@ -1,3 +1,4 @@
+import type { RadioSettings as KtWp12Mm9pdySettings } from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 /**
  * Radio-boundary Write projection — modelled regions for clone-image encode.
@@ -254,6 +255,11 @@ export interface RadioWriteOrganisation {
    * fresh read of each touched 16-byte block inside {@link Rt95Protocol.upload}.
    */
   rt95SettingsOverrides?: readonly Rt95SettingsOverride[];
+  /**
+   * KT-WP12 MM9PDY: the build's own radio settings (session state). All of them replace the radio's in the load. Omit
+   * for a load that keeps what the radio has.
+   */
+  ktWp12Mm9pdySettings?: KtWp12Mm9pdySettings;
   /** AT-D890UV firmware target, selects which settings fields exist. Unset → `'stock'`. */
   atD890SettingsTarget?: AtD890SettingsTarget;
   /**

@@ -46,6 +46,10 @@ import {
   isRt95RadioIoProfileId,
 } from '@core/import-export/formatProfiles.ts';
 import {
+  ktWp12Mm9pdyWritableAssembled,
+  projectKtWp12Mm9pdy,
+} from './radioIoKtWp12Mm9pdyProjection.ts';
+import {
   projectUv5rMiniMm9pdy,
   uv5rMiniMm9pdyZoneOrderedAssembled,
 } from './radioIoUv5rMiniMm9pdyProjection.ts';
@@ -55,7 +59,10 @@ import {
 } from './radioIoRt95Mm9pdyProjection.ts';
 import { foldRt95StockNames, pushRt95ChannelRoundTripWarnings } from './radioIoRt95Channels.ts';
 import { hasMxNChannelExpansion, hasZoneScanSet } from '@core/radio-targets/index.ts';
-import { effectiveForbidTransmit } from '@core/import-export/channelBehaviourDefaults/index.ts';
+import {
+  effectiveForbidTransmit,
+  resolveEffectiveTxPermit,
+} from '@core/import-export/channelBehaviourDefaults/index.ts';
 import { buildZoneBehaviourContext } from '@core/import-export/zoneBehaviourDefaults/index.ts';
 import {
   resolveZoneScanSets,
@@ -2049,7 +2056,9 @@ export function buildRadioWriteProjection(
       ? rt95Mm9pdyZoneOrderedAssembled(assembled)
       : isMm9pdyUv5rMiniProfileId(egress.profileId)
         ? uv5rMiniMm9pdyZoneOrderedAssembled(assembled)
-        : assembled;
+        : egress.profileId === 'radio-io-kt-wp12-mm9pdy'
+          ? ktWp12Mm9pdyWritableAssembled(assembled, warnings)
+          : assembled;
 
   const channelResult = expandAssembledChannelsToRadioDtos(
     projectionAssembled,
@@ -2261,6 +2270,43 @@ export function buildRadioWriteProjection(
       warnings,
     });
     organisation = { zones: projected.zones, writeUv5rMiniZones: true };
+  } else if (egress.profileId === 'radio-io-kt-wp12-mm9pdy') {
+    const { channelBehaviourContext } = mergeExportOptions(
+      build,
+      egress.formatId,
+      { profileId: egress.profileId },
+      library,
+    );
+    const projected = projectKtWp12Mm9pdy({
+      busyLockNumbers: new Set(
+        projectionAssembled.channels
+          .filter(
+            ({ entity }) =>
+              resolveEffectiveTxPermit(entity, channelBehaviourContext) === 'busyLock',
+          )
+          .flatMap(({ entity }) => numbersBySourceChannelId.get(entity.id) ?? []),
+      ),
+      channels: stampUv17ProFlatMemoryChannelBehaviour(
+        dtos,
+        projectionAssembled,
+        build,
+        library,
+        egress,
+        numbersBySourceChannelId,
+      ),
+      zones: buildOpenGd77Zones(
+        projectionAssembled,
+        build,
+        library,
+        egress,
+        numbersBySourceChannelId,
+        warnings,
+        false,
+      ),
+      warnings,
+    });
+    channels = projected.channels;
+    organisation = { zones: projected.zones };
   } else if (isFlatMemoryStockRadioIoProfileId(egress.profileId)) {
     channels = stampUv17ProFlatMemoryChannelBehaviour(
       dtos,

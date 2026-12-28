@@ -1,0 +1,100 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row,
+.ranges {
+  padding: var(--dsv2-row-padding-y) var(--dsv2-row-padding-x);
+  border-top: 1px solid var(--dsv2-border-quiet);
+  min-width: 0;
+}
+
+.row:first-child,
+.ranges:first-child {
+  border-top: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: start;
+}
+
+.ranges {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.range {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rangeInputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.rangeInputs > div {
+  flex: 0 1 10rem;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--dsv2-font-body);
+  font-weight: 600;
+  color: var(--dsv2-text-primary);
+}
+
+.help {
+  margin-top: 2px;
+  font-size: var(--dsv2-font-body-sm);
+  color: var(--dsv2-text-tertiary);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  font-size: var(--dsv2-font-body-sm);
+  color: var(--dsv2-destructive);
+  line-height: 1.4;
+}
+
+.lines {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--dsv2-font-body-sm);
+  color: var(--dsv2-text-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rangeInputs > div {
+    flex: 1 1 7rem;
+  }
+}

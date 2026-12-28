@@ -19,7 +19,7 @@ import {
 } from '@core/radio-targets/index.ts';
 import { usesAtD890AirbandBankSplit } from '@core/services/anytoneChannelBanks.ts';
 import { findNeonplugDonorEgress, findRadioIoEgress } from '../../lib/buildEgressUi.ts';
-import { radioIoProfileSupportsRadioSettings } from '../../lib/radioIoRadioSettingsSupport.ts';
+import { radioIoProfileHasRadioSettingsPage } from '../../lib/radioIoRadioSettingsSupport.ts';
 import { entityNavIcons } from '../../nav/entityNavIcons.ts';
 import { listOfferedDangerZoneTools } from '../../services/dangerZone/gate.ts';
 import { hasSatelliteKepsWriteAdapter } from '../../services/satelliteKepsWriteAdapters.ts';
@@ -103,12 +103,12 @@ export function showsBackupNav(_build: RadioBuild, options?: BuildNavOptions): b
 }
 
 /**
- * Radio settings strip tab (#1393, #1476): AT-D890UV and RT95 Web Serial builds, whichever egress is
- * active (same "any egress path matches" rule as Backup / Restore).
+ * Radio settings strip tab (#1393, #1476): AT-D890UV, RT95 and, where that type is offered, KT-WP12 MM9PDY Web
+ * Serial builds, whichever egress is active (same "any egress path matches" rule as Backup / Restore).
  */
 export function showsRadioSettingsNav(_build: RadioBuild, options?: BuildNavOptions): boolean {
   const radioIo = findRadioIoEgress(options?.egressPaths ?? []);
-  return Boolean(radioIo && radioIoProfileSupportsRadioSettings(radioIo.profileId));
+  return Boolean(radioIo && radioIoProfileHasRadioSettingsPage(radioIo.profileId));
 }
 
 /**

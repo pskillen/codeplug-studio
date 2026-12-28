@@ -17,6 +17,8 @@ import { selectDm32CalibrationPages, type Dm32ConfigWindow } from '../radios/dm3
 import { DM32_BLOCK_SIZE, DM32_METADATA_OFFSET } from '../radios/dm32uv/constants.ts';
 import { OPENGD77_BACKUP_FLASH_SPANS } from '../radios/opengd77/backupRestoreRoles.ts';
 import { OPENUV380_IMAGE_SIZE, openUv380AbsToOffset } from '../radios/opengd77/constants.ts';
+import { ktWp12Mm9pdyBackupParts } from '../radios/kt-wp12-mm9pdy/backupRegions.ts';
+import { KT_WP12_MM9PDY_MODEL_ID } from '../radios/kt-wp12-mm9pdy/layout.ts';
 import { btechBackupParts } from '../radios/btech-family/backupRegions.ts';
 import { KT_WP12_LAYOUT, KT_WP12_MODEL_IDS } from '../radios/btech-family/layout.ts';
 import { RT95_IMAGE_SIZE, RT95_MODEL_ID } from '../radios/rt95/constants.ts';
@@ -345,6 +347,16 @@ export function regionsFromDownload(input: RegionsFromDownloadInput): BackupRegi
       ),
       'full-clone',
       KT_WP12_LAYOUT.imageSize,
+    );
+  }
+
+  if (modelId === KT_WP12_MM9PDY_MODEL_ID) {
+    return collect(
+      ktWp12Mm9pdyBackupParts(image).map((p) =>
+        makeRegion(p.id, p.label, p.address, p.bytes, p.restoreRole),
+      ),
+      'full-clone',
+      image.size,
     );
   }
 

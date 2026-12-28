@@ -107,6 +107,9 @@ export default function BuildFlatMemoryScanListPage() {
 
   const eligibilityOptions = useMemo(() => resolveChannelEligibilityOptions(build), [build]);
   const zoneScanSets = hasZoneScanSet(build.radioTargetId);
+  /** One scan flag per channel, used in All channels and in every zone that holds it. */
+  const sharedByZones =
+    !zoneScanSets && radioTargetHasTrait(build.radioTargetId, BuildCapabilityTrait.ZoneAsScanList);
   const pageTitle = perChannelScanPageTitle(build.radioTargetId);
 
   const rows = useMemo((): ScanListRow[] => {
@@ -146,8 +149,8 @@ export default function BuildFlatMemoryScanListPage() {
           </Group>
         ),
       }),
-      // Zone scan set radios number channels in zone order at Write, so no memory column here.
-      ...(zoneScanSets
+      // Radios with zones get their channel numbers at Write, so no memory column here.
+      ...(zoneScanSets || sharedByZones
         ? []
         : [
             {
@@ -193,7 +196,7 @@ export default function BuildFlatMemoryScanListPage() {
         },
       },
     ];
-  }, [build.channelOverrides, scanContext, saving, channelById, zoneScanSets]);
+  }, [build.channelOverrides, scanContext, saving, channelById, zoneScanSets, sharedByZones]);
 
   if (!radioTargetHasTrait(build.radioTargetId, BuildCapabilityTrait.PerChannelScanFlag)) {
     return <Navigate to={`/builds/${build.id}/channels`} replace />;
@@ -262,6 +265,12 @@ export default function BuildFlatMemoryScanListPage() {
           <p className={classes.subtitle}>
             Choose which channels Scan visits when the radio is in All channels. In a zone, Scan
             visits that zone&apos;s own scan set instead: set Scan in this zone per member on{' '}
+            <Link to={`/builds/${build.id}/zones`}>Zones</Link>.
+          </p>
+        ) : sharedByZones ? (
+          <p className={classes.subtitle}>
+            Choose which channels Scan visits. A channel has one setting: it counts in All channels
+            and in every zone the channel is in. Zones are set on{' '}
             <Link to={`/builds/${build.id}/zones`}>Zones</Link>.
           </p>
         ) : (

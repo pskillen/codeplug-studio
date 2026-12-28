@@ -63,6 +63,10 @@ frame and that every pipe write sits in one of the four senders.
 **Re-ident after the pre-write read.** The pre-write read ends with `0x06`, so the radio restarts; Write waits it
 out as above before the second ident.
 
+**No answer to the magic.** Where the [MM9PDY radio type](../kt-wp12-mm9pdy/README.md) is offered, the message says the
+radio may be off, the cable out, or the radio not running its stock firmware, and points to that type. Where it is hidden,
+as on production, the message is a plain time-out. Studio doesn't try the other protocol.
+
 **Errors.** A refused frame, a refused ident or a failed re-ident says `sent: nothing-sent`. A failure after the
 first frame says `sent: may-hold-part` and `retry: rewrite`: Write again.
 

@@ -9,13 +9,18 @@ import {
   listRadioTargets,
   radioModelDisplayLabel,
   radioTargetFor,
+  type FirmwareOffered,
 } from '@core/radio-targets/index.ts';
 import { listDescriptorsForProfile } from '@integrations/radio-io';
+import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 
 import { listOfferedFirmwareUpdaters } from './firmwareFlashEnvGate.ts';
+import { resolveFirmwareVariantGate } from './prodFeatureGate.ts';
 import { descriptorSupportsReadIntoLibrary } from './radioReadIntoLibrary.ts';
 
 export interface ReadableRadio {
+  /** Unique in the list: the radio target the read opens with. */
+  id: string;
   modelId: string;
   /** "Baofeng UV-5R Mini". */
   label: string;
@@ -25,34 +30,40 @@ export interface ReadableRadio {
   egress: { formatId: string; profileId: string };
 }
 
-/** Radio models whose cable read can fill a library, in catalog order. */
-export function listReadableRadios(): ReadableRadio[] {
+/**
+ * Radios whose cable read can fill a library, in catalog order. One entry per model and adapter: stock and modded
+ * firmware that one read understands share an entry; firmware with its own cable protocol gets its own.
+ */
+export function listReadableRadios(
+  firmwareOffered: FirmwareOffered = (fw) => resolveFirmwareVariantGate(fw) === 'allowed',
+): ReadableRadio[] {
   const targets = listRadioTargets();
   return listRadioModels().flatMap((model) => {
-    const readable = targets
-      .filter((t) => t.modelId === model.id)
-      .flatMap((t) =>
-        t.compatibleEgress
-          .filter((e) =>
-            listDescriptorsForProfile(e.formatId, e.profileId).some(
-              descriptorSupportsReadIntoLibrary,
-            ),
-          )
-          .map((e) => ({ target: t, egress: e })),
-      );
-    if (readable.length === 0) return [];
-    const firmwareLabels = model.firmware
-      .filter((fw) => readable.some((r) => r.target.firmwareId === fw.id))
-      .map((fw) => fw.label);
-    const first = readable[0]!;
-    return [
-      {
-        modelId: model.id,
-        label: radioModelDisplayLabel(model),
-        firmwareLabels,
-        egress: { formatId: first.egress.formatId, profileId: first.egress.profileId },
-      },
-    ];
+    const byAdapter = new Map<RadioDescriptor, ReadableRadio>();
+    for (const target of targets.filter((t) => t.modelId === model.id)) {
+      const firmware = firmwareVariantFor(model.id, target.firmwareId);
+      if (!firmware || !firmwareOffered(firmware)) continue;
+      for (const { formatId, profileId } of target.compatibleEgress) {
+        const descriptor = listDescriptorsForProfile(formatId, profileId).find(
+          descriptorSupportsReadIntoLibrary,
+        );
+        if (!descriptor) continue;
+        const entry = byAdapter.get(descriptor);
+        byAdapter.set(
+          descriptor,
+          entry
+            ? { ...entry, firmwareLabels: [...new Set([...entry.firmwareLabels, firmware.label])] }
+            : {
+                id: target.id,
+                modelId: model.id,
+                label: radioModelDisplayLabel(model),
+                firmwareLabels: [firmware.label],
+                egress: { formatId, profileId },
+              },
+        );
+      }
+    }
+    return [...byAdapter.values()];
   });
 }
 
@@ -81,4 +92,12 @@ export function modFirmwareLabelForTarget(radioTargetId: string): string | undef
   const target = radioTargetFor(radioTargetId);
   const model = target ? listRadioModels().find((m) => m.id === target.modelId) : undefined;
   return model?.firmware.find((fw) => fw.kind === 'mod')?.label;
+}
+
+/** False when Studio reads this target but has no Write for it on any site. */
+export function radioTargetHasWrite(radioTargetId: string): boolean {
+  const egresses = radioTargetFor(radioTargetId)?.compatibleEgress ?? [];
+  return !egresses.some((e) =>
+    listDescriptorsForProfile(e.formatId, e.profileId).some((d) => d.writeUnavailable),
+  );
 }

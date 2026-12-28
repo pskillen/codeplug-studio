@@ -18,7 +18,9 @@ Nothing is sent to the radio. The raw image is held in memory. Use **Backup radi
 
 ## Which radios
 
-The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock and MM9PDY firmware, and for the QYT KT-WP12 / Anysecu WP-9900 on stock firmware. Zone import is available on MM9PDY when the radio provides a readable zone table.
+The action requires a radio adapter with Read into library support. Today it is available for the Baofeng UV-5R Mini on stock and MM9PDY firmware, and for the QYT KT-WP12 / Anysecu WP-9900 on stock firmware. On the UV-5R Mini, zones are imported from MM9PDY firmware when the radio provides a readable zone table.
+
+The QYT KT-WP12 with the MM9PDY firmware has it too, channels and zones both, but that radio type is hidden on production and has not been tested on a radio ([radio home](../../reference/radios/qyt/kt-wp12-mm9pdy/README.md)).
 
 ## Over Bluetooth
 
@@ -34,6 +36,7 @@ On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | 
 | Mode              | Mode reported by the radio                             | Yes                | Added if missing; existing modes remain     |
 | Scan inclusion    | Always scan or skip when the radio reports a scan flag | Yes, when reported | Yes, when reported                          |
 | Forbid transmit   | Forbid for receive-only, otherwise allow               | Yes                | Yes                                         |
+| TX permit         | Busy lock or always, when the radio's read carries it  | Yes, when reported | Yes, when reported                          |
 | Power             | Radio power value                                      | Yes                | No, because the radio power ladder is lossy |
 | Name              | Radio name, without splitting callsign and name        | Yes                | No; used for matching                       |
 
@@ -41,7 +44,7 @@ A write chooses the first FM or AM profile. If a channel already has AM and a re
 
 ## Left alone on update
 
-Name, callsign, comment, location, APRS, abbreviation, scan list, TX permit, squelch and profiles of other modes are left alone.
+Name, callsign, comment, location, APRS, abbreviation, scan list, squelch and profiles of other modes are left alone.
 
 ## Not carried
 
@@ -81,4 +84,5 @@ The summary reports channels and zones created, updated or unchanged, entities l
 - Channel matching requires both frequencies and an exact match to a name candidate, which can be a library name, build override or export-shortened name. The read does not split callsigns from names or use fuzzy matching.
 - The UV-5R Mini read drops DTMF signal code, PTT ID mode, voice scramble, RX DTMF, busy channel lockout, frequency hopping and unnamed record bits.
 - The KT-WP12 read drops busy channel lockout, PTT ID mode and signal code, optional signalling, speaker mute, scramble and unnamed record bits. A record the radio holds but Studio cannot read is skipped and named in the read notes.
+- The KT-WP12 (MM9PDY firmware) read takes busy lock too, and names the channels whose lock was by tone, which Studio can't hold. It drops FM presets, DTMF memories, radio settings and transmit ranges. Damaged channels and zone names are skipped and named in the read notes, and the notes say how the radio’s calibration check stands.
 - The UV-5R Mini read infers AM from the air-band receive frequency.

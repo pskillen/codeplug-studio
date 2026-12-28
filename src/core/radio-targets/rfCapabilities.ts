@@ -1,6 +1,7 @@
 import type { ChannelMode } from '@core/models/libraryTypes.ts';
 import { DM1701_RADIOFOUNDRY_BOARD } from '@core/radios/baofeng/dm-1701-radiofoundry/limits.ts';
 import { KT_WP12_DEFAULT_BANDS_MHZ } from '@core/radios/qyt/kt-wp12/limits.ts';
+import { KT_WP12_MM9PDY_BANDS_MHZ } from '@core/radios/qyt/kt-wp12-mm9pdy/limits.ts';
 import { RT84_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt84-radiofoundry/limits.ts';
 import { MD9600_RADIOFOUNDRY_BOARD } from '@core/radios/tyt/md-9600-radiofoundry/limits.ts';
 import { RT90_RADIOFOUNDRY_BOARD } from '@core/radios/retevis/rt90-radiofoundry/limits.ts';
@@ -78,6 +79,15 @@ const KT_WP12: RadioRfCapabilities = {
   frequencyRanges: [
     range(KT_WP12_DEFAULT_BANDS_MHZ.vhf.min, KT_WP12_DEFAULT_BANDS_MHZ.vhf.max, ['fm']),
     range(KT_WP12_DEFAULT_BANDS_MHZ.uhf.min, KT_WP12_DEFAULT_BANDS_MHZ.uhf.max, ['fm']),
+  ],
+};
+
+const KT_WP12_MM9PDY: RadioRfCapabilities = {
+  radioTargetId: 'qyt-kt-wp12-mm9pdy',
+  supportedModes: ['fm'],
+  frequencyRanges: [
+    range(KT_WP12_MM9PDY_BANDS_MHZ.vhf.min, KT_WP12_MM9PDY_BANDS_MHZ.vhf.max, ['fm']),
+    range(KT_WP12_MM9PDY_BANDS_MHZ.uhf.min, KT_WP12_MM9PDY_BANDS_MHZ.uhf.max, ['fm']),
   ],
 };
 
@@ -191,6 +201,7 @@ export const RADIO_RF_CAPABILITIES: Record<string, RadioRfCapabilities> = {
   'retevis-rt95': RT95,
   'retevis-rt95-mm9pdy': RT95_MM9PDY,
   'qyt-kt-wp12': KT_WP12,
+  'qyt-kt-wp12-mm9pdy': KT_WP12_MM9PDY,
   'baofeng-dm32uv': DM32UV,
   'baofeng-dm32uv-mm9pdy': DM32UV_MM9PDY,
   'baofeng-dm32uv-radiofoundry': DM32UV_RADIOFOUNDRY,

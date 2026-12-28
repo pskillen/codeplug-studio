@@ -93,6 +93,18 @@ describe('radio target catalog', () => {
     expect(radioTargetDisplayLabel('qyt-kt-wp12')).toBe('QYT KT-WP12 / Anysecu WP-9900');
   });
 
+  it('KT-WP12 MM9PDY is Web Serial only, with zones that scan by one flag per channel', () => {
+    const kt = radioTargetFor('qyt-kt-wp12-mm9pdy');
+    expect(kt).toMatchObject({ modelId: 'qyt-kt-wp12', firmwareId: 'mm9pdy' });
+    expect(kt?.compatibleEgress.map((e) => e.profileId)).toEqual(['radio-io-kt-wp12-mm9pdy']);
+    expect(traitsForRadioTarget('qyt-kt-wp12-mm9pdy')).toEqual([
+      BuildCapabilityTrait.ZoneGrouping,
+      BuildCapabilityTrait.ZoneAsScanList,
+      BuildCapabilityTrait.PerChannelScanFlag,
+    ]);
+    expect(radioTargetIdForProfile('radio-io-kt-wp12-mm9pdy')).toBe('qyt-kt-wp12-mm9pdy');
+  });
+
   it('maps legacy profile ids to a single Mini radio target', () => {
     expect(radioTargetIdForProfile('chirp-uv5r')).toBe('baofeng-uv5r-mini');
     expect(radioTargetIdForProfile('neonplug-uv5rmini')).toBe('baofeng-uv5r-mini');

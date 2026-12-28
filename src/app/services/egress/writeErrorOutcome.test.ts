@@ -70,6 +70,35 @@ describe('classifyWriteError', () => {
     expect(outcome.sent).toBe('may-hold-part');
   });
 
+  it('a module that knows what a Cancel left behind has the word', () => {
+    const at = { userCancelled: true, transmitStarted: true, phase: 'write' } as const;
+    const cut = (sent: 'nothing-sent' | 'nothing-saved' | 'may-hold-part' | 'write-complete') => {
+      const err = adviseRadioError(new RadioClosedError(), { retry: 'reconnect', sent });
+      err.cancelMessage = `Left ${sent}.`;
+      return err;
+    };
+    for (const sent of ['nothing-sent', 'nothing-saved'] as const) {
+      expect(classifyWriteError(cut(sent), ctx(at))).toMatchObject({
+        kind: 'cancelled',
+        retry: 'none',
+        sent,
+        message: `Left ${sent}.`,
+      });
+    }
+    for (const sent of ['may-hold-part', 'write-complete'] as const) {
+      expect(classifyWriteError(cut(sent), ctx(at))).toMatchObject({
+        kind: 'error',
+        retry: 'reconnect',
+        sent,
+        message: `Left ${sent}.`,
+      });
+    }
+    // Without a Cancel it is an ordinary error.
+    expect(classifyWriteError(cut('may-hold-part'), ctx({ ...at, userCancelled: false }))).toEqual(
+      expect.objectContaining({ message: new RadioClosedError().message }),
+    );
+  });
+
   it('explicit retry and sent win', () => {
     const err = adviseRadioError(new RadioInterlockError('nope'), {
       retry: 'none',

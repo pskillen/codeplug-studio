@@ -130,6 +130,11 @@ export function DoneBody({ config, view, actions }: StepProps) {
               {config.linkChoice.spec.doneNote}
             </Text>
           ) : null}
+          {summary.radioNote ? (
+            <Text size="sm" data-testid="write-stepper-radio-note">
+              {summary.radioNote}
+            </Text>
+          ) : null}
           {config.options.successNote ? (
             <Text size="sm" data-testid="write-stepper-success-note">
               {config.options.successNote}

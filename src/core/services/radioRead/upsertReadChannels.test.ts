@@ -60,6 +60,14 @@ describe('planReadChannelUpsert', () => {
       modeProfiles: [{ rxTone: '110.9', txTone: 'D023N', bandwidthKHz: 12.5 }],
     });
   });
+  it('names busy lock as changed, and only when the read carries it', () => {
+    const locked = { ...channel(), txPermit: 'busyLock' as const };
+    expect(planReadChannelUpsert({ channels: [locked] }, 'p', [read]).updates).toEqual([]);
+    const off = { ...read, fields: { ...read.fields, txPermit: 'permitAlways' as const } };
+    expect(
+      planReadChannelUpsert({ channels: [locked] }, 'p', [off]).updates[0].changedFields,
+    ).toEqual(['txPermit']);
+  });
   it('adds the read mode without removing existing modes', () => {
     for (const mode of ['dmr', 'am'] as const) {
       const profile = defaultModeProfile(mode);

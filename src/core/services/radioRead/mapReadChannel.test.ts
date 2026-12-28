@@ -138,4 +138,15 @@ describe('radio read mapping', () => {
         .primaryMode,
     ).toBe('fm');
   });
+  it('takes busy lock from a read that carries it, and leaves the channel’s own otherwise', () => {
+    const on = mapReadChannel({ ...input, busyLock: true })!;
+    const off = mapReadChannel({ ...input, busyLock: false })!;
+    expect(channelFromMappedRead('project', on).txPermit).toBe('busyLock');
+    expect(channelFromMappedRead('project', off).txPermit).toBe('permitAlways');
+    expect(channelFromMappedRead('project', mapped()).txPermit).toBe('default');
+    const locked = channelFromMappedRead('project', on);
+    expect(applyMappedReadToChannel(locked, mapped())).toBe(locked);
+    expect(applyMappedReadToChannel(locked, on)).toBe(locked);
+    expect(applyMappedReadToChannel(locked, off).txPermit).toBe('permitAlways');
+  });
 });

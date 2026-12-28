@@ -10,6 +10,10 @@ import {
   isMm9pdyDm32RadioIoProfileId,
   isRt95RadioIoProfileId,
 } from '@core/import-export/formatProfiles.ts';
+import {
+  isKtWp12Mm9pdyProfileId,
+  radioIoProfileHasRadioSettingsPage,
+} from '../../lib/radioIoRadioSettingsSupport.ts';
 import { DM32_ANALOG_CONTACTS_WRITE_GAP } from '@integrations/radio-io/radios/dm32uv/writeRole.ts';
 
 export type RadioIoPanelExperimentalCopy = 'at-d890' | 'overlay';
@@ -19,6 +23,7 @@ export interface RadioIoPanelExtras {
   rangeChangeBanner: boolean;
   atD890RadioSettings: boolean;
   rt95RadioSettings: boolean;
+  ktWp12Mm9pdyRadioSettings: boolean;
   writeCoverageTable: boolean;
   writeCoverageMm9pdy: boolean;
   dangerZoneCard: boolean;
@@ -52,6 +57,8 @@ export function resolveRadioIoPanelExtras(
     rangeChangeBanner: isAtD890,
     atD890RadioSettings: isAtD890,
     rt95RadioSettings: isRt95,
+    ktWp12Mm9pdyRadioSettings:
+      isKtWp12Mm9pdyProfileId(profileId) && radioIoProfileHasRadioSettingsPage(profileId),
     writeCoverageTable: isAtD890,
     writeCoverageMm9pdy: isMm9pdyAtD890RadioIoProfileId(profileId),
     dangerZoneCard: isAtD890 && offeredDangerZoneToolCount > 0,

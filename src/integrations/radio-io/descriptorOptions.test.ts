@@ -47,10 +47,12 @@ describe('RadioDescriptor Write shell options', () => {
   });
 
   it('only the DM-32UV declares a success note', () => {
-    const descriptors = listRadioDescriptors();
-    const withNote = descriptors.filter((d) => d.successNote !== undefined);
-    expect(withNote).toHaveLength(1);
-    expect(withNote[0]!.label).toBe('Baofeng DM-32UV');
-    expect(withNote[0]!.successNote).toBe(DM32_POWER_CYCLE_AFTER_SESSION_NOTE);
+    const notes = listRadioDescriptors().flatMap((d) =>
+      d.successNote === undefined ? [] : [[d.label, d.successNote]],
+    );
+    expect(notes).toHaveLength(1);
+    expect(Object.fromEntries(notes)).toEqual({
+      'Baofeng DM-32UV': DM32_POWER_CYCLE_AFTER_SESSION_NOTE,
+    });
   });
 });

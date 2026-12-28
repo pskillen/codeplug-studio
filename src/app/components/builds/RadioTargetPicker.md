@@ -29,6 +29,7 @@ Lets the operator find a radio (search, DMR / FM, stock vs mods) and choose the 
 - Filters: search (manufacturer, model, firmware text), All / DMR / FM only, Any firmware / Stock / Mods & open. Emptied models and manufacturers are hidden.
 - Stock is listed for every model; where no export target exists it is disabled and tagged **Not supported**.
 - Firmware rows show a Mod / Open pill and the export-route summary (hidden on narrow screens).
+- Firmware marked `prodHidden` in the catalog is left out on production unless developer mode is on (`useFirmwareOffered`).
 - Rows are native radio inputs inside a per-model `radiogroup`, so keyboard and screen readers work.
 
 ## Related

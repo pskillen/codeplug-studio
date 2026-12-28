@@ -3,6 +3,9 @@
 Mobile (vehicle) radio, FM only, 199 channels, 7-character channel names, 25 W High / 5 W Low. Studio talks to it over
 Web Serial with the clone protocol that CHIRP calls the "BTech family" protocol (about 20 radios share it).
 
+This page is about the stock firmware. The same radio with the MM9PDY firmware is a separate type:
+[kt-wp12-mm9pdy](../kt-wp12-mm9pdy/README.md).
+
 ## Sources
 
 - CHIRP `chirp/drivers/btech.py` at commit `75918bed`: classes `KTWP12` (l. 6237), `BTechColorWP` (l. 6207),

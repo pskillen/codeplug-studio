@@ -259,6 +259,7 @@ describe('trait profiles', () => {
       'radio-io-dm32uv-mm9pdy',
       'radio-io-dm32uv-radiofoundry',
       'radio-io-kt-wp12',
+      'radio-io-kt-wp12-mm9pdy',
       'radio-io-md9600-radiofoundry',
       'radio-io-opengd77-1701',
       'radio-io-opengd77-md9600',

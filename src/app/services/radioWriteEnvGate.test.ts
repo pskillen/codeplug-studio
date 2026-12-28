@@ -5,11 +5,15 @@ import { OPENGD77_MD9600_DESCRIPTOR } from '@integrations/radio-io/radios/opengd
 import { AT_D890UV_DESCRIPTOR } from '@integrations/radio-io/radios/at-d890uv/descriptor.ts';
 import { RT95_DESCRIPTOR } from '@integrations/radio-io/radios/rt95/descriptor.ts';
 import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/descriptor.ts';
+import { KT_WP12_MM9PDY_DESCRIPTOR } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/descriptor.ts';
+import { listRadioDescriptors } from '@integrations/radio-io/registry.ts';
 import * as featureDetect from '@integrations/radio-io/transport/featureDetect.ts';
 import {
   isProdBuildEnv,
   resolveRadioWriteGate,
   resolveRadioWriteProdDisabledMessage,
+  RADIO_WRITE_NOT_BUILT_MESSAGE,
+  RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY,
   RADIO_WRITE_PROD_DISABLED_MESSAGE,
 } from './radioWriteEnvGate.ts';
 
@@ -190,5 +194,55 @@ describe('UV-5R Mini MM9PDY over Bluetooth has its own prod gate', () => {
   it('is shown on prod in developer mode, and on staging, next and dev', () => {
     expect(gate('prod', MM9PDY, true)).toBe('allowed');
     for (const env of ['staging', 'next', 'dev']) expect(gate(env, MM9PDY)).toBe('allowed');
+  });
+});
+
+describe('radios Studio can’t write yet', () => {
+  const none = { ...UV5R_MINI_DESCRIPTOR, writeUnavailable: true as const };
+
+  it('hides Write on every site, developer mode and the native app included', () => {
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
+    for (const env of ['prod', 'next', 'dev', 'staging', 'local'])
+      for (const developerMode of [false, true])
+        expect(resolveRadioWriteGate(none, env, 'radio-io-uv5r-mini', developerMode)).toBe(
+          'hidden',
+        );
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(false);
+  });
+
+  it('takes that from the descriptor, whatever the profile', () => {
+    expect(resolveRadioWriteProdDisabledMessage('radio-io-uv5r-mini', none)).toBe(
+      RADIO_WRITE_NOT_BUILT_MESSAGE,
+    );
+  });
+
+  it('says so for exactly the profiles whose adapter has no Write', () => {
+    for (const descriptor of listRadioDescriptors())
+      for (const { profileId } of descriptor.compatibleProfiles)
+        expect(
+          resolveRadioWriteProdDisabledMessage(profileId, descriptor) ===
+            RADIO_WRITE_NOT_BUILT_MESSAGE,
+          profileId,
+        ).toBe(descriptor.writeUnavailable === true);
+  });
+});
+
+describe('KT-WP12 MM9PDY', () => {
+  const gate = (env: string, developerMode = false) =>
+    resolveRadioWriteGate(KT_WP12_MM9PDY_DESCRIPTOR, env, 'radio-io-kt-wp12-mm9pdy', developerMode);
+
+  it('writes everywhere but on production, where only developer mode shows it', () => {
+    expect(gate('prod')).toBe('hidden');
+    expect(gate('prod', true)).toBe('allowed');
+    for (const env of ['staging', 'next', 'dev']) expect(gate(env)).toBe('allowed');
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(true);
+    expect(gate('prod')).toBe('hidden');
+    vi.mocked(featureDetect.isCapacitorSerialSupported).mockReturnValue(false);
+  });
+
+  it('has no export route to point at', () => {
+    expect(
+      resolveRadioWriteProdDisabledMessage('radio-io-kt-wp12-mm9pdy', KT_WP12_MM9PDY_DESCRIPTOR),
+    ).toBe(RADIO_WRITE_PROD_DISABLED_MESSAGE_WRITE_ONLY);
   });
 });

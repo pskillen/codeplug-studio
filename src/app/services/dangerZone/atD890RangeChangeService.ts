@@ -234,7 +234,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 /** Save both files together. Call again for "Save again". */
 export function saveRangeChangeBackupPair(pair: RangeChangeBackupPair): void {
-  downloadRadioBackupZip(pair.backup.zipBytes, pair.backup.manifest);
+  void downloadRadioBackupZip(pair.backup.zipBytes, pair.backup.manifest);
   downloadAtD890VitalZip(pair.vital);
 }
 

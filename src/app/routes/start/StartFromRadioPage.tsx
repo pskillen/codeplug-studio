@@ -24,6 +24,8 @@ import RadioIoProgressModal, {
 import RadioLinkChoice from '../../components/radio-io/RadioLinkChoice.tsx';
 import { useRadioLinkChoice } from '../../components/radio-io/useRadioLinkChoice.ts';
 import { classifyWriteError } from '../../services/egress/writeErrorOutcome.ts';
+import { RADIO_WRITE_NOT_BUILT_MESSAGE } from '../../services/radioWriteEnvGate.ts';
+import { useFirmwareOffered } from '../../hooks/useFirmwareOffered.ts';
 import { useUnsavedNavigationGuard } from '../../hooks/useUnsavedNavigationGuard.ts';
 import { createProgressCoalescer, type ProgressCoalescer } from '../../lib/progressCoalescer.ts';
 import {
@@ -40,6 +42,7 @@ import {
   firmwareFlashOfferedForTarget,
   listReadableRadios,
   modFirmwareLabelForTarget,
+  radioTargetHasWrite,
   suggestedProjectName,
   type ReadableRadio,
 } from '../../services/startFromRadio.ts';
@@ -59,12 +62,11 @@ const STEPS: readonly { id: WizardStep; label: string }[] = [
 
 export default function StartFromRadioPage() {
   const projects = useContext(ProjectContext);
-  const radios = useMemo(() => listReadableRadios(), []);
+  const firmwareOffered = useFirmwareOffered();
+  const radios = useMemo(() => listReadableRadios(firmwareOffered), [firmwareOffered]);
   const [step, setStep] = useState<WizardStep>('radio');
-  const [radioId, setRadioId] = useState<string | null>(
-    radios.length === 1 ? radios[0]!.modelId : null,
-  );
-  const radio = radios.find((r) => r.modelId === radioId) ?? null;
+  const [radioId, setRadioId] = useState<string | null>(radios.length === 1 ? radios[0]!.id : null);
+  const radio = radios.find((r) => r.id === radioId) ?? null;
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const projectName = nameTouched ? name : radio ? suggestedProjectName(radio) : '';
@@ -369,15 +371,15 @@ function RadioStep({
       <div className={classes.stack}>
         <div className={classes.cards} role="radiogroup" aria-label="Radio">
           {radios.map((r) => {
-            const selected = r.modelId === radioId;
+            const selected = r.id === radioId;
             return (
               <button
-                key={r.modelId}
+                key={r.id}
                 type="button"
                 role="radio"
                 aria-checked={selected}
                 className={`${classes.card} ${selected ? classes.cardSelected : ''}`}
-                onClick={() => onSelect(r.modelId)}
+                onClick={() => onSelect(r.id)}
               >
                 <span className={classes.cardTitle}>{r.label}</span>
                 <span className={classes.cardMeta}>{r.firmwareLabels.join(' or ')} firmware</span>
@@ -404,7 +406,11 @@ interface NextStepCopy {
   action: string;
 }
 
-function nextStepCopy(id: ReadNextStepId, summary: RadioReadSummary): NextStepCopy {
+function nextStepCopy(
+  id: ReadNextStepId,
+  summary: RadioReadSummary,
+  writable: boolean,
+): NextStepCopy {
   const buildId = summary.build.id;
   switch (id) {
     case 'arrange-zones':
@@ -433,7 +439,9 @@ function nextStepCopy(id: ReadNextStepId, summary: RadioReadSummary): NextStepCo
     case 'open-build':
       return {
         title: `Open your ${summary.modelLabel} build`,
-        body: 'See the channels as your radio will show them. Write to the radio from here when you’re ready.',
+        body: writable
+          ? 'See the channels as your radio will show them. Write to the radio from here when you’re ready.'
+          : `See the channels as your radio will show them. ${RADIO_WRITE_NOT_BUILT_MESSAGE}`,
         to: `/builds/${buildId}/overview`,
         action: 'Open build',
       };
@@ -464,7 +472,11 @@ function NextSteps({ summary }: { summary: RadioReadSummary }) {
       <Panel title="What next?">
         <ol className={classes.nextList} aria-label="Next steps">
           {steps.map((id, i) => {
-            const copy = nextStepCopy(id, summary);
+            const copy = nextStepCopy(
+              id,
+              summary,
+              radioTargetHasWrite(summary.build.radioTargetId),
+            );
             return (
               <li key={id} className={classes.nextItem}>
                 <div className={classes.nextText}>

@@ -1,10 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
+import {
+  defaultRadioSettings,
+  type RadioSettings,
+} from '@core/radios/qyt/kt-wp12-mm9pdy/radioSettings.ts';
 import * as featureDetect from '@integrations/radio-io/transport/featureDetect.ts';
 import * as d890Session from '../../state/atD890RadioSettingsSession.ts';
 import * as rt95Session from '../../state/rt95RadioSettingsSession.ts';
+import {
+  clearKtWp12Mm9pdyRadioSettings,
+  ktWp12Mm9pdySettingsForWrite,
+  replaceSettings,
+} from '../../state/ktWp12Mm9pdyRadioSettingsSession.ts';
 import { DesignSystemV2Provider } from '../../components/v2/index.ts';
 import { BuildLayoutProvider } from './BuildLayoutContext.tsx';
 import BuildRadioSettingsPage, {
@@ -81,6 +90,127 @@ describe('BuildRadioSettingsPage', () => {
     renderPage('radio-io-uv5r-mini');
     expect(screen.getByText(RADIO_SETTINGS_UNSUPPORTED_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Read a radio' })).not.toBeInTheDocument();
+  });
+
+  it('shows the KT-WP12 MM9PDY editor', () => {
+    renderPage('radio-io-kt-wp12-mm9pdy');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Radio settings — KT-WP12 (MM9PDY firmware)',
+    );
+    expect(screen.getByRole('button', { name: 'Start from the defaults' })).toBeInTheDocument();
+  });
+
+  it('shows and names nothing of the KT-WP12 MM9PDY on production', () => {
+    vi.stubGlobal('__BUILD_ENV__', 'prod');
+    const { container } = renderPage('radio-io-kt-wp12-mm9pdy');
+    vi.unstubAllGlobals();
+    expect(screen.getByText(RADIO_SETTINGS_UNSUPPORTED_MESSAGE)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/KT-WP12|transmit range/i);
+  });
+
+  describe('from one KT-WP12 MM9PDY build straight to another', () => {
+    const settings = (highHz: number, line: string): RadioSettings => ({
+      ...defaultRadioSettings(),
+      transmitRanges: [
+        { lowHz: 144e6, highHz },
+        { lowHz: 430e6, highHz: 440e6 },
+      ],
+      startLines: [line, ''],
+    });
+    const A = settings(174e6, 'BUILD A');
+    const B = settings(146e6, 'BUILD B');
+    const ktPage = (buildId: string) => page('radio-io-kt-wp12-mm9pdy', buildId);
+    const to = (n: number) => screen.getAllByLabelText('To, MHz')[n - 1]!;
+    const line = () => screen.getByLabelText('Start-up text, line 1');
+    const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+    const wait = () => act(() => void vi.advanceTimersByTime(300));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // One set each, so both are at the same revision.
+      replaceSettings('a', A);
+      replaceSettings('b', B);
+    });
+    afterEach(() => {
+      cleanup();
+      clearKtWp12Mm9pdyRadioSettings();
+      vi.useRealTimers();
+    });
+
+    it('shows the other build’s settings, and an edit there stores only itself', () => {
+      const { rerender } = render(ktPage('a'));
+      expect([to(1), line()].map((el) => (el as HTMLInputElement).value)).toEqual([
+        '174',
+        'BUILD A',
+      ]);
+      rerender(ktPage('b'));
+      expect([to(1), line()].map((el) => (el as HTMLInputElement).value)).toEqual([
+        '146',
+        'BUILD B',
+      ]);
+      type(to(2), '435');
+      wait();
+      expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual({
+        ...B,
+        transmitRanges: [B.transmitRanges[0], { lowHz: 430e6, highHz: 435e6 }],
+      });
+      expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
+    });
+
+    it('takes down the question about the first build', () => {
+      const { rerender } = render(ktPage('a'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove from this build' }));
+      wait();
+      expect(within(screen.getByRole('dialog')).getByText(/gone for good/)).toBeInTheDocument();
+      rerender(ktPage('b'));
+      wait();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
+      expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
+    });
+
+    const leaveFor = {
+      'the other build': (view: ReturnType<typeof render>) => view.rerender(ktPage('b')),
+      'another page': (view: ReturnType<typeof render>) => view.unmount(),
+    };
+    it.each(['the other build', 'another page'] as const)(
+      'saves what was just typed in the build it was typed in, on leaving for %s',
+      (where) => {
+        const view = render(ktPage('a'));
+        type(to(1), '148');
+        type(to(2), '435');
+        type(line(), 'TYPED');
+        leaveFor[where](view);
+        const saved = {
+          ...A,
+          transmitRanges: [
+            { lowHz: 144e6, highHz: 148e6 },
+            { lowHz: 430e6, highHz: 435e6 },
+          ],
+          startLines: ['TYPED', ''],
+        };
+        expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(saved);
+        wait();
+        expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(saved);
+        expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
+      },
+    );
+
+    it.each(['the other build', 'another page'] as const)(
+      'saves nothing half-typed or refused, on leaving for %s',
+      (where) => {
+        const view = render(ktPage('a'));
+        type(to(1), '14');
+        type(to(2), '');
+        type(line(), 'Café');
+        fireEvent.click(screen.getByRole('button', { name: 'Add a range' }));
+        type(screen.getAllByLabelText('From, MHz')[2]!, '145');
+        leaveFor[where](view);
+        wait();
+        expect(ktWp12Mm9pdySettingsForWrite('a')).toEqual(A);
+        expect(ktWp12Mm9pdySettingsForWrite('b')).toEqual(B);
+      },
+    );
   });
 
   it('shows the RT95 editor for stock RT95 Web Serial', () => {
