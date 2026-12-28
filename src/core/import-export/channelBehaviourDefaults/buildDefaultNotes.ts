@@ -184,56 +184,30 @@ export function buildDefaultNotes(args: ReportInput): BuildDefaultExportWarning[
 }
 
 export interface ReadTransmitNote {
-  message: string;
-  /** The channels came in able to transmit but end up receive only: say so prominently. */
+  newlyDefault: number;
+  alreadyDefault: number;
   receiveOnly: boolean;
+  source: 'build' | 'library';
+  libraryForbids: boolean;
 }
 
-/**
- * What to tell the operator after channels came in from a radio. A radio doesn't say why a channel
- * may transmit, so those channels are stored as Default and follow the build or library default.
- */
+/** A repeat Read only calls out channels still made receive only by a default. */
 export function readTransmitNote(args: {
-  /** Channels this read or import set to Default. */
   count: number;
-  /** All channels it matched that are on Default, when more than `count` (a repeated read). */
   followingCount?: number;
   libraryDefaults: ChannelBehaviourDefaults | null | undefined;
   exportSettings?: BuildExportSettings;
 }): ReadTransmitNote | null {
-  const buildDefault = args.exportSettings?.defaultForbidTransmit;
-  const libraryForbids = libraryBehaviourDefaults(args.libraryDefaults).forbidTransmit;
-  const receiveOnly = buildDefault ? buildDefault === 'forbid' : libraryForbids;
-  // Receive only is worth repeating on a read that changed nothing; the rest is not.
-  const count = receiveOnly ? (args.followingCount ?? args.count) : args.count;
-  if (count === 0) return null;
-  const one = count === 1;
-  const them = one ? 'it' : 'them';
-  const stored = `${count} ${one ? 'channel' : 'channels'} that can transmit on the radio ${one ? 'is' : 'are'} set to Default for transmit.`;
-  if (buildDefault === 'forbid') {
-    return {
-      message: `${stored} This build is set to RX only, so it makes ${them} receive only. To transmit, set Allow TX on the channel or change the build.`,
-      receiveOnly: true,
-    };
-  }
-  if (receiveOnly) {
-    return {
-      message: `${stored} Your library default is RX only, so ${one ? 'it is' : 'they are'} receive only. To transmit, set Allow TX on the channel or change the library default.`,
-      receiveOnly: true,
-    };
-  }
-  const transmits = one ? 'It still transmits' : 'They still transmit';
-  if (buildDefault === 'allow') {
-    const elsewhere = libraryForbids
-      ? ` Your library default is RX only, so ${one ? 'it is' : 'they are'} receive only in a build without that setting.`
-      : '';
-    return {
-      message: `${stored} ${transmits} in this build, which is set to Allow TX.${elsewhere}`,
-      receiveOnly: false,
-    };
-  }
+  const context = buildChannelBehaviourContext(args.libraryDefaults, args.exportSettings);
+  const { value, layer } = resolveForbidTransmitWithLayer({ forbidTransmit: 'default' }, context);
+  const receiveOnly = value === 'forbid';
+  const alreadyDefault = receiveOnly ? Math.max(0, (args.followingCount ?? 0) - args.count) : 0;
+  if (!args.count && !alreadyDefault) return null;
   return {
-    message: `${stored} ${transmits}, unless you set the library or a build to RX only.`,
-    receiveOnly: false,
+    newlyDefault: args.count,
+    alreadyDefault,
+    receiveOnly,
+    source: layer === 'build' ? 'build' : 'library',
+    libraryForbids: libraryBehaviourDefaults(args.libraryDefaults).forbidTransmit,
   };
 }

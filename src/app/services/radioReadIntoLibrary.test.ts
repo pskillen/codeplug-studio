@@ -158,7 +158,7 @@ describe('applyRadioReadToLibrary', () => {
     const args = { ...(await setup()), read: read(modProfile) };
     expect(await applyRadioReadToLibrary(args)).toMatchObject({
       summary: {
-        transmitNote: { receiveOnly: false, message: expect.stringMatching(/^1 channel/) },
+        transmitNote: { receiveOnly: false, newlyDefault: 1, alreadyDefault: 0, source: 'library' },
       },
     });
     const quiet = await applyRadioReadToLibrary(args);
@@ -171,7 +171,10 @@ describe('applyRadioReadToLibrary', () => {
     );
     expect(saved.ok).toBe(true);
     expect(await applyRadioReadToLibrary(args)).toMatchObject({
-      summary: { channels: { unchanged: 1 }, transmitNote: { receiveOnly: true } },
+      summary: {
+        channels: { unchanged: 1 },
+        transmitNote: { receiveOnly: true, newlyDefault: 0, alreadyDefault: 1, source: 'build' },
+      },
     });
   });
   it('rejects unknown profiles and reports partial saves on build conflict', async () => {
