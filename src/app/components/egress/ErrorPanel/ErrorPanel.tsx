@@ -61,7 +61,15 @@ export default function ErrorPanel({
       {wayOut}
       <details open style={{ marginTop: 8 }} data-testid={`${testId}-debug`}>
         <summary>Debug details</summary>
-        <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0' }}>
+        <pre
+          style={{
+            whiteSpace: 'pre-wrap',
+            // A long stack URL would otherwise widen the whole panel past a phone's edge.
+            overflowWrap: 'anywhere',
+            fontSize: 12,
+            margin: '8px 0',
+          }}
+        >
           {outcome.debugText}
         </pre>
         <Button variant="secondary" size="sm" onClick={() => void copy()}>

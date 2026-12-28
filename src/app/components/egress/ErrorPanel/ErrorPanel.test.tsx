@@ -65,6 +65,14 @@ describe('ErrorPanel', () => {
     expect(screen.getByText(/op: upload/)).toBeVisible();
   });
 
+  it('wraps long lines of the debug text, so they can’t widen the panel', () => {
+    renderPanel(<ErrorPanel outcome={errorOutcome} retryLabel={null} />);
+    expect(screen.getByText(/op: upload/)).toHaveStyle({
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    });
+  });
+
   it('always offers Debug details and copies message and debug text', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
