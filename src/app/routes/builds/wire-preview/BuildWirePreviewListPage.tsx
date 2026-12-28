@@ -78,6 +78,7 @@ function BuildWirePreviewListContent({
 }: BuildWirePreviewListPageProps) {
   const {
     build,
+    previewBuild,
     rows,
     allRows,
     library,
@@ -241,7 +242,7 @@ function BuildWirePreviewListContent({
           nameLimit={nameLimit}
           onWireNameChange={setRowWireName}
           channelsById={channelsById}
-          build={build}
+          build={previewBuild}
           library={library}
           inclusionColumn={{
             saving,
@@ -268,7 +269,7 @@ function BuildWirePreviewListContent({
           opened={selectedRowKey !== null}
           onClose={() => setSelectedRowKey(null)}
           row={activeRow}
-          build={build}
+          build={previewBuild}
           entityKind={entityKind}
           library={library}
           nameLimit={nameLimit}
