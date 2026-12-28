@@ -16,11 +16,11 @@ Connect sends INFO and refuses a physical base other than 0, then VERSION and re
 
 ## Storage
 
-The D890 build keeps the codeplug in a NAND sector journal on bit-banged SPI. Per-request speed and END/COMMIT timing are unconfirmed until the first bench write.
+The D890 build keeps the codeplug in a NAND sector journal on bit-banged SPI. Studio's writes to it work on the radio; per-request speed and END/COMMIT timing have not been recorded.
 
 ## Bench-written by Studio
 
-Not yet.
+Yes, on 2026-12-21, and in regular use since. That confirms the codeplug write only: it does not say that every channel mode or keps have been tried on this radio.
 
 ## Related
 
