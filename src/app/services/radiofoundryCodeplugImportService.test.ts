@@ -86,7 +86,13 @@ describe('importRadioFoundryCodeplug', () => {
       channelCount: 1,
       zoneCount: 1,
       warnings: [],
-      transmitNote: { receiveOnly: false, message: expect.stringMatching(/^1 channel that can/) },
+      transmitNote: {
+        receiveOnly: false,
+        newlyDefault: 1,
+        alreadyDefault: 0,
+        source: 'library',
+        libraryForbids: false,
+      },
     });
     expect(putChannel).toHaveBeenCalledTimes(1);
     expect(putZone).toHaveBeenCalledTimes(1);
@@ -113,7 +119,7 @@ describe('importRadioFoundryCodeplug', () => {
       { defaultForbidTransmit: 'forbid' } as BuildExportSettings,
     );
     expect(result).toMatchObject({
-      transmitNote: { receiveOnly: true, message: expect.stringContaining('This build is set to') },
+      transmitNote: { receiveOnly: true, source: 'build', newlyDefault: 1 },
     });
   });
 

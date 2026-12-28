@@ -155,9 +155,11 @@ describe('readTransmitNote', () => {
     expect(readTransmitNote({ count: 0, libraryDefaults: library })).toBeNull();
     expect(readTransmitNote({ count: 2, libraryDefaults: library })!.receiveOnly).toBe(false);
     const rxOnly = { ...library, forbidTransmit: true };
-    expect(readTransmitNote({ count: 2, libraryDefaults: rxOnly })!.message).toMatch(
-      /library default is RX only/,
-    );
+    expect(readTransmitNote({ count: 2, libraryDefaults: rxOnly })).toMatchObject({
+      newlyDefault: 2,
+      source: 'library',
+      receiveOnly: true,
+    });
     const build = (value: 'allow' | 'forbid') =>
       ({ defaultForbidTransmit: value }) as BuildExportSettings;
     expect(
@@ -165,19 +167,28 @@ describe('readTransmitNote', () => {
     ).toMatchObject({ receiveOnly: true });
     expect(
       readTransmitNote({ count: 1, libraryDefaults: rxOnly, exportSettings: build('allow') }),
-    ).toMatchObject({ receiveOnly: false, message: expect.stringMatching(/in this build, which/) });
+    ).toMatchObject({ receiveOnly: false, source: 'build', libraryForbids: true });
   });
 
   it('does not suggest the library could silence a build set to Allow TX', () => {
     const exportSettings = { defaultForbidTransmit: 'allow' } as BuildExportSettings;
     const note = readTransmitNote({ count: 1, libraryDefaults: library, exportSettings })!;
-    expect(note.message).toMatch(/It still transmits in this build, which is set to Allow TX\.$/);
+    expect(note).toMatchObject({ source: 'build', receiveOnly: false, libraryForbids: false });
   });
 
   it('repeats the receive-only warning, and only that, when nothing changed', () => {
     const again = { count: 0, followingCount: 3, libraryDefaults: library };
     expect(readTransmitNote(again)).toBeNull();
     const exportSettings = { defaultForbidTransmit: 'forbid' } as BuildExportSettings;
-    expect(readTransmitNote({ ...again, exportSettings })!.message).toMatch(/^3 channels/);
+    expect(readTransmitNote({ ...again, exportSettings })).toMatchObject({
+      alreadyDefault: 3,
+      newlyDefault: 0,
+      receiveOnly: true,
+    });
+    expect(readTransmitNote({ ...again, exportSettings, count: 1 })).toMatchObject({
+      alreadyDefault: 2,
+      newlyDefault: 1,
+      receiveOnly: true,
+    });
   });
 });

@@ -1,3 +1,5 @@
+import type { ReadTransmitNote } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import ReadTransmitNotice from './ReadTransmitNotice.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, FileButton, List, Stack, Text } from '@mantine/core';
 import type { BuildExportSettings, RadioBuild } from '@core/models/formatBuild.ts';
@@ -78,6 +80,7 @@ export default function ExportBuildCpsPanel({
   const [channelCount, setChannelCount] = useState<number | null>(null);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [importingCodeplug, setImportingCodeplug] = useState(false);
+  const [importTransmit, setImportTransmit] = useState<ReadTransmitNote | null>(null);
   const [codeplugImportMessage, setCodeplugImportMessage] = useState<string | null>(null);
   const [codeplugImportFailed, setCodeplugImportFailed] = useState(false);
   const [codeplugImportWarnings, setCodeplugImportWarnings] = useState<string[]>([]);
@@ -223,6 +226,7 @@ export default function ExportBuildCpsPanel({
   async function handleImportCodeplug(file: File | null) {
     if (!file || !activeProjectId) return;
     setImportingCodeplug(true);
+    setImportTransmit(null);
     setCodeplugImportMessage(null);
     setCodeplugImportFailed(false);
     setCodeplugImportWarnings([]);
@@ -240,12 +244,9 @@ export default function ExportBuildCpsPanel({
         setCodeplugImportMessage(result.message);
         return;
       }
-      const note = result.transmitNote;
-      const summary = describeCodeplugImport(result.channelCount, result.zoneCount);
-      setCodeplugImportMessage(note && !note.receiveOnly ? `${summary} ${note.message}` : summary);
-      setCodeplugImportWarnings(
-        note?.receiveOnly ? [note.message, ...result.warnings] : result.warnings,
-      );
+      setImportTransmit(result.transmitNote);
+      setCodeplugImportMessage(describeCodeplugImport(result.channelCount, result.zoneCount));
+      setCodeplugImportWarnings(result.warnings);
       const channels = await persistence.listChannels(activeProjectId);
       setChannelCount(channels.length);
     } catch (err) {
@@ -430,6 +431,9 @@ export default function ExportBuildCpsPanel({
             {codeplugImportMessage}
           </Text>
         ) : null}
+        {importTransmit && (
+          <ReadTransmitNotice fromFile note={importTransmit} buildName={build.name} />
+        )}
         {codeplugImportWarnings.length > 0 ? (
           <Alert color="orange" title="Check these after the import">
             <List size="sm" spacing="xs">

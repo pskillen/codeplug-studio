@@ -81,15 +81,40 @@ describe('ReadIntoLibrarySummary', () => {
     ).toBeInTheDocument();
   });
 
-  it('warns when the channels it stored as Default end up receive only', () => {
-    renderSummary({ ...summary, transmitNote: { message: 'Now RX only.', receiveOnly: true } });
-    expect(screen.getByText('These channels are receive only')).toBeInTheDocument();
-    expect(screen.getByText('Now RX only.')).toBeInTheDocument();
+  it('distinguishes existing Default channels from newly saved ones and names the RX only source', () => {
+    renderSummary({
+      ...summary,
+      transmitNote: {
+        newlyDefault: 1,
+        alreadyDefault: 2,
+        source: 'library',
+        receiveOnly: true,
+        libraryForbids: true,
+      },
+    });
+    expect(screen.getByText('3 channels are receive only in Mini')).toBeVisible();
+    expect(
+      screen.getByText(/Studio saved 1 channel as Default.*2 channels already use Default/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Your library default is RX only. The radio is unchanged/),
+    ).toBeVisible();
   });
-
-  it('mentions the stored setting without a warning otherwise', () => {
-    renderSummary({ ...summary, transmitNote: { message: 'Set to Default.', receiveOnly: false } });
-    expect(screen.getByText('Set to Default.')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  it('explains the build default without implying it applies elsewhere', () => {
+    renderSummary({
+      ...summary,
+      transmitNote: {
+        newlyDefault: 1,
+        alreadyDefault: 0,
+        source: 'build',
+        receiveOnly: false,
+        libraryForbids: true,
+      },
+    });
+    expect(screen.getByText('1 channel allows TX in Mini')).toBeVisible();
+    expect(
+      screen.getByText(/The build default is Allow TX. Your library default is RX only/),
+    ).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

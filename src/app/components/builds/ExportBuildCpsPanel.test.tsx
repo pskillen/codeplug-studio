@@ -32,6 +32,9 @@ const {
     channelCount: 1,
     zoneCount: 1,
     warnings: [] as string[],
+    transmitNote: null as
+      | import('@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts').ReadTransmitNote
+      | null,
   })),
   downloadCpsFile: vi.fn(async () => ({ warnings: [] as string[] })),
   downloadCpsSingleFile: vi.fn(async () => ({ warnings: [] as string[] })),
@@ -631,8 +634,15 @@ describe('ExportBuildCpsPanel', () => {
       channelCount: 1,
       zoneCount: 1,
       warnings: ['Channel 3 "Odd" has mode byte 0x05.'],
+      transmitNote: {
+        newlyDefault: 1,
+        alreadyDefault: 0,
+        source: 'build',
+        receiveOnly: true,
+        libraryForbids: false,
+      },
     });
-    renderExportPanel('radiofoundry-dm32uv');
+    renderExportPanel('radiofoundry-dm32uv', { router: true });
     await screen.findByRole('button', { name: 'Export…' });
 
     const input = document.querySelector('input[type="file"][accept*=".bin"]') as HTMLInputElement;
@@ -640,6 +650,12 @@ describe('ExportBuildCpsPanel', () => {
     fireEvent.change(input, { target: { files: [file] } });
     expect(await screen.findByText('Check these after the import')).toBeInTheDocument();
     expect(screen.getByText('Channel 3 "Odd" has mode byte 0x05.')).toBeInTheDocument();
+    expect(screen.getByText(/The file allows TX on this channel/)).toBeVisible();
+    expect(screen.getByText(/If included in .*will use RX only/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open channels' })).toHaveAttribute(
+      'href',
+      '/library/channels',
+    );
   });
 
   it('the export page has no warnings until the dialog opens', async () => {
