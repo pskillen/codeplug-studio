@@ -1,6 +1,11 @@
 /** Memory-tab sentences for the DM-32UV debug view; the app shell only displays them. */
 
 import { dm32TagHex } from './debugMemoryLists.ts';
+import {
+  DM32_SCAN_TONE_MODE,
+  DM32_SCAN_TX_MODE,
+  type Dm32ScanListSettings,
+} from './scanListCodec.ts';
 
 const n = (v: number) => v.toLocaleString('en-GB');
 
@@ -115,9 +120,51 @@ export function dm32ScanListSummary(c: Dm32ScanListCounts): string {
 
 export const DM32_SCAN_LIST_CAVEAT: readonly string[] = [
   "Each name is the radio's single name field, shown complete; separate callsign and name data is unavailable. A non-empty list stores its named members plus one for the implicit current channel, so the raw byte is shown beside the named count.",
-  'Members are channel slot numbers in radio order, resolved against the channels of this capture. Hang time, priority and designated TX are shown as raw hex only: their encodings are not established.',
+  'Members are channel slot numbers in radio order, resolved against the channels of this capture. The scan settings are shown decoded, with their raw bytes; a value with no known meaning is shown as its number.',
   'Click a scan list to see its members.',
 ];
+
+const SCAN_TX_MODE_TEXT: Record<number, string> = {
+  [DM32_SCAN_TX_MODE.CURRENT]: 'Channel the scan started from',
+  [DM32_SCAN_TX_MODE.LAST_ACTIVE]: 'Channel last heard',
+  [DM32_SCAN_TX_MODE.DESIGNATED]: 'Designated channel',
+};
+
+const SCAN_TONE_MODE_TEXT: Record<number, string> = {
+  [DM32_SCAN_TONE_MODE.NOT_DETECTED]: 'Not checked',
+  [DM32_SCAN_TONE_MODE.NON_PRIORITY]: 'Non-priority channels only',
+  [DM32_SCAN_TONE_MODE.PRIORITY]: 'Priority channels only',
+  [DM32_SCAN_TONE_MODE.DETECTED]: 'All channels',
+};
+
+const scanChannelText = (channel: number) => (channel === 0 ? 'None' : String(channel));
+
+/** A record's scan settings as labelled text, for the Memory and Compare tabs. */
+export function dm32ScanListSettingRows(
+  s: Dm32ScanListSettings,
+): { id: string; label: string; value: string }[] {
+  return [
+    {
+      id: 'tx-mode',
+      label: 'PTT during a scan transmits on',
+      value: SCAN_TX_MODE_TEXT[s.txMode] ?? `Unknown (${s.txMode})`,
+    },
+    {
+      id: 'designated-tx',
+      label: 'Designated transmit channel',
+      value: scanChannelText(s.designatedTxChannel),
+    },
+    { id: 'hang', label: 'Wait after a signal ends', value: `${s.hangSeconds} s` },
+    {
+      id: 'tone-mode',
+      label: 'CTCSS/DCS checked on',
+      value: SCAN_TONE_MODE_TEXT[s.toneMode] ?? `Unknown (${s.toneMode})`,
+    },
+    { id: 'priority-1', label: 'Priority channel 1', value: scanChannelText(s.priorityChannel1) },
+    { id: 'priority-2', label: 'Priority channel 2', value: scanChannelText(s.priorityChannel2) },
+    { id: 'talkback', label: 'Talkback', value: s.talkback ? 'On' : 'Off' },
+  ];
+}
 
 export const dm32ScanListExcessText = (excess: number, capacity: number) =>
   `The stored count claims ${n(excess)} lists above the ${n(capacity)} hardware lists; they are not listed.`;

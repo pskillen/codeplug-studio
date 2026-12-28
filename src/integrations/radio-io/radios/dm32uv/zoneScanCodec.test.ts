@@ -12,7 +12,11 @@ import {
   DM32_ZONE_HEADER_ZONE_INDEX_A,
   DM32_ZONE_HEADER_ZONE_INDEX_B,
 } from './zoneCodec.ts';
+import { dm32ScanListSettingRows } from './debugMemoryText.ts';
 import {
+  DM32_SCAN_TONE_MODE,
+  DM32_SCAN_TX_MODE,
+  decodeDm32ScanListSettings,
   encodeDm32ScanList,
   encodeScanListsIntoDm32Image,
   dm32ScanListEntryOffset,
@@ -302,15 +306,16 @@ describe('encodeZonesIntoDm32Image', () => {
 });
 
 describe('encodeDm32ScanList', () => {
-  it('packs members and current-TX default', () => {
+  it('packs members, transmits on the channel last heard and waits 5 s', () => {
     const rec = encodeDm32ScanList({
       wireName: 'Scan1',
       channelNumbers: [3, 4],
       listIndex: 1,
     });
     expect(rec[0x0b]).toBe(3);
-    expect(rec[0x0d]).toBe(50);
-    expect((rec[0x0c]! >> 2) & 0x03).toBe(1); // current
+    expect(rec[0x0d]).toBe(10);
+    expect(rec[0x0c]).toBe(0x13); // high nibble 1: channel last heard
+    expect(Array.from(rec.subarray(0x0e, 0x1a))).toEqual(new Array(12).fill(0));
     expect(rec[0x1a] | (rec[0x1b]! << 8)).toBe(3);
     expect(rec[0x1c] | (rec[0x1d]! << 8)).toBe(4);
   });
@@ -322,7 +327,7 @@ describe('encodeDm32ScanList', () => {
       listIndex: 1,
     });
     expect(rec[0x0b]).toBe(4);
-    expect(rec[0x0d]).toBe(50);
+    expect(rec[0x0d]).toBe(10);
     expect(rec[0x1a] | (rec[0x1b]! << 8)).toBe(10);
     expect(rec[0x1c] | (rec[0x1d]! << 8)).toBe(11);
     expect(rec[0x1e] | (rec[0x1f]! << 8)).toBe(12);
@@ -336,7 +341,7 @@ describe('encodeDm32ScanList', () => {
       listIndex: 1,
     });
     expect(rec[0x0b]).toBe(16);
-    expect(rec[0x0d]).toBe(50);
+    expect(rec[0x0d]).toBe(10);
     expect(rec.length).toBe(57);
     for (let i = 0; i < 15; i++) {
       const off = 0x1a + i * 2;
@@ -346,18 +351,90 @@ describe('encodeDm32ScanList', () => {
     expect(rec[0x38]).toBe(0x00);
   });
 
-  it('keeps an empty projected list at count 0 and hang time 50', () => {
+  it('keeps an empty projected list at count 0 and a hang time of 5 s', () => {
     const rec = encodeDm32ScanList({
       wireName: 'Empty',
       channelNumbers: [],
       listIndex: 1,
     });
     expect(rec[0x0b]).toBe(0);
-    expect(rec[0x0d]).toBe(50);
+    expect(rec[0x0d]).toBe(10);
+  });
+});
+
+describe('scan settings of a DM-32 record', () => {
+  it.each([5, 300])('names no transmit or priority channel for a list whose own is %i', (slot) => {
+    const rec = encodeDm32ScanList({
+      wireName: 'Zone',
+      channelNumbers: [1, 2],
+      listIndex: 1,
+      designatedTxChannel: slot,
+    });
+    expect(Array.from(rec.subarray(0x0c, 0x16))).toEqual([0x13, 10, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(decodeDm32ScanListSettings(rec)).toEqual({
+      txMode: DM32_SCAN_TX_MODE.LAST_ACTIVE,
+      toneMode: DM32_SCAN_TONE_MODE.DETECTED,
+      hangSeconds: 5,
+      designatedTxChannel: 0,
+      priorityChannel1: 0,
+      priorityChannel2: 0,
+      talkback: false,
+    });
+  });
+
+  it('decodes each field from its own place', () => {
+    const rec = new Uint8Array(57);
+    // Designated 0x0102, tone nibble 2, 2.5 s, priority channels 0x0304 and 0x0506, Talkback.
+    rec.set([0x22, 5, 0x77, 0x02, 0x01, 0x04, 0x03, 0x06, 0x05, 0x02], 0x0c);
+    expect(decodeDm32ScanListSettings(rec)).toEqual({
+      txMode: DM32_SCAN_TX_MODE.DESIGNATED,
+      toneMode: DM32_SCAN_TONE_MODE.PRIORITY,
+      hangSeconds: 2.5,
+      designatedTxChannel: 0x0102,
+      priorityChannel1: 0x0304,
+      priorityChannel2: 0x0506,
+      talkback: true,
+    });
+    rec[0x15] = 0xfd;
+    expect(decodeDm32ScanListSettings(rec).talkback).toBe(false);
+  });
+
+  it.each([
+    [0x00, 'Channel the scan started from', 'Not checked'],
+    [0x11, 'Channel last heard', 'Non-priority channels only'],
+    [0x22, 'Designated channel', 'Priority channels only'],
+    [0x13, 'Channel last heard', 'All channels'],
+    [0x08, 'Channel the scan started from', 'Unknown (8)'],
+    [0xf4, 'Unknown (15)', 'Unknown (4)'],
+  ])('names the modes in byte %i, and shows an unknown one as it is', (byte, tx, tone) => {
+    const rec = new Uint8Array(57);
+    rec[0x0c] = byte;
+    const rows = dm32ScanListSettingRows(decodeDm32ScanListSettings(rec));
+    const value = (id: string) => rows.find((row) => row.id === id)?.value;
+    expect(value('tx-mode')).toBe(tx);
+    expect(value('tone-mode')).toBe(tone);
+    expect(value('designated-tx')).toBe('None');
   });
 });
 
 describe('encodeScanListsIntoDm32Image', () => {
+  it("never carries a stored list's priority channels into a rewritten list", () => {
+    const scanData = makeBlock(DM32_METADATA.SCAN_LIST);
+    scanData[0] = 1;
+    const off = dm32ScanListEntryOffset(1);
+    scanData.set([0x23, 50, 0x11, 9, 0, 7, 0, 8, 0, 2], off + 0x0c);
+    const image = createMemoryMap(DM32_BLOCK_SIZE);
+    image.set(0, scanData);
+    encodeScanListsIntoDm32Image(
+      image,
+      { addressBase: 0, discovered: [{ address: 0, metadata: DM32_METADATA.SCAN_LIST }] },
+      [{ wireName: 'Zone', channelNumbers: [1], listIndex: 1, designatedTxChannel: 7 }],
+    );
+    expect(Array.from(image.bytes.subarray(off + 0x0c, off + 0x16))).toEqual([
+      0x13, 10, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+  });
+
   it('clears prior scan list when count shrinks', () => {
     const scanData = makeBlock(DM32_METADATA.SCAN_LIST);
     const image = createMemoryMap(DM32_BLOCK_SIZE);

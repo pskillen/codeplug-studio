@@ -7,7 +7,7 @@
 **Prime suspects (parked):**
 
 1. Phantom scan slots 14–32 had `+0x0B=0xFF` before vacant clear — **fixed in code**, hardware still wrong → firmware may use another vacant-slot rule or UI reads a different field.
-2. Morning Walk carrier `scanListId` on wire is **list 2** per write-verify; radio UI shows Glasgow Airband (list 8) — investigate designated-TX reverse lookup vs byte `0x19`.
+2. Morning Walk carrier `scanListId` on wire is **list 2** per write-verify; radio UI shows Glasgow Airband (list 8) — investigate byte `0x19`. The designated-TX lookup is out: Studio's lists never set a designated channel where the radio reads it (S14).
 3. APRS upload ID LE — **done** (`03 95 f7` LE displays `234999`).
 
 **Next move when resumed:** Read-back full channel bank at `0x95000` (sparse backup omits it); compare scan-list picker firmware behaviour; consider CPS round-trip of same build.

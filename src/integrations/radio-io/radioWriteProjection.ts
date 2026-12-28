@@ -53,7 +53,10 @@ export interface RadioScanListDto {
   wireName: string;
   /** Named members only (max 15 on DM-32UV); implicit current-channel is radio-side. */
   channelNumbers: readonly number[];
-  /** 1-based designated TX channel, or omit for “current”. */
+  /**
+   * 1-based number of the list's own "… Scan" channel, or omit when it has none. It marks that channel; no
+   * radio is told to transmit on it. On the DM-32UV, PTT in a scan goes out on the channel last heard.
+   */
   designatedTxChannel?: number;
   /** 1-based scan list id for channel-record FK (1..32). */
   listIndex: number;

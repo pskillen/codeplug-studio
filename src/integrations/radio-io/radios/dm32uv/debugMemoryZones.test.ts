@@ -281,7 +281,8 @@ describe('scan lists', () => {
       [2, 'TWO'],
       [1, 'ONE'],
     ]);
-    expect(state.raw).toMatchObject({ b0c: 4, b0d: 0x32 });
+    expect(state.settings).toMatchObject({ txMode: 0, toneMode: 4, hangSeconds: 25 });
+    expect(Array.from(state.raw)).toEqual([4, 0x32, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('empty list stores raw 0; an out-of-range raw count is not read', () => {

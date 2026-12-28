@@ -381,7 +381,7 @@ describe.each(SCAN_CHANNEL_CODECS)(
       expect(record).toEqual(expected);
     });
 
-    it('receive only: its scan list is still written, and points at it', async () => {
+    it('receive only: its scan list is still written, and is the same', async () => {
       const { slot, memberSlots, record, list } = await written(true);
       expect(list.channelNumbers).toEqual(memberSlots);
       expect(list.designatedTxChannel).toBe(slot);
@@ -389,8 +389,9 @@ describe.each(SCAN_CHANNEL_CODECS)(
       expect(list).toEqual(open.list);
       if (profileId === 'radio-io-dm32uv') {
         const bytes = encodeDm32ScanList(list);
-        expect(bytes[0x0c]).toBe(0x08); // transmit on the designated channel
-        expect(bytes[0x11]! | (bytes[0x12]! << 8)).toBe(slot - 2);
+        // PTT goes out on the channel last heard, under that channel's own transmit setting.
+        expect(bytes[0x0c]).toBe(0x13);
+        expect(Array.from(bytes.subarray(0x0e, 0x1a))).toEqual(new Array(12).fill(0));
         expect(bytes[0x1a]! | (bytes[0x1b]! << 8)).toBe(memberSlots[0]);
       } else {
         // The AT-D890 list names no transmit channel: the "… Scan" channel's record names the list.

@@ -127,7 +127,7 @@ VFO A/B selected zone and channel indices live in the **zone bank** first block 
 | Max lists    | **32** bank / **32** channel-FK        |
 | Max members  | **15** named channels                  |
 
-**Studio Web Serial Write:** zone-derived scan lists are rewritten from projection; the block is **`0xFF`-filled** (NeonPlug `writeAllData` parity), then slots after the projected count are **vacant-cleared** (`+0x00` name, `+0x0B` member count `0x00`) so firmware does not treat `0xFF` at `+0x0B` as 255 members (zone vacant-slot parity). A non-empty list stores `+0x0B` as named members + 1 (the implicit current channel; at most 16). An empty projected list stays `0`. Named members stay u16 LE at `+0x1A` (at most 15); the extra count is not a 16th stored member. Write replaces the scan-list block, so hang time `+0x0D` is always the unmodelled default **50** (5.0 s) and is not copied from the radio. Each exporting zone gets a `{zone} Scan` carrier channel prepended to the zone and set as designated TX. Channel-record `scanListId` is bits 5–0 (`0` = none, ids **1–32**) — Studio caps addressable zone-derived lists at 32. **Members** stay `scanListId` 0 on the channel record; only **scan carriers** carry the zone list FK.
+**Studio Web Serial Write:** zone-derived scan lists are rewritten from projection; the block is **`0xFF`-filled** (NeonPlug `writeAllData` parity), then slots after the projected count are **vacant-cleared** (`+0x00` name, `+0x0B` member count `0x00`) so firmware does not treat `0xFF` at `+0x0B` as 255 members (zone vacant-slot parity). A non-empty list stores `+0x0B` as named members + 1 (the implicit current channel; at most 16). An empty projected list stays `0`. Named members stay u16 LE at `+0x1A` (at most 15); the extra count is not a 16th stored member. Write replaces the scan-list block, so the scan settings are always Studio's own and none is copied from the radio, priority channels included: PTT during a scan transmits on the channel last heard, the scan waits 5 s after a signal ends, and there is no priority or designated channel. Each exporting zone gets a `{zone} Scan` carrier channel prepended to the zone; the list does not name it as its transmit channel. Channel-record `scanListId` is bits 5–0 (`0` = none, ids **1–32**) — Studio caps addressable zone-derived lists at 32. **Members** stay `scanListId` 0 on the channel record; only **scan carriers** carry the zone list FK.
 
 ### 57-byte entry (summary)
 
@@ -135,13 +135,27 @@ VFO A/B selected zone and channel indices live in the **zone bank** first block 
 | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `+0x00` | Name (11)                                                                                                                    |
 | `+0x0B` | Named members + 1 for a non-empty list (implicit current channel, max 16). Empty projected lists and vacant slots stay **0** |
-| `+0x0C` | CTC detection **0**; TX mode **1** (current) or **2** (designated TX channel) — Web Serial Write defaults                    |
-| `+0x0D` | Hang time **50** (5.0 s) — unmodelled default. Write replaces the block, so a value read from the radio is not kept          |
-| `+0x0E` | Priority types                                                                                                               |
-| `+0x0F` | Priority ch 1 (u16 LE)                                                                                                       |
-| `+0x11` | Designated TX (encoded)                                                                                                      |
-| `+0x13` | Priority ch 2 (encoded)                                                                                                      |
+| `+0x0C` | High nibble: channel PTT transmits on during a scan. Low nibble: CTC/DCS detection. Studio writes `0x13`                     |
+| `+0x0D` | Hang time, the wait after a signal ends, in units of 0.5 s. Studio writes **10** (5 s)                                       |
+| `+0x0E` | Priority types; how the two are packed is not established. `0` = none, which Studio writes                                   |
+| `+0x0F` | Designated transmit channel (u16 LE channel number, `0` = none). Studio writes `0`                                           |
+| `+0x11` | Priority channel 1 (u16 LE channel number, `0` = none). Studio writes `0`                                                    |
+| `+0x13` | Priority channel 2 (u16 LE channel number, `0` = none). Studio writes `0`                                                    |
+| `+0x15` | Bit 1: Talkback. Studio writes `0`                                                                                           |
 | `+0x1A` | Channel list (30 bytes, u16 LE, max 15)                                                                                      |
+
+| Nibble | High: PTT during a scan transmits on  | Low: channels whose CTCSS/DCS must match |
+| ------ | ------------------------------------- | ---------------------------------------- |
+| `0`    | The channel the scan was started from | None (not detected)                      |
+| `1`    | The channel last heard                | Non-priority channels                    |
+| `2`    | The designated channel at `+0x0F`     | Priority channels                        |
+| `3`    | —                                     | All (detected)                           |
+
+These fields were checked against the stock firmware, not on a radio. The channel numbers are plain, with no offset. NeonPlug's encoder uses another layout here, which Studio copied until this was corrected: a list Studio wrote before then has `+0x0C` = `0x08` or `0x04`, a hang time of 25 s, and its own `… Scan` channel, less 2, as priority channel 1. The radio transmits on the channel the scan was started from with such a list. Writing the radio again replaces it.
+
+A receive-only channel refuses PTT during a scan too: the radio does not fall back to another channel. So with "channel last heard", each channel's own transmit setting decides. Before the scan has heard anything, PTT probably uses the channel the scan was started from (not confirmed).
+
+The Memory and Compare tabs of the [radio debug page](../../../../features/radio-debug/README.md) show these fields decoded, and a nibble with no known meaning as its number.
 
 ## RX groups — metadata `0x0F`
 
