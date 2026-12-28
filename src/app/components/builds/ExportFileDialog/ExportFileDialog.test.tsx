@@ -269,14 +269,37 @@ describe('ExportFileDialog', () => {
     await waitFor(() => expect(checkCpsExport).toHaveBeenCalled());
   });
 
+  it('waits for the channel report before showing the result or download actions', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    checkCpsExport.mockImplementationOnce(async () => {
+      await pending;
+      return {
+        fileNames: ['Channels.csv'],
+        warnings: [],
+        channelSettings: { channelCount: 2, buildDefaults: 1, overrideChannels: 1 },
+      };
+    });
+    renderDialog('opengd77-1701');
+    expect(await screen.findByTestId('export-checks-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('export-warnings-full')).toBeNull();
+    expect(screen.queryByTestId('export-download-zip')).toBeNull();
+    finish();
+    expect(await screen.findByTestId('export-warnings-full')).toHaveTextContent(
+      '1 active build default · 1 channel with overrides',
+    );
+    expect(screen.getByTestId('export-download-zip')).toBeInTheDocument();
+  });
+
   it('lists problems before the download button', async () => {
     renderDialog('opengd77-1701');
-    const warnings = await screen.findByTestId('export-warnings-full');
-    expect(screen.getByText(/not linked to a zone/)).toBeInTheDocument();
+    const group = await screen.findByRole('button', { name: /Export unlinked items/ });
     const download = screen.getByTestId('export-download-zip');
-    expect(
-      warnings.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(group.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(group);
+    await waitFor(() => expect(screen.getByText(/not linked to a zone/)).toBeVisible());
   });
 
   it('Download goes to the done step with a recap', async () => {

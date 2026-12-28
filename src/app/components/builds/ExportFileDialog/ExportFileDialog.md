@@ -54,7 +54,7 @@ Shared export dialog (`EgressShell`) for CPS file exports: optional **What to ex
 - `checkCpsExport` runs on Checks (and when CHIRP profile or NeonPlug donor changes).
 - Delivery buttons call existing `buildCpsExportService` download/upload helpers.
 - Errors use `ErrorPanel` with title “The export failed” and retry “Try again”.
-- Checks show the active channel settings for this output. **Close and view build settings** closes the dialog and focuses Channel behaviour. It is unavailable while delivery is running.
+- While checks are pending, the dialog shows progress and hides the download actions. Completed checks show the active channel settings for this output. **Close and view build settings** closes the dialog and focuses Channel behaviour. It is unavailable while delivery is running.
 - The Download recap keeps the count of channels that still allow TX in view. Other details expand on request.
 - Each open starts a fresh check.
 

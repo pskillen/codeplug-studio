@@ -160,7 +160,7 @@ function ChecksStepBody({
   exportOptions: CpsAppExportOptions;
   exportFileNames: readonly string[];
 }) {
-  if (view.checkStatus === 'checking') {
+  if (view.checkStatus === 'idle' || view.checkStatus === 'checking') {
     return (
       <Stack align="center" gap="sm" data-testid="export-checks-loading">
         <Loader size="sm" />
