@@ -20,6 +20,8 @@ Wire shape for `codeplug.json` → `scanLists[]`.
 | `priorityChannel2`    | number?    | Encoded with −2 convention in NeonPlug comments |
 | `designatedTxChannel` | number?    | Encoded with −2 convention                      |
 
+The tenths and the −2 convention are NeonPlug's own. The radio's record stores hang time in units of 0.5 s and plain channel numbers, and its designated channel is at another offset than NeonPlug's encoder uses: see [the DM-32UV scan list record](../../radios/baofeng/dm-32uv/contacts-zones-lists.md#scan-lists--metadata-0x11). So a list written to the radio by NeonPlug may not transmit where its JSON says.
+
 ## FK rules
 
 - Member channels are **numbers** into `channels[]`.
@@ -30,16 +32,16 @@ Wire shape for `codeplug.json` → `scanLists[]`.
 
 DM32 CSV synthesises `Scan.csv` from **zone-derived** scan lists (with synthetic carriers). NeonPlug stores **first-class** scan list objects and the same carrier pattern as Analog channels in `channels[]`.
 
-| Behaviour             | Studio export                                                                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Source                | Zone grouping `exportScanList` + scan membership helpers                                                                                  |
-| Empty layout          | When `zoneGrouping` is missing or has no zone entries and the scan master is on, each assembled zone is treated as `exportScanList: true` |
-| Members               | Channel **numbers**, fanned out after m×n expansion, then truncated to 15 (scan-eligible zone members only — not the carrier)             |
-| Synthetic carriers    | `{zoneName} Scan` Analog/FM simplex rows in `channels[]`; prepended as first zone member; carrier `scanListId` bound to the list          |
-| Designated TX         | `designatedTxChannel` = carrier channel number                                                                                            |
-| Carrier frequency     | Layout `scanCarrierFrequencyHz` when present; else **145.500 MHz** (`DEFAULT_SCAN_CARRIER_HZ`)                                            |
-| Priority / hang / CTC | Lossy defaults: `ctcScanMode`/`scanTxMode` = `0`; omit rest                                                                               |
-| Cap                   | Min of profile `maxScanLists` and **32** (`DM32UV_LIMITS.CHANNEL_SCAN_LIST_ID_MAX` in `src/core/radios/baofeng/dm-32uv/limits.ts`)        |
+| Behaviour             | Studio export                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source                | Zone grouping `exportScanList` + scan membership helpers                                                                                            |
+| Empty layout          | When `zoneGrouping` is missing or has no zone entries and the scan master is on, each assembled zone is treated as `exportScanList: true`           |
+| Members               | Channel **numbers**, fanned out after m×n expansion, then truncated to 15 (scan-eligible zone members only — not the carrier)                       |
+| Synthetic carriers    | `{zoneName} Scan` Analog/FM simplex rows in `channels[]`; prepended as first zone member; carrier `scanListId` bound to the list                    |
+| Designated TX         | `designatedTxChannel` = carrier channel number                                                                                                      |
+| Carrier frequency     | Layout `scanCarrierFrequencyHz` when present; else **145.500 MHz** (`DEFAULT_SCAN_CARRIER_HZ`)                                                      |
+| Priority / hang / CTC | Lossy defaults: `ctcScanMode`/`scanTxMode` = `0`; omit rest. Unlike the cable Write and the DM-32UV CSV, this does not ask for "channel last heard" |
+| Cap                   | Min of profile `maxScanLists` and **32** (`DM32UV_LIMITS.CHANNEL_SCAN_LIST_ID_MAX` in `src/core/radios/baofeng/dm-32uv/limits.ts`)                  |
 
 **List membership vs channel-record FK:** `scanLists[].channels` includes expanded member **numbers**. Only the synthetic **`{zone} Scan` carrier** row gets that list’s `scanListId` on the channel object (`scan-carrier:{zoneId}`). Member library channels stay `scanListId: 0` — parity with Web Serial Write ([#1225](https://github.com/pskillen/codeplug-studio/issues/1225)).
 

@@ -28,7 +28,14 @@ function channelRecord(name: string, rx = '14500000'): Uint8Array {
   return r;
 }
 
-function build(opts: { name?: string; rx?: string; password?: string; model?: string }) {
+function build(opts: {
+  name?: string;
+  rx?: string;
+  password?: string;
+  model?: string;
+  /** Bytes from `+0x0C` of scan list 1. */
+  scan?: number[];
+}) {
   const ch = new Uint8Array(DM32_BLOCK_SIZE).fill(0xff);
   ch[DM32_METADATA_OFFSET] = 0x12;
   ch[0] = 1;
@@ -41,6 +48,17 @@ function build(opts: { name?: string; rx?: string; password?: string; model?: st
     [BASE, ch],
     [BASE + 0x1000, settings],
   ];
+  if (opts.scan) {
+    const scan = new Uint8Array(DM32_BLOCK_SIZE).fill(0xff);
+    scan[DM32_METADATA_OFFSET] = 0x11;
+    scan.fill(0, 0, 58);
+    scan[0] = 1;
+    scan.set(new TextEncoder().encode('Zone'), 1);
+    scan[1 + 0x0b] = 2;
+    scan.set(opts.scan, 1 + 0x0c);
+    scan[1 + 0x1a] = 1;
+    pages.push([BASE + 0x2000, scan]);
+  }
   const regions = pages.map(([address, data], i) => ({
     id: `sparse-${i}`,
     label: 'Sparse',
@@ -83,6 +101,23 @@ const diff = (a: Dm32CompareArchive, b: Dm32CompareArchive, revealSensitive = fa
   diffDecoded(dm32DecodedSnapshot(a), dm32DecodedSnapshot(b), { revealSensitive });
 
 describe('DM-32 decoded snapshot', () => {
+  it('names the scan list settings that differ', () => {
+    const d = diff(build({ scan: [0x08, 50, 0, 0, 0, 3, 0] }), build({ scan: [0x13, 10] }));
+    const list = d.records.find((r) => r.key === 'scan-list-1');
+    const changed = list?.fields.filter((f) => f.kind === 'changed');
+    expect(changed?.map((f) => [f.label, f.a, f.b])).toEqual([
+      ['PTT during a scan transmits on', 'Channel the scan started from', 'Channel last heard'],
+      ['Wait after a signal ends', '25 s', '5 s'],
+      ['CTCSS/DCS checked on', 'Unknown (8)', 'All channels'],
+      ['Priority channel 1', '3', 'None'],
+      [
+        'Raw settings bytes (+0x0C to +0x15)',
+        '08 32 00 00 00 03 00 00 00 00',
+        '13 0A 00 00 00 00 00 00 00 00',
+      ],
+    ]);
+  });
+
   it('is hooked on the compare adapter and empty for another radio', () => {
     expect(dm32CompareAdapter.decoded).toBe(dm32DecodedSnapshot);
     expect(dm32DecodedSnapshot(build({ model: 'RT95' }))).toEqual([]);

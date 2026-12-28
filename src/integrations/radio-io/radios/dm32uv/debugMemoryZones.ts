@@ -1,8 +1,8 @@
 /**
  * Read-only DM-32UV zone and scan-list inventories projected from a sparse capture.
  *
- * The codecs for these blocks are encode-only, so the decoders live here, written from the tier-3
- * reference (`contacts-zones-lists.md`). Coverage is the bytes captured: an uncaptured page is
+ * The decoders live here, written from the tier-3 reference (`contacts-zones-lists.md`); a scan list's
+ * settings are decoded beside their encoder. Coverage is the bytes captured: an uncaptured page is
  * "not captured", never zero entries. Members are channel slot numbers, resolved against the
  * channel inventory of the same capture and never against names.
  */
@@ -17,7 +17,12 @@ import {
   type Dm32MemoryProjection,
   type Dm32SparseCapture,
 } from './debugMemory.ts';
-import { DM32_SCAN_LIST_ENTRY_SIZE, dm32ScanListEntryOffset } from './scanListCodec.ts';
+import {
+  DM32_SCAN_LIST_ENTRY_SIZE,
+  decodeDm32ScanListSettings,
+  dm32ScanListEntryOffset,
+  type Dm32ScanListSettings,
+} from './scanListCodec.ts';
 import { DM32_ZONE_ENTRY_SIZE, DM32_ZONE_START_OFFSET } from './zoneCodec.ts';
 
 /** Records per zone page: `floor((4096 - 16) / 145)` on the first page, `floor(4096 / 145)` after. */
@@ -87,8 +92,9 @@ export type Dm32ScanListState =
       /** Named members: raw - 1 (0 when raw is 0). Undefined when the raw byte is out of range. */
       namedCount?: number;
       members: Dm32ResolvedMember[];
-      /** Raw bytes `+0x0C`, `+0x0D`, `+0x0E` and `+0x11..0x12`, hex only: encodings not established. */
-      raw: { b0c: number; b0d: number; b0e: number; b11: number; b12: number };
+      settings: Dm32ScanListSettings;
+      /** Raw bytes `+0x0C` to `+0x15`, which hold the settings and the priority types (`+0x0E`). */
+      raw: Uint8Array;
     }
   | { kind: 'vacant' };
 
@@ -278,13 +284,8 @@ function decodeScanListRecord(
     memberCountRaw,
     namedCount,
     members,
-    raw: {
-      b0c: record[0x0c]!,
-      b0d: record[0x0d]!,
-      b0e: record[0x0e]!,
-      b11: record[0x11]!,
-      b12: record[0x12]!,
-    },
+    settings: decodeDm32ScanListSettings(record),
+    raw: record.slice(0x0c, 0x16),
   };
 }
 
