@@ -8,7 +8,11 @@ import {
 import { DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS } from '@core/models/channelBehaviourDefaults.ts';
 import type { BuildExportSettings } from '@core/models/formatBuild.ts';
 import type { Channel } from '@core/models/library.ts';
-import { buildDefaultNotes, readTransmitNote } from './buildDefaultNotes.ts';
+import {
+  buildDefaultNotes,
+  channelBehaviourReport,
+  readTransmitNote,
+} from './buildDefaultNotes.ts';
 
 function channel(name: string, patch: Partial<Channel> = {}): Channel {
   return { ...newChannel('p1', name), modeProfiles: [defaultModeProfile('fm')], ...patch };
@@ -28,6 +32,62 @@ function notes(
 }
 
 describe('buildDefaultNotes', () => {
+  it('flags an explicit Allow TX over inherited RX only, ignoring repeated projections', () => {
+    const own = channel('Harbour', { callsign: 'GB3AA', forbidTransmit: 'allow' });
+    const args = {
+      formatId: 'radio-io',
+      profileId: 'radio-io-dm32uv',
+      libraryDefaults: { ...DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS, forbidTransmit: true },
+      channels: [own, own, channel('Default')],
+      exportSettings: undefined,
+    };
+    const report = channelBehaviourReport(args);
+    expect(report.notes).toMatchObject([
+      {
+        source: 'library',
+        severity: 'problem',
+        field: 'transmit',
+        changedCount: 0,
+        kept: [{ channelId: own.id, label: 'GB3AA — Harbour' }],
+      },
+    ]);
+    expect(report.summary).toMatchObject({
+      channelCount: 2,
+      buildDefaults: 0,
+      overrideChannels: 1,
+    });
+    expect(
+      channelBehaviourReport({
+        ...args,
+        exportSettings: { defaultForbidTransmit: 'allow' } as BuildExportSettings,
+      }).notes,
+    ).toMatchObject([{ source: 'build', severity: 'info', changedCount: 1, kept: [] }]);
+  });
+
+  it('keeps matching overrides visible without creating an event', () => {
+    const own = channel('Harbour', { forbidTransmit: 'allow', txPermit: 'permitAlways' });
+    const args = {
+      formatId: 'dm32',
+      profileId: 'dm32',
+      libraryDefaults: DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS,
+      channels: [own, channel('Default')],
+      exportSettings: {
+        defaultForbidTransmit: 'allow',
+        defaultSendTalkerAlias: 'on',
+      } as BuildExportSettings,
+    };
+    const report = channelBehaviourReport(args);
+    expect(report.notes).toEqual([]);
+    expect(report.summary).toMatchObject({
+      channelCount: 2,
+      buildDefaults: 1,
+      overrideChannels: 1,
+    });
+    expect(report.fields.transmit.agreed).toMatchObject([{ channelId: own.id }]);
+    expect(report.fields.talkerAlias.written).toBe(false);
+    expect(channelBehaviourReport({ ...args, channels: [] }).summary.channelCount).toBe(0);
+  });
+
   it('is a problem when channels still transmit in a receive-only build, and names them', () => {
     const [note] = notes({ defaultForbidTransmit: 'forbid' }, [
       channel('Follows'),

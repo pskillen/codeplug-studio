@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newChannel, newRadioBuildForProfile, newZone } from '@core/domain/factories.ts';
@@ -89,8 +89,11 @@ describe('channels that still transmit in a receive-only build', () => {
     library.zones = [zone];
   });
 
-  it('says that a channel with its own setting keeps it', () => {
+  it('says that a channel with its own setting keeps it', async () => {
     show(undefined);
+    expect(
+      await screen.findByText(/0 active build defaults · 3 channels with overrides/),
+    ).toBeVisible();
     expect(
       screen.getByText(/^What this build uses .* A channel with its own setting keeps it\.$/),
     ).toBeInTheDocument();
@@ -98,25 +101,28 @@ describe('channels that still transmit in a receive-only build', () => {
 
   it('counts the channels set to Allow TX themselves', async () => {
     show('forbid');
+    expect(await screen.findByText(/^2 channels still allow TX/)).toBeInTheDocument();
+  });
+
+  it('counts matching overrides once and links exceptions to their library channel', async () => {
+    show('forbid');
     expect(
-      await screen.findByText(/^2 channels in this build are set to Allow TX themselves/),
-    ).toBeInTheDocument();
+      await screen.findByText('1 active build default · 3 channels with overrides'),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'a' })).toHaveAttribute('href', '/library/channels/a');
+    expect(screen.getByText('1 channel with the same setting as the build default')).toBeVisible();
   });
 
   it('leaves out channels that are not in the build', async () => {
     show('forbid', ['b']);
-    expect(
-      await screen.findByText(/^1 channel in this build is set to Allow TX itself/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/^1 channel still allows TX/)).toBeInTheDocument();
   });
 
   it('says nothing when the build allows transmitting, or no channel is set to', async () => {
     show('allow');
     library.channels = library.channels.slice(2);
     show('forbid');
-    const { persistence } = await import('../../state/persistence.ts');
-    await waitFor(() => expect(persistence.listZones).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText(/set to Allow TX/)).not.toBeInTheDocument();
+    await screen.findByText('1 active build default · 1 channel with overrides');
+    expect(screen.queryByText(/still allows? TX/)).not.toBeInTheDocument();
   });
 });

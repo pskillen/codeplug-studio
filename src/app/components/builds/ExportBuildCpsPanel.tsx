@@ -97,6 +97,13 @@ export default function ExportBuildCpsPanel({
   const chirpExportProfileId =
     formatId === 'chirp' ? resolveChirpExportProfileId(exportProfileId, profileId) : profileId;
   const migratedRef = useRef(false);
+  useEffect(() => {
+    if (panelMode === 'settings' && window.location.hash === '#channel-behaviour') {
+      const section = document.getElementById('channel-behaviour');
+      section?.focus();
+      section?.scrollIntoView({ block: 'center' });
+    }
+  }, [panelMode, build.id]);
 
   const profileNameLimit = useMemo(() => {
     const options = getFormatProfiles(formatId);
@@ -119,7 +126,11 @@ export default function ExportBuildCpsPanel({
     profileId,
     runtimeExportOverrides,
   );
-  const buildDefaultNotes = useBuildDefaultNotes(build, activeEgress, activeProjectId);
+  const buildDefaultNotes = useBuildDefaultNotes(
+    build,
+    { formatId, profileId: chirpExportProfileId },
+    panelMode === 'settings' ? activeProjectId : null,
+  );
   const hasChannels = Boolean(activeProjectId) && (channelCount ?? 0) > 0;
   const exportShipped = formatEntry?.exportStatus === 'shipped';
   const interchangeFolderId = activeProject?.interchange?.googleDrive?.folderId;

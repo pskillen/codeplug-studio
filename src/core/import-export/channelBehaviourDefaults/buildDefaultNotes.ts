@@ -8,12 +8,22 @@ import { findAnalogProfile, findDmrProfile } from '@core/domain/modeProfiles.ts'
 import type {
   BuildDefaultExportWarning,
   BuildDefaultField,
+  BehaviourChannel,
 } from '@core/import-export/exportWarning.ts';
 import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formats/radiofoundry/profiles.ts';
 import type { ChannelBehaviourDefaults } from '@core/models/channelBehaviourDefaults.ts';
 import type { BuildExportSettings } from '@core/models/formatBuild.ts';
 import type { Channel } from '@core/models/library.ts';
-import { libraryBehaviourDefaults } from './resolve.ts';
+import { isNxdnOnlyChannel } from '../formats/anytone/nxdnOnlyChannels.ts';
+import {
+  buildChannelBehaviourContext,
+  libraryBehaviourDefaults,
+  resolveForbidTransmitWithLayer,
+  resolveTxPermitWithLayer,
+  resolveAnalogSquelchModeWithLayer,
+  resolveSendTalkerAliasWithLayer,
+  type ChannelBehaviourContext,
+} from './resolve.ts';
 
 const FIELDS: readonly BuildDefaultField[] = [
   'transmit',
@@ -54,102 +64,123 @@ export function channelBehaviourFieldsWritten(
   }
 }
 
-function buildValue(
+function resolveField(
   field: BuildDefaultField,
-  settings: BuildExportSettings | undefined,
-): string | undefined {
+  context: ChannelBehaviourContext,
+  channel?: Channel,
+) {
   switch (field) {
     case 'transmit':
-      return settings?.defaultForbidTransmit;
+      return resolveForbidTransmitWithLayer(channel ?? { forbidTransmit: 'default' }, context);
     case 'txPermit':
-      return settings?.defaultTxPermit;
-    case 'talkerAlias':
-      return settings?.defaultSendTalkerAlias;
-    case 'analogSquelch':
-      return settings?.defaultAnalogSquelchMode;
-  }
-}
-
-function libraryValue(field: BuildDefaultField, defaults: ChannelBehaviourDefaults): string {
-  switch (field) {
-    case 'transmit':
-      return defaults.forbidTransmit ? 'forbid' : 'allow';
-    case 'txPermit':
-      return defaults.txPermit;
-    case 'talkerAlias':
-      return defaults.sendTalkerAlias;
-    case 'analogSquelch':
-      return defaults.analogSquelchMode;
-  }
-}
-
-/** The channel's own setting; undefined when it has no mode the field applies to. */
-function ownValue(field: BuildDefaultField, channel: Channel): string | undefined {
-  switch (field) {
-    case 'transmit':
-      return channel.forbidTransmit ?? 'default';
-    case 'txPermit':
-      return channel.txPermit ?? 'default';
+      return resolveTxPermitWithLayer(channel ?? { txPermit: 'default' }, context);
     case 'talkerAlias': {
-      const profile = findDmrProfile(channel);
-      return profile ? (profile.sendTalkerAlias ?? 'default') : undefined;
+      const profile = channel ? findDmrProfile(channel) : {};
+      return profile && resolveSendTalkerAliasWithLayer(profile, context);
     }
     case 'analogSquelch': {
-      const profile = findAnalogProfile(channel);
-      return profile ? (profile.analogSquelchMode ?? 'default') : undefined;
+      const profile = channel ? findAnalogProfile(channel) : {};
+      return profile && resolveAnalogSquelchModeWithLayer(profile, context);
     }
   }
 }
 
-/** Whether the build replaces any of the library's channel defaults. */
-export function hasBuildDefaults(settings: BuildExportSettings | undefined): boolean {
-  return FIELDS.some((field) => buildValue(field, settings) !== undefined);
+export interface ChannelBehaviourSummary {
+  channelCount: number;
+  buildDefaults: number;
+  overrideChannels: number;
 }
 
-/**
- * One note per build default that changes something or that a channel in the build beats. A
- * receive-only build with channels that still transmit is a problem, so a Write stops to show it.
- */
-export function buildDefaultNotes(args: {
+export interface BehaviourFieldState {
+  written: boolean;
+  applicable: number;
+  sameAsLibrary: boolean;
+  libraryValue: string;
+  agreed: BehaviourChannel[];
+  note?: BuildDefaultExportWarning;
+}
+
+interface ReportInput {
   formatId: string;
   profileId: string;
   exportSettings: BuildExportSettings | undefined;
   libraryDefaults: ChannelBehaviourDefaults | null | undefined;
   channels: readonly Channel[];
-}): BuildDefaultExportWarning[] {
+}
+
+/** Count distinct library channels, separately from notices. A matching override is still set. */
+export function channelBehaviourReport(args: ReportInput) {
   const library = libraryBehaviourDefaults(args.libraryDefaults);
-  const channels = new Map(args.channels.map((channel) => [channel.id, channel]));
+  const base = buildChannelBehaviourContext(library);
+  const context = buildChannelBehaviourContext(library, args.exportSettings);
+  const channels = new Map(
+    args.channels
+      .filter((c) => args.formatId !== 'anytone' || !isNxdnOnlyChannel(c))
+      .map((c) => [c.id, c]),
+  );
+  const supported = channelBehaviourFieldsWritten(args.formatId, args.profileId);
+  const overrides = new Set<string>();
+  const fields = {} as Record<BuildDefaultField, BehaviourFieldState>;
   const notes: BuildDefaultExportWarning[] = [];
-  for (const field of channelBehaviourFieldsWritten(args.formatId, args.profileId)) {
-    const value = buildValue(field, args.exportSettings);
-    if (value === undefined) continue;
-    const libraryDefault = libraryValue(field, library);
-    let following = 0;
+  let buildDefaults = 0;
+  for (const field of FIELDS) {
+    const { value, layer } = resolveField(field, context)!;
+    const libraryDefault = resolveField(field, base)!.value;
+    const written = supported.includes(field);
+    const state: BehaviourFieldState = {
+      written,
+      sameAsLibrary: value === libraryDefault,
+      applicable: 0,
+      libraryValue: VALUE_LABELS[libraryDefault]!,
+      agreed: [],
+    };
+    fields[field] = state;
+    if (!written) continue;
     const kept: BuildDefaultExportWarning['kept'] = [];
+    const changed: BehaviourChannel[] = [];
     for (const channel of channels.values()) {
-      const own = ownValue(field, channel);
-      if (own === 'default') following += 1;
-      else if (own !== undefined && own !== value) {
-        kept.push({
-          channelId: channel.id,
-          label: channelDisplayLabel(channel),
-          value: VALUE_LABELS[own] ?? own,
-        });
+      const resolved = resolveField(field, context, channel);
+      if (!resolved) continue;
+      state.applicable++;
+      if (resolved.layer !== 'channel' && value === libraryDefault) continue;
+      const row = {
+        channelId: channel.id,
+        label: channelDisplayLabel(channel),
+        callsign: channel.callsign?.trim(),
+        name: channel.name,
+      };
+      if (resolved.layer !== 'channel') changed.push(row);
+      else {
+        overrides.add(channel.id);
+        if (resolved.value === value) state.agreed.push(row);
+        else kept.push({ ...row, value: VALUE_LABELS[resolved.value]! });
       }
     }
-    const changedCount = value === libraryDefault ? 0 : following;
-    if (changedCount === 0 && kept.length === 0) continue;
-    notes.push({
+    if (layer === 'build' && state.applicable > 0) buildDefaults++;
+    if (!changed.length && !kept.length) continue;
+    state.note = {
       kind: 'build_default',
       severity: field === 'transmit' && value === 'forbid' && kept.length > 0 ? 'problem' : 'info',
       field,
-      buildValue: VALUE_LABELS[value] ?? value,
-      libraryValue: VALUE_LABELS[libraryDefault] ?? libraryDefault,
-      changedCount,
+      source: layer === 'build' ? 'build' : 'library',
+      buildValue: VALUE_LABELS[value]!,
+      libraryValue: state.libraryValue,
+      changed,
+      changedCount: changed.length,
       kept,
-    });
+    };
+    notes.push(state.note);
   }
-  return notes;
+  const summary: ChannelBehaviourSummary = {
+    channelCount: channels.size,
+    buildDefaults,
+    overrideChannels: overrides.size,
+  };
+  return { library, fields, notes, summary };
+}
+
+export function buildDefaultNotes(args: ReportInput): BuildDefaultExportWarning[] {
+  return channelBehaviourReport(args).notes;
 }
 
 export interface ReadTransmitNote {

@@ -23,6 +23,11 @@ export function styleguideWarningsListDemo(): ExportWarning[] {
     },
     {
       kind: 'build_default',
+      source: 'build',
+      changed: Array.from({ length: 12 }, (_, i) => ({
+        channelId: 'ch-' + i,
+        label: 'Local ' + (i + 1),
+      })),
       severity: 'problem',
       field: 'transmit',
       buildValue: 'RX only',
@@ -35,6 +40,11 @@ export function styleguideWarningsListDemo(): ExportWarning[] {
     },
     {
       kind: 'build_default',
+      source: 'build',
+      changed: Array.from({ length: 9 }, (_, i) => ({
+        channelId: 'ch-' + i,
+        label: 'Local ' + (i + 1),
+      })),
       severity: 'info',
       field: 'talkerAlias',
       buildValue: 'Off',

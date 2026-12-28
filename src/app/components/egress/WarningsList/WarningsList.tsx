@@ -2,7 +2,9 @@ import type {
   BuildDefaultExportWarning,
   ExportWarning,
 } from '@core/import-export/exportWarning.ts';
-import { buildDefaultTitle, summariseExportWarnings } from '@core/import-export/exportWarning.ts';
+import type { ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { quantity, settingsSummary, transmitException } from '../../builds/buildDefaultCopy.ts';
 import { Accordion, Alert, List, Stack, Text } from '@mantine/core';
 import BuildDefaultNote from '../../builds/BuildDefaultNote.tsx';
 import {
@@ -21,6 +23,9 @@ export type WarningsListMode = 'full' | 'problems' | 'chip' | 'recap';
 export interface WarningsListProps {
   warnings: readonly ExportWarning[];
   mode: WarningsListMode;
+  channelSettings?: ChannelBehaviourSummary;
+  operation?: 'write' | 'export';
+  settingsLink?: { buildId: string; onClose: () => void };
   /** Display label for a channel id (callsign then name), for wire-name warnings that carry entityId. */
   channelLabel?: (entityId: string) => string | undefined;
   /** Shown in 'full' and 'recap' when there are no warnings at all. Default: "No warnings." */
@@ -94,14 +99,15 @@ function MemberCapGroupPanel({ group }: { group: MemberCapGroup }) {
   );
 }
 
-function BuildDefaultList({ warnings }: { warnings: readonly BuildDefaultExportWarning[] }) {
+function BuildDefaultList({
+  warnings,
+  review,
+}: {
+  warnings: readonly BuildDefaultExportWarning[];
+  review?: boolean;
+}) {
   return warnings.map((warning) => (
-    <div key={warning.field}>
-      <Text size="sm" fw={600}>
-        {buildDefaultTitle(warning)}
-      </Text>
-      <BuildDefaultNote warning={warning} />
-    </div>
+    <BuildDefaultNote key={warning.field} warning={warning} review={review} />
   ));
 }
 
@@ -109,7 +115,7 @@ function BuildDefaultList({ warnings }: { warnings: readonly BuildDefaultExportW
 function BuildDefaultsSection({ warnings }: { warnings: readonly BuildDefaultExportWarning[] }) {
   if (warnings.length === 0) return null;
   return (
-    <Alert color="blue" title="Settings this build changes" data-testid="warnings-list-build">
+    <Alert color="blue" title="In this build" role="group" data-testid="warnings-list-build">
       <Stack gap="sm">
         <BuildDefaultList warnings={warnings} />
       </Stack>
@@ -127,25 +133,29 @@ function notesSummaryLine(
     formatted.shortenedInfoGroups.length > 0 &&
     shortenCount === infoCount
   ) {
-    return `${shortenCount} names shortened cleanly`;
+    return quantity(shortenCount, 'name') + ' shortened';
   }
-  return `${infoCount} notes`;
+  return quantity(infoCount, 'detail');
 }
 
 function ProblemGroups({
   formatted,
   channelLabel,
   inAccordion,
+  operation,
+  review,
 }: {
   formatted: ReturnType<typeof formatExportWarnings>;
   channelLabel?: (entityId: string) => string | undefined;
   inAccordion: boolean;
+  operation?: WarningsListProps['operation'];
+  review?: boolean;
 }) {
   const { general, unlinkedGroup, memberCapGroups, shortenedProblemGroups } = formatted;
 
   const groups = (
     <Stack gap="sm">
-      <BuildDefaultList warnings={formatted.buildDefaultProblems} />
+      <BuildDefaultList warnings={formatted.buildDefaultProblems} review={review} />
       {general.map((warning, index) => (
         <Text key={`general-${index}`} size="sm">
           {warning}
@@ -203,7 +213,10 @@ function ProblemGroups({
   if (inAccordion) return groups;
 
   return (
-    <Alert color="yellow" title="Export warnings">
+    <Alert
+      color="yellow"
+      title={operation === 'write' ? 'Check before writing' : 'Check before export'}
+    >
       {groups}
     </Alert>
   );
@@ -252,51 +265,85 @@ function NotesSection({
   );
 }
 
-function chipSummary(warnings: readonly ExportWarning[]): string {
-  const { problems, info } = summariseExportWarnings(warnings);
-  if (problems === 0 && info === 0) return 'No warnings.';
-  if (problems === 0) return `${info} notes, no problems`;
-  return `${problems} problems · ${info} notes`;
-}
-
-function hasProblems(formatted: ReturnType<typeof formatExportWarnings>): boolean {
-  return (
-    formatted.general.length > 0 ||
-    formatted.buildDefaultProblems.length > 0 ||
-    formatted.unlinkedGroup != null ||
-    formatted.memberCapGroups.length > 0 ||
-    formatted.shortenedProblemGroups.length > 0
-  );
+function chipSummary({
+  problems,
+  notices,
+  details,
+}: ReturnType<typeof formatExportWarnings>['counts']): string {
+  if (!problems && !notices && !details) return 'No warnings.';
+  return [
+    problems ? quantity(problems, 'problem') : 'No problems',
+    notices ? quantity(notices, 'notice') : null,
+    details ? quantity(details, 'detail') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export default function WarningsList({
   warnings,
   mode,
+  channelSettings,
+  operation,
+  settingsLink,
   channelLabel,
   emptyText = 'No warnings.',
   testId = 'warnings-list',
 }: WarningsListProps) {
-  const formatted = formatExportWarnings([...warnings]);
-  const { info } = summariseExportWarnings(warnings);
-  const foldedCount = info - formatted.buildDefaults.length;
+  const inRouter = useInRouterContext();
+  const formatted = formatExportWarnings(warnings);
+  const { counts } = formatted;
+  const foldedCount = counts.details;
+  const exception = formatted.buildDefaultProblems.find((row) => row.field === 'transmit');
+  const state =
+    mode === 'full' && channelSettings ? (
+      <Text size="sm" fw={600}>
+        {settingsSummary(channelSettings)}
+      </Text>
+    ) : null;
+  const settings =
+    inRouter &&
+    settingsLink &&
+    channelSettings &&
+    (channelSettings.buildDefaults || channelSettings.overrideChannels) ? (
+      <Link
+        to={'/builds/' + settingsLink.buildId + '/export/settings#channel-behaviour'}
+        onClick={settingsLink.onClose}
+      >
+        Close and view build settings
+      </Link>
+    ) : null;
 
   if (mode === 'chip') {
     return (
       <Text className={classes.chip} data-testid={testId}>
-        {chipSummary(warnings)}
+        {chipSummary(counts)}
       </Text>
     );
   }
 
   if (mode === 'problems') {
-    if (!hasProblems(formatted)) return null;
+    if (!counts.problems) return null;
     return (
       <Stack gap="sm" data-testid={testId}>
-        <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion={false} />
+        <ProblemGroups
+          formatted={formatted}
+          channelLabel={channelLabel}
+          inAccordion={false}
+          operation="write"
+          review
+        />
       </Stack>
     );
   }
 
+  if (warnings.length === 0 && state)
+    return (
+      <Stack gap="xs" data-testid={testId}>
+        {state}
+        {settings}
+      </Stack>
+    );
   if (warnings.length === 0) {
     return (
       <Text size="sm" c="dimmed" data-testid={testId}>
@@ -308,13 +355,18 @@ export default function WarningsList({
   if (mode === 'recap') {
     return (
       <Stack gap="xs" data-testid={testId}>
-        <Text className={classes.recapSummary}>{chipSummary(warnings)}</Text>
+        {exception && (
+          <Text component="h3" fw={700} size="sm">
+            {transmitException(exception.kept.length)}
+          </Text>
+        )}
+        <Text className={classes.recapSummary}>{chipSummary(counts)}</Text>
         <Accordion variant="separated" defaultValue={null}>
           <Accordion.Item value="details">
             <Accordion.Control>Details</Accordion.Control>
             <Accordion.Panel>
               <Stack gap="sm">
-                {hasProblems(formatted) ? (
+                {counts.problems > 0 ? (
                   <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion />
                 ) : null}
                 <BuildDefaultsSection warnings={formatted.buildDefaults} />
@@ -334,10 +386,17 @@ export default function WarningsList({
   // full
   return (
     <Stack gap="sm" data-testid={testId}>
-      {hasProblems(formatted) ? (
-        <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion={false} />
+      {state}
+      {counts.problems > 0 ? (
+        <ProblemGroups
+          formatted={formatted}
+          channelLabel={channelLabel}
+          inAccordion={false}
+          operation={operation}
+        />
       ) : null}
       <BuildDefaultsSection warnings={formatted.buildDefaults} />
+      {settings}
       <NotesSection formatted={formatted} infoCount={foldedCount} channelLabel={channelLabel} />
     </Stack>
   );

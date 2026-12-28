@@ -1,3 +1,4 @@
+import type { ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import type { RadioBuild } from '@core/models/formatBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -64,6 +65,7 @@ export interface FileExportFlowView {
   showChooseStep: boolean;
   busy: boolean;
   checkStatus: 'idle' | 'checking' | 'ready' | 'error';
+  channelSettings?: ChannelBehaviourSummary;
   warnings: ExportWarning[];
   fileNames: string[];
   errorOutcome: WriteErrorOutcome | null;
@@ -180,6 +182,7 @@ export function useFileExportFlow(
   const [step, setStep] = useState<FileExportStep>(() => initialStep(showChooseStep));
   const [busy, setBusy] = useState(false);
   const [checkStatus, setCheckStatus] = useState<FileExportFlowView['checkStatus']>('idle');
+  const [channelSettings, setChannelSettings] = useState<ChannelBehaviourSummary>();
   const [warnings, setWarnings] = useState<ExportWarning[]>([]);
   const [fileNames, setFileNames] = useState<string[]>([]);
   const [errorOutcome, setErrorOutcome] = useState<WriteErrorOutcome | null>(null);
@@ -242,6 +245,7 @@ export function useFileExportFlow(
       if (gen !== checkGeneration.current) return;
       const merged = [...donorValidationWarnings, ...result.warnings];
       setWarnings(merged);
+      setChannelSettings(result.channelSettings);
       setFileNames([...result.fileNames]);
       setCheckStatus('ready');
     } catch (err) {
@@ -276,6 +280,7 @@ export function useFileExportFlow(
     setBusy(false);
     setCheckStatus('idle');
     setWarnings([]);
+    setChannelSettings(undefined);
     setFileNames([]);
     setErrorOutcome(null);
     setDownloadedFileName(null);
@@ -514,6 +519,7 @@ export function useFileExportFlow(
     showChooseStep,
     busy,
     checkStatus,
+    channelSettings,
     warnings,
     fileNames,
     errorOutcome,

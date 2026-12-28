@@ -3,7 +3,10 @@
  * No PROGRAM frame bytes here — integrations/radio-io owns protocol.
  */
 
-import { buildDefaultNotes } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import {
+  channelBehaviourReport,
+  type ChannelBehaviourSummary,
+} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -702,6 +705,7 @@ export async function prepareRadioWriteImage(
   warnings: ExportWarning[];
   /** Directory / contact-slice warnings only (not the full codeplug projection). */
   contactWarnings: ExportWarning[];
+  channelSettings?: ChannelBehaviourSummary;
   organisation: RadioWriteOrganisation;
   channels: readonly RadioChannelDto[];
   /** An assembled channel has an M17 mode profile. Vendor-neutral; not a radio wire field. */
@@ -805,16 +809,14 @@ export async function prepareRadioWriteImage(
   );
   // The same "left out / skipped" notes a file export shows, as info: what the radio did not get.
   // With them, the build defaults in place and the channels that keep their own setting.
-  const droppedNotes = [
-    ...exportChannelEligibilityWarnings(build, library),
-    ...buildDefaultNotes({
-      formatId: egress.formatId,
-      profileId: egress.profileId,
-      exportSettings: build.exportSettings,
-      libraryDefaults: library.channelDefaults,
-      channels: channelsInCableWrite(assembled, build, library, egress).map((row) => row.entity),
-    }),
-  ];
+  const behaviour = channelBehaviourReport({
+    formatId: egress.formatId,
+    profileId: egress.profileId,
+    exportSettings: build.exportSettings,
+    libraryDefaults: library.channelDefaults,
+    channels: channelsInCableWrite(assembled, build, library, egress).map((row) => row.entity),
+  });
+  const droppedNotes = [...exportChannelEligibilityWarnings(build, library), ...behaviour.notes];
   const warnings = [
     ...projectionWarnings,
     ...projection.warnings,
@@ -854,6 +856,7 @@ export async function prepareRadioWriteImage(
   }
   return {
     warnings,
+    channelSettings: behaviour.summary,
     contactWarnings: projectionWarnings,
     organisation,
     channels: projection.channels,

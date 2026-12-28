@@ -132,19 +132,28 @@ export type ZoneScanSetExportWarning = {
 
 export type BuildDefaultField = 'transmit' | 'txPermit' | 'talkerAlias' | 'analogSquelch';
 
-/** A build default in place: how many channels it changes, and which keep their own setting. */
+export interface BehaviourChannel {
+  channelId: string;
+  label: string;
+  callsign?: string;
+  name?: string;
+}
+
+/** An effective default affecting this output. The source can be inherited. */
 export interface BuildDefaultExportWarning {
   kind: 'build_default';
   /** `problem` only for a receive-only build with channels that still transmit. */
   severity: ExportWarningSeverity;
   field: BuildDefaultField;
-  /** Display labels, e.g. "RX only". */
+  source: 'library' | 'build';
+  changed: BehaviourChannel[];
+  /** Effective default and library default labels. */
   buildValue: string;
   libraryValue: string;
   /** Channels on Default that get a different value from the library's because of this build. */
   changedCount: number;
   /** Channels whose own setting differs from the build's, so beats it. */
-  kept: { channelId: string; label: string; value: string }[];
+  kept: (BehaviourChannel & { value: string })[];
 }
 
 /** Structured export/write warning — replaces the old free-text `warnings: string[]` channel. */
@@ -204,7 +213,7 @@ const BUILD_DEFAULT_TITLES: Record<BuildDefaultField, string> = {
 };
 
 export function buildDefaultTitle(warning: BuildDefaultExportWarning): string {
-  return `${BUILD_DEFAULT_TITLES[warning.field]}: ${warning.buildValue} in this build`;
+  return `${BUILD_DEFAULT_TITLES[warning.field]}: ${warning.buildValue} from the ${warning.source}`;
 }
 
 /** The channels that follow the build default, or null when it changes none. */

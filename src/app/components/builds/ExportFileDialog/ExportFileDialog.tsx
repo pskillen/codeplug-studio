@@ -171,7 +171,13 @@ function ChecksStepBody({
 
   return (
     <Stack gap="sm">
-      <WarningsList mode="full" warnings={view.warnings} testId="export-warnings-full" />
+      <WarningsList
+        mode="full"
+        channelSettings={view.channelSettings}
+        settingsLink={view.busy ? undefined : { buildId: build.id, onClose: actions.onClose }}
+        warnings={view.warnings}
+        testId="export-warnings-full"
+      />
       <Group gap="xs">
         {view.deliveryKind === 'binary' && view.imageFileName ? (
           <Button
