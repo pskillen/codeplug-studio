@@ -1623,12 +1623,10 @@ function stampOpenGd77ChannelBehaviour(
     const row = channelByNumber.get(dto.slotIndex);
     if (!row) return dto;
     const skip = effectiveScanSkips(row.entity, scanContext, row.scanInclusionOverride);
-    const forbid = row.entity.forbidTransmit === 'forbid';
     return {
       ...dto,
       skipScan: skip,
       skipZoneScan: skip,
-      rxOnly: forbid || dto.rxOnly,
     };
   });
 }

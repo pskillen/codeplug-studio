@@ -51,17 +51,17 @@ export interface BuildExportSettings {
   expandRxGroupListMembers?: ExpandRxGroupListMembers;
   /** When true with expandRxGroupLists, emit one scratch companion row per expanded repeater channel. */
   exportScratchChannels?: boolean;
-  /** Build override: effective TX deny when set (wins over library + channel). */
+  /** Build default for TX deny. Wins over the library; a channel's own setting wins over it. */
   defaultForbidTransmit?: EffectiveForbidTransmit;
-  /** Build override: TX permit mode when set. */
+  /** Build default for TX permit mode (same order). */
   defaultTxPermit?: TxPermitMode;
-  /** Build override: send talker alias when set. */
+  /** Build default for send talker alias (a mode profile's own setting wins over it). */
   defaultSendTalkerAlias?: SendTalkerAliasMode;
-  /** Build override: analog squelch mode when set. */
+  /** Build default for analog squelch mode (a mode profile's own setting wins over it). */
   defaultAnalogSquelchMode?: AnalogSquelchMode;
   /**
-   * Build override: default zone-derived scan membership when member override is `default`
-   * (wins over library zoneDefaults when set).
+   * Build default for zone-derived scan membership, for members whose own setting is `default`.
+   * Wins over the library zoneDefaults.
    */
   defaultIncludeInZoneDerivedScanList?: boolean;
   /**
