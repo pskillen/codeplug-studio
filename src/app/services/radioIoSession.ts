@@ -296,9 +296,13 @@ export function encodeRefusal(err: unknown): RadioWriteBlockedError {
   return new RadioWriteBlockedError(message, undefined, { retry: 'none', sent: 'nothing-sent' });
 }
 
-function markMayHoldPartIfUnset(err: unknown): void {
+/**
+ * A failed upload that doesn't say what the radio holds. `dataSent` is what the driver last reported
+ * (`ProgressUpdate.dataSent`): `false` is certain; unset is a driver that can't tell, and counts as sent.
+ */
+function markUploadSentIfUnset(err: unknown, dataSent: boolean | undefined): void {
   if (err instanceof RadioIoError || err instanceof RadioWriteBlockedError) {
-    if (err.sent === undefined) err.sent = 'may-hold-part';
+    if (err.sent === undefined) err.sent = dataSent === false ? 'nothing-sent' : 'may-hold-part';
   }
 }
 
@@ -1487,9 +1491,13 @@ export async function uploadPreparedRadioWrite(
       );
     }
     declareAtD890ContactUnitsForWrite(session, contactWrite);
+    let dataSent: boolean | undefined;
     try {
       await session.radio.upload(resolved, {
-        onProgress,
+        onProgress: (p) => {
+          dataSent = p.dataSent ?? dataSent;
+          onProgress?.(p);
+        },
         signal: opts?.signal,
       });
       if (isD890) {
@@ -1499,7 +1507,7 @@ export async function uploadPreparedRadioWrite(
         });
       }
     } catch (uploadErr) {
-      markMayHoldPartIfUnset(uploadErr);
+      markUploadSentIfUnset(uploadErr, dataSent);
       throw uploadErr;
     }
     const captured = session.descriptor.writeVerify?.captureAfterUpload(session);

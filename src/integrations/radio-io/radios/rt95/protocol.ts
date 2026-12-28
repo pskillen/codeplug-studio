@@ -21,7 +21,7 @@ import {
 } from '../../kit/codecs/programQx.ts';
 import { guardRt95ClonePipe } from './transportGuard.ts';
 import { createMemoryMap, memoryMapFromBytes } from '../../kit/memoryMap.ts';
-import { RadioProtocolError } from '../../kit/errors.ts';
+import { adviseRadioError, RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import type { WriteVerifyStagingSnapshot } from '../../writeVerify.ts';
 import { captureWriteVerifyStaging } from '../../writeVerifyCompare.ts';
@@ -388,8 +388,11 @@ export class Rt95Protocol implements CloneImageRadio {
       this.inProgramMode = false;
       lastRt95EndAt = Date.now();
       await exitProgramQxMode(pipe);
-      throw new RadioProtocolError(
-        `This backup is from a radio with a different band (band code 0x${imageBandlimit.toString(16).padStart(2, '0')}) than the connected radio (0x${ident.bandlimit.toString(16).padStart(2, '0')}). Restore refused, no block was written.`,
+      throw adviseRadioError(
+        new RadioProtocolError(
+          `This backup is from a radio with a different band (band code 0x${imageBandlimit.toString(16).padStart(2, '0')}) than the connected radio (0x${ident.bandlimit.toString(16).padStart(2, '0')}). Restore refused, no block was written.`,
+        ),
+        { retry: 'none', sent: 'nothing-sent' },
       );
     }
 

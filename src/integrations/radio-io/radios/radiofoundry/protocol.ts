@@ -39,6 +39,7 @@ import {
 import {
   adviseRadioError,
   RadioInterlockError,
+  RadioIoError,
   RadioProtocolError,
   RadioWrongIdentError,
   type RadioRetryAdvice,
@@ -690,6 +691,9 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       await this.request(OP_BEGIN, Uint8Array.of(MODE_DIRECT), 2000);
     } catch (err) {
       this.invalidateReadCache();
+      // A direct BEGIN only opens a session in the radio's RAM, which ends by itself: blocks are written at END.
+      // (A staged one can erase its record sector.) So with no answer, nothing in the flash changed.
+      if (err instanceof RadioIoError) err.sent ??= 'nothing-saved';
       throw err;
     }
     try {

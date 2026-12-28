@@ -94,6 +94,8 @@ Refused before BEGIN, with nothing written:
 - The merged records do not fit in the sector.
 - The source owns any byte of `0xE000` (the merge is the only way that sector is written).
 
+A BEGIN with no answer also leaves the flash as it was. Studio uses direct mode only, where BEGIN opens a session in the radio's RAM and a block is written at its END (RadioFoundry's `docs/spec/cps-fast.md`), so the error says nothing was saved. From the first BLOCK on, the radio may hold part of the write.
+
 Connect does not stop the write when VERSION has no exact `M17` feature (`M17_PACKET` alone does not count, and neither does a missing VERSION). Connect shows an info note if the codeplug contains M17, NXDN, P25, dPMR or YSF channels and VERSION lacks the corresponding feature (`M17`, `NXDN`, `P25`, `DPMR`, `YSF`). Those channels still write and will be parked on the radio. They tune and stay silent.
 
 ## Refusals

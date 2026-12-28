@@ -19,6 +19,7 @@ import type { AssembledBuild } from '@core/services/assemble.ts';
 import { crc32Ieee } from '../../kit/checksums.ts';
 import {
   RadioInterlockError,
+  RadioIoError,
   RadioProtocolError,
   RadioTimeoutError,
   RadioWrongIdentError,
@@ -114,6 +115,8 @@ export class ScriptedPipe implements BytePipe {
   /** INFO byte 1 (flags); bit 1 set = storage writable. */
   infoFlags = 0x02;
   beginRefusalReason: number | null = null;
+  /** An op that gets no answer. */
+  silentOp: number | null = null;
   blockRefusalReason: number | null = null;
   endRefusalReason: number | null = null;
   silent = false;
@@ -172,6 +175,7 @@ export class ScriptedPipe implements BytePipe {
     }
     expect(request.command).toBe(CODEPLUG_COMMAND);
     const op = request.payload[0]!;
+    if (op === this.silentOp) return;
     const args = request.payload.subarray(1);
     let status = op === OP_INFO ? this.infoStatus : 0;
     let body: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
@@ -618,6 +622,22 @@ describe('RadioFoundry codeplug refusals', () => {
     expect((err as RadioInterlockError).debugText).toContain('storage writable');
     expect((err as RadioInterlockError).retry).toBe('none');
     expect((err as RadioInterlockError).sent).toBe('nothing-sent');
+  });
+
+  // BEGIN writes no flash in the direct mode Studio uses; from BLOCK on, the driver can't tell.
+  it.each([
+    ['BEGIN', OP_BEGIN, 'nothing-saved'],
+    ['BLOCK', OP_BLOCK, undefined],
+  ])('no answer to %s: sent is %s', async (_name, op, sent) => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.silentOp = op;
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Bob'), {
+      includeLibraryContacts: true,
+    });
+    const err = await uploadSource(pipe, source).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RadioIoError);
+    expect((err as RadioIoError).sent).toBe(sent);
+    if (op === OP_BEGIN) expect(pipe.beginModes).toEqual([]);
   });
 
   it('BLOCK refusal reason 7 (CRC) is rewrite and may hold part', async () => {
