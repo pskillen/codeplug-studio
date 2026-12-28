@@ -6,14 +6,14 @@ Optional build defaults for channel behaviour on the Export panel. Each field ha
 
 ## Props
 
-| Prop             | Type                               | Description                                                   |
-| ---------------- | ---------------------------------- | ------------------------------------------------------------- |
-| `exportSettings` | `BuildExportSettings \| undefined` | Current build settings                                        |
-| `disabled`       | `boolean`                          | Disable controls                                              |
-| `ownAllowCount`  | `number` (optional)                | Channels in the build set to Allow TX themselves. Default `0` |
-| `onPatch`        | `(patch) => void`                  | Merge into export settings                                    |
+| Prop             | Type                                              | Description                             |
+| ---------------- | ------------------------------------------------- | --------------------------------------- |
+| `exportSettings` | `BuildExportSettings \| undefined`                | Current build settings                  |
+| `disabled`       | `boolean`                                         | Disable controls                        |
+| `notes`          | `readonly BuildDefaultExportWarning[]` (optional) | What each default changes in this build |
+| `onPatch`        | `(patch) => void`                                 | Merge into export settings              |
 
-When the build's transmit default is **RX only** and `ownAllowCount` is above zero, an orange line says how many channels will still transmit and how to change that. `ExportBuildCpsPanel` counts them with `useBuildOwnAllowCount`, from the channels the build assembles for the active pathway.
+Each field shows its note ([BuildDefaultNote](BuildDefaultNote.md)): how many channels follow the build default instead of the library's, and which channels keep their own setting. `ExportBuildCpsPanel` gets the notes from `useBuildDefaultNotes`, for the channels the build assembles on the active pathway. A field the pathway doesn't write has no note.
 
 ## Related
 

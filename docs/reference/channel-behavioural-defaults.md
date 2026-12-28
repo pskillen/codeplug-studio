@@ -88,6 +88,19 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 **Scan carriers:** the `… Scan` channel Studio adds for a zone-derived scan list (DM-32UV, AT-D890UV) has no setting of its own, so on a cable Write it follows the build default, then the library: receive only when the result is **forbid**, able to transmit otherwise. Its scan list is written the same either way. On the DM-32UV, PTT during a scan transmits on the channel last heard, in the cable Write and the CSV alike, so replying to a station follows that station's channel: a receive-only one refuses PTT. The `… Scan` channel's own setting governs PTT on that channel when no scan is running, and probably before a scan has heard anything (not confirmed on a radio). File export applies the same defaults: the row the DM-32UV CSV and NeonPlug exports copy to make the carrier leaves that channel's own behaviour settings behind.
 
+## Telling the operator
+
+A build default changes what the library says, and a channel's own setting beats the build. Neither is an error, but both can surprise, so `buildDefaultNotes` (core) makes one structured note per build default that changes a channel or that a channel beats. It counts the channels that follow the default and names the ones that keep their own setting. Defaults the pathway doesn't write are left out.
+
+- **Info** normally: shown open under "Settings this build changes", and never stops a Write.
+- **Problem** when the build is **RX only** and channels set to Allow TX will still transmit, so a Write stops on Review.
+
+Zone-member scan defaults have no such note.
+
+## Channels read from a radio
+
+A radio stores whether a channel may transmit, not why. A cable Read and a codeplug import therefore store **default** for a channel that may transmit, never an own **allow** that would beat a later RX only build. A channel the operator already set to **allow** keeps it. The result screen says so, and warns when the build or library default makes those channels receive only.
+
 ## Orthogonal: scan inclusion
 
 [`scanInclusion`](scan-inclusion.md) uses channel → build → format only (**no library tier**). Do not merge scan inclusion into `channelDefaults`.
@@ -96,7 +109,8 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 - **Channel defaults** — `/library/channels/defaults` (nested under Channels)
 - **Channel editor** — Frequencies tab (transmit, TX permit); Modes → DMR subtab (talker alias); Modes → analog subtab (squelch mode)
-- **Build export** — optional build default segments. With a build default of **RX only**, the panel says how many channels set to Allow TX themselves will still transmit
+- **Build export** — optional build default segments. Under each, the panel says how many channels follow it instead of the library default and names the channels that keep their own setting
+- **Export, Review and Write** — the same notes, in an open block; see [Telling the operator](#telling-the-operator)
 - **Wire preview Resolution** — per-channel-row effective value + winning layer for each
   field, plus optional list columns — see
   [wire-preview.md — Resolution view](../features/builds/wire-preview.md#resolution-view)

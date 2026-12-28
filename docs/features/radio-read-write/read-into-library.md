@@ -35,10 +35,12 @@ On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | 
 | Analog bandwidth  | 12.5 or 25 kHz                                         | Yes                | Yes                                         |
 | Mode              | Mode reported by the radio                             | Yes                | Added if missing; existing modes remain     |
 | Scan inclusion    | Always scan or skip when the radio reports a scan flag | Yes, when reported | Yes, when reported                          |
-| Forbid transmit   | Forbid for receive-only, otherwise allow               | Yes                | Yes                                         |
+| Forbid transmit   | Forbid for receive-only, otherwise Default             | Yes                | Yes                                         |
 | TX permit         | Busy lock or always, when the radio's read carries it  | Yes, when reported | Yes, when reported                          |
 | Power             | Radio power value                                      | Yes                | No, because the radio power ladder is lossy |
 | Name              | Radio name, without splitting callsign and name        | Yes                | No; used for matching                       |
+
+A channel that may transmit is stored as **Default**, so it follows the library or build; one already set to Allow TX keeps that. The result screen says how many were stored that way, and warns when the build or library default makes them receive only. See [channel behavioural defaults](../../reference/channel-behavioural-defaults.md#channels-read-from-a-radio).
 
 A write chooses the first FM or AM profile. If a channel already has AM and a read adds FM, its written tones may therefore come from the AM profile.
 

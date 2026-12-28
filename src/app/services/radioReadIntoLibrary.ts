@@ -1,3 +1,7 @@
+import {
+  readTransmitNote,
+  type ReadTransmitNote,
+} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { newRadioBuild, newRadioBuildWithEgresses } from '@core/domain/factories.ts';
 import { radioTargetFor, radioTargetIdForProfile } from '@core/radio-targets/catalog.ts';
 import { librarySliceFrom } from '@core/services/assemble.ts';
@@ -31,6 +35,8 @@ export interface RadioReadSummary {
     zonesLeftOut: number;
   };
   buildNote?: string;
+  /** Channels newly stored as Default for transmit, and what that means here. */
+  transmitNote?: ReadTransmitNote;
   droppedFields: readonly string[];
   notes: readonly string[];
 }
@@ -130,6 +136,17 @@ export async function applyRadioReadToLibrary({
           ok: false,
           message: `${buildResult.message} ${saved()} The build may have been partially saved.`,
         };
+      const transmitNote = readTransmitNote({
+        count:
+          channelPlan.creates.filter((row) => row.channel.forbidTransmit === 'default').length +
+          channelPlan.updates.filter(
+            (row) =>
+              row.changedFields.includes('forbidTransmit') &&
+              row.after.forbidTransmit === 'default',
+          ).length,
+        libraryDefaults: library.channelDefaults,
+        exportSettings: buildPlan.build.exportSettings,
+      });
       return {
         ok: true,
         summary: {
@@ -160,6 +177,7 @@ export async function applyRadioReadToLibrary({
             zonesLeftOut: buildPlan.summary.zonesLeftOut,
           },
           ...(buildNote ? { buildNote } : {}),
+          ...(transmitNote ? { transmitNote } : {}),
           droppedFields: read.droppedFields,
           notes: read.notes,
         },

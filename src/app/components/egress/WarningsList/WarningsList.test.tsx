@@ -344,3 +344,42 @@ describe('WarningsList problems mode shows every problem (G55)', () => {
     },
   );
 });
+
+describe('build defaults in place', () => {
+  const note: ExportWarning = {
+    kind: 'build_default',
+    severity: 'info',
+    field: 'transmit',
+    buildValue: 'Allow TX',
+    libraryValue: 'RX only',
+    changedCount: 3,
+    kept: [{ channelId: 'a', label: 'GB3XX — Repeater', value: 'RX only' }],
+  };
+
+  it('shows them open and leaves them out of the folded notes', () => {
+    wrap(<WarningsList warnings={[note, cleanShorten(1)]} mode="full" />);
+    const block = screen.getByTestId('warnings-list-build');
+    expect(block).toHaveTextContent('Transmit permission: Allow TX in this build');
+    expect(block).toHaveTextContent('3 channels set to Default use Allow TX here');
+    expect(block).toHaveTextContent('GB3XX — Repeater');
+    expect(screen.getByText('1 names shortened cleanly')).toBeInTheDocument();
+  });
+
+  it('shows no folded notes when they are the only info', () => {
+    wrap(<WarningsList warnings={[note]} mode="full" />);
+    expect(screen.queryByTestId('warnings-list-notes')).not.toBeInTheDocument();
+  });
+
+  it('puts a receive-only build that still transmits with the problems', () => {
+    wrap(
+      <WarningsList
+        warnings={[
+          { ...note, severity: 'problem', buildValue: 'RX only', libraryValue: 'Allow TX' },
+        ]}
+        mode="problems"
+      />,
+    );
+    expect(screen.getByText('Export warnings')).toBeInTheDocument();
+    expect(screen.getByText('GB3XX — Repeater')).toBeInTheDocument();
+  });
+});
