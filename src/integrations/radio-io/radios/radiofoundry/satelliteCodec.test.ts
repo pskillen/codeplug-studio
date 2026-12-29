@@ -18,7 +18,7 @@ const BANDS: RadioFoundryBand[] = [
   { minHz: 400_000_000, maxHz: 480_000_000 },
 ];
 
-const OPTIONS: RadioFoundryKepsOptions = { bands: BANDS };
+const OPTIONS: RadioFoundryKepsOptions = { bands: BANDS, now: new Date('2024-02-15') };
 
 function issTle(): { line1: string; line2: string } {
   const blocks = validTle.trim().split(/\n\n+/);
@@ -295,4 +295,20 @@ describe('packRadioFoundrySatellites', () => {
     );
     expect(packRadioFoundrySatellites(satellites, opts).records.length).toBe(1);
   });
+});
+
+it('uses the line sent to the radio for preview, count, exclusions, records and profiles', () => {
+  const sat = makeSatellite();
+  sat.tleLine1 = sat.tleLine1.replace('24045.51782528', '26333.50000000');
+  const options = { ...OPTIONS, now: new Date('2026-12-29T12:00:00Z') };
+  for (const seconds of [0, 1]) {
+    options.now = new Date(Date.UTC(2026, 11, 29, 12, 0, seconds));
+    const expected = 1 - seconds;
+    expect(previewRadioFoundrySatelliteWriteRecords([sat], options)).toHaveLength(expected);
+    expect(countRadioFoundryWriteSatellites([sat], options)).toBe(expected);
+    expect(radioFoundrySkippedSatellites([sat], options)).toHaveLength(seconds);
+    const packed = packRadioFoundrySatellites([sat], options);
+    expect(packed.records).toHaveLength(expected);
+    expect(packed.profiles).toHaveLength(expected);
+  }
 });

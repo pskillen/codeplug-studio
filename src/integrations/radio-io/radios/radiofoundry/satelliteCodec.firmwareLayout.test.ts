@@ -158,6 +158,7 @@ describe('RadioFoundry keps firmware record layout', () => {
       makeTransmitter({ id: 'tx-c' }),
     ]);
     const packed = packRadioFoundrySatellites([s2, s3, s1], {
+      now: new Date('2024-02-15'),
       bands: MD9600_RADIOFOUNDRY_BOARD.BANDS_HZ,
     });
     expect(packed.records).toHaveLength(3);
@@ -171,7 +172,10 @@ describe('RadioFoundry keps firmware record layout', () => {
   });
 
   it('MD-9600 bands accept the five typical FM satellites', () => {
-    const opts: RadioFoundryKepsOptions = { bands: MD9600_RADIOFOUNDRY_BOARD.BANDS_HZ };
+    const opts: RadioFoundryKepsOptions = {
+      now: new Date('2024-02-15'),
+      bands: MD9600_RADIOFOUNDRY_BOARD.BANDS_HZ,
+    };
     const issLines = issTleLines();
     const satellites: Satellite[] = [
       makeSatelliteFromTle('iss', 'ISS (ZARYA)', 25_544, issLines.line1, issLines.line2, [

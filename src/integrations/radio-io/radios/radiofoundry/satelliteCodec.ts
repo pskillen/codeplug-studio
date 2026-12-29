@@ -13,10 +13,15 @@ import {
   radioFoundryTransmitterProblem,
 } from '@core/radios/radiofoundry/satelliteCapability.ts';
 import type { SatelliteWritePreviewEntry } from '../at-d890uv/satelliteCodec.ts';
-import { encodeSatelliteName, type RadioFoundrySatelliteRecord } from './satellite.ts';
+import {
+  radioFoundryTleEpochSeconds,
+  encodeSatelliteName,
+  type RadioFoundrySatelliteRecord,
+} from './satellite.ts';
 import type { RadioFoundrySatelliteWriteInput } from './satelliteWrite.ts';
 
 export interface RadioFoundryKepsOptions {
+  now: Date;
   bands: readonly RadioFoundryBand[];
   satelliteOverrides?: readonly BuildEntityOverride[];
 }
@@ -80,13 +85,32 @@ interface ResolvedWriteRow {
   candidates: SatelliteTransmitter[];
 }
 
+export function radioFoundryOrbitExpired(satellite: Satellite, now: Date): boolean {
+  // Use the exact whole seconds the radio stores from the outgoing line.
+  const epoch = radioFoundryTleEpochSeconds(satellite.tleLine1);
+  return (
+    epoch !== null &&
+    Math.floor(now.getTime() / 1000) - epoch > RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS * 86400
+  );
+}
+
+function recordProblem(satellite: Satellite, now: Date): string | null {
+  const problem = radioFoundrySatelliteProblem(satellite);
+  if (problem) return problem;
+  if (radioFoundryOrbitExpired(satellite, now)) {
+    const days = RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS;
+    return `Orbit data is more than ${days} days old. RadioFoundry cannot predict passes with this data.`;
+  }
+  return null;
+}
+
 function resolveWriteRow(
   satellite: Satellite,
   options: RadioFoundryKepsOptions,
 ): ResolvedWriteRow | null {
   if (isEntityExcluded(options.satelliteOverrides, satellite.id)) return null;
   if (!satellite.enabled) return null;
-  if (radioFoundrySatelliteProblem(satellite) !== null) return null;
+  if (recordProblem(satellite, options.now) !== null) return null;
   const candidates = listCandidates(satellite, options.bands, options.satelliteOverrides);
   const winner = pickFmWinner(candidates, options.satelliteOverrides);
   if (!winner) return null;
@@ -105,12 +129,12 @@ function resolveWritten(
   return out;
 }
 
-function skippedSatelliteReason(satellite: Satellite, bands: readonly RadioFoundryBand[]): string {
-  const satProblem = radioFoundrySatelliteProblem(satellite);
+function skippedSatelliteReason(satellite: Satellite, options: RadioFoundryKepsOptions): string {
+  const satProblem = recordProblem(satellite, options.now);
   if (satProblem) return satProblem;
   const eligible = satellite.transmitters.filter((tx) => isTransmitterWriteEligible(satellite, tx));
   if (eligible.length === 0) return 'It has no transmitter marked for write.';
-  const problem = radioFoundryTransmitterProblem(eligible[0]!, bands);
+  const problem = radioFoundryTransmitterProblem(eligible[0]!, options.bands);
   return problem ?? 'RadioFoundry tracks FM satellites only.';
 }
 
@@ -155,7 +179,7 @@ export function radioFoundrySkippedSatellites(
     )
     .map((s) => ({
       satelliteId: s.id,
-      reason: skippedSatelliteReason(s, options.bands),
+      reason: skippedSatelliteReason(s, options),
     }));
 }
 

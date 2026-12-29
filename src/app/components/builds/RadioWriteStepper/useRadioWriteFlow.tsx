@@ -93,7 +93,6 @@ import {
   enrichSatelliteKepsWriteResult,
   getSatelliteKepsWriteCapacity,
   kepsWriteChecks,
-  satelliteKepsCapacityWarning,
   type SatelliteKepsWriteResult,
 } from '../../../services/satelliteKepsWriteAdapters.ts';
 import './d890/registerAtD890Review.tsx';
@@ -167,6 +166,7 @@ export interface UseRadioWriteFlowArgs {
   egress: EgressPath;
   descriptor: RadioDescriptor | undefined;
   activeProjectId: string | null;
+  kepsLastUpdatedIso?: string | null;
   /** How the operator reaches the radio: the cable (default) or a Bluetooth link. */
   link?: RadioLinkKind;
   /** AT-D890 only: open the settings page (Edit on the part row, Review its settings). */
@@ -177,7 +177,7 @@ export interface RadioWriteFlow {
   view: WriteFlowView;
   actions: WriteFlowActions;
   /** Open the dialog at step 1 with the default ticks (or the ticks a part of the Write asks for). */
-  open: (initialParts?: Partial<WriteParts>) => void;
+  open: (initialParts?: Partial<WriteParts>, now?: Date) => void;
   /** The check's result, once a check ran. */
   checkResult: WriteVerifyResult | null;
 }
@@ -278,6 +278,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     refusals: [],
   });
   const projectionRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
+  const kepsNow = useRef(new Date());
+  const kepsCountRef = useRef(0);
   const kepsRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const kepsChoices = useRef<ReturnType<typeof satelliteChoices>>([]);
   const kepsWarningsRef = useRef<readonly ExportWarning[]>([]);
@@ -356,6 +358,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       channelSettings: reportForParts(parts),
       warnings: mergedWarnings,
       refusals: mergedRefusals,
+      onlyKepsRefusals:
+        kepsRefusalsRef.current.length > 0 && projectionRefusalsRef.current.length === 0,
       ...extra,
     });
   }
@@ -377,7 +381,13 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     void persistence.listSatellites(activeProjectId).then((all) => {
       if (cancelled) return;
       const enabled = all.filter((s) => s.enabled);
-      const checks = kepsWriteChecks(egress.profileId, enabled, build.satelliteOverrides);
+      const checks = kepsWriteChecks(
+        egress.profileId,
+        enabled,
+        build.satelliteOverrides,
+        kepsNow.current,
+        args.kepsLastUpdatedIso,
+      );
       kepsRefusalsRef.current = checks.refusals;
       kepsChoices.current = satelliteChoices(
         build,
@@ -400,6 +410,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   }, [
     isOpen,
     activeProjectId,
+    args.kepsLastUpdatedIso,
     parts.keps,
     parts.codeplug,
     parts.contacts,
@@ -1013,6 +1024,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     if (!kepsWriteFn) return;
     setPhaseBoth('keps');
     const result = await kepsWriteFn(session, satellitesRef.current, {
+      now: kepsNow.current,
       onProgress,
       signal: abortRef.current?.signal,
       satelliteOverrides: build.satelliteOverrides,
@@ -1214,7 +1226,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             ? `${prepared.organisation.digitalContacts.length} digital contacts will be written.`
             : 'Digital contacts will be written from the chosen source.'
           : null;
-      const kepsCount = p.keps ? satellitesRef.current.length : null;
+      const kepsCount = p.keps ? kepsCountRef.current : null;
 
       if (prepared && writesToRadioImage(p)) {
         const image = prepared;
@@ -1469,14 +1481,20 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       }
       const all = await persistence.listSatellites(activeProjectId);
       satellitesRef.current = all.filter((s) => s.enabled);
-      const capacity = satelliteKepsCapacityWarning(
+      const checks = kepsWriteChecks(
         egress.profileId,
         satellitesRef.current,
         build.satelliteOverrides,
+        kepsNow.current,
+        args.kepsLastUpdatedIso,
       );
-      if (capacity) {
+      kepsCountRef.current = checks.displayCount;
+      if (checks.refusals.length) {
         fail(
-          new RadioWriteBlockedError(capacity, undefined, { retry: 'none', sent: 'nothing-sent' }),
+          new RadioWriteBlockedError(checks.refusals[0]!.message, undefined, {
+            retry: 'none',
+            sent: 'nothing-sent',
+          }),
           'read',
         );
         return;
@@ -1743,7 +1761,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   return {
     view,
     actions,
-    open: (initialParts?: Partial<WriteParts>) => {
+    open: (initialParts?: Partial<WriteParts>, now = new Date()) => {
+      kepsNow.current = now;
       directoryAttemptRef.current += 1;
       const pendingSettings = settingsPart?.pendingChangeCount(build.id) ?? 0;
       const restored = settingsPart?.takeRestoredTicks(build.id);

@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Stack } from '@mantine/core';
 import {
+  isRadioFoundryRadioIoProfileId,
   isAtD890RadioIoProfileId,
   isMm9pdyAtD890RadioIoProfileId,
   isRt95RadioIoProfileId,
@@ -21,6 +22,7 @@ import {
   isRadioSerialSupported,
 } from '../../../services/radioIoSession.ts';
 import { hasPersistedStepKeySwitch, mm9pdyStepKeysDescription } from '../mm9pdyStepKeysCopy.ts';
+import { getSatelliteKepsWriteCapacity } from '../../../services/satelliteKepsWriteAdapters.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { resolveRadioWriteGate } from '../../../services/radioWriteEnvGate.ts';
 import { useRadioLinkChoice } from '../../radio-io/useRadioLinkChoice.ts';
@@ -91,6 +93,7 @@ export function useRadioWriteDialog(args: {
     egress,
     descriptor,
     activeProjectId,
+    kepsLastUpdatedIso: activeProject?.satelliteLibraryLastUpdated,
     link: linkChoice.link,
     onOpenSettingsPage,
   });
@@ -122,11 +125,19 @@ export function useRadioWriteDialog(args: {
     }
   }
 
-  async function loadKepsCount() {
+  async function loadKepsCount(now: Date) {
     if (!activeProjectId || !supportsKepsWrite) return;
     try {
       const all = await persistence.listSatellites(activeProjectId);
-      setKepsCount(all.filter((s) => s.enabled).length);
+      setKepsCount(
+        isRadioFoundryRadioIoProfileId(egress.profileId)
+          ? getSatelliteKepsWriteCapacity(egress.profileId)!.countEligible(
+              all,
+              build.satelliteOverrides,
+              now,
+            )
+          : all.filter((s) => s.enabled).length,
+      );
     } catch {
       setKepsCount(null);
     }
@@ -135,9 +146,11 @@ export function useRadioWriteDialog(args: {
   function open(initialParts?: Partial<WriteParts>) {
     setChannelLocationNote(null);
     setKepsCount(null);
-    flow.open(initialParts);
+    const now = new Date();
+    if (isRadioFoundryRadioIoProfileId(egress.profileId)) flow.open(initialParts, now);
+    else flow.open(initialParts);
     void loadChannelLocationNote();
-    void loadKepsCount();
+    void loadKepsCount(now);
   }
 
   async function handleAssignMm9pdyStepKeys(checked: boolean) {

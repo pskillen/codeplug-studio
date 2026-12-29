@@ -55,7 +55,7 @@ Parsed by [`parseTleBlock`](../../../../src/core/domain/tle/parseTle.ts) into `P
 
 ## Merge into the curated library
 
-[`fetchSatelliteSet`](../../../../src/integrations/satellites/fetchSatelliteSet.ts) tries CelesTrak first, falling back to AMSAT on failure or rate limit. [`mergeSatelliteSet`](../../../../src/integrations/satellites/mergeSatelliteSet.ts) keys by `noradId`: new entries are added, changed TLE lines update in place (preserving `id`/`enabled`/`revision`), and satellites absent from the fresh fetch are **kept, not deleted** — there is no upstream directive to prune a curated list.
+[`fetchSatelliteSet`](../../../../src/integrations/satellites/fetchSatelliteSet.ts) tries CelesTrak first, falling back to AMSAT on failure or when no usable records parse. [`mergeSatelliteSet`](../../../../src/integrations/satellites/mergeSatelliteSet.ts) keys by `noradId`: new entries are added, older elements are ignored, equal or newer elements update in place (preserving `id`/`enabled`/`revision`), and satellites absent from the fresh fetch are **kept, not deleted** — there is no upstream directive to prune a curated list.
 
 ## Rate limits
 

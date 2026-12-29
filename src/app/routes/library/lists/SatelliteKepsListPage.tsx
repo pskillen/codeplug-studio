@@ -48,6 +48,7 @@ export default function SatelliteKepsListPage() {
   const { satellites } = library;
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [parseWarning, setParseWarning] = useState<string | null>(null);
   const [satnogsWarning, setSatnogsWarning] = useState<string | null>(null);
   const [writeModalOpen, setWriteModalOpen] = useState(false);
   const [bulkToggling, setBulkToggling] = useState(false);
@@ -100,13 +101,22 @@ export default function SatelliteKepsListPage() {
     if (!projectId) return;
     setRefreshing(true);
     setRefreshError(null);
+    setParseWarning(null);
     setSatnogsWarning(null);
     try {
-      const { source, entries } = await fetchSatelliteSet({ refresh: true });
+      const { source, entries, warnings } = await fetchSatelliteSet({ refresh: true });
+      if (warnings.length) {
+        setParseWarning(
+          `Skipped invalid satellite data (${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}). ${warnings[0]!.message}`,
+        );
+      }
       const merged = mergeSatelliteSet(library.satellites, entries, source, projectId);
-      if (merged.rows.length > 0) {
+      // The merge returns retained rows by reference. Saving them would bump their revisions.
+      const existing = new Set(library.satellites);
+      const toSave = merged.rows.filter((row) => !existing.has(row));
+      if (toSave.length > 0) {
         await persistence.putSatellitesBatch(
-          merged.rows.map((row) => ({ row, expectedRevision: null })),
+          toSave.map((row) => ({ row, expectedRevision: null })),
         );
       }
       const meta = await persistence.loadProjectMeta(projectId);
@@ -301,6 +311,7 @@ export default function SatelliteKepsListPage() {
           actions={listActions}
         />
         {refreshError ? <p className={staleClasses.refreshError}>{refreshError}</p> : null}
+        {parseWarning ? <p className={staleClasses.refreshError}>{parseWarning}</p> : null}
         {satnogsWarning ? <p className={staleClasses.refreshError}>{satnogsWarning}</p> : null}
 
         <div className={staleClasses.summaryGrid}>

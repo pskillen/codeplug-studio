@@ -1,22 +1,41 @@
-import { act, renderHook } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { persistence } from '../../../state/persistence.ts';
+import { newSatellite } from '@core/domain/factories.ts';
+import type { WriteStepperConfig } from '../RadioWriteStepper/types.ts';
+import { act, render, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import { useRadioWriteDialog } from './useRadioWriteDialog.tsx';
 
 const openMock = vi.fn();
+const flowArgs = vi.fn();
+const refresh = '2024-02-14T00:00:00Z';
+vi.mock('../RadioWriteStepper/RadioWriteStepper.tsx', () => ({
+  default: ({ config }: { config: WriteStepperConfig }) => (
+    <span>
+      {config.kepsSummary} {config.kepsLastUpdatedIso}
+    </span>
+  ),
+}));
 
 vi.mock('../RadioWriteStepper/useRadioWriteFlow.tsx', () => ({
-  useRadioWriteFlow: () => ({
-    view: { open: false, busy: false, step: 'whatToWrite' },
-    actions: {},
-    open: openMock,
-    checkResult: null,
-  }),
+  useRadioWriteFlow: (args: unknown) => {
+    flowArgs(args);
+    return {
+      view: { open: false, busy: false, step: 'whatToWrite' },
+      actions: {},
+      open: openMock,
+      checkResult: null,
+    };
+  },
 }));
 
 vi.mock('../../../state/useProjects.ts', () => ({
-  useProjects: () => ({ activeProjectId: 'p1', activeProject: null }),
+  useProjects: () => ({
+    activeProjectId: 'p1',
+    activeProject: { satelliteLibraryLastUpdated: refresh },
+  }),
 }));
 
 vi.mock('../../../state/atD890RadioSettingsSession.ts', () => ({
@@ -102,4 +121,53 @@ describe('useRadioWriteDialog', () => {
       keps: true,
     });
   });
+});
+
+it('shares the opening time, eligible count and library refresh with the dialog', async () => {
+  const now = new Date('2024-02-15T00:00:00Z');
+  vi.setSystemTime(now);
+  try {
+    const sat = newSatellite('p1', 'ISS', 25544, {
+      transmitters: [
+        {
+          id: 'fm',
+          label: 'FM',
+          mode: 'FM',
+          uplinkHz: 145850000,
+          downlinkHz: 436795000,
+          source: 'manual',
+          includeInWrite: true,
+          dismissed: false,
+          uplinkToneHz: null,
+          downlinkToneHz: null,
+          satnogsUuid: null,
+          satnogsAlive: null,
+          satnogsStatus: null,
+          satnogsSyncedAt: null,
+        },
+      ],
+    });
+    vi.mocked(persistence.listSatellites).mockResolvedValueOnce([
+      sat,
+      { ...sat, id: 'old', tleLine1: sat.tleLine1.replace('24045', '23045') },
+    ]);
+    const { result } = renderHook(() =>
+      useRadioWriteDialog({
+        build,
+        egress: { ...egress, profileId: 'radio-io-dm32uv-radiofoundry' },
+      }),
+    );
+    await act(async () => {
+      result.current.open({ keps: true });
+      vi.setSystemTime(new Date('2024-05-01'));
+    });
+    expect(openMock).toHaveBeenLastCalledWith({ keps: true }, now);
+    expect(flowArgs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kepsLastUpdatedIso: refresh }),
+    );
+    const { container } = render(<MantineProvider>{result.current.element}</MantineProvider>);
+    expect(container).toHaveTextContent('1 satellite ' + refresh);
+  } finally {
+    vi.useRealTimers();
+  }
 });

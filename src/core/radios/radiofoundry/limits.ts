@@ -20,6 +20,8 @@ export const RADIOFOUNDRY_LIMITS = {
   DMR_ID_MAX: 16_776_415,
   /** Satellites (TLE + one frequency profile each); core/satellite/store.c and debuglink_satellite.c at 454a5b76. */
   SATELLITE_MAX: 10,
+  /** Inclusive, matching SAT_TLE_MAX_AGE_SECONDS in core/satellite/orbit.c. */
+  SATELLITE_MAX_AGE_DAYS: 30,
   /** Satellite name, UTF-8 bytes. */
   SATELLITE_NAME_MAX_BYTES: 48,
   /**

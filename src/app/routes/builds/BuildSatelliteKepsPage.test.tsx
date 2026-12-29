@@ -63,7 +63,6 @@ vi.mock('../../services/satelliteKepsWriteAdapters.ts', async (importOriginal) =
         ? kepsWriteFn
         : undefined,
     getSatelliteKepsWriteCapacity: actual.getSatelliteKepsWriteCapacity,
-    satelliteKepsCapacityWarning: actual.satelliteKepsCapacityWarning,
     getSatelliteKepsWritePreview: () => kepsPreviewStub,
     getSatelliteKepsExclusions: () => kepsExclusionsStub,
   };

@@ -6,6 +6,7 @@ import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
+import type { Satellite } from '@core/models/satellite.ts';
 import type { LibrarySlice } from '@core/services/assemble.ts';
 import type { RadioChannelDto } from '@integrations/radio-io/radioChannelDto.ts';
 import type { RadioDescriptor, RadioWriteRefusal } from '@integrations/radio-io/types.ts';
@@ -13,6 +14,7 @@ import {
   grantRadioSerialPortForEgress,
   prepareRadioWriteImage,
 } from '../../../services/radioIoSession.ts';
+import { persistence } from '../../../state/persistence.ts';
 import { WhatToWriteBody, WhatToWriteFooter } from './steps/WhatToWriteStep.tsx';
 import { demoStepperConfig } from './stepperDemo.ts';
 import type { WriteFlowActions, WriteFlowView } from './types.ts';
@@ -203,6 +205,23 @@ describe('useRadioWriteFlow projection checks', () => {
     expect(screen.getByTestId('write-projection-refusals')).toBeInTheDocument();
     expect(screen.getByText(/Fix these channels in the build/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Read & write/i })).toBeDisabled();
+  });
+
+  it('keeps the channel advice when satellites are refused as well', async () => {
+    vi.mocked(persistence.listSatellites).mockResolvedValueOnce([
+      { id: 'sat', name: 'Sat', enabled: true, transmitters: [] } as unknown as Satellite,
+    ]);
+    const { result } = mount(descriptorWithRefusals(refusalMessages));
+    act(() =>
+      result.current.open({ codeplug: true, contacts: false, settings: false, keps: true }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+      await Promise.resolve();
+    });
+    expect(result.current.view.buildChecks.refusals).toHaveLength(3);
+    renderStep1(result.current.view, result.current.actions);
+    expect(screen.getByText(/Fix these channels in the build/)).toBeInTheDocument();
   });
 
   it('no port is requested while refusals exist', async () => {

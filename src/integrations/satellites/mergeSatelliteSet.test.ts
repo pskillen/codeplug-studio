@@ -74,3 +74,52 @@ describe('mergeSatelliteSet', () => {
     expect(result.added).toBe(1);
   });
 });
+
+it('keeps a curated satellite through absence, an older fallback and a fresh return', () => {
+  const original = newSatellite(PROJECT_ID, 'Custom', 25544, {
+    enabled: false,
+    revision: 7,
+    transmitters: [
+      {
+        id: 'manual',
+        label: 'My FM',
+        source: 'manual',
+        mode: 'FM',
+        includeInWrite: true,
+        dismissed: false,
+        uplinkHz: 145850000,
+        downlinkHz: 436795000,
+        uplinkToneHz: null,
+        downlinkToneHz: null,
+        satnogsUuid: null,
+        satnogsAlive: null,
+        satnogsStatus: null,
+        satnogsSyncedAt: null,
+      },
+    ],
+  });
+  const missing = mergeSatelliteSet(
+    [original],
+    [entry({ noradId: 12345 })],
+    'celestrak',
+    PROJECT_ID,
+  );
+  expect(missing.rows).toContainEqual(original);
+  const older = mergeSatelliteSet(
+    missing.rows,
+    [entry({ epoch: '2024-01-01T00:00:00Z' })],
+    'amsat',
+    PROJECT_ID,
+  );
+  expect(older.rows).toContainEqual(original);
+  expect(older.unchanged).toBe(1);
+  const fresh = entry({ epoch: '2024-03-01T00:00:00Z' });
+  const returned = mergeSatelliteSet(older.rows, [fresh], 'celestrak', PROJECT_ID);
+  expect(returned.rows[0]).toMatchObject({
+    id: original.id,
+    enabled: false,
+    revision: 7,
+    transmitters: original.transmitters,
+    epoch: fresh.epoch,
+  });
+});

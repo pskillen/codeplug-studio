@@ -185,7 +185,9 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
                 ))}
               </ul>
               <Text size="sm">
-                Fix these channels in the build, then try again. Nothing has been sent.
+                {!view.buildChecks.onlyKepsRefusals &&
+                  'Fix these channels in the build, then try again. '}
+                Nothing has been sent.
               </Text>
             </Alert>
           ) : null}
