@@ -59,8 +59,7 @@ export async function probeRadioFoundrySatellites(
     }
     return {
       supported: false,
-      reason:
-        "This radio's RadioFoundry build has no satellite storage, or satellite tracking is off.",
+      reason: "This radio's firmware has nowhere to store satellite data.",
     };
   }
   if (status !== 0) {
@@ -68,9 +67,14 @@ export async function probeRadioFoundrySatellites(
   }
   const info = parseSatelliteInfo(body);
   if (!SAT_PROTOCOL_VERSIONS.includes(info.protocol)) {
+    const oldest = Math.min(...SAT_PROTOCOL_VERSIONS);
+    const newest = Math.max(...SAT_PROTOCOL_VERSIONS);
     return {
       supported: false,
-      reason: `This radio speaks satellite protocol ${info.protocol}; Studio supports ${SAT_PROTOCOL_VERSIONS.join(' and ')}.`,
+      reason:
+        info.protocol < oldest
+          ? `This radio's firmware is too old for Studio to write satellites: it has satellite protocol ${info.protocol}, and Studio needs ${oldest} or later.`
+          : `This radio's firmware is newer than this Studio supports for satellites: it has satellite protocol ${info.protocol}, and Studio supports up to ${newest}.`,
     };
   }
   if (info.capacity === 0 || info.installed > info.capacity) {
