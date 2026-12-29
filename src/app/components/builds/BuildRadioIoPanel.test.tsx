@@ -398,12 +398,21 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
 
   it('rechecks directory availability before opening a serial port', async () => {
     openStepper('radio-io-at-d890uv');
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Digital contacts' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Both' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Read & write' })).toBeEnabled());
+    const contacts = await screen.findByRole('checkbox', { name: 'Digital contacts' });
+    // A background preview also prepares the image after 300 ms. Keep it pending
+    // while exercising the independent connect-time directory check, even under load.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(contacts);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Both' }));
+    });
+    const connectButton = screen.getByRole('button', { name: 'Read & write' });
+    expect(connectButton).toBeEnabled();
     vi.mocked(persistence.countDigitalIdDirectoryEntries).mockResolvedValueOnce(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Read & write' }));
-    await screen.findByText('ID directory is empty');
+    await act(async () => {
+      fireEvent.click(connectButton);
+    });
+    expect(screen.getByText('ID directory is empty')).toBeVisible();
     expect(grant).not.toHaveBeenCalled();
     expect(prepare).not.toHaveBeenCalled();
   });
