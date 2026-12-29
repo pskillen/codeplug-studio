@@ -70,6 +70,7 @@ export interface WriteStepperConfig {
   /** Part summaries. */
   codeplugSummary?: string;
   kepsSummary?: string;
+  kepsFixes?: ReactNode;
   kepsLastUpdatedIso?: string | null;
   channelLocationNote?: string | null;
   /** MM9PDY step-key switch (DM-32 only; the AT-D890 has the Review nudge instead). */
@@ -150,6 +151,8 @@ export interface WriteReviewView {
 
 /** Everything the stepper renders. `useRadioWriteFlow` is the one producer. */
 export interface WriteFlowView {
+  kepsSummary?: string;
+  kepsPending?: boolean;
   open: boolean;
   step: WriteStep;
   parts: WriteParts;

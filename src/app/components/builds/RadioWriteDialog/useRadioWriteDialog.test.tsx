@@ -1,6 +1,5 @@
 import { MantineProvider } from '@mantine/core';
-import { persistence } from '../../../state/persistence.ts';
-import { newSatellite } from '@core/domain/factories.ts';
+
 import type { WriteStepperConfig } from '../RadioWriteStepper/types.ts';
 import { act, render, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,7 +22,12 @@ vi.mock('../RadioWriteStepper/useRadioWriteFlow.tsx', () => ({
   useRadioWriteFlow: (args: unknown) => {
     flowArgs(args);
     return {
-      view: { open: false, busy: false, step: 'whatToWrite' },
+      view: {
+        open: false,
+        busy: false,
+        step: 'whatToWrite',
+        kepsSummary: '1 spacecraft · 1 / 10 slots',
+      },
       actions: {},
       open: openMock,
       checkResult: null,
@@ -127,30 +131,6 @@ it('shares the opening time, eligible count and library refresh with the dialog'
   const now = new Date('2024-02-15T00:00:00Z');
   vi.setSystemTime(now);
   try {
-    const sat = newSatellite('p1', 'ISS', 25544, {
-      transmitters: [
-        {
-          id: 'fm',
-          label: 'FM',
-          mode: 'FM',
-          uplinkHz: 145850000,
-          downlinkHz: 436795000,
-          source: 'manual',
-          includeInWrite: true,
-          dismissed: false,
-          uplinkToneHz: null,
-          downlinkToneHz: null,
-          satnogsUuid: null,
-          satnogsAlive: null,
-          satnogsStatus: null,
-          satnogsSyncedAt: null,
-        },
-      ],
-    });
-    vi.mocked(persistence.listSatellites).mockResolvedValueOnce([
-      sat,
-      { ...sat, id: 'old', tleLine1: sat.tleLine1.replace('24045', '23045') },
-    ]);
     const { result } = renderHook(() =>
       useRadioWriteDialog({
         build,
@@ -166,7 +146,7 @@ it('shares the opening time, eligible count and library refresh with the dialog'
       expect.objectContaining({ kepsLastUpdatedIso: refresh }),
     );
     const { container } = render(<MantineProvider>{result.current.element}</MantineProvider>);
-    expect(container).toHaveTextContent('1 satellite ' + refresh);
+    expect(container).toHaveTextContent('1 spacecraft · 1 / 10 slots ' + refresh);
   } finally {
     vi.useRealTimers();
   }

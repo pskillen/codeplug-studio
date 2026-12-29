@@ -229,6 +229,24 @@ describe('reviewSectionsFor', () => {
     off();
   });
 
+  it('asks for confirmation even with no other warning and shows radio names and slots', () => {
+    const selected = {
+      ...ctx,
+      parts: { ...ctx.parts, keps: true },
+      kepsCount: 1,
+      kepsReview: {
+        summary: '1 spacecraft · 2 / 25 slots',
+        names: ['ISS · Voice → ISS FM'],
+        buildName: 'Field kit',
+        warnings: [],
+      },
+    };
+    expect(reviewPauseReasons(descriptor, selected)).toContain('satellite-selection');
+    render(<>{reviewSectionsFor(descriptor, selected)}</>);
+    expect(screen.getByText('Field kit · 1 spacecraft · 2 / 25 slots')).toBeInTheDocument();
+    expect(screen.getByText('ISS · Voice → ISS FM')).toBeInTheDocument();
+  });
+
   it('omits the channels section when the codeplug is not ticked', () => {
     render(
       <>

@@ -84,6 +84,7 @@ const descriptor = {
 
 vi.mock('../../../state/persistence.ts', () => ({
   persistence: {
+    getRadioBuild: vi.fn(async () => ({})),
     listSatellites: vi.fn(async () => [] as Satellite[]),
     countDigitalIdDirectoryEntries: vi.fn(async () => 0),
   },
@@ -214,4 +215,43 @@ describe('useRadioWriteFlow keps checks on step 1', () => {
     });
     expect(result.current.view.buildChecks.refusals).toEqual([]);
   });
+});
+
+it.each([false, true])(
+  'asks for review when an equal-size selection changes (codeplug %s)',
+  async (codeplug) => {
+    const sat = makeSatellite();
+    vi.mocked(persistence.listSatellites)
+      .mockResolvedValueOnce([sat])
+      .mockResolvedValue([{ ...sat, transmitters: [makeTransmitter({ id: 'replacement' })] }]);
+    const { result } = mount();
+    await act(async () =>
+      result.current.open({ codeplug, contacts: false, settings: false, keps: true }),
+    );
+    expect(result.current.view.kepsSummary).toBe('1 spacecraft · 1 / 25 slots');
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(result.current.view.notice).toContain('Review the selection');
+    expect(result.current.view.parts).toMatchObject({ codeplug, keps: true });
+    expect(grantRadioSerialPortForEgress).not.toHaveBeenCalled();
+  },
+);
+it('abandons a pending recheck when the user closes the dialog', async () => {
+  const sat = makeSatellite();
+  let resolve!: (rows: Satellite[]) => void;
+  vi.mocked(persistence.listSatellites)
+    .mockResolvedValueOnce([sat])
+    .mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+  const { result } = mount();
+  await act(async () =>
+    result.current.open({ codeplug: false, contacts: false, settings: false, keps: true }),
+  );
+  act(() => result.current.actions.onConnectAndRead());
+  act(() => result.current.actions.onClose());
+  await act(async () => resolve([sat]));
+  expect(grantRadioSerialPortForEgress).not.toHaveBeenCalled();
 });

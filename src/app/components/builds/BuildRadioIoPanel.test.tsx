@@ -3,7 +3,7 @@ import { UV5R_MINI_DESCRIPTOR } from '@integrations/radio-io/radios/uv5r-mini/de
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import * as featureDetect from '@integrations/radio-io/transport/featureDetect.ts';
-import { newRadioBuildForProfile } from '@core/domain/factories.ts';
+import { newRadioBuildForProfile, newSatellite } from '@core/domain/factories.ts';
 import { dualBankOptionsFromWriteSource } from '@core/domain/digitalIdDirectoryProjection.ts';
 import { DesignSystemV2Provider } from '../v2/index.ts';
 import { BuildLayoutProvider } from '../../routes/builds/BuildLayoutContext.tsx';
@@ -47,6 +47,10 @@ vi.mock('@integrations/radio-io/transport/featureDetect.ts', async (importOrigin
   return { ...actual, isCapacitorSerialSupported: vi.fn(() => false) };
 });
 
+const refreshKeps = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../hooks/useSatelliteKepsRefresh.ts', () => ({
+  useSatelliteKepsRefresh: () => ({ refresh: refreshKeps, refreshing: false }),
+}));
 const kepsWrite = vi.hoisted(() => vi.fn());
 // The D890 uses the restart step for keps (#1406); the same-session branch is forced for its F2 tests.
 const forceKepsSameSession = vi.hoisted(() => ({ on: false }));
@@ -81,7 +85,28 @@ vi.mock('../../state/useProjects.ts', () => ({
 
 vi.mock('../../state/persistence.ts', () => ({
   persistence: {
-    listSatellites: vi.fn(async () => []),
+    getRadioBuild: vi.fn(async () => ({})),
+    listSatellites: vi.fn(async () => [
+      {
+        ...newSatellite('project-1', 'Test', 25544),
+        updatedAt: '2024-02-14T00:00:00Z',
+        id: 'sat',
+        name: 'Test',
+        enabled: true,
+        noradId: 25544,
+        epoch: '2024-02-14T00:00:00Z',
+        transmitters: [
+          {
+            id: 'fm',
+            label: 'Voice',
+            mode: 'FM',
+            uplinkHz: 145850000,
+            downlinkHz: 436795000,
+            includeInWrite: true,
+          },
+        ],
+      },
+    ]),
     countDigitalIdDirectoryEntries: vi.fn(async () => 0),
     subscribe: vi.fn(() => () => {}),
     putRadioBuild: vi.fn(async () => ({ ok: true })),
@@ -140,6 +165,25 @@ describe('BuildRadioIoPanel — Write stepper, step 1 (#1393)', () => {
     expect(settings).not.toBeChecked();
     expect(settings).toBeDisabled();
     expect(screen.getByText('Set up…')).toBeInTheDocument();
+  });
+
+  it('refreshes the selection inside Export and keeps the other ticks', async () => {
+    openStepper('radio-io-at-d890uv');
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Satellite keps' }));
+    await screen.findByText(/1 spacecraft · 1 \/ 25 slots/);
+    fireEvent.click(screen.getByText(/Update Keps or change/));
+    const original = vi.mocked(persistence.listSatellites).getMockImplementation()!;
+    onTestFinished(() => {
+      vi.mocked(persistence.listSatellites).mockImplementation(original);
+    });
+    refreshKeps.mockImplementationOnce(async () => {
+      vi.mocked(persistence.listSatellites).mockResolvedValue([]);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Keps' }));
+    expect(await screen.findByText(/0 spacecraft · 0 \/ 25 slots/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Codeplug' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Satellite keps' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Read & write' })).toBeDisabled();
   });
 
   it('does not offer Radio settings on a radio without a settings page', async () => {
