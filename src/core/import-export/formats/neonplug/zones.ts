@@ -39,6 +39,8 @@ export function serialiseNeonplugZones(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Zone',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -58,6 +60,7 @@ export function serialiseNeonplugZones(
       pushGeneralWarning(
         warnings,
         `Zone "${zone.wireName}" truncated from ${channels.length} to ${profile.zoneMembers} members`,
+        'Zone membership',
       );
       channels = channels.slice(0, profile.zoneMembers);
     }

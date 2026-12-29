@@ -1,3 +1,4 @@
+import { DEFAULT_CHANNEL_BEHAVIOUR_OVERRIDES } from '@core/models/channelBehaviourDefaults.ts';
 import type { Channel } from '@core/models/library.ts';
 import type { SyntheticScanCarrier } from '@core/import-export/zoneDerivedScanLists/carrier.ts';
 import type { AssembledChannel } from '@core/services/assemble.ts';
@@ -12,6 +13,9 @@ export function neonplugCarrierChannelEntity(
 ): Channel {
   return {
     ...template,
+    // Not the first channel's own settings: a carrier has none, so it follows build, then library.
+    // Its FM profile below stores no squelch mode, which reads as default too.
+    ...DEFAULT_CHANNEL_BEHAVIOUR_OVERRIDES,
     id: `scan-carrier:${carrier.zoneId}`,
     name: carrier.wireName,
     rxFrequency: carrier.frequencyHz,
@@ -75,6 +79,7 @@ export function appendNeonplugScanCarriers(
       pushGeneralWarning(
         warnings,
         `Truncated ${carriers.length - i} scan carrier channel(s) to fit ${maxChannels} channels for ${profileLabel}`,
+        'Scan lists',
       );
       break;
     }

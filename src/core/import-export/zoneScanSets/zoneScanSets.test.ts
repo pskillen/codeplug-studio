@@ -84,7 +84,8 @@ describe('resolveZoneScanSets', () => {
     const allSkipped = buildZoneBehaviourContext(undefined, {
       defaultIncludeInZoneDerivedScanList: false,
     });
-    // The build default wins over the member; the per-zone choice wins over both.
+    // The build default takes A and C, which have no setting of their own, out of the set. B is kept
+    // by the per-zone choice, which beats the member and the build.
     expect(resolveZoneScanSets(assembled, library, allSkipped)[0]!.scanChannelIds).toEqual([B]);
   });
 

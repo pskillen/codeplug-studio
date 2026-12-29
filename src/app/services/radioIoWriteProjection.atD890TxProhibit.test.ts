@@ -43,9 +43,15 @@ const policies: {
     expected: true,
   },
   {
-    name: 'build allow overrides channel forbid',
+    name: 'channel forbid beats build allow',
     forbidTransmit: 'forbid',
     exportSettings: { defaultForbidTransmit: 'allow' },
+    expected: true,
+  },
+  {
+    name: 'channel allow beats build forbid',
+    forbidTransmit: 'allow',
+    exportSettings: { defaultForbidTransmit: 'forbid' },
     expected: false,
   },
 ];

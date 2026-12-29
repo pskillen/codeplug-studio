@@ -58,7 +58,7 @@ export async function atD890WritePreflight(session: RadioSession): Promise<Radio
     };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralWarning(findings, describeAtD890PendingUnits(block));
+  pushGeneralWarning(findings, describeAtD890PendingUnits(block), 'Radio settings');
   return {
     identity,
     rows: [...rows, { label: 'Interrupted write', value: unitsLine, status: 'warn' as const }],

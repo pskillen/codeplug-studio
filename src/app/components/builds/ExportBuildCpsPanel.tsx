@@ -1,3 +1,6 @@
+import type { ReadTransmitNote } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import BuildReport from './BuildReport.tsx';
+import ReadTransmitNotice from './ReadTransmitNotice.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, FileButton, List, Stack, Text } from '@mantine/core';
 import type { BuildExportSettings, RadioBuild } from '@core/models/formatBuild.ts';
@@ -41,6 +44,7 @@ import {
   defaultCpsZipFileName,
 } from '../../services/buildCpsExportService.ts';
 import { useBuildCpsExportFileNames } from '../../hooks/useBuildCpsExportFileNames.ts';
+import { useBuildDefaultNotes } from '../../hooks/useBuildDefaultNotes.ts';
 import { loadLibrarySlice } from '../../lib/loadLibrarySlice.ts';
 import { importRadioFoundryCodeplug } from '../../services/radiofoundryCodeplugImportService.ts';
 
@@ -77,6 +81,7 @@ export default function ExportBuildCpsPanel({
   const [channelCount, setChannelCount] = useState<number | null>(null);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [importingCodeplug, setImportingCodeplug] = useState(false);
+  const [importTransmit, setImportTransmit] = useState<ReadTransmitNote | null>(null);
   const [codeplugImportMessage, setCodeplugImportMessage] = useState<string | null>(null);
   const [codeplugImportFailed, setCodeplugImportFailed] = useState(false);
   const [codeplugImportWarnings, setCodeplugImportWarnings] = useState<string[]>([]);
@@ -96,6 +101,13 @@ export default function ExportBuildCpsPanel({
   const chirpExportProfileId =
     formatId === 'chirp' ? resolveChirpExportProfileId(exportProfileId, profileId) : profileId;
   const migratedRef = useRef(false);
+  useEffect(() => {
+    if (panelMode === 'settings' && window.location.hash === '#channel-behaviour') {
+      const section = document.getElementById('channel-behaviour');
+      section?.focus();
+      section?.scrollIntoView({ block: 'center' });
+    }
+  }, [panelMode, build.id]);
 
   const profileNameLimit = useMemo(() => {
     const options = getFormatProfiles(formatId);
@@ -117,6 +129,11 @@ export default function ExportBuildCpsPanel({
     formatId,
     profileId,
     runtimeExportOverrides,
+  );
+  const buildDefaultNotes = useBuildDefaultNotes(
+    build,
+    { formatId, profileId: chirpExportProfileId },
+    panelMode === 'settings' ? activeProjectId : null,
   );
   const hasChannels = Boolean(activeProjectId) && (channelCount ?? 0) > 0;
   const exportShipped = formatEntry?.exportStatus === 'shipped';
@@ -210,6 +227,7 @@ export default function ExportBuildCpsPanel({
   async function handleImportCodeplug(file: File | null) {
     if (!file || !activeProjectId) return;
     setImportingCodeplug(true);
+    setImportTransmit(null);
     setCodeplugImportMessage(null);
     setCodeplugImportFailed(false);
     setCodeplugImportWarnings([]);
@@ -220,12 +238,14 @@ export default function ExportBuildCpsPanel({
         bytes,
         undefined,
         profileId || undefined,
+        build.exportSettings,
       );
       if (!result.ok) {
         setCodeplugImportFailed(true);
         setCodeplugImportMessage(result.message);
         return;
       }
+      setImportTransmit(result.transmitNote);
       setCodeplugImportMessage(describeCodeplugImport(result.channelCount, result.zoneCount));
       setCodeplugImportWarnings(result.warnings);
       const channels = await persistence.listChannels(activeProjectId);
@@ -305,6 +325,7 @@ export default function ExportBuildCpsPanel({
       resolvedSettings={resolvedSettings}
       formatDefaults={formatDefaults}
       defaultScanValue={defaultScanValue}
+      buildDefaultNotes={buildDefaultNotes}
       onExportSettingsPatch={(patch) => void handleExportSettingsPatch(patch)}
       onExportInclusionChange={(field, checked) => void handleExportInclusionChange(field, checked)}
     />
@@ -319,7 +340,12 @@ export default function ExportBuildCpsPanel({
         </Alert>
       );
     }
-    return <Stack gap="sm">{settingsSections}</Stack>;
+    return (
+      <Stack gap="sm">
+        <BuildReport check={buildDefaultNotes} />
+        {settingsSections}
+      </Stack>
+    );
   }
 
   if (formatId === 'radio-io') {
@@ -411,6 +437,9 @@ export default function ExportBuildCpsPanel({
             {codeplugImportMessage}
           </Text>
         ) : null}
+        {importTransmit && (
+          <ReadTransmitNotice fromFile note={importTransmit} buildName={build.name} />
+        )}
         {codeplugImportWarnings.length > 0 ? (
           <Alert color="orange" title="Check these after the import">
             <List size="sm" spacing="xs">

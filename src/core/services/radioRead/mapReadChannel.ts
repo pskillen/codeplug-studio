@@ -28,7 +28,7 @@ export function mapReadChannel(input: ReadChannelInput): MappedReadChannel | nul
       ...(input.scanAdd === undefined
         ? {}
         : { scanInclusion: input.scanAdd ? 'alwaysScan' : 'skip' }),
-      forbidTransmit: input.rxOnly === true ? 'forbid' : 'allow',
+      forbidTransmit: input.rxOnly === true ? 'forbid' : 'default',
       ...(input.busyLock === undefined
         ? {}
         : { txPermit: input.busyLock ? 'busyLock' : 'permitAlways' }),
@@ -84,11 +84,16 @@ export function applyMappedReadToChannel(channel: Channel, mapped: MappedReadCha
     existing.bandwidthKHz !== fields.analog.bandwidthKHz;
   const scanInclusion = fields.scanInclusion ?? channel.scanInclusion;
   const txPermit = fields.txPermit ?? channel.txPermit;
+  // The radio may transmit on it: the operator's own Allow TX already agrees, so keep it.
+  const forbidTransmit =
+    fields.forbidTransmit === 'default' && channel.forbidTransmit === 'allow'
+      ? 'allow'
+      : fields.forbidTransmit;
   if (
     !changedProfile &&
     scanInclusion === channel.scanInclusion &&
     txPermit === channel.txPermit &&
-    fields.forbidTransmit === channel.forbidTransmit
+    forbidTransmit === channel.forbidTransmit
   )
     return channel;
   const modeProfiles = !changedProfile
@@ -101,7 +106,7 @@ export function applyMappedReadToChannel(channel: Channel, mapped: MappedReadCha
   return {
     ...channel,
     scanInclusion,
-    forbidTransmit: fields.forbidTransmit,
+    forbidTransmit,
     txPermit,
     modeProfiles,
     primaryMode:

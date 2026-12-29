@@ -68,6 +68,7 @@ describe('anytone aprsWireFormat', () => {
       {
         kind: 'general',
         severity: 'info',
+        topic: 'APRS settings',
         message: 'APRS auto TX interval 61s adjusted to 60s for Anytone wire encoding',
       },
     ]);

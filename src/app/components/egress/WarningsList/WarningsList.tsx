@@ -1,15 +1,23 @@
-import type { ExportWarning } from '@core/import-export/exportWarning.ts';
-import { summariseExportWarnings } from '@core/import-export/exportWarning.ts';
-import { Accordion, Alert, List, Stack, Text } from '@mantine/core';
+import { useState, useRef, useMemo, useLayoutEffect } from 'react';
 import {
-  formatExportWarnings,
-  memberCapGroupIntro,
-  memberCapItemLine,
-  wireNameShorteningIntro,
-  type MemberCapGroup,
-  type WireNameShortening,
-  type WireNameShorteningGroup,
-} from '../../builds/formatExportWarnings.ts';
+  IconAdjustmentsHorizontal,
+  IconAlertTriangle,
+  IconArrowLeft,
+  IconChevronRight,
+  IconCircleMinus,
+  IconLetterCase,
+  IconCopy,
+  IconAddressBook,
+  IconInfoCircle,
+  IconArrowsExchange,
+} from '@tabler/icons-react';
+import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import type { ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { channelViewPath } from '../../../lib/channelPaths.ts';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { quantity, settingsSummary, transmitException } from '../../builds/buildDefaultCopy.ts';
+import BuildDefaultNote from '../../builds/BuildDefaultNote.tsx';
+import { reportGroups, type Group } from './reportGroups.ts';
 import classes from './WarningsList.module.css';
 
 export type WarningsListMode = 'full' | 'problems' | 'chip' | 'recap';
@@ -17,6 +25,9 @@ export type WarningsListMode = 'full' | 'problems' | 'chip' | 'recap';
 export interface WarningsListProps {
   warnings: readonly ExportWarning[];
   mode: WarningsListMode;
+  channelSettings?: ChannelBehaviourSummary;
+  operation?: 'write' | 'export';
+  settingsLink?: { buildId: string; onClose: () => void };
   /** Display label for a channel id (callsign then name), for wire-name warnings that carry entityId. */
   channelLabel?: (entityId: string) => string | undefined;
   /** Shown in 'full' and 'recap' when there are no warnings at all. Default: "No warnings." */
@@ -24,285 +35,314 @@ export interface WarningsListProps {
   testId?: string;
 }
 
-function accordionControlLabel(title: string, count: number): string {
-  return `${title} (${count})`;
+const icons: Record<string, typeof IconInfoCircle> = {
+  excluded: IconCircleMinus,
+  inclusion: IconCircleMinus,
+  modes: IconCopy,
+  behaviour: IconAdjustmentsHorizontal,
+  layout: IconAdjustmentsHorizontal,
+  names: IconLetterCase,
+  contacts: IconAddressBook,
+  radio: IconArrowsExchange,
+};
+const picker: Record<string, string> = {
+  excluded: 'Left out',
+  modes: 'Modes',
+  names: 'Names',
+  behaviour: 'Overrides',
+  radio: 'Settings',
+  contacts: 'Contacts',
+  collision: 'Collisions',
+  expansion: 'Entries',
+  unused: 'Unused',
+  inclusion: 'Skipped',
+  scan: 'Scan',
+  layout: 'Layout',
+  power: 'Power',
+};
+const pageSize = 10;
+function visible(value: string) {
+  return value.replace(/ +$/, (spaces) => '·'.repeat(spaces.length));
 }
-
-function shorteningLine(
-  item: WireNameShortening,
-  channelLabel?: (entityId: string) => string | undefined,
-): string {
-  let original = item.original;
-  if (item.entityId && channelLabel) {
-    // Wire-name preview shows the exported string; here we show callsign then name when we know the channel id.
-    const label = channelLabel(item.entityId);
-    if (label) original = label;
-  }
-  if (item.isCollision) {
-    return `"${original}" → "${item.exported}" (collision)`;
-  }
-  if (item.stillExceedsLimit && item.exported === item.original) {
-    return `"${original}"`;
-  }
-  if (item.stillExceedsLimit) {
-    return `"${original}" → "${item.exported}" (still too long)`;
-  }
-  return `"${original}" → "${item.exported}"`;
-}
-
-function ShortenedGroupPanel({
-  group,
-  channelLabel,
-}: {
-  group: WireNameShorteningGroup;
-  channelLabel?: (entityId: string) => string | undefined;
-}) {
-  return (
-    <Stack gap={4}>
-      <Text size="sm">{wireNameShorteningIntro(group)}</Text>
-      <List size="sm" spacing={2} withPadding>
-        {group.items.map((item, index) => (
-          <List.Item key={`${item.original}-${item.exported}-${index}`}>
-            <Text span size="sm" ff="monospace">
-              {shorteningLine(item, channelLabel)}
-            </Text>
-          </List.Item>
-        ))}
-      </List>
-    </Stack>
+function inspectable(group: Group) {
+  return !(
+    group.rows.length === 1 &&
+    group.rows[0]?.reason === group.hint &&
+    (group.key.startsWith('problem') || group.key.startsWith('info'))
   );
 }
-
-function MemberCapGroupPanel({ group }: { group: MemberCapGroup }) {
-  return (
-    <Stack gap={4}>
-      <Text size="sm">{memberCapGroupIntro(group)}</Text>
-      <List size="sm" spacing={2} withPadding>
-        {group.items.map((item) => (
-          <List.Item key={`${item.label}-${item.count}-${item.truncatedFrom ?? ''}`}>
-            <Text span size="sm" ff="monospace">
-              {memberCapItemLine(item, group.kind)}
-            </Text>
-          </List.Item>
-        ))}
-      </List>
-    </Stack>
+function Outcome({ group, open }: { group: Group; open: () => void }) {
+  const Icon = group.problem ? IconAlertTriangle : (icons[group.key] ?? IconInfoCircle);
+  const content = (
+    <>
+      <Icon size={18} aria-hidden="true" />
+      <span>
+        <strong>{group.title}</strong>
+        <small>{group.hint}</small>
+      </span>
+    </>
   );
-}
-
-function notesSummaryLine(
-  formatted: ReturnType<typeof formatExportWarnings>,
-  infoCount: number,
-): string {
-  const shortenCount = formatted.shortenedInfoGroups.reduce((n, g) => n + g.items.length, 0);
-  if (
-    formatted.generalInfo.length === 0 &&
-    formatted.shortenedInfoGroups.length > 0 &&
-    shortenCount === infoCount
-  ) {
-    return `${shortenCount} names shortened cleanly`;
-  }
-  return `${infoCount} notes`;
-}
-
-function ProblemGroups({
-  formatted,
-  channelLabel,
-  inAccordion,
-}: {
-  formatted: ReturnType<typeof formatExportWarnings>;
-  channelLabel?: (entityId: string) => string | undefined;
-  inAccordion: boolean;
-}) {
-  const { general, unlinkedGroup, memberCapGroups, shortenedProblemGroups } = formatted;
-
-  const groups = (
-    <Stack gap="sm">
-      {general.map((warning, index) => (
-        <Text key={`general-${index}`} size="sm">
-          {warning}
-        </Text>
-      ))}
-      {unlinkedGroup != null || memberCapGroups.length > 0 || shortenedProblemGroups.length > 0 ? (
-        <Accordion multiple variant="separated" defaultValue={inAccordion ? [] : undefined}>
-          {unlinkedGroup != null ? (
-            <Accordion.Item value="unlinked">
-              <Accordion.Control>
-                {accordionControlLabel(unlinkedGroup.title, unlinkedGroup.items.length)}
-              </Accordion.Control>
-              <Accordion.Panel>
-                <Stack gap={4}>
-                  {unlinkedGroup.items.map((warning, index) => (
-                    <Text key={`unlinked-${index}`} size="sm">
-                      {warning}
-                    </Text>
-                  ))}
-                </Stack>
-              </Accordion.Panel>
-            </Accordion.Item>
-          ) : null}
-          {memberCapGroups.map((group) => {
-            const value = `member-cap-${group.kind}-${group.cap}-${group.profileLabel ?? ''}`;
-            return (
-              <Accordion.Item key={value} value={value}>
-                <Accordion.Control>
-                  {accordionControlLabel(group.title, group.items.length)}
-                </Accordion.Control>
-                <Accordion.Panel>
-                  <MemberCapGroupPanel group={group} />
-                </Accordion.Panel>
-              </Accordion.Item>
-            );
-          })}
-          {shortenedProblemGroups.map((group) => {
-            const value = `shortened-problem-${group.entityKind}-${group.maxLen}-${group.profileLabel ?? ''}`;
-            return (
-              <Accordion.Item key={value} value={value}>
-                <Accordion.Control>
-                  {accordionControlLabel(group.title, group.items.length)}
-                </Accordion.Control>
-                <Accordion.Panel>
-                  <ShortenedGroupPanel group={group} channelLabel={channelLabel} />
-                </Accordion.Panel>
-              </Accordion.Item>
-            );
-          })}
-        </Accordion>
-      ) : null}
-    </Stack>
-  );
-
-  if (inAccordion) return groups;
-
-  return (
-    <Alert color="yellow" title="Export warnings">
-      {groups}
-    </Alert>
-  );
-}
-
-function NotesSection({
-  formatted,
-  infoCount,
-  channelLabel,
-}: {
-  formatted: ReturnType<typeof formatExportWarnings>;
-  infoCount: number;
-  channelLabel?: (entityId: string) => string | undefined;
-}) {
-  const { generalInfo, shortenedInfoGroups } = formatted;
-  if (infoCount === 0) return null;
-
-  const summary = notesSummaryLine(formatted, infoCount);
-
-  return (
-    <Accordion multiple variant="separated" defaultValue={[]} data-testid="warnings-list-notes">
-      <Accordion.Item value="notes">
-        <Accordion.Control c="dimmed">{summary}</Accordion.Control>
-        <Accordion.Panel>
-          <Stack gap="sm">
-            {generalInfo.map((note, index) => (
-              <Text key={`note-${index}`} size="sm">
-                {note}
-              </Text>
-            ))}
-            {shortenedInfoGroups.map((group) => {
-              const value = `shortened-info-${group.entityKind}-${group.maxLen}-${group.profileLabel ?? ''}`;
-              return (
-                <Stack key={value} gap={4}>
-                  <Text size="sm" fw={500}>
-                    {accordionControlLabel(group.title, group.items.length)}
-                  </Text>
-                  <ShortenedGroupPanel group={group} channelLabel={channelLabel} />
-                </Stack>
-              );
-            })}
-          </Stack>
-        </Accordion.Panel>
-      </Accordion.Item>
-    </Accordion>
-  );
-}
-
-function chipSummary(warnings: readonly ExportWarning[]): string {
-  const { problems, info } = summariseExportWarnings(warnings);
-  if (problems === 0 && info === 0) return 'No warnings.';
-  if (problems === 0) return `${info} notes, no problems`;
-  return `${problems} problems · ${info} notes`;
-}
-
-function hasProblems(formatted: ReturnType<typeof formatExportWarnings>): boolean {
-  return (
-    formatted.general.length > 0 ||
-    formatted.unlinkedGroup != null ||
-    formatted.memberCapGroups.length > 0 ||
-    formatted.shortenedProblemGroups.length > 0
+  const props = {
+    className: classes.outcome,
+    'data-level': group.problem ? 'problem' : group.priority <= 2 ? 'loss' : 'info',
+  };
+  return inspectable(group) ? (
+    <button type="button" {...props} data-group={group.key} onClick={open}>
+      {content}
+      <IconChevronRight size={16} aria-hidden="true" />
+    </button>
+  ) : (
+    <div {...props}>{content}</div>
   );
 }
 
 export default function WarningsList({
   warnings,
   mode,
+  channelSettings,
+  operation,
+  settingsLink,
   channelLabel,
   emptyText = 'No warnings.',
   testId = 'warnings-list',
 }: WarningsListProps) {
-  const formatted = formatExportWarnings([...warnings]);
-  const { info } = summariseExportWarnings(warnings);
-
-  if (mode === 'chip') {
-    return (
-      <Text className={classes.chip} data-testid={testId}>
-        {chipSummary(warnings)}
-      </Text>
-    );
+  const inRouter = useInRouterContext();
+  const root = useRef<HTMLDivElement>(null);
+  const focus = useRef<'heading' | 'back' | null>(null);
+  const last = useRef('');
+  const [full, setFull] = useState(false);
+  const [active, setActive] = useState('');
+  const [filters, setFilters] = useState<Record<string, { query: string; page: number }>>({});
+  const problems = warnings.filter((w) => w.severity === 'problem');
+  const exception = warnings.find((w) => w.kind === 'build_default' && w.severity === 'problem');
+  const groups = useMemo(
+    () =>
+      reportGroups(
+        mode === 'problems' ? warnings.filter((w) => w.severity === 'problem') : warnings,
+        mode === 'problems' ? undefined : channelSettings,
+        channelLabel,
+      ),
+    [warnings, mode, channelSettings, channelLabel],
+  );
+  const current = groups.find((g) => g.key === active);
+  const receipt = mode === 'recap' && !full;
+  const { query = '', page = 0 } = filters[active] ?? {};
+  const matches =
+    current?.rows.filter((row) =>
+      [row.label, row.before, row.after, row.reason]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    ) ?? [];
+  const start = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1)) * pageSize;
+  function change(query: string, page = 0) {
+    setFilters({ ...filters, [active]: { query, page } });
   }
-
-  if (mode === 'problems') {
-    if (!hasProblems(formatted)) return null;
-    return (
-      <Stack gap="sm" data-testid={testId}>
-        <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion={false} />
-      </Stack>
-    );
+  function open(key: string) {
+    last.current = key;
+    focus.current = 'heading';
+    setActive(key);
   }
-
-  if (warnings.length === 0) {
+  useLayoutEffect(() => {
+    if (!focus.current) return;
+    const target =
+      focus.current === 'heading'
+        ? root.current?.querySelector<HTMLElement>('h4')
+        : Array.from(root.current?.querySelectorAll<HTMLElement>('[data-group]') ?? []).find(
+            (el) => el.dataset.group === last.current,
+          );
+    target?.focus();
+    target?.scrollIntoView?.({ block: 'nearest' });
+    focus.current = null;
+  }, [active]);
+  const count = problems.length ? quantity(problems.length, 'problem') : '';
+  const quiet =
+    channelSettings &&
+    channelSettings.channelCount > 0 &&
+    !groups.some((group) => group.key === 'behaviour');
+  if (mode === 'problems' && !count) return null;
+  if (!groups.length && !count)
     return (
-      <Text size="sm" c="dimmed" data-testid={testId}>
-        {emptyText}
-      </Text>
+      <div data-testid={testId} className={classes.quiet}>
+        {channelSettings ? settingsSummary(channelSettings) : emptyText}
+      </div>
     );
-  }
-
-  if (mode === 'recap') {
+  if (mode === 'chip')
     return (
-      <Stack gap="xs" data-testid={testId}>
-        <Text className={classes.recapSummary}>{chipSummary(warnings)}</Text>
-        <Accordion variant="separated" defaultValue={null}>
-          <Accordion.Item value="details">
-            <Accordion.Control>Details</Accordion.Control>
-            <Accordion.Panel>
-              <Stack gap="sm">
-                {hasProblems(formatted) ? (
-                  <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion />
-                ) : null}
-                <NotesSection formatted={formatted} infoCount={info} channelLabel={channelLabel} />
-              </Stack>
-            </Accordion.Panel>
-          </Accordion.Item>
-        </Accordion>
-      </Stack>
+      <span data-testid={testId} className={classes.quiet}>
+        {[count, ...groups.filter((g) => !g.problem).map((g) => g.title)]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
     );
-  }
-
-  // full
+  const immediate = groups.filter((g) => g.priority <= 2);
+  const summary = receipt ? immediate : groups;
   return (
-    <Stack gap="sm" data-testid={testId}>
-      {hasProblems(formatted) ? (
-        <ProblemGroups formatted={formatted} channelLabel={channelLabel} inAccordion={false} />
-      ) : null}
-      <NotesSection formatted={formatted} infoCount={info} channelLabel={channelLabel} />
-    </Stack>
+    <div className={classes.report} data-testid={testId} ref={root}>
+      {count && !receipt && mode !== 'recap' && (
+        <strong className={classes.problem}>
+          {operation === 'write' || mode === 'problems'
+            ? 'Check before writing'
+            : 'Check before export'}
+        </strong>
+      )}
+      {exception?.kind === 'build_default' &&
+        (receipt || current ? (
+          <h3 className={classes.problem}>{transmitException(exception.kept.length)}</h3>
+        ) : (
+          <BuildDefaultNote warning={exception} review={mode === 'problems'} />
+        ))}
+      {current ? (
+        <>
+          <button
+            type="button"
+            className={classes.link}
+            onClick={() => {
+              focus.current = 'back';
+              setActive('');
+            }}
+          >
+            <IconArrowLeft size={16} />
+            Back to summary
+          </button>
+          <div className={classes.compare}>
+            <nav aria-label="Report groups">
+              {groups.filter(inspectable).map((g) => (
+                <button
+                  type="button"
+                  key={g.key}
+                  aria-label={g.title}
+                  aria-current={g === current}
+                  onClick={() => open(g.key)}
+                >
+                  {picker[g.key] ?? g.title}
+                </button>
+              ))}
+            </nav>
+            <section>
+              <h4 tabIndex={-1}>{current.title}</h4>
+              <small>{current.hint}</small>
+              <input
+                type="search"
+                value={query}
+                aria-label="Find a name, callsign or value"
+                placeholder="Find a name, callsign or value"
+                onChange={(e) => change(e.target.value)}
+              />
+              <table>
+                <thead>
+                  <tr>
+                    <th>{current.key === 'names' ? 'Library name' : 'Item or setting'}</th>
+                    <th>
+                      {current.key === 'unused'
+                        ? 'Saved value'
+                        : current.key === 'names'
+                          ? operation === 'write'
+                            ? 'On radio'
+                            : 'Export name'
+                          : 'Result'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matches.slice(start, start + pageSize).map((row, index) => (
+                    <tr key={index}>
+                      <td>
+                        <strong>
+                          {row.id &&
+                          inRouter &&
+                          settingsLink &&
+                          (channelSettings?.channelLabels?.has(row.id) ||
+                            current.key === 'excluded' ||
+                            current.key === 'modes') ? (
+                            <Link onClick={settingsLink.onClose} to={channelViewPath(row.id)}>
+                              {visible(row.label)}
+                            </Link>
+                          ) : (
+                            visible(row.label)
+                          )}
+                        </strong>
+                        {row.before && <small>{visible(row.before)}</small>}
+                      </td>
+                      <td>
+                        {row.after && <span>{visible(row.after)}</span>}
+                        <small>{row.reason}</small>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className={classes.pager}>
+                <small role="status">
+                  {matches.length
+                    ? start +
+                      1 +
+                      '–' +
+                      Math.min(start + pageSize, matches.length) +
+                      ' of ' +
+                      matches.length
+                    : 'No matches'}
+                </small>
+                {matches.length > pageSize && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!start}
+                      onClick={() => change(query, start / pageSize - 1)}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={start + pageSize >= matches.length}
+                      onClick={() => change(query, start / pageSize + 1)}
+                    >
+                      Next
+                    </button>
+                  </>
+                )}
+              </div>
+              {current.key === 'names' && (
+                <small>A dot marks a trailing space. Change export names in Wire preview.</small>
+              )}
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          {summary.map((group) => (
+            <Outcome key={group.key} group={group} open={() => open(group.key)} />
+          ))}
+          {quiet && <small>{settingsSummary(channelSettings)}</small>}
+          {receipt && (
+            <small>
+              {[
+                count,
+                ...groups
+                  .filter((g) => ['behaviour', 'names', 'layout', 'unused'].includes(g.key))
+                  .map((g) => g.title),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          )}
+          {mode === 'recap' && (
+            <button type="button" className={classes.link} onClick={() => setFull(!full)}>
+              {full ? 'Short receipt' : 'Full report'}
+              <IconChevronRight size={16} />
+            </button>
+          )}
+        </>
+      )}
+      {settingsLink && inRouter && channelSettings && (
+        <Link
+          className={classes.link}
+          to={'/builds/' + settingsLink.buildId + '/export/settings#channel-behaviour'}
+          onClick={settingsLink.onClose}
+        >
+          Close and view build settings
+        </Link>
+      )}
+    </div>
   );
 }

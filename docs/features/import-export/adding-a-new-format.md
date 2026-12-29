@@ -85,7 +85,7 @@ Full export path: [cps-services.md](cps-services.md).
 | Per-member / projection scan list filter        | Zone behavioural cascade                              | See [zone-behavioural-defaults](../../reference/zone-behavioural-defaults.md)                |
 | Channel scan inclusion                          | Library `Channel.scanInclusion`                       | Tri-state; see [scan-inclusion](../../reference/scan-inclusion.md)                           |
 | Channel behavioural defaults                    | Library `Channel` + `Library.channelDefaults`         | Cascade; see [channel-behavioural-defaults](../../reference/channel-behavioural-defaults.md) |
-| Zone behavioural defaults                       | Library `zoneDefaults` + member + build + projection  | See [zone-behavioural-defaults](../../reference/zone-behavioural-defaults.md)                |
+| Zone behavioural defaults                       | Library `zoneDefaults` → build → member → projection  | See [zone-behavioural-defaults](../../reference/zone-behavioural-defaults.md)                |
 | Export-affecting prefs                          | `RadioBuild.exportSettings`                           | Name shortening, default scan behaviour, DM32 scan master                                    |
 | Adapter identity + donor/clone retain           | `EgressPath` (`formatId`, `profileId`, `hydration`)   | NeonPlug merge base, Web Serial clone image                                                  |
 | Format scan default                             | Adapter `defaultExportSettings`                       | e.g. CHIRP `skip`, OpenGD77/DM32 `scan`                                                      |
@@ -194,9 +194,9 @@ Register defaults on the export adapter and in `getFormatExportDefaults()` for p
 - [ ] Export panel: `DefaultScanInclusionSegment` for build override
 - [ ] Directional mapper tests for wire column ↔ `scanInclusion`
 
-**Channel behavioural defaults:** library `Library.channelDefaults` + per-channel overrides + optional build `exportSettings` defaults. Resolve at serialise with `resolveEffective*()` from `src/core/import-export/channelBehaviourDefaults/` — use internal enums only in library UI; map wire strings in the format adapter. See [channel-behavioural-defaults](../../reference/channel-behavioural-defaults.md).
+**Channel behavioural defaults:** library `Library.channelDefaults`, then optional build `exportSettings` defaults, then the channel's own setting; the last one set wins. Resolve at serialise with `resolveEffective*()` from `src/core/import-export/channelBehaviourDefaults/` — use internal enums only in library UI; map wire strings in the format adapter. See [channel-behavioural-defaults](../../reference/channel-behavioural-defaults.md).
 
-**Zone behavioural defaults:** library `Library.zoneDefaults` + member `includeInScanList` + optional build `defaultIncludeInZoneDerivedScanList` + per-exported-zone `scanMemberInclusion`. Resolve with `src/core/import-export/zoneBehaviourDefaults/`. See [zone-behavioural-defaults](../../reference/zone-behavioural-defaults.md).
+**Zone behavioural defaults:** library `Library.zoneDefaults`, then optional build `defaultIncludeInZoneDerivedScanList`, then member `includeInScanList`, then per-exported-zone `scanMemberInclusion`; the last one set wins. Resolve with `src/core/import-export/zoneBehaviourDefaults/`. See [zone-behavioural-defaults](../../reference/zone-behavioural-defaults.md).
 
 - [ ] Pass `channelBehaviourContext` via `mergeExportOptions(build, options, library)` (or equivalent) into serialisers
 - [ ] Map resolved values to CPS columns in the format adapter (not in core/UI)

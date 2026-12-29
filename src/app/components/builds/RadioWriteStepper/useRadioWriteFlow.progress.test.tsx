@@ -31,7 +31,11 @@ vi.mock('../../../services/egress/writeShellOptions.ts', () => ({
 }));
 
 vi.mock('../../../state/persistence.ts', () => ({
-  persistence: { listSatellites: vi.fn(async () => [{ id: 's1', enabled: true }]) },
+  persistence: {
+    listSatellites: vi.fn(async () => [
+      { id: 's1', enabled: true, name: 'Demo', transmitters: [{ id: 'tx1', label: 'Voice' }] },
+    ]),
+  },
 }));
 
 vi.mock('../../../services/radioIoSession.ts', () => {
@@ -76,11 +80,11 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
-function mount(kepsWriteFn: SatelliteKepsWriteFn) {
+function mount(kepsWriteFn: SatelliteKepsWriteFn, build = BUILD) {
   shellTestState.kepsWriteFn = kepsWriteFn;
   return renderHook(() =>
     useRadioWriteFlow({
-      build: BUILD,
+      build,
       egress: EGRESS,
       descriptor: undefined,
       activeProjectId: 'p1',
@@ -104,6 +108,20 @@ describe('useRadioWriteFlow progress coalescing (#1558)', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('reports only the selected satellite transmitter settings on a keps-only write', async () => {
+    const { result } = mount(fakeKepsWriter([], Promise.resolve(), 'ok'), {
+      ...BUILD,
+      satelliteOverrides: [{ libraryEntityId: 'tx1', satelliteBankSlot: 'fm' }],
+    });
+    await act(async () => {
+      result.current.open({ codeplug: false, contacts: false, settings: false, keps: true });
+    });
+    expect(result.current.view.buildChecks.channelSettings).toMatchObject({
+      channelCount: 0,
+      choices: [{ label: 'Demo / Voice', field: 'Satellite slot', after: 'fm' }],
+    });
   });
 
   it('shows the first event at once and the latest after the interval, not every frame', async () => {

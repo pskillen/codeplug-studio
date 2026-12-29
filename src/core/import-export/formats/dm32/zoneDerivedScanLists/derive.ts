@@ -143,6 +143,7 @@ export function deriveZoneDerivedScanLists(
       pushGeneralWarning(
         warnings,
         `Additional zone-derived scan list(s) skipped; channel scanListId supports at most ${maxLists} lists`,
+        'Scan lists',
       );
       break;
     }
@@ -166,6 +167,7 @@ export function deriveZoneDerivedScanLists(
       pushGeneralWarning(
         warnings,
         `Zone "${assembledZone.wireName}" has no scan-eligible members; scan list skipped`,
+        'Scan lists',
       );
       continue;
     }

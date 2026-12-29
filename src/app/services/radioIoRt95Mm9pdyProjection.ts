@@ -86,6 +86,7 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
       pushGeneralWarning(
         warnings,
         `Channel ${dto.slotIndex}: characters the RT95 cannot show were replaced with "-" in the radio name "${name.text}".`,
+        'Names and descriptions',
       );
     }
     if (name.text.trim().includes(' ')) spaced.push(name.text.trim());
@@ -99,12 +100,14 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
       pushGeneralWarning(
         warnings,
         `Channel ${dto.slotIndex}: characters the RT95 cannot show were replaced with "-" in the description "${description.text}".`,
+        'Names and descriptions',
       );
     }
     if (description.shortened) {
       pushGeneralWarning(
         warnings,
         `Channel ${dto.slotIndex}: the description was shortened to "${description.text}" to fit the radio.`,
+        'Names and descriptions',
       );
     }
     return {
@@ -118,6 +121,7 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
     pushGeneralWarning(
       warnings,
       `The radio's large font draws spaces with zero width, so a name such as "${spaced[0]}" shows without its space (${examples}).`,
+      'Names and descriptions',
     );
   }
 
@@ -129,12 +133,14 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
       pushGeneralWarning(
         warnings,
         `Zone "${name.text}": characters the RT95 cannot show were replaced with "-".`,
+        'Zone membership',
       );
     }
     if (zone.channelNumbers.length === 0) {
       pushGeneralWarning(
         warnings,
         `Zone "${name.text}" has no channels on the radio and was not written.`,
+        'Zone membership',
       );
       continue;
     }
@@ -146,6 +152,7 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
     pushGeneralWarning(
       warnings,
       `${dropped} zones were not written: the RT95 MM9PDY firmware holds ${input.maxZones}.`,
+      'Zone membership',
     );
     zones.length = input.maxZones;
   }
@@ -158,6 +165,7 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
     pushGeneralInfoWarning(
       warnings,
       `${unzoned} channels are only in All channels (they are in no zone).`,
+      'Zone membership',
     );
   }
 
@@ -190,6 +198,7 @@ export function projectRt95Mm9pdy(input: Rt95Mm9pdyProjectionInput): {
     pushGeneralInfoWarning(
       warnings,
       "Firmware older than 1.2.0 ignores zone scan sets and zone order. It uses each channel's Scan in All channels setting and follows channel-number order instead.",
+      'Scan lists',
     );
   }
 

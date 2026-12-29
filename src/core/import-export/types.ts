@@ -112,6 +112,10 @@ export interface ExportSerialiseResult extends ExportResult {
 
 /** CPS multi-file export options — profile limits apply at adapter boundary only. */
 export interface CpsExportOptions {
+  /** Observe generated records after explicit skips. Not an input to the encoder. */
+  reportRows?: (
+    rows: readonly { key: string; sourceChannelId: string; mode: string; wireName: string }[],
+  ) => void;
   /** Radio variant profile — defaults to build `profileId`. */
   profileId?: string;
   /** Suggested download filename for ZIP export. */

@@ -116,15 +116,18 @@ Each entity wire page offers **Hide items not to be included in export** above t
   the layer that decided its effective value. Channel rows: wire name, transmit, TX permit,
   talker alias (DMR profiles), analog squelch (analog profiles). Zone rows: wire name, plus a
   member-by-member **zone-derived scan membership** list when the zone is set to export as a
-  scan list and the format/profile supports the trait. Shown in the channel inline editor
-  (expanded while editing) and in the zone/CHIRP override modal, below the wire-name editor —
+  scan list and the format/profile supports the trait. Shown in the zone/CHIRP override modal. The inline name editor leaves Resolution to the optional list columns —
   see [`WireResolutionSection`](../../../src/app/components/builds/wirePreview/WireResolutionSection.md).
 - **Across rows, "show me the whole matrix"** — optional **resolution columns** on the
   channels and zones list (Transmit / TX permit / Talker alias / Analog squelch for channels;
   a Zone-derived scan include/skip count for zones). Hideable, off by default, same
   column-visibility picker as the existing **Details** column.
 
-Both readings reuse the existing `resolve*WithLayer` cascades unchanged
+A channel or mode override still identifies the source when its value matches the build default. Fields the selected output cannot write are marked **Not carried by this output**. The [channel settings summary](README.md#channel-settings-in-a-build) counts applicable overrides only.
+
+Both readings use the same `resolve*WithLayer` cascades as export and cable Write, where the more
+specific setting wins (library, then build, then the channel's or zone member's own, then the
+exported zone's choice)
 (`@core/import-export/channelBehaviourDefaults/resolve.ts`,
 `@core/import-export/zoneBehaviourDefaults/resolve.ts`) via
 `src/app/lib/wirePreviewResolution.ts`. **Wire-name layer attribution** is not a stored

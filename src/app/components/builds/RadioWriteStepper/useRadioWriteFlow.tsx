@@ -19,6 +19,7 @@ import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import { channelDisplayLabel } from '@core/domain/channelNaming.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
+import { satelliteChoices } from '@core/services/outputReport.ts';
 import type { Satellite } from '@core/models/satellite.ts';
 import type { RadioChannelDto } from '@integrations/radio-io/radioChannelDto.ts';
 import {
@@ -278,7 +279,9 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   });
   const projectionRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const kepsRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
+  const kepsChoices = useRef<ReturnType<typeof satelliteChoices>>([]);
   const kepsWarningsRef = useRef<readonly ExportWarning[]>([]);
+  const channelSettingsRef = useRef<WriteFlowView['buildChecks']['channelSettings']>(undefined);
   const prepareWarningsRef = useRef<readonly ExportWarning[]>([]);
   const buildRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const preflightFindingsRef = useRef<readonly ExportWarning[]>([]);
@@ -331,6 +334,15 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     return `${build.revision}|${p.codeplug}|${p.contacts}|${source}`;
   }
 
+  function reportForParts(selected: WriteParts) {
+    const summary = selected.codeplug ? channelSettingsRef.current : undefined;
+    if (!selected.keps || !kepsChoices.current.length) return summary;
+    return {
+      ...(summary ?? { channelCount: 0, buildDefaults: 0, overrideChannels: 0 }),
+      choices: [...(summary?.choices ?? []), ...kepsChoices.current],
+    };
+  }
+
   function publishBuildChecks(
     status: WriteFlowView['buildChecks']['status'],
     extra?: Pick<WriteFlowView['buildChecks'], 'message' | 'progress'>,
@@ -339,13 +351,20 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     const mergedWarnings = [...prepareWarningsRef.current, ...kepsWarningsRef.current];
     buildRefusalsRef.current = mergedRefusals;
     buildWarningsRef.current = mergedWarnings;
-    setBuildChecks({ status, warnings: mergedWarnings, refusals: mergedRefusals, ...extra });
+    setBuildChecks({
+      status,
+      channelSettings: reportForParts(parts),
+      warnings: mergedWarnings,
+      refusals: mergedRefusals,
+      ...extra,
+    });
   }
 
   useEffect(() => {
     if (!isOpen || !activeProjectId) return undefined;
     if (!parts.keps || !kepsWriteFn) {
       kepsRefusalsRef.current = [];
+      kepsChoices.current = [];
       kepsWarningsRef.current = [];
       if (!writesToRadioImage(parts)) {
         queueMicrotask(() => publishBuildChecks('idle'));
@@ -360,6 +379,14 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       const enabled = all.filter((s) => s.enabled);
       const checks = kepsWriteChecks(egress.profileId, enabled, build.satelliteOverrides);
       kepsRefusalsRef.current = checks.refusals;
+      kepsChoices.current = satelliteChoices(
+        build,
+        new Map(
+          enabled.flatMap((s) =>
+            s.transmitters.map((t) => [t.id, s.name + ' / ' + t.label] as const),
+          ),
+        ),
+      );
       kepsWarningsRef.current = checks.warnings;
       if (!writesToRadioImage(parts)) {
         publishBuildChecks('ready');
@@ -386,6 +413,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   useEffect(() => {
     if (!isOpen || !activeProjectId) return;
     if (!writesToRadioImage(parts)) {
+      channelSettingsRef.current = undefined;
       prepareWarningsRef.current = [];
       projectionRefusalsRef.current = [];
       queueMicrotask(() => publishBuildChecks(parts.keps && kepsWriteFn ? 'ready' : 'idle'));
@@ -428,6 +456,9 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       };
       const promise = runPrepare()
         .then((result) => {
+          // Connect may already be awaiting this result. Skip stale UI updates only.
+          if (ac.signal.aborted) return result;
+          channelSettingsRef.current = parts.codeplug ? result.channelSettings : undefined;
           prepareWarningsRef.current = warningsForParts(parts, result);
           projectionRefusalsRef.current = parts.codeplug
             ? (descriptor?.checkWriteProjection?.({
@@ -443,6 +474,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         })
         .catch((err) => {
           if (ac.signal.aborted) throw err;
+          channelSettingsRef.current = undefined;
           prepareWarningsRef.current = [];
           projectionRefusalsRef.current = [];
           if (err instanceof RadioWriteBlockedError) {
@@ -729,6 +761,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       kepsError: facts.kepsError,
       kepsUnconfirmed: facts.kepsUnconfirmed,
       warnings: facts.warnings,
+      channelSettings: reportForParts({ ...partsRef.current, codeplug: facts.codeplugWritten }),
       checkStatus: checkStatusRef.current,
       // A ref, not the render's state: check-then-keps reaches here from an older closure.
       checkResult: checkResultRef.current,
@@ -1086,6 +1119,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             result: prepared,
           };
         }
+        channelSettingsRef.current = p.codeplug ? prepared.channelSettings : undefined;
         prepareWarningsRef.current = warningsForParts(p, prepared);
         projectionRefusalsRef.current = p.codeplug
           ? (descriptor?.checkWriteProjection?.({
@@ -1228,13 +1262,20 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         });
         uploadFinishedRef.current = true;
         earlierTry.finished(uploadParts(p));
+        if (p.codeplug && result.channelSettings)
+          channelSettingsRef.current = result.channelSettings;
         factsRef.current = {
           ...factsRef.current,
           codeplugWritten: p.codeplug,
           contactsWritten: p.contacts,
           settingsChanged: settingsAppliedRef.current,
           channelCount: (result.channels ?? image.channels).length,
-          warnings: [...(result.projectionWarnings ?? image.warnings), ...(result.warnings ?? [])],
+          warnings: [
+            ...(p.codeplug && result.projectionWarnings
+              ? result.projectionWarnings
+              : warningsForParts(p, image)),
+            ...(result.warnings ?? []),
+          ],
           writeTimings: result.timings ?? null,
         };
         await afterUpload(

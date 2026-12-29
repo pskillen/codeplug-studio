@@ -57,6 +57,9 @@ describe('applyRadioReadToLibrary', () => {
     expect(await applyRadioReadToLibrary(args)).toMatchObject({
       ok: true,
       summary: {
+        changes: expect.arrayContaining([
+          expect.objectContaining({ group: 'read', source: 'New channel' }),
+        ]),
         channels: { created: 1 },
         zones: { created: 1 },
         build: { action: 'created', channelsLeftOut: 0, zonesLeftOut: 0 },
@@ -68,6 +71,9 @@ describe('applyRadioReadToLibrary', () => {
       ok: true,
       summary: {
         channels: { unchanged: 1 },
+        changes: expect.arrayContaining([
+          expect.objectContaining({ group: 'read', after: 'Unchanged' }),
+        ]),
         zones: { unchanged: 1 },
         build: { action: 'updated', channelsLeftOut: 0, zonesLeftOut: 0 },
       },
@@ -153,6 +159,29 @@ describe('applyRadioReadToLibrary', () => {
     expect(updated.power).toBe(75);
     expect(updated.modeProfiles.map((p) => p.mode)).toEqual(['fm', 'am']);
     expect(updated.modeProfiles[1]).toMatchObject({ mode: 'am', rxTone: '88.5' });
+  });
+  it('says what Default means for the channels read, and repeats it while they are receive only', async () => {
+    const args = { ...(await setup()), read: read(modProfile) };
+    expect(await applyRadioReadToLibrary(args)).toMatchObject({
+      summary: {
+        transmitNote: { receiveOnly: false, newlyDefault: 1, alreadyDefault: 0, source: 'library' },
+      },
+    });
+    const quiet = await applyRadioReadToLibrary(args);
+    expect(quiet.ok && quiet.summary.transmitNote).toBeUndefined();
+
+    const [build] = await args.persistence.listRadioBuilds(args.projectId);
+    const saved = await args.persistence.putRadioBuild(
+      { ...build!, exportSettings: { ...build!.exportSettings, defaultForbidTransmit: 'forbid' } },
+      build!.revision,
+    );
+    expect(saved.ok).toBe(true);
+    expect(await applyRadioReadToLibrary(args)).toMatchObject({
+      summary: {
+        channels: { unchanged: 1 },
+        transmitNote: { receiveOnly: true, newlyDefault: 0, alreadyDefault: 1, source: 'build' },
+      },
+    });
   });
   it('rejects unknown profiles and reports partial saves on build conflict', async () => {
     const args = { ...(await setup()), read: read('unknown') };

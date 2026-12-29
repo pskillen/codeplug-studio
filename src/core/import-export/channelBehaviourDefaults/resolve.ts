@@ -18,7 +18,7 @@ import type {
   ChannelModeProfileDMR,
 } from '@core/models/library.ts';
 
-export type BehaviourResolutionLayer = 'library' | 'channel' | 'build';
+export type BehaviourResolutionLayer = 'library' | 'build' | 'channel';
 
 export interface ResolvedBehaviourField<T> {
   value: T;
@@ -48,132 +48,92 @@ export function forbidTransmitFromLegacyBoolean(value: boolean): ForbidTransmitO
   return value ? 'forbid' : 'default';
 }
 
-export function resolveEffectiveForbidTransmit(
-  channel: Pick<Channel, 'forbidTransmit'>,
-  context?: ChannelBehaviourContext,
-): EffectiveForbidTransmit {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  let value: EffectiveForbidTransmit = library.forbidTransmit ? 'forbid' : 'allow';
-  if (channel.forbidTransmit !== 'default') {
-    value = channel.forbidTransmit;
-  }
-  const build = context?.buildOverrides?.defaultForbidTransmit;
-  if (build !== undefined) {
-    value = build;
-  }
-  return value;
-}
-
-export function resolveEffectiveTxPermit(
-  channel: Pick<Channel, 'txPermit'>,
-  context?: ChannelBehaviourContext,
-): TxPermitMode {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  let value = library.txPermit;
-  if (channel.txPermit !== 'default') {
-    value = channel.txPermit;
-  }
-  const build = context?.buildOverrides?.defaultTxPermit;
-  if (build !== undefined) {
-    value = build;
-  }
-  return value;
-}
-
-export function resolveEffectiveSendTalkerAlias(
-  profile: Pick<ChannelModeProfileDMR, 'sendTalkerAlias'>,
-  context?: ChannelBehaviourContext,
-): SendTalkerAliasMode {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  let value = library.sendTalkerAlias;
-  const override = profile.sendTalkerAlias ?? 'default';
-  if (override !== 'default') {
-    value = override;
-  }
-  const build = context?.buildOverrides?.defaultSendTalkerAlias;
-  if (build !== undefined) {
-    value = build;
-  }
-  return value;
-}
-
-export function resolveEffectiveAnalogSquelchMode(
-  profile: Pick<ChannelModeProfileAnalog, 'analogSquelchMode'>,
-  context?: ChannelBehaviourContext,
-): AnalogSquelchMode {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  let value = library.analogSquelchMode;
-  const override = profile.analogSquelchMode ?? 'default';
-  if (override !== 'default') {
-    value = override;
-  }
-  const build = context?.buildOverrides?.defaultAnalogSquelchMode;
-  if (build !== undefined) {
-    value = build;
-  }
-  return value;
-}
-
-function resolveLayerForOverride<T extends string>(
-  overrideValue: T,
-  buildValue: T | undefined,
-  libraryValue: T,
-  effective: T,
-): BehaviourResolutionLayer {
-  if (buildValue !== undefined && effective === buildValue) return 'build';
-  if (overrideValue !== 'default' && effective === overrideValue) return 'channel';
-  if (effective === libraryValue) return 'library';
-  return 'build';
+/**
+ * The most specific setting that is set wins: the channel's (or mode profile's) own, then the
+ * build default, then the library default. The layer is the one that decided, also when a more
+ * general one says the same.
+ */
+function mostSpecific<T extends string>(
+  own: T | 'default' | undefined,
+  build: T | undefined,
+  library: T,
+): ResolvedBehaviourField<T> {
+  if (own !== undefined && own !== 'default') return { value: own as T, layer: 'channel' };
+  if (build !== undefined) return { value: build, layer: 'build' };
+  return { value: library, layer: 'library' };
 }
 
 export function resolveForbidTransmitWithLayer(
   channel: Pick<Channel, 'forbidTransmit'>,
   context?: ChannelBehaviourContext,
 ): ResolvedBehaviourField<EffectiveForbidTransmit> {
-  const build = context?.buildOverrides?.defaultForbidTransmit;
-  const value = resolveEffectiveForbidTransmit(channel, context);
-  const layer =
-    build !== undefined && value === build
-      ? 'build'
-      : channel.forbidTransmit !== 'default' && value === channel.forbidTransmit
-        ? 'channel'
-        : 'library';
-  return { value, layer };
+  const library = libraryBehaviourDefaults(context?.libraryDefaults);
+  return mostSpecific<EffectiveForbidTransmit>(
+    channel.forbidTransmit,
+    context?.buildOverrides?.defaultForbidTransmit,
+    library.forbidTransmit ? 'forbid' : 'allow',
+  );
 }
 
 export function resolveTxPermitWithLayer(
   channel: Pick<Channel, 'txPermit'>,
   context?: ChannelBehaviourContext,
 ): ResolvedBehaviourField<TxPermitMode> {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  const build = context?.buildOverrides?.defaultTxPermit;
-  const value = resolveEffectiveTxPermit(channel, context);
-  const layer = resolveLayerForOverride(channel.txPermit, build, library.txPermit, value);
-  return { value, layer };
+  return mostSpecific<TxPermitMode>(
+    channel.txPermit,
+    context?.buildOverrides?.defaultTxPermit,
+    libraryBehaviourDefaults(context?.libraryDefaults).txPermit,
+  );
 }
 
 export function resolveSendTalkerAliasWithLayer(
   profile: Pick<ChannelModeProfileDMR, 'sendTalkerAlias'>,
   context?: ChannelBehaviourContext,
 ): ResolvedBehaviourField<SendTalkerAliasMode> {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  const build = context?.buildOverrides?.defaultSendTalkerAlias;
-  const value = resolveEffectiveSendTalkerAlias(profile, context);
-  const override = profile.sendTalkerAlias ?? 'default';
-  const layer = resolveLayerForOverride(override, build, library.sendTalkerAlias, value);
-  return { value, layer };
+  return mostSpecific<SendTalkerAliasMode>(
+    profile.sendTalkerAlias,
+    context?.buildOverrides?.defaultSendTalkerAlias,
+    libraryBehaviourDefaults(context?.libraryDefaults).sendTalkerAlias,
+  );
 }
 
 export function resolveAnalogSquelchModeWithLayer(
   profile: Pick<ChannelModeProfileAnalog, 'analogSquelchMode'>,
   context?: ChannelBehaviourContext,
 ): ResolvedBehaviourField<AnalogSquelchMode> {
-  const library = libraryBehaviourDefaults(context?.libraryDefaults);
-  const build = context?.buildOverrides?.defaultAnalogSquelchMode;
-  const value = resolveEffectiveAnalogSquelchMode(profile, context);
-  const override = profile.analogSquelchMode ?? 'default';
-  const layer = resolveLayerForOverride(override, build, library.analogSquelchMode, value);
-  return { value, layer };
+  return mostSpecific<AnalogSquelchMode>(
+    profile.analogSquelchMode,
+    context?.buildOverrides?.defaultAnalogSquelchMode,
+    libraryBehaviourDefaults(context?.libraryDefaults).analogSquelchMode,
+  );
+}
+
+export function resolveEffectiveForbidTransmit(
+  channel: Pick<Channel, 'forbidTransmit'>,
+  context?: ChannelBehaviourContext,
+): EffectiveForbidTransmit {
+  return resolveForbidTransmitWithLayer(channel, context).value;
+}
+
+export function resolveEffectiveTxPermit(
+  channel: Pick<Channel, 'txPermit'>,
+  context?: ChannelBehaviourContext,
+): TxPermitMode {
+  return resolveTxPermitWithLayer(channel, context).value;
+}
+
+export function resolveEffectiveSendTalkerAlias(
+  profile: Pick<ChannelModeProfileDMR, 'sendTalkerAlias'>,
+  context?: ChannelBehaviourContext,
+): SendTalkerAliasMode {
+  return resolveSendTalkerAliasWithLayer(profile, context).value;
+}
+
+export function resolveEffectiveAnalogSquelchMode(
+  profile: Pick<ChannelModeProfileAnalog, 'analogSquelchMode'>,
+  context?: ChannelBehaviourContext,
+): AnalogSquelchMode {
+  return resolveAnalogSquelchModeWithLayer(profile, context).value;
 }
 
 /** Prefer merged export options; fall back to library defaults on the assembled slice. */

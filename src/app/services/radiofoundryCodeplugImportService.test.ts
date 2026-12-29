@@ -1,3 +1,4 @@
+import type { BuildExportSettings } from '@core/models/radioBuild.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { isBinaryCpsImportAdapter } from '@core/import-export/importAdapter.ts';
 import { getImportAdapter } from '@core/import-export/registry.ts';
@@ -80,7 +81,19 @@ describe('importRadioFoundryCodeplug', () => {
 
     const result = await importRadioFoundryCodeplug(PROJECT_ID, handBuiltImage(), store);
 
-    expect(result).toEqual({ ok: true, channelCount: 1, zoneCount: 1, warnings: [] });
+    expect(result).toEqual({
+      ok: true,
+      channelCount: 1,
+      zoneCount: 1,
+      warnings: [],
+      transmitNote: {
+        receiveOnly: false,
+        newlyDefault: 1,
+        alreadyDefault: 0,
+        source: 'library',
+        libraryForbids: false,
+      },
+    });
     expect(putChannel).toHaveBeenCalledTimes(1);
     expect(putZone).toHaveBeenCalledTimes(1);
     const channel = putChannel.mock.calls[0]?.[0];
@@ -94,6 +107,20 @@ describe('importRadioFoundryCodeplug', () => {
     expect(await store.listChannels(PROJECT_ID)).toHaveLength(1);
     expect(await store.listZones(PROJECT_ID)).toHaveLength(1);
     expect(await store.listOwnDigitalIds(PROJECT_ID)).toHaveLength(1);
+  });
+
+  it('says the channels are receive only when the build is RX only', async () => {
+    const store = new InMemoryProjectPersistence();
+    const result = await importRadioFoundryCodeplug(
+      PROJECT_ID,
+      handBuiltImage(),
+      store,
+      undefined,
+      { defaultForbidTransmit: 'forbid' } as BuildExportSettings,
+    );
+    expect(result).toMatchObject({
+      transmitNote: { receiveOnly: true, source: 'build', newlyDefault: 1 },
+    });
   });
 
   it('passes warnings through and still writes the rows', async () => {

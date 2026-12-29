@@ -37,6 +37,8 @@ export function buildOpenGd77ListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Zone',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -60,6 +62,8 @@ export function buildOpenGd77ListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'RX group list',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -80,6 +84,8 @@ export function buildOpenGd77ListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Contact',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,

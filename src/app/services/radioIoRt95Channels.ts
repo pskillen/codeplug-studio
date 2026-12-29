@@ -26,6 +26,7 @@ export function foldRt95StockNames(
       pushGeneralWarning(
         warnings,
         `Channel ${dto.slotIndex}: characters the RT95 cannot show were replaced in the radio name "${name.text}".`,
+        'Names and descriptions',
       );
     }
     return { ...dto, wireName: name.text };
@@ -60,6 +61,7 @@ export function pushRt95ChannelRoundTripWarnings(input: {
         pushGeneralWarning(
           warnings,
           `Channel ${dto.slotIndex}: the ${label} CTCSS tone ${hz} Hz is not in the RT95's tone list (Studio cannot write a custom tone yet), so the channel is written without it.`,
+          'Tones and squelch',
         );
       }
     }
@@ -78,6 +80,7 @@ export function pushRt95ChannelRoundTripWarnings(input: {
       pushGeneralWarning(
         warnings,
         `Channel ${dto.slotIndex}: 20 kHz channel width is not supported by Studio yet and is written as ${dto.bandwidth === 'FM' ? '25' : '12.5'} kHz.`,
+        'Frequency and band limits',
       );
     }
   }

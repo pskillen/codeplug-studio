@@ -1,4 +1,7 @@
-import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import type {
+  BuildDefaultExportWarning,
+  ExportWarning,
+} from '@core/import-export/exportWarning.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import type { MemberCapWarningKind } from '@core/import-export/exportWarning.ts';
 
@@ -42,12 +45,17 @@ export interface UnlinkedExportGroup {
 }
 
 export interface FormattedExportWarnings {
+  counts: { problems: number; notices: number; details: number };
   /** Warnings that are not folded into a named group (caps, cycles, etc.). */
   general: string[];
   /** Benign `info` notes (`kind: 'general'`, `severity: 'info'`) — never shown as warnings. */
   generalInfo: string[];
   /** Orphan / unlinked inclusion lines — folded as one accordion section. */
   unlinkedGroup: UnlinkedExportGroup | null;
+  /** Build defaults in place (`info`). Shown open, never folded into the notes. */
+  buildDefaults: BuildDefaultExportWarning[];
+  /** A receive-only build with channels that still transmit. */
+  buildDefaultProblems: BuildDefaultExportWarning[];
   memberCapGroups: MemberCapGroup[];
   /** Real problems: still too long after shortening, or shortening disabled while over the limit. */
   shortenedProblemGroups: WireNameShorteningGroup[];
@@ -197,14 +205,24 @@ function addWireNameShortening(
 }
 
 /** Group structured `ExportWarning[]` into presentation sections — no text parsing. */
-export function formatExportWarnings(warnings: ExportWarning[]): FormattedExportWarnings {
+export function formatExportWarnings(warnings: readonly ExportWarning[]): FormattedExportWarnings {
+  const counts = { problems: 0, notices: 0, details: 0 };
   const general: string[] = [];
   const generalInfo: string[] = [];
   const unlinkedItems: string[] = [];
+  const buildDefaults: BuildDefaultExportWarning[] = [];
+  const buildDefaultProblems: BuildDefaultExportWarning[] = [];
   const shortenedGroupsMap = new Map<string, WireNameShorteningGroup>();
   const memberCapGroupsMap = new Map<string, MemberCapGroup>();
 
   for (const warning of warnings) {
+    const level =
+      warning.severity === 'problem'
+        ? 'problems'
+        : warning.kind === 'build_default'
+          ? 'notices'
+          : 'details';
+    counts[level]++;
     switch (warning.kind) {
       case 'unlinked': {
         unlinkedItems.push(warning.message);
@@ -265,6 +283,11 @@ export function formatExportWarnings(warnings: ExportWarning[]): FormattedExport
         break;
       }
 
+      case 'build_default': {
+        (level === 'notices' ? buildDefaults : buildDefaultProblems).push(warning);
+        break;
+      }
+
       case 'zone_order':
       case 'zone_scan_set': {
         general.push(formatExportWarning(warning));
@@ -322,9 +345,12 @@ export function formatExportWarnings(warnings: ExportWarning[]): FormattedExport
     unlinkedItems.length > 0 ? { title: UNLINKED_GROUP_TITLE, items: unlinkedItems } : null;
 
   return {
+    counts,
     general,
     generalInfo,
     unlinkedGroup,
+    buildDefaults,
+    buildDefaultProblems,
     memberCapGroups,
     shortenedProblemGroups,
     shortenedInfoGroups,

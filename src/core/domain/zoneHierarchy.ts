@@ -98,7 +98,7 @@ export function collectZoneFlattenWarnings(
     for (const warning of flattenZoneMembership(zone, zones).cycleWarnings) {
       if (seen.has(warning)) continue;
       seen.add(warning);
-      pushGeneralWarning(warnings, warning);
+      pushGeneralWarning(warnings, warning, 'Zone membership');
     }
   }
 

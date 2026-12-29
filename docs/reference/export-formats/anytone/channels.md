@@ -42,7 +42,7 @@ AT-D890UV exports `Low` below 37.5, `Mid` from 37.5 to below 62.5, and `High` fr
 
 ## Busy Lock / TX Permit
 
-Mode-aware CPS enums ([#357](https://github.com/pskillen/codeplug-studio/issues/357)). Export maps resolved `txPermit` from the [behavioural defaults cascade](../../channel-behavioural-defaults.md) (library → channel → build):
+Mode-aware CPS enums ([#357](https://github.com/pskillen/codeplug-studio/issues/357)). Export maps resolved `txPermit` from the [behavioural defaults cascade](../../channel-behavioural-defaults.md) (library → build → channel, the last one set wins):
 
 | Resolved `txPermit` | Analog TX primary (`A-Analog`, `A+D TX A`) | Digital TX primary (`D-Digital`, `D+A TX D`) |
 | ------------------- | ------------------------------------------ | -------------------------------------------- |

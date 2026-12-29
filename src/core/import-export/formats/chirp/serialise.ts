@@ -60,6 +60,7 @@ export function serialiseChirpCsv(
     pushGeneralWarning(
       warnings,
       `Skipped ${skippedDigital.length} non-analogue channel(s): ${skippedDigital.join(', ')}`,
+      'Channel modes',
     );
   }
 
@@ -78,6 +79,7 @@ export function serialiseChirpCsv(
     pushGeneralWarning(
       warnings,
       `Truncated ${excess} channel(s) to fit ${profile.maxMemorySlots} memory slots for ${profile.label}.`,
+      'Channel entries',
     );
     exportCount = profile.maxMemorySlots;
   }

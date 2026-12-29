@@ -81,6 +81,7 @@ export function formatAnytoneAprsAutoTxIntervalWire(
     pushGeneralInfoWarning(
       warnings,
       `APRS auto TX interval ${input}s adjusted to ${snapped}s for Anytone wire encoding`,
+      'APRS settings',
     );
   }
   return String(encodeAnytoneAprsAutoTxIntervalSec(snapped));

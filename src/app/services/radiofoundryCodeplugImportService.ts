@@ -1,4 +1,9 @@
 import { isBinaryCpsImportAdapter } from '@core/import-export/importAdapter.ts';
+import {
+  readTransmitNote,
+  type ReadTransmitNote,
+} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import type { BuildExportSettings } from '@core/models/radioBuild.ts';
 import { getImportAdapter } from '@core/import-export/registry.ts';
 import type { BinaryCpsImportResult } from '@core/import-export/types.ts';
 import type { ProjectPersistence, PutResult } from '@integrations/persistence/index.ts';
@@ -10,6 +15,8 @@ export interface RadioFoundryCodeplugImportSuccess {
   zoneCount: number;
   /** Plain-text notes about what the file held that the library does not show. */
   warnings: string[];
+  /** Channels stored as Default for transmit, and what that means in this library. */
+  transmitNote: ReadTransmitNote | null;
 }
 
 export interface RadioFoundryCodeplugImportFailure {
@@ -31,6 +38,8 @@ export async function importRadioFoundryCodeplug(
   bytes: Uint8Array,
   store: ProjectPersistence = persistence,
   profileId?: string,
+  /** The build the operator imports from: its own transmit default decides what they are told. */
+  exportSettings?: BuildExportSettings,
 ): Promise<RadioFoundryCodeplugImportResult> {
   const adapter = getImportAdapter('radiofoundry');
   if (!isBinaryCpsImportAdapter(adapter)) {
@@ -56,11 +65,17 @@ export async function importRadioFoundryCodeplug(
     (await putRows(parsed.zones, (row) => store.putZone(row, null)));
   if (failed) return { ok: false, message: failed };
 
+  const meta = await store.loadProjectMeta(projectId);
   return {
     ok: true,
     channelCount: parsed.channels.length,
     zoneCount: parsed.zones.length,
     warnings: parsed.warnings,
+    transmitNote: readTransmitNote({
+      count: parsed.channels.filter((row) => row.forbidTransmit === 'default').length,
+      libraryDefaults: meta?.channelDefaults,
+      exportSettings,
+    }),
   };
 }
 

@@ -145,6 +145,36 @@ describe('useRadioWriteFlow build checks', () => {
     expect(prepareRadioWriteImage).toHaveBeenCalledTimes(2);
   });
 
+  it('leaves channel settings and problems out of a contacts-only check and recap', async () => {
+    const contact: ExportWarning = { kind: 'general', severity: 'info', message: 'Contact note' };
+    const problem: ExportWarning = {
+      kind: 'general',
+      severity: 'problem',
+      message: 'Channel issue',
+    };
+    vi.mocked(prepareRadioWriteImage).mockResolvedValueOnce({
+      warnings: [problem, contact],
+      channelSettings: { channelCount: 1, buildDefaults: 1, overrideChannels: 1 },
+      contactWarnings: [contact],
+      organisation: {},
+      channels: [],
+    });
+    vi.mocked(uploadPreparedRadioWrite).mockResolvedValueOnce({
+      projectionWarnings: [problem, contact],
+    });
+    const { result } = mount();
+    act(() =>
+      result.current.open({ codeplug: false, contacts: true, settings: false, keps: false }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(result.current.view.buildChecks.channelSettings).toBeUndefined();
+    expect(result.current.view.buildChecks.warnings).toEqual([contact]);
+    await act(async () => result.current.actions.onConnectAndRead());
+    expect(result.current.view.summary?.warnings).toEqual([contact]);
+  });
+
   it('a notes-only build goes from Read to Writing with no Review', async () => {
     vi.mocked(prepareRadioWriteImage).mockResolvedValueOnce({
       image: undefined,
@@ -320,12 +350,12 @@ describe('useRadioWriteFlow build checks', () => {
         />
       </MantineProvider>,
     );
-    expect(screen.getByText('1 problems · 3 notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('Details'));
-    expect(screen.getByText('Channel CH1 is outside receive range')).toBeTruthy();
-    expect(screen.getByText('3 notes')).toBeTruthy();
-    fireEvent.click(screen.getByText('3 notes'));
-    expect(screen.getByText('Channel names shortened (2)')).toBeTruthy();
-    expect(screen.getByText('Skipped AO-91: wrong mode')).toBeTruthy();
+    expect(screen.getByText('1 problem · 2 name changes')).toBeVisible();
+    expect(screen.getByText('Channel CH1 is outside receive range')).toBeVisible();
+    fireEvent.click(screen.getByText('Full report'));
+    expect(screen.getByText('2 name changes')).toBeVisible();
+    fireEvent.click(screen.getByText('Satellite data left out'));
+    expect(screen.getByText('AO-91')).toBeVisible();
+    expect(screen.getByText('wrong mode')).toBeVisible();
   });
 });

@@ -24,7 +24,7 @@ export interface ZoneScanSet {
 
 /**
  * One scan set per assembled zone, in assembled zone order. A member is in the set when the zone
- * member cascade (library zone default, member override, build default, this build's per-zone
+ * member cascade (library zone default, build default, member override, this build's per-zone
  * choice) resolves to include. Members outside the build are never in a set.
  */
 export function resolveZoneScanSets(

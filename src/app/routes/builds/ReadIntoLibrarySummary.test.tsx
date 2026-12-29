@@ -20,8 +20,8 @@ const summary: RadioReadSummary = {
     zonesLeftOut: 1,
   },
   buildNote: 'The MM9PDY build was used.',
-  droppedFields: ['Busy channel lockout'],
-  notes: ['Channel order was inferred.'],
+  droppedFields: ['Busy channel lockout', 'Compander'],
+  notes: ['Channel order was inferred.', 'A name was trimmed.'],
 };
 
 function renderSummary(value: RadioReadSummary) {
@@ -61,6 +61,9 @@ describe('ReadIntoLibrarySummary', () => {
     expect(screen.getByText('The MM9PDY build was used.')).toBeInTheDocument();
     expect(screen.getByText('Channel order was inferred.')).toBeInTheDocument();
     expect(screen.getByText('An empty slot was skipped.')).toBeInTheDocument();
+    // Losses are all listed, not folded behind the first.
+    expect(screen.getByText('Compander')).toBeVisible();
+    expect(screen.getByText('A name was trimmed.')).toBeVisible();
   });
 
   it('omits the zone count, zone link and exclusions when none apply', () => {
@@ -79,5 +82,42 @@ describe('ReadIntoLibrarySummary', () => {
     expect(
       screen.getByText('Left out of the build (still in your library): 0 channels, 1 zone'),
     ).toBeInTheDocument();
+  });
+
+  it('distinguishes existing Default channels from newly saved ones and names the RX only source', () => {
+    renderSummary({
+      ...summary,
+      transmitNote: {
+        newlyDefault: 1,
+        alreadyDefault: 2,
+        source: 'library',
+        receiveOnly: true,
+        libraryForbids: true,
+      },
+    });
+    expect(screen.getByText('3 channels are receive only in Mini')).toBeVisible();
+    expect(
+      screen.getByText(/Studio saved 1 channel as Default.*2 channels already use Default/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Your library default is RX only. The radio is unchanged/),
+    ).toBeVisible();
+  });
+  it('explains the build default without implying it applies elsewhere', () => {
+    renderSummary({
+      ...summary,
+      transmitNote: {
+        newlyDefault: 1,
+        alreadyDefault: 0,
+        source: 'build',
+        receiveOnly: false,
+        libraryForbids: true,
+      },
+    });
+    expect(screen.getByText('1 channel allows TX in Mini')).toBeVisible();
+    expect(
+      screen.getByText(/The build default is Allow TX. Your library default is RX only/),
+    ).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

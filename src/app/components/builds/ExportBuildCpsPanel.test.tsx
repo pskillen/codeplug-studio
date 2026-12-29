@@ -5,6 +5,7 @@ import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { CpsPreviewResult } from '../../services/buildCpsExportService.ts';
 import { BuildLayoutProvider } from '../../routes/builds/BuildLayoutContext.tsx';
@@ -31,6 +32,9 @@ const {
     channelCount: 1,
     zoneCount: 1,
     warnings: [] as string[],
+    transmitNote: null as
+      | import('@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts').ReadTransmitNote
+      | null,
   })),
   downloadCpsFile: vi.fn(async () => ({ warnings: [] as string[] })),
   downloadCpsSingleFile: vi.fn(async () => ({ warnings: [] as string[] })),
@@ -103,6 +107,11 @@ vi.mock('../../services/radiofoundryCodeplugImportService.ts', () => ({
   importRadioFoundryCodeplug,
 }));
 
+vi.mock('../../lib/loadLibrarySlice.ts', async () => {
+  const { emptyLibrary } = await import('@core/domain/factories.ts');
+  return { loadLibrarySlice: vi.fn(async () => emptyLibrary()) };
+});
+
 vi.mock('../../state/persistence.ts', () => ({
   persistence: {
     listChannels: vi.fn(async () => [{ id: 'ch-1' }]),
@@ -121,9 +130,13 @@ function renderExportPanel(
     hydration?: EgressPath['hydration'];
     router?: boolean;
     panelMode?: 'delivery' | 'settings';
+    exportSettings?: RadioBuild['exportSettings'];
   },
 ) {
-  const { build, egress, egressPaths } = newRadioBuildForProfile('project-1', profileId);
+  const { build: newBuild, egress, egressPaths } = newRadioBuildForProfile('project-1', profileId);
+  const build = opts?.exportSettings
+    ? { ...newBuild, exportSettings: opts.exportSettings }
+    : newBuild;
   if (opts?.hydration) {
     egress.hydration = opts.hydration;
   }
@@ -586,7 +599,9 @@ describe('ExportBuildCpsPanel', () => {
         },
       ],
     });
-    renderExportPanel('radiofoundry-dm32uv');
+    renderExportPanel('radiofoundry-dm32uv', {
+      exportSettings: { defaultForbidTransmit: 'forbid' },
+    });
 
     const exportBtn = await screen.findByRole('button', { name: 'Export…' });
     expect(exportBtn).not.toBeDisabled();
@@ -608,6 +623,7 @@ describe('ExportBuildCpsPanel', () => {
       expect.any(Uint8Array),
       undefined,
       expect.any(String),
+      { defaultForbidTransmit: 'forbid' },
     );
     expect(screen.queryByText('Check these after the import')).not.toBeInTheDocument();
   });
@@ -618,8 +634,15 @@ describe('ExportBuildCpsPanel', () => {
       channelCount: 1,
       zoneCount: 1,
       warnings: ['Channel 3 "Odd" has mode byte 0x05.'],
+      transmitNote: {
+        newlyDefault: 1,
+        alreadyDefault: 0,
+        source: 'build',
+        receiveOnly: true,
+        libraryForbids: false,
+      },
     });
-    renderExportPanel('radiofoundry-dm32uv');
+    renderExportPanel('radiofoundry-dm32uv', { router: true });
     await screen.findByRole('button', { name: 'Export…' });
 
     const input = document.querySelector('input[type="file"][accept*=".bin"]') as HTMLInputElement;
@@ -627,6 +650,12 @@ describe('ExportBuildCpsPanel', () => {
     fireEvent.change(input, { target: { files: [file] } });
     expect(await screen.findByText('Check these after the import')).toBeInTheDocument();
     expect(screen.getByText('Channel 3 "Odd" has mode byte 0x05.')).toBeInTheDocument();
+    expect(screen.getByText(/The file allows TX on this channel/)).toBeVisible();
+    expect(screen.getByText(/If included in .*will use RX only/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open channels' })).toHaveAttribute(
+      'href',
+      '/library/channels',
+    );
   });
 
   it('the export page has no warnings until the dialog opens', async () => {

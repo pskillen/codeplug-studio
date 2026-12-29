@@ -172,6 +172,7 @@ export function serialiseChannels(
     }),
     options?.channelOverrides,
   );
+  options?.reportRows?.(expandedRows);
   const rows = expandedRows.map((row, i) => {
     const assembledRow = assembled.channels.find((c) => c.entity.id === row.sourceChannelId)!;
     return padRow(

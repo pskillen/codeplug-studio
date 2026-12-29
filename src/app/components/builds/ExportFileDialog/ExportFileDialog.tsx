@@ -160,7 +160,9 @@ function ChecksStepBody({
   exportOptions: CpsAppExportOptions;
   exportFileNames: readonly string[];
 }) {
-  if (view.checkStatus === 'checking') {
+  // ErrorPanel owns recovery. Never offer a stale report or a download on a failed check.
+  if (view.checkStatus === 'error') return null;
+  if (view.checkStatus === 'idle' || view.checkStatus === 'checking') {
     return (
       <Stack align="center" gap="sm" data-testid="export-checks-loading">
         <Loader size="sm" />
@@ -171,7 +173,13 @@ function ChecksStepBody({
 
   return (
     <Stack gap="sm">
-      <WarningsList mode="full" warnings={view.warnings} testId="export-warnings-full" />
+      <WarningsList
+        mode="full"
+        channelSettings={view.channelSettings}
+        settingsLink={view.busy ? undefined : { buildId: build.id, onClose: actions.onClose }}
+        warnings={view.warnings}
+        testId="export-warnings-full"
+      />
       <Group gap="xs">
         {view.deliveryKind === 'binary' && view.imageFileName ? (
           <Button
@@ -297,8 +305,25 @@ function DownloadStepBody({ view }: { view: FileExportFlowView }) {
       : 'Download complete';
   return (
     <Stack gap="sm" data-testid="export-done-step">
-      <Alert color="green" title={label} />
-      <WarningsList mode="recap" warnings={view.warnings} testId="export-warnings-recap" />
+      <Text fw={600}>{label}</Text>
+      {view.fileWarnings && (
+        <>
+          <WarningsList
+            mode="full"
+            warnings={view.fileWarnings}
+            emptyText="No file-specific warnings."
+          />
+          <Text size="sm" fw={600}>
+            Whole build · only the selected file was downloaded
+          </Text>
+        </>
+      )}
+      <WarningsList
+        mode="recap"
+        channelSettings={view.channelSettings}
+        warnings={view.warnings}
+        testId="export-warnings-recap"
+      />
     </Stack>
   );
 }

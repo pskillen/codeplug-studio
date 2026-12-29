@@ -1,3 +1,6 @@
+import { newChannel } from '@core/domain/factories.ts';
+import { buildDefaultNotes } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS } from '@core/models/channelBehaviourDefaults.ts';
 import { describe, expect, it } from 'vitest';
 import { render as rtlRender, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -47,6 +50,18 @@ describe('reviewPauseReasons (#1638)', () => {
     expect(reviewPauseReasons(descriptor, { ...ctx, buildWarnings: warnings })).toContain(
       'build-problems',
     );
+  });
+
+  it('pauses each time an explicit Allow TX bypasses inherited RX only', () => {
+    const buildWarnings = buildDefaultNotes({
+      formatId: 'radio-io',
+      profileId: 'radio-io-dm32uv',
+      exportSettings: undefined,
+      libraryDefaults: { ...DEFAULT_CHANNEL_BEHAVIOUR_DEFAULTS, forbidTransmit: true },
+      channels: [{ ...newChannel('p', 'Harbour', 'GB3AA'), forbidTransmit: 'allow' }],
+    });
+    for (let run = 0; run < 2; run++)
+      expect(reviewPauseReasons(descriptor, { ...ctx, buildWarnings })).toContain('build-problems');
   });
 
   it('a mode skip alone does not pause Review', () => {

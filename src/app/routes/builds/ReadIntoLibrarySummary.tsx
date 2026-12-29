@@ -1,11 +1,14 @@
+import { WarningsList } from '../../components/egress/index.ts';
+import ReadTransmitNotice from '../../components/builds/ReadTransmitNotice.tsx';
 import { Group, List, Stack, Text, Title } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import type { RadioReadSummary } from '../../services/radioReadIntoLibrary.ts';
 
 export default function ReadIntoLibrarySummary({ summary }: { summary: RadioReadSummary }) {
-  const { channels, zones, build, buildNote, droppedFields, notes } = summary;
+  const { channels, zones, build, buildNote, droppedFields, notes, transmitNote } = summary;
   const readZones = zones.created + zones.updated + zones.unchanged > 0;
   const details = [...notes, ...zones.warnings];
+  const unchanged = !channels.created && !channels.updated && !zones.created && !zones.updated;
 
   return (
     <Stack gap="xs">
@@ -37,10 +40,12 @@ export default function ReadIntoLibrarySummary({ summary }: { summary: RadioRead
           {buildNote}
         </Text>
       ) : null}
+      {transmitNote && <ReadTransmitNotice note={transmitNote} buildName={build.name} />}
       <Group>
         <Link to="/library/channels">Open channels</Link>
         {readZones ? <Link to="/library/zones">Open zones</Link> : null}
       </Group>
+      {unchanged && <Text size="sm">No channels or zones changed.</Text>}
       {droppedFields.length > 0 ? (
         <div>
           <Text size="sm" fw={600}>
@@ -60,6 +65,18 @@ export default function ReadIntoLibrarySummary({ summary }: { summary: RadioRead
           ))}
         </List>
       ) : null}
+      {!!summary.changes?.length && (
+        <WarningsList
+          mode="full"
+          warnings={[]}
+          channelSettings={{
+            channelCount: 0,
+            buildDefaults: 0,
+            overrideChannels: 0,
+            choices: summary.changes,
+          }}
+        />
+      )}
     </Stack>
   );
 }

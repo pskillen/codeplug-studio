@@ -1,3 +1,4 @@
+import type { BuildSettingsCheck } from '../../hooks/useBuildDefaultNotes.ts';
 import { SegmentedControl, Stack, Switch, Text } from '@mantine/core';
 import type {
   BuildExportSettings,
@@ -10,6 +11,7 @@ import {
   showsDefaultScanInclusion,
 } from '@core/radio-targets/index.ts';
 import { buildUsesFlatMemoryList } from '@core/domain/exportOrderOrSlot.ts';
+
 import type { FormatExportDefaults } from '@core/import-export/types.ts';
 import { FieldCard } from '../fields/Fields.tsx';
 import ExportNameSettingsFields from './ExportNameSettingsFields.tsx';
@@ -39,6 +41,8 @@ export interface ExportBuildSettingsSectionsProps {
   resolvedSettings: ResolvedBuildExportSettings;
   formatDefaults: FormatExportDefaults;
   defaultScanValue: DefaultScanInclusion;
+  /** What the build's channel defaults change, and the channels that keep their own setting. */
+  buildDefaultNotes?: BuildSettingsCheck;
   onExportSettingsPatch: (patch: Partial<BuildExportSettings>) => void;
   onExportInclusionChange: (
     field:
@@ -67,6 +71,7 @@ export default function ExportBuildSettingsSections({
   resolvedSettings,
   formatDefaults,
   defaultScanValue,
+  buildDefaultNotes,
   onExportSettingsPatch,
   onExportInclusionChange,
 }: ExportBuildSettingsSectionsProps) {
@@ -243,17 +248,19 @@ export default function ExportBuildSettingsSections({
         ) : null}
       </FieldCard>
 
-      <FieldCard
-        title="Channel behaviour"
-        description="Optional build overrides for library behavioural defaults. When set, these win over library defaults and per-channel overrides at export."
-      >
-        <ChannelBehaviourExportOverrides
-          exportSettings={build.exportSettings}
-          disabled={saving}
-          onPatch={onExportSettingsPatch}
-        />
-      </FieldCard>
-
+      <div id="channel-behaviour" tabIndex={-1}>
+        <FieldCard
+          title="Channel behaviour"
+          description="What this build uses for channels set to Default, instead of the library defaults. A channel with its own setting keeps it."
+        >
+          <ChannelBehaviourExportOverrides
+            exportSettings={build.exportSettings}
+            notes={buildDefaultNotes}
+            disabled={saving}
+            onPatch={onExportSettingsPatch}
+          />
+        </FieldCard>
+      </div>
       <ExportDirectoryProjectionFields
         build={build}
         formatId={formatId}

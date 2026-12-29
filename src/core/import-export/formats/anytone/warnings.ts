@@ -38,6 +38,7 @@ export function collectAnytoneExportWarnings(
     pushGeneralWarning(
       warnings,
       `Channel count ${expandedChannels.length} exceeds profile cap ${profile.maxChannels}`,
+      'Channel entries',
     );
   }
 
@@ -75,6 +76,7 @@ export function collectAnytoneExportWarnings(
     pushGeneralWarning(
       warnings,
       `Scan list count ${assembled.scanLists.length} exceeds profile cap ${profile.maxScanLists}`,
+      'Scan lists',
     );
   }
 
@@ -86,6 +88,7 @@ export function collectAnytoneExportWarnings(
     pushGeneralWarning(
       warnings,
       `Talk groups and contacts total ${contactsListTotal}; DMRTalkGroups.CSV holds ${profile.maxTalkGroups} — ${left} contact(s) left out (talk groups go first)`,
+      'Talk groups and slots',
     );
   }
   const talkGroupNames = new Set(
@@ -97,6 +100,7 @@ export function collectAnytoneExportWarnings(
       pushGeneralWarning(
         warnings,
         `Contact "${name}" has the same name as a talk group; the CPS may resolve the wrong one`,
+        'Contacts and directories',
       );
     }
   }

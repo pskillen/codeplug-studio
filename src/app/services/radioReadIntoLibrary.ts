@@ -1,5 +1,11 @@
+import {
+  readTransmitNote,
+  type ReadTransmitNote,
+} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { newRadioBuild, newRadioBuildWithEgresses } from '@core/domain/factories.ts';
 import { radioTargetFor, radioTargetIdForProfile } from '@core/radio-targets/catalog.ts';
+import { channelDisplayLabel } from '@core/domain/channelNaming.ts';
+import type { OutputChoice } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { librarySliceFrom } from '@core/services/assemble.ts';
 import { mapReadChannels } from '@core/services/radioRead/mapReadChannel.ts';
 import { readChannelNameCandidates } from '@core/services/radioRead/readNameCandidates.ts';
@@ -16,6 +22,7 @@ import { LibraryService } from '@app/state/libraryService.ts';
 import { BuildService } from '@app/state/buildService.ts';
 
 export interface RadioReadSummary {
+  changes?: OutputChoice[];
   modelLabel: string;
   firmwareLabel: string;
   channels: { created: number; updated: number; unchanged: number };
@@ -31,6 +38,8 @@ export interface RadioReadSummary {
     zonesLeftOut: number;
   };
   buildNote?: string;
+  /** Channels newly stored as Default for transmit, and what that means here. */
+  transmitNote?: ReadTransmitNote;
   droppedFields: readonly string[];
   notes: readonly string[];
 }
@@ -130,9 +139,87 @@ export async function applyRadioReadToLibrary({
           ok: false,
           message: `${buildResult.message} ${saved()} The build may have been partially saved.`,
         };
+      const readIds = new Set(channelPlan.slotToChannelId.values());
+      const changes: OutputChoice[] = [];
+      const labels = new Map(library.channels.map((c) => [c.id, channelDisplayLabel(c)]));
+      for (const { channel, slot } of channelPlan.creates) {
+        changes.push({
+          group: 'read',
+          label: channelDisplayLabel(channel),
+          field: 'Slot ' + slot,
+          source: 'New channel',
+          before: 'New',
+          after:
+            'Added · transmit ' +
+            (channel.forbidTransmit === 'default'
+              ? 'Default'
+              : channel.forbidTransmit === 'forbid'
+                ? 'RX only'
+                : 'Allow TX'),
+        });
+      }
+      for (const { after, slot, matchedBy, changedFields } of channelPlan.updates) {
+        changes.push({
+          group: 'read',
+          label: channelDisplayLabel(after),
+          field: 'Slot ' + slot,
+          source: 'Matched by ' + (matchedBy === 'name' ? 'name' : 'shortened name'),
+          before: 'Existing channel',
+          after:
+            'Updated · ' +
+            changedFields
+              .map(
+                (f) =>
+                  ({
+                    forbidTransmit: 'Transmit permission',
+                    txPermit: 'TX permit',
+                    rxTone: 'RX tone',
+                    txTone: 'TX tone',
+                    scanInclusion: 'Scan inclusion',
+                  })[f] ?? f,
+              )
+              .join(', '),
+        });
+      }
+      for (const { slot, channelId, matchedBy } of channelPlan.unchanged) {
+        changes.push({
+          group: 'read',
+          label: labels.get(channelId) ?? 'Slot ' + slot,
+          field: 'Slot ' + slot,
+          source: 'Matched by ' + (matchedBy === 'name' ? 'name' : 'shortened name'),
+          before: 'Existing channel',
+          after: 'Unchanged',
+        });
+      }
+      for (const zone of zonePlan?.entries ?? []) {
+        changes.push({
+          group: 'read',
+          label: zone.name,
+          field: 'Zone',
+          source: zone.channelIds.length + ' members',
+          before: zone.action === 'create' ? 'New' : 'Existing zone',
+          after:
+            zone.action === 'create' ? 'Added' : zone.action === 'update' ? 'Updated' : 'Unchanged',
+        });
+      }
+      const transmitNote = readTransmitNote({
+        count:
+          channelPlan.creates.filter((row) => row.channel.forbidTransmit === 'default').length +
+          channelPlan.updates.filter(
+            (row) =>
+              row.changedFields.includes('forbidTransmit') &&
+              row.after.forbidTransmit === 'default',
+          ).length,
+        followingCount: library.channels.filter(
+          (row) => readIds.has(row.id) && row.forbidTransmit === 'default',
+        ).length,
+        libraryDefaults: library.channelDefaults,
+        exportSettings: buildPlan.build.exportSettings,
+      });
       return {
         ok: true,
         summary: {
+          changes,
           modelLabel: read.modelLabel,
           firmwareLabel: read.firmwareLabel,
           channels: {
@@ -160,6 +247,7 @@ export async function applyRadioReadToLibrary({
             zonesLeftOut: buildPlan.summary.zonesLeftOut,
           },
           ...(buildNote ? { buildNote } : {}),
+          ...(transmitNote ? { transmitNote } : {}),
           droppedFields: read.droppedFields,
           notes: read.notes,
         },

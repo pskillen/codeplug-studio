@@ -75,6 +75,8 @@ export function expandChannelWireRows(
       warnings,
       true,
       isOverride,
+      undefined,
+      expansionWireKey(channel.id, profile.mode),
     );
     return {
       sourceChannelId: channel.id,

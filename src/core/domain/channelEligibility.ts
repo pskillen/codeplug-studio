@@ -1,3 +1,4 @@
+import { channelDisplayLabel } from './channelNaming.ts';
 import type { Channel } from '@core/models/library.ts';
 import type { ChannelMode } from '@core/models/libraryTypes.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
@@ -176,6 +177,10 @@ export function projectChannelForRadioTarget(
   };
 }
 
+function identity(channel: Channel) {
+  return { channelId: channel.id, label: channelDisplayLabel(channel) };
+}
+
 export function collectPartialModeDropWarnings(
   radioTargetId: string,
   channels: readonly Channel[],
@@ -184,9 +189,14 @@ export function collectPartialModeDropWarnings(
   const warnings: ExportWarning[] = [];
   for (const channel of channels) {
     if (!channelEligibleForRadio(channel, radioTargetId, options)) continue;
-    const { droppedModes } = projectChannelForRadioTarget(channel, radioTargetId);
+    const { entity, droppedModes } = projectChannelForRadioTarget(channel, radioTargetId);
     if (droppedModes.length > 0) {
-      pushGeneralInfoWarning(warnings, channelDroppedModesWarning(channel.name, droppedModes));
+      pushGeneralInfoWarning(warnings, channelDroppedModesWarning(channel.name, droppedModes), {
+        type: 'modes',
+        channel: identity(channel),
+        kept: entity.modeProfiles.map((p) => p.mode),
+        dropped: droppedModes,
+      });
     }
   }
   return warnings;
@@ -206,6 +216,11 @@ export function formatChannelEligibilityWarning(
     pushGeneralInfoWarning(
       warnings,
       `Skipping ${byReason['unsupported-mode'].length} channel(s) with unsupported mode(s): ${names}`,
+      {
+        type: 'excluded',
+        reason: 'unsupported-mode',
+        channels: byReason['unsupported-mode'].map((row) => identity(row.channel)),
+      },
     );
   }
   if (byReason['out-of-range'].length > 0) {
@@ -213,6 +228,11 @@ export function formatChannelEligibilityWarning(
     pushGeneralInfoWarning(
       warnings,
       `Skipping ${byReason['out-of-range'].length} channel(s) outside supported frequency range: ${names}`,
+      {
+        type: 'excluded',
+        reason: 'out-of-range',
+        channels: byReason['out-of-range'].map((row) => identity(row.channel)),
+      },
     );
   }
   return warnings;

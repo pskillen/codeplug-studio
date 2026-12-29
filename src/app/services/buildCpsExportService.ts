@@ -1,3 +1,4 @@
+import type { ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -36,10 +37,13 @@ export interface CpsDriveUploadTarget {
 }
 
 export interface CpsDownloadResult {
+  channelSettings?: ChannelBehaviourSummary;
+  fileWarnings?: ExportWarning[];
   warnings: ExportWarning[];
 }
 
 export interface CpsPreviewResult {
+  channelSettings?: ChannelBehaviourSummary;
   files: Record<string, string>;
   warnings: ExportWarning[];
   fileNames: string[];
@@ -143,7 +147,11 @@ export async function checkCpsExport(
   buildId: string,
   options?: CpsZipExportOptions,
   store: ProjectPersistence = persistence,
-): Promise<{ warnings: ExportWarning[]; fileNames: string[] }> {
+): Promise<{
+  channelSettings?: ChannelBehaviourSummary;
+  warnings: ExportWarning[];
+  fileNames: string[];
+}> {
   const { egressId, baseNeonplugBytes, ...cpsOptions } = options ?? {};
   const { build, egress } = await requireBuildAndEgress(store, projectId, buildId, egressId);
   const adapter = getExportAdapter(egress.formatId as FormatId);
@@ -159,7 +167,11 @@ export async function checkCpsExport(
 
   if (isBinaryCpsExportAdapter(adapter)) {
     const result = exportBuildBinary({ build, egress, library, options: exportOptions });
-    return { warnings: result.warnings, fileNames: [result.fileName] };
+    return {
+      channelSettings: result.channelSettings,
+      warnings: result.warnings,
+      fileNames: [result.fileName],
+    };
   }
   if (isSingleFileCpsExportAdapter(adapter)) {
     const result = await previewCpsSingleFile(
@@ -168,14 +180,26 @@ export async function checkCpsExport(
       { egressId, ...cpsOptions },
       store,
     );
-    return { warnings: result.warnings, fileNames: [...result.fileNames] };
+    return {
+      channelSettings: result.channelSettings,
+      warnings: result.warnings,
+      fileNames: [...result.fileNames],
+    };
   }
   if (baseNeonplugBytes !== undefined || egress.formatId === 'neonplug') {
     const zip = await buildCpsZipBytes(projectId, buildId, options, store);
-    return { warnings: zip.warnings, fileNames: [zip.fileName] };
+    return {
+      channelSettings: zip.channelSettings,
+      warnings: zip.warnings,
+      fileNames: [zip.fileName],
+    };
   }
   const result = await previewCpsExport(projectId, buildId, { egressId, ...cpsOptions }, store);
-  return { warnings: result.warnings, fileNames: [...result.fileNames] };
+  return {
+    channelSettings: result.channelSettings,
+    warnings: result.warnings,
+    fileNames: [...result.fileNames],
+  };
 }
 
 /** Serialise all CPS CSV files for preview (no browser download). */
@@ -199,6 +223,7 @@ export async function previewCpsExport(
   const result = exportBuildAll({ build, egress, library, options: exportOptions });
   return {
     files: result.files,
+    channelSettings: result.channelSettings,
     warnings: result.warnings,
     fileNames: [...listExportBuildFileNames({ build, egress, library, options: exportOptions })],
   };
@@ -248,6 +273,7 @@ export async function previewCpsSingleFile(
   const fileName = cpsOptions.fileName ?? result.fileName;
   return {
     files: result.files,
+    channelSettings: result.channelSettings,
     warnings: result.warnings,
     fileNames: [fileName],
   };
@@ -274,7 +300,11 @@ export async function downloadCpsFile(
   );
   const result = exportBuildFile({ build, egress, library, fileName, options: exportOptions });
   downloadTextFile(result.content, fileName);
-  return { warnings: result.warnings };
+  return {
+    warnings: result.warnings,
+    channelSettings: result.channelSettings,
+    fileWarnings: result.fileWarnings,
+  };
 }
 
 /** Download a single CPS CSV file for a build (CHIRP memory export). */
@@ -298,7 +328,7 @@ export async function downloadCpsSingleFile(
   const result = exportBuildSingleFile({ build, egress, library, options: exportOptions });
   const fileName = cpsOptions.fileName ?? result.fileName;
   downloadTextFile(result.content, fileName);
-  return { warnings: result.warnings };
+  return { warnings: result.warnings, channelSettings: result.channelSettings };
 }
 
 export type CpsZipExportOptions = CpsAppExportOptions & {
@@ -337,11 +367,16 @@ export async function downloadCpsZip(
     );
     const result = exportBuildBinary({ build, egress, library, options: exportOptions });
     downloadBinaryFile(result.bytes, result.fileName);
-    return { warnings: result.warnings };
+    return { warnings: result.warnings, channelSettings: result.channelSettings };
   }
-  const { zip, fileName, warnings } = await buildCpsZipBytes(projectId, buildId, options, store);
+  const { zip, fileName, warnings, channelSettings } = await buildCpsZipBytes(
+    projectId,
+    buildId,
+    options,
+    store,
+  );
   downloadZip(zip, fileName);
-  return { warnings };
+  return { warnings, channelSettings };
 }
 
 /** Build CPS ZIP bytes without triggering a browser download. */
@@ -350,7 +385,12 @@ export async function buildCpsZipBytes(
   buildId: string,
   options?: CpsZipExportOptions,
   store: ProjectPersistence = persistence,
-): Promise<{ zip: Uint8Array; fileName: string; warnings: ExportWarning[] }> {
+): Promise<{
+  zip: Uint8Array;
+  fileName: string;
+  warnings: ExportWarning[];
+  channelSettings: ChannelBehaviourSummary;
+}> {
   const { egressId, baseNeonplugBytes, ...rest } = options ?? {};
   const cpsOptions: CpsExportOptions = rest;
   const { build, egress } = await requireBuildAndEgress(store, projectId, buildId, egressId);
@@ -372,7 +412,12 @@ export async function buildCpsZipBytes(
   });
   const fileName =
     options?.fileName ?? defaultCpsZipFileName(build.name, egress.formatId as FormatId);
-  return { zip: result.zip, fileName, warnings: result.warnings };
+  return {
+    zip: result.zip,
+    fileName,
+    warnings: result.warnings,
+    channelSettings: result.channelSettings,
+  };
 }
 
 /** Upload a CPS ZIP archive for a build to Google Drive. */
@@ -383,7 +428,7 @@ export async function uploadCpsZipToDrive(
   options?: CpsZipExportOptions,
   store: ProjectPersistence = persistence,
 ): Promise<CpsDownloadResult> {
-  const { zip, warnings } = await buildCpsZipBytes(
+  const { zip, warnings, channelSettings } = await buildCpsZipBytes(
     projectId,
     buildId,
     { ...options, fileName: target.fileName },
@@ -396,5 +441,5 @@ export async function uploadCpsZipToDrive(
     mimeType: 'application/zip',
     fileId: target.existingFileId,
   });
-  return { warnings };
+  return { warnings, channelSettings };
 }

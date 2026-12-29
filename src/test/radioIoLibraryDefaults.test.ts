@@ -200,7 +200,7 @@ const CASES: {
   libraryForbids: boolean;
   exportSettings?: BuildExportSettings;
   /** Receive only, by the channel's own setting. */
-  expected: Partial<Record<ForbidTransmitOverride, boolean>>;
+  expected: Record<ForbidTransmitOverride, boolean>;
 }[] = [
   {
     name: 'library allows',
@@ -216,14 +216,13 @@ const CASES: {
     name: 'library forbids, build allows',
     libraryForbids: true,
     exportSettings: { defaultForbidTransmit: 'allow' },
-    // A channel's own "forbid" is left out: OpenGD77 cable Write keeps it, the others let the build win.
-    expected: { default: false, allow: false },
+    expected: { default: false, allow: false, forbid: true },
   },
   {
     name: 'library allows, build forbids',
     libraryForbids: false,
     exportSettings: { defaultForbidTransmit: 'forbid' },
-    expected: { default: true, allow: true, forbid: true },
+    expected: { default: true, allow: false, forbid: true },
   },
 ];
 
@@ -256,6 +255,17 @@ describe.each(PROFILES)('$profileId cable Write', ({ profileId, analogOnly }) =>
     },
     60_000,
   );
+
+  it('says which channels keep transmitting in a receive-only build', async () => {
+    const prepared = await prepare(profileId, libraryOf(testChannels(analogOnly)), {
+      defaultForbidTransmit: 'forbid',
+    } as BuildExportSettings);
+    const notes = prepared.warnings.filter((row) => row.kind === 'build_default');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ field: 'transmit', severity: 'problem' });
+    expect(notes[0]!.kept.every((row) => row.channelId.startsWith('allow-'))).toBe(true);
+    expect(notes[0]!.kept.length).toBeGreaterThan(0);
+  });
 
   it('factory library defaults write the same as none stored', async () => {
     const channels = testChannels(analogOnly);
@@ -290,6 +300,19 @@ describe('library defaults that change more than the channel record', () => {
       expect(prepared.channels.map((row) => row.wireName)).not.toContain('Tower');
     },
   );
+
+  it('does not count a broadcast FM channel the AT-D890UV cable Write leaves out', async () => {
+    const library = libraryOf([
+      channel('default', 'fm', 98_000_000),
+      { ...channel('default', 'fm', 145_500_000), id: 'two-metres' },
+    ]);
+    const prepared = await prepare('radio-io-at-d890uv', library, {
+      defaultForbidTransmit: 'forbid',
+    } as BuildExportSettings);
+    expect(prepared.warnings.find((row) => row.kind === 'build_default')).toMatchObject({
+      changedCount: 1,
+    });
+  });
 
   it.each([
     { profileId: 'radio-io-dm32uv', include: true },

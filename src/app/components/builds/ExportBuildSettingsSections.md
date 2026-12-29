@@ -20,8 +20,8 @@ order. Individual controls within a section gate on `build.radioTargetId` catalo
    that scan lists use library membership + per-channel assignment instead of an export
    default, plus zone-derived scan list creation and AT-D890UV scan timing where
    applicable
-6. **Channel behaviour** — build-level overrides for library behavioural defaults,
-   always shown (fields inside gate by mode support)
+6. **Channel behaviour** — build defaults that replace the library's for channels set
+   to Default, always shown; a channel's own setting beats them
 7. **Digital ID directory** — `ExportDirectoryProjectionFields`; self-gates and renders
    nothing when the target has no dual-bank directory trait
    8a. **Put Zone on a P-key** — RT95 MM9PDY target only. Optional (`exportSettings.rt95ZoneKey`, off by default); P1-P6 and FUNC group 1/2. Write sets that one key to DIR.
@@ -46,6 +46,7 @@ These section names are the vocabulary phase 8's Resolution view attributes valu
 | `resolvedSettings`        | `ResolvedBuildExportSettings` | Merged radio defaults + stored `exportSettings`                                   |
 | `formatDefaults`          | `FormatExportDefaults`        | Catalog **default egress** format defaults for scan inclusion hint                |
 | `defaultScanValue`        | `DefaultScanInclusion`        | Effective default scan behaviour                                                  |
+| `buildDefaultNotes`       | `BuildSettingsCheck?`         | What the build's channel defaults change (see `ChannelBehaviourExportOverrides`)  |
 | `onExportSettingsPatch`   | `(patch) => void`             | Persists `build.exportSettings` partial updates                                   |
 | `onExportInclusionChange` | `(field, checked) => void`    | Persists unlinked entity inclusion flags                                          |
 

@@ -141,7 +141,12 @@ export function genericReviewSections(
   if (radioWarnings.length > 0) {
     out.push(
       <Section key="from-radio" title="From the radio">
-        <WarningsList warnings={radioWarnings} mode="full" channelLabel={ctx.channelLabel} />
+        <WarningsList
+          operation="write"
+          warnings={radioWarnings}
+          mode="full"
+          channelLabel={ctx.channelLabel}
+        />
       </Section>,
     );
   }

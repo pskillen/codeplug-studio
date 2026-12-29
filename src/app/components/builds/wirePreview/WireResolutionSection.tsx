@@ -52,7 +52,7 @@ export default function WireResolutionSection({
       {zoneDerivedScan ? (
         <Stack gap={4}>
           <Text size="sm" c="dimmed">
-            Zone-derived scan membership (library → member → build → projection)
+            Zone-derived scan membership (library → build → member → projection)
           </Text>
           {zoneDerivedScan.length === 0 ? (
             <Text size="sm" c="dimmed">

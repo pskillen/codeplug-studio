@@ -6,16 +6,18 @@ Format wire mapping for each field is tracked per format ([#422](https://github.
 
 ## Cascade layers
 
-Precedence (later wins when set):
+A more specific setting beats a more general one. Precedence (later wins when set):
 
 1. **Library** — `Library.channelDefaults` / `ProjectMeta.channelDefaults` (IndexedDB)
-2. **Channel** — per-channel override fields (`default` defers to library + build)
-3. **Build** — `FormatBuild.exportSettings` optional defaults
+2. **Build** — `RadioBuild.exportSettings` optional defaults
+3. **Channel** — the channel's or mode profile's own setting (`default` defers to the build, then the library)
+
+This works both ways round: a channel's own **forbid** holds in a build that allows transmitting, and a channel's own **allow** holds in a build that forbids it. The layer reported beside a value is the one that decided it, also when a more general layer says the same.
 
 ```text
 Library.channelDefaults
-  → Channel / mode-profile override (or `default`)
-  → Build.exportSettings override (when set)
+  → Build.exportSettings default (when set)
+  → Channel / mode-profile own setting (unless `default`)
   → resolveEffective*()
   → export serialiser / cable Write / resolution summary UI
 ```
@@ -50,9 +52,9 @@ Legacy `forbidTransmit: boolean` on import migrates: `true` → `forbid`, `false
 
 Legacy channel-level `sendTalkerAlias` / `analogSquelchMode` migrate onto DMR / analog mode profiles at read time.
 
-## Build export overrides
+## Build defaults
 
-Optional effective values on `BuildExportSettings` (win over library + channel when set):
+Optional effective values on `BuildExportSettings`. When set, each replaces the library default for channels left on `default`; a channel's own setting still beats it:
 
 - `defaultForbidTransmit` — `allow` \| `forbid`
 - `defaultTxPermit` — `permitAlways` \| `busyLock`
@@ -72,21 +74,33 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 ### Cable Write
 
-| Field                 | Written over the cable                                                                                                                 |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| TX deny               | Every radio Studio writes: the channel is receive only on the radio. On the AT-D890UV it also moves channels between banks (see below) |
-| Busy Lock / TX Permit | Not written on any radio, whichever layer sets it                                                                                      |
-| Send Talker Alias     | RadioFoundry radios only                                                                                                               |
-| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                                      |
+| Field                 | Written over the cable                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| TX deny               | Studio sends the RX-only setting to every supported radio. On the AT-D890UV it also moves channels between banks (see below) |
+| Busy Lock / TX Permit | KT-WP12 (MM9PDY firmware) only                                                                                               |
+| Send Talker Alias     | RadioFoundry radios only                                                                                                     |
+| Analog Squelch Mode   | Not written on any radio, whichever layer sets it                                                                            |
 
 **AT-D890UV receive-only channels:** the radio keeps receive-only broadcast FM and airband channels in banks of their own, so making such a channel receive only moves it, whichever layer sets it.
 
 - **Broadcast FM (87.5–108 MHz):** left out of a cable Write, and so is a zone that holds nothing else. Review warns. Use the Anytone CSV files, which carry them in `FM.CSV`.
 - **Airband:** written to the AM airband bank when at least one airband channel is in a zone. With none in a zone, a cable Write leaves the radio's AM airband bank alone and Review warns; file export still writes `AMAir.CSV`.
 
-**Scan carriers:** the `… Scan` channel Studio adds for a zone-derived scan list (DM-32UV, AT-D890UV) has no setting of its own, so on a cable Write it follows the build default, then the library: receive only when the result is **forbid**, able to transmit otherwise. Its scan list is written the same either way. On the DM-32UV, PTT during a scan transmits on the channel last heard, in the cable Write and the CSV alike, so replying to a station follows that station's channel: a receive-only one refuses PTT. The `… Scan` channel's own setting governs PTT on that channel when no scan is running, and probably before a scan has heard anything (not confirmed on a radio). File export applies the same defaults, except that the DM-32UV CSV copies the transmit setting of the library's first channel, so an **allow** or **forbid** set on that channel carries over unless the build sets a default.
+**Scan carriers:** the `… Scan` channel Studio adds for a zone-derived scan list (DM-32UV, AT-D890UV) has no setting of its own, so on a cable Write it follows the build default, then the library: receive only when the result is **forbid**, able to transmit otherwise. Its scan list is written the same either way. On the DM-32UV, PTT during a scan transmits on the channel last heard, in the cable Write and the CSV alike, so replying to a station follows that station's channel: a receive-only one refuses PTT. The `… Scan` channel's own setting governs PTT on that channel when no scan is running, and probably before a scan has heard anything (not confirmed on a radio). File export applies the same defaults: the row the DM-32UV CSV and NeonPlug exports copy to make the carrier leaves that channel's own behaviour settings behind.
 
-**OpenGD77 radios:** a channel's own **forbid** stays receive only on a cable Write even when the build default is **allow**. File export lets the build win.
+## Telling the operator
+
+The [build settings, file checks and Write flow](../features/builds/README.md#channel-settings-in-a-build) use `channelBehaviourReport`. The summary counts applicable build defaults and distinct channels with settings of their own. Matching overrides still count. A field the output cannot carry is labelled in settings and preview and excluded from its checks.
+
+- A **problem** pauses Write when a channel explicitly allows TX and the effective default is **RX only**, whether inherited from the library or chosen on the build.
+- A **notice** shows changed Default channels and other differing choices, including a build explicitly allowing TX over a receive-only library. Notices use info severity and never pause Write.
+- An explicit setting that agrees with the default is visible in settings without creating an event. A later change to the default leaves it in place.
+
+The Scan membership group uses the separate zone-member resolver. A parent skip also excludes projected children. Saved choices on inactive zone lists appear under Saved but unused. These explanations describe the projected settings. Hardware limitations can still apply, including [stock KT-WP12 TX inhibit](radios/qyt/kt-wp12/capabilities.md#rx-only-channels).
+
+## Channels read from a radio
+
+A radio stores whether a channel may transmit, not why. A cable Read and a codeplug import therefore store **default** for a channel that may transmit, never an own **allow** that would beat a later RX only build. A channel the operator already set to **allow** keeps it. The result screen says so, and warns when the build or library default makes those channels receive only.
 
 ## Orthogonal: scan inclusion
 
@@ -96,7 +110,8 @@ Passed to exporters via `CpsExportOptions.channelBehaviourContext` (`mergeExport
 
 - **Channel defaults** — `/library/channels/defaults` (nested under Channels)
 - **Channel editor** — Frequencies tab (transmit, TX permit); Modes → DMR subtab (talker alias); Modes → analog subtab (squelch mode)
-- **Build export** — optional default override segments
+- **Build export** — optional build default segments. Under each, the panel says how many channels follow it instead of the library default and names the channels that keep their own setting
+- **Export and Write** — checks show changes and exceptions. Review repeats build problems only. See [Telling the operator](#telling-the-operator)
 - **Wire preview Resolution** — per-channel-row effective value + winning layer for each
   field, plus optional list columns — see
   [wire-preview.md — Resolution view](../features/builds/wire-preview.md#resolution-view)

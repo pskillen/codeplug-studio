@@ -192,6 +192,7 @@ export function encodeOpenGd77UserDatabase(
     pushGeneralWarning(
       warnings,
       `Directory has more contacts than the OpenGD77 User Database allows; only ${cap} write from directory`,
+      'Contacts and directories',
     );
   }
   const kept = valid.slice(0, cap);

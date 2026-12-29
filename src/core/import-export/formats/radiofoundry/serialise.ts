@@ -283,7 +283,7 @@ export function serialiseRadioFoundryCodeplugWithProfile(
   writeAprs(image, owned, assembled, warnings);
   warnScanLists(assembled, warnings);
   // 0xE000-0xEFFF stays 0xFF and unowned. A file export fills it when M17 rows exist.
-  pushGeneralInfoWarning(warnings, SETTINGS_AREA_KEPT_NOTE);
+  pushGeneralInfoWarning(warnings, SETTINGS_AREA_KEPT_NOTE, { type: 'settings-kept' });
   const modeSettings = modeSettingsIntent(
     image,
     assembled.ownDigitalIds ?? [],
@@ -366,12 +366,15 @@ function writeChannels(
       }),
       options?.channelOverrides,
     );
+    const reported: (typeof expanded)[number][] = [];
     for (const exp of expanded) {
       const mode = asKeptMode(exp.mode);
       if (!mode) continue;
       const assembledRow = assembled.channels.find((c) => c.entity.id === exp.sourceChannelId)!;
       pending.push({ row: assembledRow, mode, wireName: exp.wireName });
+      if (options?.reportRows && pending.length <= LIMITS.CHANNEL_MAX) reported.push(exp);
     }
+    options?.reportRows?.(reported);
   } else {
     for (const row of assembled.channels) {
       const mode = selectMode(row, warnings);
@@ -385,6 +388,7 @@ function writeChannels(
     pushGeneralWarning(
       warnings,
       `Dropped ${dropped} channel(s) past the ${LIMITS.CHANNEL_MAX} channel limit.`,
+      'Channel entries',
     );
     pending.length = LIMITS.CHANNEL_MAX;
   }
@@ -430,6 +434,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     pushGeneralWarning(
       warnings,
       `Channel "${label}" was dropped. This codeplug can't store its mode.`,
+      'Channel modes',
     );
     return null;
   }
@@ -438,6 +443,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     pushGeneralInfoWarning(
       warnings,
       `Channel "${label}" mode ${profile.mode} was dropped. This codeplug can't store it.`,
+      'Channel modes',
     );
   }
   if (supported.length === 1) return supported[0]!;
@@ -457,7 +463,11 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     dpmr: 'dPMR',
     ysf: 'YSF',
   }[kept];
-  pushGeneralInfoWarning(warnings, `Channel "${label}" has more than one mode; kept ${keptLabel}.`);
+  pushGeneralInfoWarning(
+    warnings,
+    `Channel "${label}" has more than one mode; kept ${keptLabel}.`,
+    'Channel modes',
+  );
   return kept;
 }
 
@@ -585,6 +595,7 @@ function writeChannelRecord(
       pushGeneralWarning(
         warnings,
         `Channel "${label}": talkaround Repeater can't be stored on a simplex frequency, so the radio uses Automatic (direct).`,
+        'Frequency and band limits',
       );
     modeTags.set(
       channel.number,
@@ -640,6 +651,7 @@ function ysfParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" ${which} DG-ID ${value} is outside 0-99 and was written as 0.`,
+      'Channel modes',
     );
     return 0;
   };
@@ -647,6 +659,7 @@ function ysfParameterBlock(
     pushGeneralInfoWarning(
       warnings,
       `Channel "${label}": this codeplug does not store a WIRES-X DTMF ID, so it was left out.`,
+      'Channel entries',
     );
   }
   return encodeYsfChannelBlock({
@@ -668,6 +681,7 @@ function dpmrParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" channel code ${channelCode} is outside 0-63, so the code follows the frequency.`,
+      'Channel modes',
     );
     channelCode = null;
   }
@@ -676,6 +690,7 @@ function dpmrParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" Common ID ${commonId} is outside 1-254 and 255, so it was written as 1.`,
+      'Digital IDs and callsigns',
     );
     commonId = 1;
   }
@@ -689,6 +704,7 @@ function dpmrParameterBlock(
       pushGeneralWarning(
         warnings,
         `Channel "${label}" called ID "${profile.calledId}" is not a dPMR number, so the channel calls every station.`,
+        'Channel modes',
       );
     }
     calledAddress = 0;
@@ -701,6 +717,7 @@ function dpmrParameterBlock(
       pushGeneralWarning(
         warnings,
         `Channel "${label}" own ID "${profile.ownId}" is not a dPMR own ID, so it uses the radio-wide one.`,
+        'Digital IDs and callsigns',
       );
     }
   }
@@ -737,6 +754,7 @@ function writeNxdnTalkTarget(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" calls ${called}, which ${why}. The channel was written with no contact, so the radio calls NXDN group 1 on it.`,
+      'Contacts and directories',
     );
     return;
   }
@@ -759,6 +777,7 @@ function writeNxdnUnitId(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" points at an own ID that cannot be stored as its NXDN unit ID, so it uses the radio-wide one.`,
+      'Digital IDs and callsigns',
     );
     return;
   }
@@ -787,6 +806,7 @@ function writeP25TalkTarget(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" calls ${called}, which ${why}. The channel was written with no contact, so the radio calls P25 talk group 1 on it.`,
+      'Talk groups and slots',
     );
     return;
   }
@@ -809,6 +829,7 @@ function writeP25UnitId(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" points at an own ID that cannot be stored as its P25 unit ID, so it uses the radio-wide one.`,
+      'Digital IDs and callsigns',
     );
     return;
   }
@@ -828,6 +849,7 @@ function p25ParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" RX NAC ${rx.toString(16).toUpperCase()} can't be stored and was written as 293.`,
+      'Channel modes',
     );
     rx = 0x293;
   }
@@ -836,6 +858,7 @@ function p25ParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" TX NAC ${tx.toString(16).toUpperCase()} can't be stored and was written as ${p25TxNacDefault(rx).toString(16).toUpperCase()}.`,
+      'Channel modes',
     );
     tx = p25TxNacDefault(rx);
   }
@@ -857,6 +880,7 @@ function nxdnParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" ${which} RAN ${value} is outside 0-63 and was written as not set.`,
+      'Channel modes',
     );
     return null;
   };
@@ -898,6 +922,7 @@ function m17ParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" CAN ${can} is outside 0-15 and was written as ${storedCan}.`,
+      'Channel modes',
     );
   }
   // The radio stores the callsign itself, never a contact slot (m17-codeplug.md 2), so a picked
@@ -911,6 +936,7 @@ function m17ParameterBlock(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" calls an M17 contact that is no longer in the library, so it was written with the callsign stored on the channel: ${destination || 'ALL'}.`,
+      'Digital IDs and callsigns',
     );
   }
   const block = encodeM17ChannelBlock(storedCan, profile.playEveryCan !== true, destination);
@@ -918,6 +944,7 @@ function m17ParameterBlock(
   pushGeneralWarning(
     warnings,
     `Channel "${label}" destination "${destination}" is not an M17 address and was written as ALL.`,
+    'Channel modes',
   );
   return encodeM17ChannelBlock(storedCan, profile.playEveryCan !== true, '')!;
 }
@@ -973,7 +1000,7 @@ function ysfRadioWide(
 ): void {
   const own = defaultOwnDigitalId(ids, 'ysf');
   if (!own) {
-    pushGeneralWarning(warnings, RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE);
+    pushGeneralWarning(warnings, RADIOFOUNDRY_YSF_NO_CALLSIGN_NOTE, 'Digital IDs and callsigns');
     return;
   }
   const record = encodeYsfCallsignRecord(own.callsign);
@@ -982,6 +1009,7 @@ function ysfRadioWide(
     pushGeneralWarning(
       warnings,
       `The default YSF callsign "${own.callsign}" cannot be stored, so the radio keeps its own. A radio with none refuses to transmit YSF.`,
+      'Digital IDs and callsigns',
     );
 }
 
@@ -995,6 +1023,7 @@ function p25RadioWide(
     pushGeneralInfoWarning(
       warnings,
       'No default P25 ID is set, so the radio keeps the P25 unit ID it has (its DMR ID when it has none).',
+      'Digital IDs and callsigns',
     );
     return;
   }
@@ -1004,6 +1033,7 @@ function p25RadioWide(
     pushGeneralWarning(
       warnings,
       `The default P25 ID ${unit.number} is outside 1-16777214 and cannot be stored, so the radio keeps its own.`,
+      'Digital IDs and callsigns',
     );
 }
 
@@ -1018,6 +1048,7 @@ function nxdnRadioWide(
     pushGeneralInfoWarning(
       warnings,
       'No default NXDN ID is set, so the radio keeps the NXDN unit ID it has (its DMR ID when that is 1-65519, else 1).',
+      'Digital IDs and callsigns',
     );
     return;
   }
@@ -1027,6 +1058,7 @@ function nxdnRadioWide(
     pushGeneralWarning(
       warnings,
       `The default NXDN ID ${unit.number} is outside 1-65519 and cannot be stored, so the radio keeps its own.`,
+      'Digital IDs and callsigns',
     );
   }
 }
@@ -1037,7 +1069,8 @@ function m17RadioWide(
   intent: RadioFoundryModeSettingsIntent,
   warnings: ExportWarning[],
 ): void {
-  if (!RADIOFOUNDRY_M17_CAN_ON_AIR) pushGeneralInfoWarning(warnings, RADIOFOUNDRY_M17_CAN_NOTE);
+  if (!RADIOFOUNDRY_M17_CAN_ON_AIR)
+    pushGeneralInfoWarning(warnings, RADIOFOUNDRY_M17_CAN_NOTE, 'Channel modes');
   const callsign = defaultOwnDigitalId(ids, 'm17');
   if (callsign) {
     const record = encodeM17CallsignRecord(callsign.callsign);
@@ -1046,6 +1079,7 @@ function m17RadioWide(
       pushGeneralWarning(
         warnings,
         `The default M17 callsign "${callsign.callsign}" cannot be stored, so the radio keeps its own. ${M17_CALLSIGN_OVERRIDE}`,
+        'Digital IDs and callsigns',
       );
     }
     return;
@@ -1055,11 +1089,13 @@ function m17RadioWide(
     pushGeneralInfoWarning(
       warnings,
       `No default M17 callsign is set. This radio's name gives ${fallback}. ${M17_CALLSIGN_OVERRIDE}`,
+      'Digital IDs and callsigns',
     );
   } else {
     pushGeneralWarning(
       warnings,
       `No default M17 callsign is set, and this radio's name is not a valid M17 callsign, so the radio refuses M17 voice and packet. ${M17_CALLSIGN_OVERRIDE}`,
+      'Digital IDs and callsigns',
     );
   }
 }
@@ -1103,7 +1139,11 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
   // A file has no radio to ask, so M17 contacts are always in it. The cable write asks first.
   const image = source.m17ContactCount > 0 ? { ...source, warnings: [...source.warnings] } : source;
   if (source.m17ContactCount > 0) {
-    pushGeneralInfoWarning(image.warnings, RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE);
+    pushGeneralInfoWarning(
+      image.warnings,
+      RADIOFOUNDRY_M17_CONTACTS_FILE_NOTE,
+      'Contacts and directories',
+    );
   }
   if (!image.modeSettings) return image;
   const entries: SettingsAreaValue[] = [...image.modeSettings.channelTags.entries()]
@@ -1133,10 +1173,11 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
   const encoded = encodeRadioFoundrySettingsSector(entries);
   if (!encoded.ok) {
     const warnings = [...image.warnings];
-    for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note);
+    for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note, 'Radio settings');
     pushGeneralWarning(
       warnings,
       `The RadioFoundry settings area cannot hold these ${modeRecordsLabel(image.modeSettings)} records (short by ${encoded.overflowBytes} bytes). The file leaves that area blank.`,
+      'Radio settings',
     );
     return { ...image, warnings };
   }
@@ -1149,10 +1190,10 @@ export function materialiseRadioFoundryFileExport(source: RadioFoundryImage): Ra
         ? { ...warning, message: RADIOFOUNDRY_YSF_NO_CALLSIGN_FILE_NOTE }
         : warning,
     );
-  for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note);
+  for (const note of firmwareNotes) pushGeneralInfoWarning(warnings, note, 'Radio settings');
   const bytes = image.bytes.slice();
   bytes.set(encoded.sector, SETTINGS_AREA_ADDRESS);
-  pushGeneralWarning(warnings, RADIOFOUNDRY_FILE_SETTINGS_REPLACED);
+  pushGeneralWarning(warnings, RADIOFOUNDRY_FILE_SETTINGS_REPLACED, 'Radio settings');
   return { ...image, bytes, warnings };
 }
 
@@ -1223,6 +1264,7 @@ function writeDmrChannel(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" color code ${color} is outside 0-15 and was written as ${storedColor}.`,
+      'Channel modes',
     );
   }
   if (profile.timeslot === 2) record[0x31] = 0x40;
@@ -1248,6 +1290,7 @@ function writeDmrChannel(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" calls ${called}, which ${why}. The channel was written with no contact, so the radio calls talk group 9 on it.`,
+      'Talk groups and slots',
     );
   }
   record[0x2e] = contact & 0xff;
@@ -1286,6 +1329,7 @@ function writeOwnIdOverride(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" points at an own ID that cannot be stored as a per-channel override.`,
+      'Digital IDs and callsigns',
     );
     return;
   }
@@ -1309,6 +1353,7 @@ function writeBandwidth(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" bandwidth ${bandwidthKHz} kHz was written as 12.5 kHz.`,
+      'Frequency and band limits',
     );
   }
 }
@@ -1323,7 +1368,11 @@ function writeFrequency(
   bands: readonly RadioFoundryBand[],
 ): void {
   if (hz == null || !Number.isFinite(hz)) {
-    pushGeneralWarning(warnings, `Channel "${label}" has no ${which} frequency; wrote 0 Hz.`);
+    pushGeneralWarning(
+      warnings,
+      `Channel "${label}" has no ${which} frequency; wrote 0 Hz.`,
+      'Frequency and band limits',
+    );
     return;
   }
   if (!isInRadioFoundryBand(hz, bands)) {
@@ -1331,6 +1380,7 @@ function writeFrequency(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" ${which} frequency ${mhz} MHz is outside ${formatRadioFoundryBands(bands)}.`,
+      'Frequency and band limits',
     );
   }
   const units = Math.round(hz / 10);
@@ -1338,6 +1388,7 @@ function writeFrequency(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" ${which} frequency does not fit in 8 BCD digits; wrote 0 Hz.`,
+      'Frequency and band limits',
     );
     return;
   }
@@ -1367,6 +1418,7 @@ function writeTone(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" ${which} tone ${tone} cannot be stored and was written as none.`,
+      'Tones and squelch',
     );
     record[offset] = 0xff;
     record[offset + 1] = 0xff;
@@ -1466,13 +1518,19 @@ function writeContacts(
       warnings,
       `Dropped ${droppedSlots} contact(s) past the ${LIMITS.CONTACTS_MAX} contact limit.${inUse} ` +
         'Talk groups, their timeslot copies and contacts of every mode share this table.',
+      'Talk groups and slots',
     );
   }
   pool.records.forEach((record, index) => {
     image.set(record, CONTACT_BASE + index * CONTACT_RECORD_SIZE);
   });
   if (pool.records.length > 0) {
-    pushGeneralInfoWarning(warnings, describeContactPool(pool, LIMITS.CONTACTS_MAX));
+    pushGeneralInfoWarning(warnings, describeContactPool(pool, LIMITS.CONTACTS_MAX), {
+      type: 'contacts',
+      used: pool.records.length,
+      capacity: LIMITS.CONTACTS_MAX,
+      byMode: pool.slotsByMode,
+    });
   }
   // A channel or RX list must never point at an M17 slot: the radio reads that as "none".
   const indexByKey = new Map<string, number>();
@@ -1535,6 +1593,7 @@ function collectM17Contacts(
       pushGeneralWarning(
         warnings,
         `M17 contact "${row.wireName}" was dropped: "${row.entity.callsign}" is not an M17 callsign.`,
+        'Contacts and directories',
       );
       continue;
     }
@@ -1543,6 +1602,7 @@ function collectM17Contacts(
       pushGeneralWarning(
         warnings,
         `M17 contact "${row.wireName}" was dropped: "${first}" already has the callsign ${callsign}.`,
+        'Contacts and directories',
       );
       continue;
     }
@@ -1594,6 +1654,7 @@ function collectContacts(
     pushGeneralWarning(
       warnings,
       `Talk group "${row.wireName}" was dropped: this codeplug has no ${modeDisplayName(row.entity.mode)} talk groups.`,
+      'Talk groups and slots',
     );
   }
 
@@ -1612,6 +1673,7 @@ function collectContacts(
         pushGeneralWarning(
           warnings,
           `Talk group "${clone.wireName}" ID ${clone.digitalId} was dropped.`,
+          'Talk groups and slots',
         );
         continue;
       }
@@ -1636,6 +1698,7 @@ function collectContacts(
         pushGeneralWarning(
           warnings,
           `Talk group "${row.wireName}" ID ${row.entity.digitalId} was dropped.`,
+          'Talk groups and slots',
         );
         continue;
       }
@@ -1664,6 +1727,7 @@ function collectContacts(
       pushGeneralWarning(
         warnings,
         `Contact "${row.wireName}" was dropped: this codeplug has no ${names} contacts.`,
+        'Contacts and directories',
       );
       continue;
     }
@@ -1671,7 +1735,11 @@ function collectContacts(
     const dmrId = contactIdForMode(row.entity, 'dmr');
     const callType = dmrId === ALL_CALL_DMR_ID ? 2 : 1;
     if (!fitsContactId(dmrId)) {
-      pushGeneralWarning(warnings, `Contact "${row.wireName}" ID ${dmrId} was dropped.`);
+      pushGeneralWarning(
+        warnings,
+        `Contact "${row.wireName}" ID ${dmrId} was dropped.`,
+        'Contacts and directories',
+      );
       continue;
     }
     rows.push({
@@ -1730,6 +1798,7 @@ function collectP25AndNxdnContacts(
       pushGeneralWarning(
         warnings,
         `${range.label} talk group "${row.wireName}" was dropped: ID ${row.entity.digitalId} is outside 1-${range.group}.`,
+        'Talk groups and slots',
       );
       continue;
     }
@@ -1758,6 +1827,7 @@ function collectP25AndNxdnContacts(
         pushGeneralWarning(
           warnings,
           `${range.label} contact "${row.wireName}" was dropped: ID ${unitId} is outside 1-${range.unit}.`,
+          'Contacts and directories',
         );
         continue;
       }
@@ -1796,6 +1866,7 @@ function writeRxLists(
     pushGeneralWarning(
       warnings,
       `Dropped ${dropped} RX list(s) past the ${LIMITS.RX_GROUPS_MAX} RX list limit.`,
+      'RX groups',
     );
   }
   lists.forEach((row, index) => {
@@ -1820,18 +1891,21 @@ function writeRxLists(
       pushGeneralWarning(
         warnings,
         `RX list "${row.wireName}" skipped ${skipped} member(s) that are not in the contact table.`,
+        'RX groups',
       );
     }
     if (sawTimeslot) {
       pushGeneralWarning(
         warnings,
         `RX list "${row.wireName}" member timeslot overrides were not written.`,
+        'RX groups',
       );
     }
     if (members.length > LIMITS.RX_GROUP_MEMBERS_MAX) {
       pushGeneralWarning(
         warnings,
         `RX list "${row.wireName}" was shortened from ${members.length} to ${LIMITS.RX_GROUP_MEMBERS_MAX} members.`,
+        'RX groups',
       );
       members.length = LIMITS.RX_GROUP_MEMBERS_MAX;
     }
@@ -1869,6 +1943,7 @@ function writeZones(
     pushGeneralWarning(
       warnings,
       `Dropped ${dropped} zone(s) past the ${LIMITS.ZONE_MAX} zone limit.`,
+      'Zone membership',
     );
   }
   zones.forEach((zone, index) => {
@@ -1901,12 +1976,14 @@ function writeZone(
     pushGeneralWarning(
       warnings,
       `Zone "${zone.wireName}" skipped ${skipped} channel(s) that were not written.`,
+      'Zone membership',
     );
   }
   if (members.length > LIMITS.ZONE_MEMBERS_MAX) {
     pushGeneralWarning(
       warnings,
       `Zone "${zone.wireName}" was shortened from ${members.length} to ${LIMITS.ZONE_MEMBERS_MAX} channels.`,
+      'Zone membership',
     );
     members.length = LIMITS.ZONE_MEMBERS_MAX;
   }
@@ -1922,6 +1999,7 @@ function warnScanLists(assembled: AssembledBuild, warnings: ExportWarning[]): vo
     pushGeneralWarning(
       warnings,
       `Scan list "${list.wireName}" was dropped. This codeplug has no scan-list slot.`,
+      'Scan lists',
     );
   }
 }
@@ -2037,6 +2115,7 @@ function aprsRecordName(name: string, warnings: ExportWarning[]): string {
     pushGeneralWarning(
       warnings,
       `APRS configuration "${name}" had characters this codeplug cannot store and was written as "${APRS_EMPTY_NAME}".`,
+      'APRS settings',
     );
   }
   return APRS_EMPTY_NAME;
@@ -2072,6 +2151,7 @@ function writeAsciiField(
     pushGeneralWarning(
       warnings,
       `${entityKind} "${source}" had characters this codeplug cannot store and was written as "${sanitised}".`,
+      'Names and descriptions',
     );
   }
   let text = sanitised;

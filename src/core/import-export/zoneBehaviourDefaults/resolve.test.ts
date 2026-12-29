@@ -62,18 +62,53 @@ describe('zoneBehaviourDefaults resolve', () => {
     ).toBe('include');
   });
 
-  it('build override beats member', () => {
-    const context = buildZoneBehaviourContext(
-      { includeInZoneDerivedScanList: true },
-      { defaultIncludeInZoneDerivedScanList: false },
-    );
-    expect(
-      resolveEffectiveIncludeInZoneDerivedScanList({
+  // Every combination; `undefined` is a build with no default, a zone with no choice of its own.
+  const cases = [true, false].flatMap((library) =>
+    [undefined, true, false].flatMap((build) =>
+      (['default', 'include', 'skip'] as const).flatMap((member) =>
+        ([undefined, 'include', 'skip'] as const).map((projected) => ({
+          library,
+          build,
+          member,
+          projected,
+        })),
+      ),
+    ),
+  );
+
+  it.each(cases)(
+    'library $library, build $build, member $member, exported zone $projected: the last one set wins',
+    ({ library, build, member, projected }) => {
+      const word = (include: boolean) => (include ? 'include' : 'skip');
+      let expected: { value: string; layer: string } = { value: word(library), layer: 'library' };
+      if (build !== undefined) expected = { value: word(build), layer: 'build' };
+      if (member !== 'default') expected = { value: member, layer: 'member' };
+      if (projected) expected = { value: projected, layer: 'projection' };
+      const args = {
         channelId: CHANNEL_A,
-        memberOverride: 'include',
-        context,
-      }),
-    ).toBe('skip');
+        memberOverride: member,
+        context: buildZoneBehaviourContext(
+          { includeInZoneDerivedScanList: library },
+          { defaultIncludeInZoneDerivedScanList: build },
+        ),
+        projection: projected ? { [CHANNEL_A]: projected } : undefined,
+      };
+      expect(resolveIncludeInZoneDerivedScanListWithLayer(args)).toEqual(expected);
+      expect(resolveEffectiveIncludeInZoneDerivedScanList(args)).toBe(expected.value);
+    },
+  );
+
+  it("a member's own setting beats the build default, both ways round", () => {
+    const resolved = (memberOverride: 'include' | 'skip', build: boolean) =>
+      resolveIncludeInZoneDerivedScanListWithLayer({
+        channelId: CHANNEL_A,
+        memberOverride,
+        context: buildZoneBehaviourContext(undefined, {
+          defaultIncludeInZoneDerivedScanList: build,
+        }),
+      });
+    expect(resolved('include', false)).toEqual({ value: 'include', layer: 'member' });
+    expect(resolved('skip', true)).toEqual({ value: 'skip', layer: 'member' });
   });
 
   it('projection beats build and is per-channel', () => {

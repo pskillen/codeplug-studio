@@ -1,3 +1,4 @@
+import BuildReport from '../../../components/builds/BuildReport.tsx';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { Stack, Switch, Text, Group } from '@mantine/core';
@@ -78,6 +79,7 @@ function BuildWirePreviewListContent({
 }: BuildWirePreviewListPageProps) {
   const {
     build,
+    previewBuild,
     rows,
     allRows,
     library,
@@ -161,6 +163,7 @@ function BuildWirePreviewListContent({
             {title}
           </Text>
         ) : null}
+        <BuildReport />
         {description ? (
           <Text size="sm" c="dimmed">
             {description}
@@ -241,7 +244,7 @@ function BuildWirePreviewListContent({
           nameLimit={nameLimit}
           onWireNameChange={setRowWireName}
           channelsById={channelsById}
-          build={build}
+          build={previewBuild}
           library={library}
           inclusionColumn={{
             saving,
@@ -268,7 +271,7 @@ function BuildWirePreviewListContent({
           opened={selectedRowKey !== null}
           onClose={() => setSelectedRowKey(null)}
           row={activeRow}
-          build={build}
+          build={previewBuild}
           entityKind={entityKind}
           library={library}
           nameLimit={nameLimit}

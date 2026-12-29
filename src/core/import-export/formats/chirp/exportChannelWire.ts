@@ -75,6 +75,7 @@ function channelWireName(
         pushGeneralWarning(
           options.warnings,
           `Channel name "${base}" exceeds ${options.maxNameLength} characters`,
+          'Names and descriptions',
         );
       }
     }

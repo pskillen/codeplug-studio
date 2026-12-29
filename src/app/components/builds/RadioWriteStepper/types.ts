@@ -1,3 +1,4 @@
+import type { ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 /**
  * Shared shapes for the Write stepper (#1393): the step machine and the view-model that
  * `useRadioWriteFlow` produces and `RadioWriteStepper` renders.
@@ -102,6 +103,7 @@ export interface WriteStageRow {
 }
 
 export interface WriteSummary {
+  channelSettings?: ChannelBehaviourSummary;
   codeplugWritten: boolean;
   contactsWritten: boolean;
   /** Radio settings applied to this radio: how many fields changed; null when none were applied. */
@@ -190,6 +192,7 @@ export interface WriteFlowView {
   kepsFailure: string | null;
   summary: WriteSummary | null;
   buildChecks: {
+    channelSettings?: ChannelBehaviourSummary;
     status: 'idle' | 'checking' | 'ready' | 'error';
     warnings: ExportWarning[];
     refusals: readonly RadioWriteRefusal[];

@@ -66,6 +66,7 @@ export function buildOpenGd77TimeslotExportContext(
     pushGeneralWarning(
       sink,
       `Build projects ${totalContacts} contact row(s) (talk-group clones + private); only ${profile.maxContacts} fit OpenGD77 Contacts.csv`,
+      'Talk groups and slots',
     );
   }
 

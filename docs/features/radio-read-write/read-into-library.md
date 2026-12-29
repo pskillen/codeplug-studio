@@ -35,10 +35,12 @@ On a radio with a Bluetooth link, the Backup tab offers **Connect with: Cable | 
 | Analog bandwidth  | 12.5 or 25 kHz                                         | Yes                | Yes                                         |
 | Mode              | Mode reported by the radio                             | Yes                | Added if missing; existing modes remain     |
 | Scan inclusion    | Always scan or skip when the radio reports a scan flag | Yes, when reported | Yes, when reported                          |
-| Forbid transmit   | Forbid for receive-only, otherwise allow               | Yes                | Yes                                         |
+| Forbid transmit   | Forbid for receive-only, otherwise Default             | Yes                | Yes                                         |
 | TX permit         | Busy lock or always, when the radio's read carries it  | Yes, when reported | Yes, when reported                          |
 | Power             | Radio power value                                      | Yes                | No, because the radio power ladder is lossy |
 | Name              | Radio name, without splitting callsign and name        | Yes                | No; used for matching                       |
+
+A channel that may transmit is stored as **Default**, so it follows the library or build; one already set to Allow TX keeps that. The [result notice](../../../src/app/components/builds/ReadTransmitNotice.md) names the build and shows which default applies. When that default is RX only, the notice repeats even on an unchanged Read. It separates channels newly saved as Default from those already using it. The radio is unchanged. RadioFoundry file import uses the same explanation for added channels and keeps file warnings separate. See [channel behavioural defaults](../../reference/channel-behavioural-defaults.md#channels-read-from-a-radio).
 
 A write chooses the first FM or AM profile. If a channel already has AM and a read adds FM, its written tones may therefore come from the AM profile.
 

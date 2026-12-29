@@ -1,3 +1,4 @@
+import { DEFAULT_CHANNEL_BEHAVIOUR_OVERRIDES } from '@core/models/channelBehaviourDefaults.ts';
 import type { Channel } from '@core/models/library.ts';
 import type { AssembledBuild } from '@core/services/assemble.ts';
 import type { CpsExportOptions } from '@core/import-export/types.ts';
@@ -57,6 +58,9 @@ function padRow(headers: string[], values: Record<string, string>): string[] {
 function carrierChannelEntity(carrier: SyntheticScanCarrier, template: Channel): Channel {
   return {
     ...template,
+    // Not the first channel's own settings: a carrier has none, so it follows build, then library.
+    // Its FM profile below stores no squelch mode, which reads as default too.
+    ...DEFAULT_CHANNEL_BEHAVIOUR_OVERRIDES,
     id: `scan-carrier:${carrier.zoneId}`,
     name: carrier.wireName,
     rxFrequency: carrier.frequencyHz,
@@ -123,6 +127,8 @@ function buildListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Zone',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -146,6 +152,8 @@ function buildListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'RX group list',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,

@@ -191,19 +191,30 @@ describe('KT-WP12 MM9PDY projection', () => {
       ).toEqual([false, false]);
     });
 
-    it('come from the build over both', () => {
+    it('come from the build over the library', () => {
+      const forbidAndLockBuild = {
+        defaultForbidTransmit: 'forbid',
+        defaultTxPermit: 'busyLock',
+      } as const;
+      const openBuild = {
+        defaultForbidTransmit: 'allow',
+        defaultTxPermit: 'permitAlways',
+      } as const;
+      expect(both({}, { settings: forbidAndLockBuild })).toEqual([true, true]);
+      expect(both({}, { libraryDefaults: forbidAndLock, settings: openBuild })).toEqual([
+        false,
+        false,
+      ]);
+      // The channel's own setting beats the build, both ways round.
       expect(
-        both({}, { settings: { defaultForbidTransmit: 'forbid', defaultTxPermit: 'busyLock' } }),
+        both({ forbidTransmit: 'forbid', txPermit: 'busyLock' }, { settings: openBuild }),
       ).toEqual([true, true]);
       expect(
         both(
-          { forbidTransmit: 'allow', txPermit: 'busyLock' },
-          {
-            libraryDefaults: forbidAndLock,
-            settings: { defaultTxPermit: 'permitAlways' },
-          },
-        )[1],
-      ).toBe(false);
+          { forbidTransmit: 'allow', txPermit: 'permitAlways' },
+          { settings: forbidAndLockBuild },
+        ),
+      ).toEqual([false, false]);
     });
 
     // The library's defaults on the other radios' writes: src/test/radioIoLibraryDefaults.test.ts.

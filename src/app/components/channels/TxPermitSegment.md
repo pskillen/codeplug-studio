@@ -20,7 +20,7 @@ Whether you may transmit while the frequency is already in use. Distinct from re
 
 - **Busy lock** — do not transmit while the frequency is in use.
 - **Permit always** — you can hold TX anyway.
-- **Default** — library behavioural defaults and build export overrides.
+- **Default** — the build's default when it has one, otherwise the library default. Any other choice beats both.
 
 On the channel editor this control lives in the **Transmit** panel, at `layout="row"` so the control no longer forces the panel to full-width single-column.
 

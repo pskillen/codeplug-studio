@@ -16,7 +16,7 @@ On radios whose zones come from the MM9PDY firmware over a flat channel list (th
 | **Scan in this zone**    | Each member of a zone: the zone member's include/skip in that zone | A zone                    | **Zones** page, a zone's **Scan** tab                                |
 
 - A channel can be scanned in one zone, skipped in another, and set separately again for All channels.
-- **Every member of a zone is in its scan set by default.** The library zone default (_Zone defaults_), a member's own include/skip on the zone editor, the build's default, and this build's per-zone choice on the Zones page resolve in that order (a later layer wins), the same cascade the DM-32UV and AT-D890UV zone-derived scan lists use.
+- **Every member of a zone is in its scan set by default.** The library zone default (_Zone defaults_), the build's default, a member's own include/skip on the zone editor, and this build's per-zone choice on the Zones page resolve in that order (a later layer wins), the same cascade the DM-32UV and AT-D890UV zone-derived scan lists use.
 - The per-channel flag plays no part in a zone's scan set, and a zone's scan set plays no part in All channels.
 
 ## Operator workflow

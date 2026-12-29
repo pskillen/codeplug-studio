@@ -50,6 +50,10 @@ Export always combines **library + build** via `assemble(build, library)`.
 
 OpenGD77 and DM32 adapters both map **zone grouping** trait layout to different CSV shapes. CHIRP maps **flat memory list** + **per-channel scan flag**. Adapters stay format-specific; they share trait concepts internally.
 
+## More specific settings win
+
+When the same thing can be set at more than one level, the more specific level wins, whichever way round the values are. Channel behaviour: library default, then build default, then the channel's (or mode profile's) own setting. Zone scan membership: library default, then build default, then the zone member's own setting, then the choice for that exported zone. `default` means "ask the next level up". Resolve only through `resolveEffective*` / `resolve*WithLayer`, so file export, preview, Review and cable Write agree; never compare layers in an adapter, a write path or the UI. A row Studio makes up for itself (a zone's scan carrier) must not take on another channel's own settings by copying it.
+
 ## Export
 
 Export path: `assemble(build, library)` → export projection → wire serialisation. The build's trait layout drives organisation; the library supplies entity data.

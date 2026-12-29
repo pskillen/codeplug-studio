@@ -24,6 +24,7 @@ interface PreviewSnapshot {
   requestKey: string;
   fileNames: string[];
   files: Record<string, string>;
+  channelSettings?: import('@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts').ChannelBehaviourSummary;
   warnings: ExportWarning[];
   error: string | null;
 }
@@ -99,6 +100,7 @@ export function useBuildCpsExportPreview({
           fileNames: result.fileNames,
           files: result.files,
           warnings: result.warnings,
+          channelSettings: result.channelSettings,
           error: null,
         });
       })
@@ -150,6 +152,7 @@ export function useBuildCpsExportPreview({
     tablesByFile,
     textByFile,
     warnings,
+    channelSettings: isCurrentSnapshot ? snapshot.channelSettings : undefined,
     loading,
     error,
   };

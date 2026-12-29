@@ -57,6 +57,7 @@ export function collectOpenGd77ExportWarnings(
     pushGeneralWarning(
       warnings,
       `Build has ${assembled.channels.length} channels; only ${profile.maxChannels} export to OpenGD77`,
+      'Channel entries',
     );
   }
 
@@ -64,6 +65,7 @@ export function collectOpenGd77ExportWarnings(
     pushGeneralWarning(
       warnings,
       `Build has ${assembled.zones.length} zones; only ${profile.maxZones} export to OpenGD77`,
+      'Zone membership',
     );
   }
 
@@ -71,6 +73,7 @@ export function collectOpenGd77ExportWarnings(
     pushGeneralWarning(
       warnings,
       `Build has ${assembled.rxGroupLists.length} RX group lists; only ${profile.maxRxGroupLists} export to OpenGD77`,
+      'RX groups',
     );
   }
 
@@ -87,6 +90,7 @@ export function collectOpenGd77ExportWarnings(
     pushGeneralWarning(
       warnings,
       `Build projects ${projectedContacts} contact row(s) (talk-group clones + private); only ${profile.maxContacts} fit OpenGD77 Contacts.csv`,
+      'Talk groups and slots',
     );
   }
 
