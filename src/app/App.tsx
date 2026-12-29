@@ -32,6 +32,8 @@ import AprsConfigurationPage from './routes/library/AprsConfigurationPage.tsx';
 import ChannelDefaultsPage from './routes/library/ChannelDefaultsPage.tsx';
 import ZoneDefaultsPage from './routes/library/ZoneDefaultsPage.tsx';
 import SummaryPage from './routes/SummaryPage.tsx';
+import TrackingSourceLayout from './routes/tracking/TrackingSourceLayout.tsx';
+import DeviceTrackingManager from './routes/tracking/DeviceTrackingManager.tsx';
 import TrackingDashboardPage from './routes/tracking/TrackingDashboardPage.tsx';
 import SatelliteDetailPage from './routes/tracking/SatelliteDetailPage.tsx';
 import BandsReferencePage from './routes/reference/BandsReferencePage.tsx';
@@ -132,6 +134,14 @@ export const appRouter = createBrowserRouter([
       { path: '/styleguide/v2', element: <StyleguideLegacyRedirect /> },
       { path: '/styleguide/v2/*', element: <StyleguideLegacyRedirect /> },
       gatedDebugRoute,
+      {
+        element: <TrackingSourceLayout />,
+        children: [
+          { path: '/tracking', element: <TrackingDashboardPage /> },
+          { path: '/tracking/satellites/:satelliteId', element: <SatelliteDetailPage /> },
+          { path: '/tracking/manage', element: <DeviceTrackingManager /> },
+        ],
+      },
       {
         element: <RequireActiveProject />,
         children: [
@@ -263,8 +273,6 @@ export const appRouter = createBrowserRouter([
           },
           { path: '/import-export', element: <Navigate to="/summary" replace /> },
           { path: '/summary', element: <SummaryPage /> },
-          { path: '/tracking', element: <TrackingDashboardPage /> },
-          { path: '/tracking/satellites/:satelliteId', element: <SatelliteDetailPage /> },
           { path: '/reports', element: <Navigate to="/summary" replace /> },
           { path: '/map', element: <MapRedirect /> },
         ],

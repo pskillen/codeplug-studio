@@ -12,6 +12,7 @@ import {
   TextInput,
   type ComboboxOption,
 } from '../../components/v2/index.ts';
+import { useTrackingSource } from './trackingSourceContext.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import ObserverLocationMap from './ObserverLocationMap.tsx';
 import classes from './ObserverLocationSettings.module.css';
@@ -25,6 +26,7 @@ const MIN_ADDRESS_QUERY_LENGTH = 3;
  * draggable minimap pin (#862).
  */
 export default function ObserverLocationSettings() {
+  const { device } = useTrackingSource();
   const { settings, loading, save } = useTrackingSettings();
   const [locatorInput, setLocatorInput] = useState('');
   const [locatorError, setLocatorError] = useState<string | null>(null);
@@ -168,7 +170,11 @@ export default function ObserverLocationSettings() {
       collapsible
       defaultCollapsed={!!settings?.location}
       summary={currentLabel}
-      sub="Used to calculate satellite pass times for this project."
+      sub={
+        device
+          ? 'Saved with My tracking list on this device.'
+          : 'Used to calculate satellite pass times for this project.'
+      }
     >
       <div className={classes.layout}>
         <div className={classes.inputsColumn}>

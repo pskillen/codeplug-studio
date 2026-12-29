@@ -18,7 +18,7 @@ export interface UseTrackingSettingsResult {
 
 /** Per-project observer location singleton for satellite pass prediction. */
 export function useTrackingSettings(): UseTrackingSettingsResult {
-  const { activeProjectId } = useProjects();
+  const { activeProjectId, trackingStore: store = persistence } = useProjects();
   const [settings, setSettings] = useState<TrackingSettings | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -27,9 +27,9 @@ export function useTrackingSettings(): UseTrackingSettingsResult {
       setSettings(null);
       return;
     }
-    const rows = await persistence.listTrackingSettings(activeProjectId);
+    const rows = await store.listTrackingSettings(activeProjectId);
     setSettings(rows[0] ?? null);
-  }, [activeProjectId]);
+  }, [activeProjectId, store]);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,7 +39,7 @@ export function useTrackingSettings(): UseTrackingSettingsResult {
       if (!cancelled) setLoading(false);
     };
     void initialLoad();
-    const unsubscribe = persistence.subscribe((change) => {
+    const unsubscribe = store.subscribe((change) => {
       if (
         !cancelled &&
         change.projectId === activeProjectId &&
@@ -52,7 +52,7 @@ export function useTrackingSettings(): UseTrackingSettingsResult {
       cancelled = true;
       unsubscribe();
     };
-  }, [activeProjectId, reload]);
+  }, [activeProjectId, reload, store]);
 
   const save = useCallback(
     async (input: TrackingSettingsInput) => {
@@ -67,12 +67,12 @@ export function useTrackingSettings(): UseTrackingSettingsResult {
             updatedAt: now,
             ...input,
           };
-      const result = await persistence.putTrackingSettings(row, settings?.revision ?? null);
+      const result = await store.putTrackingSettings(row, settings?.revision ?? null);
       if (result.ok) {
         setSettings({ ...row, revision: result.revision });
       }
     },
-    [activeProjectId, settings],
+    [activeProjectId, settings, store],
   );
 
   return useMemo(() => ({ settings, loading, save }), [settings, loading, save]);

@@ -110,7 +110,7 @@ describe('SatelliteDetailPage', () => {
     expect(screen.getByText('25544')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Manage in library' })).toHaveAttribute(
       'href',
-      '/library/satellite-keps?focus=sat-1',
+      '/library/satellite-keps?scope=track&focus=sat-1',
     );
     expect(screen.queryByRole('checkbox', { name: /radio write/i })).toBeNull();
     // Static uplink/downlink/tone now render on both SatelliteDetailPanel and NextPassCard.

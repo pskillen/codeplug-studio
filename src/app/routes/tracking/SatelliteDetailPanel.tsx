@@ -91,7 +91,7 @@ export default function SatelliteDetailPanel({ satellite }: { satellite: Satelli
       <Panel title="Transmitters">
         {transmitters.length === 0 ? (
           <p className={classes.emptyTransmitters}>
-            Add transmitter data in the satellite library.
+            No transmitter data for this spacecraft in this source.
           </p>
         ) : (
           <div className={classes.transmitterList}>

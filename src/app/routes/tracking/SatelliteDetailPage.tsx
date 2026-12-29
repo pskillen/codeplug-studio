@@ -4,6 +4,7 @@ import LibraryInventoryHeader from '../../components/library/LibraryInventoryHea
 import NextPassCard from '../../components/NextPassCard/NextPassCard.tsx';
 import SatelliteLiveMap from '../../components/SatelliteLiveMap/SatelliteLiveMap.tsx';
 import { DesignSystemV2Provider, TextInput } from '../../components/v2/index.ts';
+import { useTrackingSource, useSourceRows } from './trackingSourceContext.ts';
 import { useLibrary } from '../../state/useLibrary.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import libraryPageClasses from '../../components/library/LibraryInventoryPage.module.css';
@@ -51,12 +52,12 @@ export default function SatelliteDetailPage() {
       : '/tracking';
   const { satelliteId } = useParams();
   const { library, loading } = useLibrary();
+  const { device, target, manageTo } = useTrackingSource();
+  const rows = useSourceRows(library.satellites, true);
   const [globeLookBehindMin, setGlobeLookBehindMin] = useState(DETAIL_GLOBE_LOOK_BEHIND_MIN);
   const [globeLookAheadMin, setGlobeLookAheadMin] = useState(DETAIL_GLOBE_LOOK_AHEAD_MIN);
   const [orbitTrailMultiple, setOrbitTrailMultiple] = useState(DEFAULT_ORBIT_TRAIL_MULTIPLE);
-  const satellite = satelliteId
-    ? (library.satellites.find((s) => s.id === satelliteId) ?? null)
-    : null;
+  const satellite = satelliteId ? (rows.find((s) => s.id === satelliteId) ?? null) : null;
 
   // Fixed at mount rather than recomputed every render — the pass lists refresh via the
   // hook's own debounce/effect cycle, not by chasing a moving "now" on each render.
@@ -109,8 +110,8 @@ export default function SatelliteDetailPage() {
         <div className={libraryPageClasses.page}>
           <LibraryInventoryHeader title="Satellite not found" />
           <p>
-            This satellite isn't in your library.{' '}
-            <Link to="/library/satellite-keps">Back to Satellites</Link>.
+            This satellite isn't in the selected source.{' '}
+            <Link to={dashboard}>Back to Satellites</Link>.
           </p>
         </div>
       </DesignSystemV2Provider>
@@ -122,15 +123,19 @@ export default function SatelliteDetailPage() {
       <div className={libraryPageClasses.page}>
         <LibraryInventoryHeader
           title={satellite.name}
-          subtitle={`NORAD ${satellite.noradId}`}
+          subtitle={`NORAD ${satellite.noradId}${device ? ' · My tracking list' : target ? ' · ' + target.build.name : ''}`}
           actions={
             <>
               <Link to={dashboard}>Satellite Tracking</Link>
               <Link
                 state={{ returnTo: `/tracking/satellites/${satellite.id}` }}
-                to={`/library/satellite-keps?focus=${satellite.id}`}
+                to={`${manageTo}&focus=${satellite.id}`}
               >
-                Manage in library
+                {device
+                  ? 'Manage my tracking list'
+                  : target
+                    ? 'Manage in ' + target.build.name
+                    : 'Manage in library'}
               </Link>
             </>
           }
