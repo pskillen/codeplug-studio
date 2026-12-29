@@ -43,7 +43,7 @@ import rowClasses from './SatelliteEditor.module.css';
 
 function satelliteSubtitle(entity: Satellite): string {
   const sourceLabel = entity.source === 'celestrak' ? 'CelesTrak' : 'AMSAT';
-  return `NORAD ${entity.noradId} · ${sourceLabel} · ${entity.enabled ? 'enabled' : 'disabled'}`;
+  return `NORAD ${entity.noradId} · ${sourceLabel} · ${entity.enabled ? 'on by default' : 'off by default'}`;
 }
 
 /**
@@ -129,7 +129,7 @@ function newManualDraft(): TransmitterDraft {
 /**
  * Editor for a satellite's onboard transmitters (#1040). Orbital elements (TLE, epoch, mean
  * motion, ...) are refreshed from CelesTrak/AMSAT on the list page and are not editable here.
- * Satellite rows are only ever created via that refresh flow, so this editor never runs in a
+ * Satellite rows are created via catalogue review, so this editor never runs in a
  * "new entity" mode.
  *
  * Manual rows are fully operator-owned (add/edit/delete). SatNOGS-sourced rows can be edited
@@ -175,7 +175,10 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
         { ...entity, transmitters: transmitters.map(fromDraft) },
         fetched,
       );
-      setTransmitters(result.satellite.transmitters.map(toDraft));
+      setTransmitters((current) => {
+        if (current !== transmitters) return current;
+        return result.satellite.transmitters.map(toDraft);
+      });
     } catch (err) {
       setSatnogsError(err instanceof Error ? err.message : 'SatNOGS refresh failed.');
     } finally {
@@ -203,7 +206,7 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
     <DesignSystemV2Provider>
       <div className={classes.root}>
         <EditorHeader
-          crumb="Satellite Keps"
+          crumb="Satellites"
           crumbTo="/library/satellite-keps"
           title={entity.name}
           subtitle={satelliteSubtitle(entity)}
@@ -219,7 +222,11 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
           >
             {satnogsError ? <p className={classes.error}>{satnogsError}</p> : null}
 
-            <div className={rowClasses.list}>
+            <fieldset
+              disabled={refreshingSatnogs}
+              className={rowClasses.list}
+              style={{ padding: 0, margin: 0, border: 0, minWidth: 0 }}
+            >
               {visible.length === 0 ? (
                 <p className={classes.hint}>
                   No transmitters yet — add one manually or refresh from SatNOGS.
@@ -259,9 +266,9 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
                           onCheckedChange={(checked) =>
                             updateTransmitter(row.id, { includeInWrite: checked })
                           }
-                          aria-label="Include in radio write"
+                          aria-label="Include by default on radios"
                         />
-                        Include in radio write
+                        Include by default on radios
                       </label>
                       <RowActionIcon
                         icon={<IconTrash size={ICON_SIZE_NAV} stroke={ICON_STROKE} />}
@@ -363,12 +370,13 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
                   </div>
                 );
               })}
-            </div>
+            </fieldset>
 
             <div className={rowClasses.actions}>
               <Button
                 variant="dashed"
                 leftSection={<IconPlus size={ICON_SIZE_NAV} stroke={ICON_STROKE} />}
+                disabled={refreshingSatnogs}
                 onClick={addTransmitter}
               >
                 Add transmitter
@@ -383,9 +391,22 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
               </Button>
             </div>
 
-            <p className={classes.hint} style={{ marginTop: 8 }}>
-              These fields are not yet written to any radio — see{' '}
-              <a href="https://github.com/pskillen/codeplug-studio/issues/854">#854</a>.
+            {transmitters
+              .filter((t) => t.dismissed)
+              .map((t) => (
+                <Button
+                  key={t.id}
+                  disabled={refreshingSatnogs}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => updateTransmitter(t.id, { dismissed: false })}
+                >
+                  Restore {t.label}
+                </Button>
+              ))}
+            <p className={classes.hint}>
+              Review frequencies and modes before saving. Changes affect all builds that use these
+              transmitters. New SatNOGS pairs start off by default.
             </p>
           </Panel>
 
@@ -402,7 +423,7 @@ export function SatelliteEditor({ entity }: { entity: Satellite }) {
           dirty={isDirty}
           onCancel={() => navigate('/library/satellite-keps')}
           onSave={handleSave}
-          saving={saving}
+          saving={saving || refreshingSatnogs}
           compact={isMobile}
         />
 
