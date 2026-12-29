@@ -1,3 +1,5 @@
+import type { SpacecraftEdit } from '@core/domain/satellite/spacecraftEdit.ts';
+import { commitSpacecraftEdit } from './commitSpacecraftEdit.ts';
 import { STUDIO_SCHEMA_VERSION } from '@core/models/schemaVersion.ts';
 import { migrateLegacyDigitalContact } from '@core/domain/digitalContactModes.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
@@ -978,6 +980,12 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
   }
   async putSatellite(row: Satellite, expectedRevision: number | null): Promise<PutResult> {
     return this.putRow('satellite', row, expectedRevision);
+  }
+  async applySpacecraftEdit(edit: SpacecraftEdit) {
+    const inverse = await commitSpacecraftEdit(await this.db(), edit);
+    const { projectId } = edit.before;
+    if (inverse) this.emit({ projectId, kind: 'project', id: projectId, op: 'put' });
+    return inverse;
   }
   async putSatellitesBatch(puts: SatellitePut[]): Promise<BatchPutResult> {
     if (puts.length === 0) return { results: [] };
