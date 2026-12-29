@@ -41,7 +41,7 @@ describe('contextualStripItems', () => {
       'Receive group lists',
       'Scan lists',
       'APRS setup',
-      'Satellite Keps',
+      'Satellites',
     ]);
   });
 
@@ -50,16 +50,16 @@ describe('contextualStripItems', () => {
     expect(resolveContextualStripItems('/attributions')).toEqual(helpStripItems);
   });
 
-  it('includes Tracking Dashboard in the Tools strip and hides the Propagation Visualiser by default', () => {
+  it('includes Satellite Tracking in the Tools strip and hides the Propagation Visualiser by default', () => {
     expect(buildToolsStripItems(false).map((i) => i.label)).toEqual([
       'My locator',
       'Distance & bearing',
       'Nearby repeaters',
       'Band plan',
-      'Tracking Dashboard',
+      'Satellite Tracking',
     ]);
     expect(SHOW_PROPAGATION_VISUALISER).toBe(false);
-    expect(resolveToolsStripItems().find((i) => i.label === 'Tracking Dashboard')?.to).toBe(
+    expect(resolveToolsStripItems().find((i) => i.label === 'Satellite Tracking')?.to).toBe(
       '/tracking',
     );
     expect(resolveToolsStripItems().some((i) => i.label === 'Propagation Visualiser')).toBe(false);
@@ -92,7 +92,7 @@ describe('contextualStripItems', () => {
       'Distance & bearing',
       'Nearby repeaters',
       'Band plan',
-      'Tracking Dashboard',
+      'Satellite Tracking',
       'Firmware flasher',
     ]);
     expect(buildToolsStripItems(false).some((i) => i.to === '/firmware')).toBe(false);

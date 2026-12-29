@@ -27,7 +27,9 @@ export function ReviewBody({ config, view }: StepProps) {
   return (
     <div className={classes.stack}>
       <Alert color="yellow" title="Stopped before writing" data-testid="review-not-written-alert">
-        Read &amp; write read the radio and stopped here because something needs your attention.
+        {view.parts.keps
+          ? 'Check the selected spacecraft and radio before writing. '
+          : 'Read & write read the radio and stopped here because something needs your attention. '}
         {view.earlierTryStopped
           ? nothingSentYetText('write')
           : 'Nothing has been written to the radio.'}{' '}

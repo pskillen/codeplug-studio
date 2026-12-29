@@ -16,6 +16,7 @@ import { useLiveSatellitePositions } from '../SatelliteGlobe/useLiveSatellitePos
 import classes from './SatelliteTrackMap.module.css';
 
 const GROUND_TRACK_STEP_SEC = 30;
+const NO_DEFAULT_PASSES: SelectedPass[] = [];
 const DEFAULT_CENTER: LatLon = [20, 0];
 const DEFAULT_ZOOM = 2;
 
@@ -201,10 +202,12 @@ function MapViewController({
       : computeWorldRepeatMapView({ padding: [12, 12], maxZoom: 3, centerLon });
     if (!action) return;
     if (action.type === 'setView') {
-      map.setView(action.center, action.zoom);
+      map.setView(action.center, action.zoom, { animate: false });
       return;
     }
     map.fitBounds(L.latLngBounds(action.southWest, action.northEast), {
+      // Switching to the globe can unmount Leaflet before an animated fit finishes.
+      animate: false,
       padding: action.padding,
       maxZoom: action.maxZoom,
     });
@@ -222,7 +225,7 @@ function MapViewController({
 export default function SatelliteTrackMap({
   observer,
   selectedPass,
-  defaultPasses = [],
+  defaultPasses = NO_DEFAULT_PASSES,
   drawBehindMin = 0,
   drawAheadMin = 0,
 }: SatelliteTrackMapProps) {
@@ -358,9 +361,7 @@ export default function SatelliteTrackMap({
         />
       </MapContainer>
       {!selectedPass && defaultPasses.length === 0 ? (
-        <p className={classes.hint}>
-          Select satellites in the filter or a pass row below to preview a ground track.
-        </p>
+        <p className={classes.hint}>The ground track appears when a pass is available.</p>
       ) : null}
     </div>
   );

@@ -24,6 +24,9 @@ export type SatelliteEnrichmentSource = 'satnogs';
 export interface Satellite extends PersistableRow {
   name: string;
   noradId: number;
+  /** Pass prediction preference. Older projects inherit enabled until either choice changes. */
+  tracked?: boolean;
+  /** Default spacecraft inclusion for radio builds. */
   enabled: boolean;
   source: SatelliteSource;
 

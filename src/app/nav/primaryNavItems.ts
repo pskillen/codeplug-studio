@@ -33,7 +33,7 @@ export interface PrimaryNavItem {
  * Help. Routes stay at existing paths (`/reference` for Tools) so deep links
  * and RequireActiveProject guards do not change.
  *
- * Tracking Dashboard (`/tracking`) is reachable from the Tools contextual
+ * Satellite Tracking (`/tracking`) is reachable from the Tools contextual
  * strip (`resolveToolsStripItems` in `contextualStripItems.ts`), not as a top-level
  * tab — the route itself still requires an active project.
  */

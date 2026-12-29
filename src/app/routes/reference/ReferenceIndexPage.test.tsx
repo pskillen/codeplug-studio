@@ -30,7 +30,7 @@ describe('ReferenceIndexPage', () => {
       'Distance & bearing',
       'Nearby repeaters',
       'Band plan',
-      'Tracking Dashboard',
+      'Satellite Tracking',
       'Firmware flasher',
     ]);
     expect(screen.queryByText('Propagation Visualiser')).toBeNull();

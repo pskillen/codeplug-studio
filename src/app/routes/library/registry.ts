@@ -45,7 +45,7 @@ export const LIBRARY_KINDS: LibraryKindMeta[] = [
     kind: 'satellite',
     slug: 'satellite-keps',
     label: 'Satellite',
-    plural: 'Satellite Keps',
+    plural: 'Satellites',
   },
 ];
 
@@ -141,7 +141,7 @@ export function describeEntity(library: Library, kind: LibraryEntityKind, id: st
     case 'satellite': {
       const s = library.satellites.find((x) => x.id === id);
       if (!s) return '';
-      return `NORAD ${s.noradId} · ${s.enabled ? 'enabled' : 'disabled'}`;
+      return `NORAD ${s.noradId} · ${s.enabled ? 'on by default' : 'off by default'}`;
     }
   }
 }

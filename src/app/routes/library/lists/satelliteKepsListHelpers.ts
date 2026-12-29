@@ -5,6 +5,7 @@
  * React routes — this keeps the actual logic in a plain module the route just calls).
  */
 
+import type { SatelliteTransmitter } from '@core/models/satelliteTransmitter.ts';
 import type { Satellite } from '@core/models/satellite.ts';
 import { isTransmitterWriteEligible } from '@core/domain/satellite/transmitterWriteEligibility.ts';
 import { hzToMhzString } from '../../../lib/units.ts';
@@ -70,4 +71,15 @@ export function transmitterWriteEligibleCount(satellite: Satellite): {
   const visible = visibleTransmitters(satellite.transmitters);
   const eligible = visible.filter((t) => isTransmitterWriteEligible(satellite, t)).length;
   return { eligible, total: visible.length };
+}
+
+export function frequencyLabel(t: SatelliteTransmitter) {
+  return [
+    t.label,
+    t.mode,
+    t.uplinkHz != null ? '↑ ' + hzToMhzString(t.uplinkHz) + ' MHz' : 'no uplink',
+    t.downlinkHz != null ? '↓ ' + hzToMhzString(t.downlinkHz) + ' MHz' : 'no downlink',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

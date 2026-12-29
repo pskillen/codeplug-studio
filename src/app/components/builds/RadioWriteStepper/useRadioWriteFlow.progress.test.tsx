@@ -32,6 +32,7 @@ vi.mock('../../../services/egress/writeShellOptions.ts', () => ({
 
 vi.mock('../../../state/persistence.ts', () => ({
   persistence: {
+    getRadioBuild: vi.fn(async () => ({})),
     listSatellites: vi.fn(async () => [
       { id: 's1', enabled: true, name: 'Demo', transmitters: [{ id: 'tx1', label: 'Voice' }] },
     ]),
@@ -94,7 +95,9 @@ function mount(kepsWriteFn: SatelliteKepsWriteFn, build = BUILD) {
 
 /** Open the dialog for keps only and press Read & write: nothing needs Review, the writer starts. */
 async function startWrite(flow: { current: RadioWriteFlow }): Promise<void> {
-  act(() => flow.current.open({ codeplug: false, contacts: false, settings: false, keps: true }));
+  await act(async () =>
+    flow.current.open({ codeplug: false, contacts: false, settings: false, keps: true }),
+  );
   await act(async () => {
     flow.current.actions.onConnectAndRead();
   });

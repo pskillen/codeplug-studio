@@ -71,6 +71,8 @@ describe('SatelliteGlobe', () => {
     renderGlobe();
 
     expect(screen.getByTestId('globe-stub')).toBeInTheDocument();
+    expect(lastGlobeProps?.showGraticules).toBe(true);
+    expect(lastGlobeProps?.globeImageUrl).toBeUndefined();
     const points = lastGlobeProps?.pointsData as { kind: string; id: string }[];
     expect(points).toHaveLength(3); // observer + 2 satellites
     expect(points.find((p) => p.kind === 'observer')).toBeDefined();

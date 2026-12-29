@@ -77,3 +77,10 @@ describe('parseTleBlock', () => {
     expect(parseTleBlock('')).toEqual({ entries: [], warnings: [] });
   });
 });
+
+it('rejects mismatched NORAD ids even with two valid checksums', () => {
+  const lines = readFixture('valid.tle').split('\n');
+  const result = parseTleBlock([lines[0], lines[1], lines[5]].join('\n'));
+  expect(result.entries).toEqual([]);
+  expect(result.warnings[0]?.message).toContain('NORAD');
+});

@@ -22,7 +22,33 @@ vi.mock('../../../lib/loadLibrarySlice.ts', () => ({
 }));
 
 vi.mock('../../../state/persistence.ts', () => ({
-  persistence: { listSatellites: vi.fn(async () => [{ id: 's1', enabled: true }]) },
+  persistence: {
+    getRadioBuild: vi.fn(async () => ({})),
+    listSatellites: vi.fn(async () => [
+      {
+        id: 's1',
+        name: 'ISS',
+        enabled: true,
+        transmitters: [
+          {
+            id: 'fm',
+            label: 'FM',
+            mode: 'FM',
+            includeInWrite: true,
+            uplinkHz: 145850000,
+            downlinkHz: 436795000,
+          },
+        ],
+      },
+    ]),
+  },
+}));
+const writer = vi.hoisted(() =>
+  vi.fn(async () => ({ written: 1, skipped: [], skippedTransmitters: [] })),
+);
+vi.mock('../../../services/satelliteKepsWriteAdapters.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/satelliteKepsWriteAdapters.ts')>()),
+  getSatelliteKepsWriteAdapter: () => writer,
 }));
 vi.mock('../../../services/radioIoSession.ts', () => ({
   RadioWriteCancelledError: class extends Error {},
@@ -37,10 +63,12 @@ vi.mock('../../../services/radioIoSession.ts', () => ({
 }));
 
 function mount() {
+  const build = { id: 'b1' } as RadioBuild;
+  const egress = { id: 'e1', profileId: 'radio-io-opengd77-1701' } as EgressPath;
   return renderHook(() =>
     useRadioWriteFlow({
-      build: { id: 'b1' } as RadioBuild,
-      egress: { id: 'e1', profileId: 'opengd77-1701' } as EgressPath,
+      build,
+      egress,
       descriptor: undefined,
       activeProjectId: 'p1',
     }),
@@ -64,7 +92,7 @@ describe('serial picker lifecycle', () => {
       )
       .mockRejectedValueOnce(new DOMException('No port selected by the user.', 'NotFoundError'));
     const { result } = mount();
-    act(() =>
+    await act(async () =>
       result.current.open({ codeplug: false, contacts: false, settings: false, keps: true }),
     );
     act(() => {
@@ -84,7 +112,7 @@ describe('serial picker lifecycle', () => {
       new DOMException('No port selected by the user.', 'NotFoundError'),
     );
     const { result } = mount();
-    act(() =>
+    await act(async () =>
       result.current.open({ codeplug: false, contacts: false, settings: false, keps: true }),
     );
     act(() => result.current.actions.onConnectAndRead());
@@ -105,7 +133,7 @@ describe('serial picker lifecycle', () => {
       new DOMException('The serial device disconnected.', 'NotFoundError'),
     );
     const { result } = mount();
-    act(() =>
+    await act(async () =>
       result.current.open({ codeplug: false, contacts: false, settings: false, keps: true }),
     );
     act(() => result.current.actions.onConnectAndRead());

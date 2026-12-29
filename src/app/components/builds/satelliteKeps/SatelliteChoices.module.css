@@ -1,0 +1,89 @@
+.summary,
+.row {
+  background: var(--dsv2-surface, var(--mantine-color-body));
+  border: 1px solid var(--dsv2-border, var(--mantine-color-default-border));
+  border-radius: 8px;
+  font-size: var(--dsv2-font-body, 14px);
+  overflow-wrap: anywhere;
+}
+.summary {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 12px;
+}
+.row summary {
+  cursor: pointer;
+  padding: 12px;
+}
+.line {
+  display: inline-grid;
+  width: calc(100% - 24px);
+  grid-template-columns: minmax(150px, 1fr) minmax(110px, 1fr) minmax(100px, 1fr) minmax(
+      85px,
+      0.5fr
+    );
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+.row[open] summary {
+  border-bottom: 1px solid var(--dsv2-border, var(--mantine-color-default-border));
+}
+.body {
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.filters > div {
+  flex: 1 1 180px;
+}
+.row {
+  scroll-margin-top: 100px;
+}
+.filters select,
+.choice select {
+  background: var(--mantine-color-body);
+  color: inherit;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 5px;
+  min-height: 34px;
+  padding: 4px;
+  max-width: 100%;
+}
+.pair {
+  padding-block: 10px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.dim {
+  color: var(--dsv2-text-secondary);
+  font-size: 13px;
+}
+.warn {
+  color: var(--dsv2-warning);
+  font-weight: 600;
+}
+.row a {
+  color: var(--dsv2-accent);
+}
+@media (max-width: 760px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .summary {
+    padding: 8px;
+  }
+}

@@ -81,3 +81,8 @@ export function TimeSection({ ctx }: { ctx: ReviewContext }) {
     </Section>
   );
 }
+
+export function KepsBuildOmissions({ names }: { names?: readonly string[] }) {
+  if (!names?.length) return null;
+  return <Text size="sm">Excluded on this build · {names.join(', ')}</Text>;
+}

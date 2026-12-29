@@ -1,39 +1,18 @@
-.refreshError {
-  color: var(--dsv2-warning);
-  font-size: 0.85em;
-  margin-top: 4px;
-}
-
-.rowActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.summaryGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 160px));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.toolbarRow {
+.target {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  font-size: var(--dsv2-font-body);
+  font-weight: 600;
 }
-
-.modeFilter {
-  width: 180px;
-}
-
-@media (max-width: 640px) {
-  .summaryGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .toolbarRow {
-    flex-wrap: wrap;
-  }
+.target select {
+  color: var(--dsv2-text-primary);
+  background: var(--mantine-color-body);
+  border: 1px solid var(--dsv2-border);
+  border-radius: 6px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px;
 }

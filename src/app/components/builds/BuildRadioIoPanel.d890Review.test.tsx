@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { newRadioBuildForProfile } from '@core/domain/factories.ts';
+import { newRadioBuildForProfile, newSatellite } from '@core/domain/factories.ts';
 import { decodeAtD890RadioSettings } from '@integrations/radio-io/radios/at-d890uv/index.ts';
 import { localInfoWithSerial } from '@integrations/radio-io/radios/at-d890uv/__fixtures__/scriptedPipe.ts';
 import type { RadioChannelDto } from '@integrations/radio-io/radioChannelDto.ts';
@@ -82,7 +82,28 @@ vi.mock('../../state/useProjects.ts', () => ({
 
 vi.mock('../../state/persistence.ts', () => ({
   persistence: {
-    listSatellites: vi.fn(async () => []),
+    getRadioBuild: vi.fn(async () => ({})),
+    listSatellites: vi.fn(async () => [
+      {
+        ...newSatellite('project-1', 'Test', 25544),
+        updatedAt: '2024-02-14T00:00:00Z',
+        id: 'sat',
+        name: 'Test',
+        enabled: true,
+        noradId: 25544,
+        epoch: '2024-02-14T00:00:00Z',
+        transmitters: [
+          {
+            id: 'fm',
+            label: 'Voice',
+            mode: 'FM',
+            uplinkHz: 145850000,
+            downlinkHz: 436795000,
+            includeInWrite: true,
+          },
+        ],
+      },
+    ]),
     countDigitalIdDirectoryEntries: vi.fn(async () => 0),
     subscribe: vi.fn(() => () => {}),
     putRadioBuild: vi.fn(async () => ({ ok: true })),
@@ -445,8 +466,9 @@ describe('AT-D890 Review and the Radio settings part (#1393)', () => {
     await openStepper();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Codeplug' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Satellite keps' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Read & write' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Read & write' }));
-    // Same radio, nothing to decide: no Review stop (#1638).
+    fireEvent.click(await screen.findByRole('button', { name: /Write settings \+ keps/i }));
     expect(await screen.findByTestId('write-stepper-restart-wait')).toBeInTheDocument();
     // The settings-only session closed (END) before any keps frame.
     expect(settingsWrite.writeAtD890SettingsOnly).toHaveBeenCalledTimes(1);

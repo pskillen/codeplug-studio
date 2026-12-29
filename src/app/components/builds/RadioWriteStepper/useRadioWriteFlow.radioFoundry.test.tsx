@@ -35,7 +35,10 @@ import { useRadioWriteFlow } from './useRadioWriteFlow.tsx';
 const { satellites } = vi.hoisted(() => ({ satellites: [] as Satellite[] }));
 
 vi.mock('../../../state/persistence.ts', () => ({
-  persistence: { listSatellites: vi.fn(async () => satellites) },
+  persistence: {
+    getRadioBuild: vi.fn(async () => ({})),
+    listSatellites: vi.fn(async () => satellites),
+  },
 }));
 vi.mock('../../../lib/loadLibrarySlice.ts', () => ({
   loadLibrarySlice: vi.fn(async () => ({
@@ -141,6 +144,8 @@ async function writeToEnd(
     const { errorOutcome, notice, step } = result.current.view;
     return errorOutcome !== null || !!notice || step === 'done';
   };
+  if (result.current.view.parts.keps)
+    await waitFor(() => expect(result.current.view.kepsSummary).toBeTruthy());
   await act(async () => result.current.actions[start]());
   await waitFor(() => expect(stopped() || result.current.view.step === 'review').toBe(true), {
     timeout: 30_000,
@@ -408,7 +413,7 @@ it('stops a combined write after the library changes before connection', async (
   await act(async () => result.current.actions.onConnectAndRead());
   await waitFor(() =>
     expect(
-      result.current.view.errorOutcome || vi.mocked(radioIo.requestWebSerialPort).mock.calls.length,
+      result.current.view.notice || vi.mocked(radioIo.requestWebSerialPort).mock.calls.length,
     ).toBeTruthy(),
   );
   expect(radioIo.requestWebSerialPort).not.toHaveBeenCalled();
@@ -432,9 +437,19 @@ it('uses the orbit snapshot for review count, recent advice and the eventual wri
       expect.objectContaining({ message: expect.stringContaining('The latest update') }),
     ),
   );
-  vi.setSystemTime(new Date('2024-05-03T00:00:00Z'));
   const view = await writeToEnd(result);
   expect(pause).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kepsCount: 1 }));
   expect(view.summary?.kepsResult?.written).toBe(1);
   expect(satelliteRadio.inventory).toHaveLength(1);
 }, 60000);
+
+it('rechecks expiry at connect before a port request', async () => {
+  satellites.push(satellite());
+  const result = mount({ codeplug: false, keps: true });
+  await waitFor(() => expect(result.current.view.kepsSummary).toContain('1 spacecraft'));
+  vi.setSystemTime(new Date('2024-05-03T00:00:00Z'));
+  await act(async () => result.current.actions.onConnectAndRead());
+  expect(radioIo.requestWebSerialPort).not.toHaveBeenCalled();
+  expect(result.current.view.buildChecks.refusals[0]?.message).toContain('over 30 days old');
+  expect(result.current.view.kepsSummary).toContain('0 spacecraft');
+});

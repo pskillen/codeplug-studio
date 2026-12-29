@@ -2,15 +2,15 @@
 
 ## Purpose
 
-Workflow A (#859, [feature-design.md §8](../../../../docs/features/satellite-keps/feature-design.md#8-the-write-workflows)): the build picker behind the library **Write keps…** action. Lists only builds with a Web Serial egress whose profile has a keps write adapter; **Continue** opens [`useRadioWriteDialog`](../builds/RadioWriteDialog/useRadioWriteDialog.tsx) with only Satellite keps ticked (same Write dialog as Workflow B and Export).
+The standalone picker and the Library target list use [loadKepsTargets](loadKepsTargets.ts) to filter project builds by connection and write availability. Library opens the exported `KepsWriteDialogLauncher` directly for the selected target. The standalone picker uses the same launcher after **Continue**. Both tick only Satellite keps in [the radio dialog](../builds/RadioWriteDialog/useRadioWriteDialog.tsx).
 
 ## Props
 
-| Prop        | Type             | Description                                                                                                                                       |
-| ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `opened`    | `boolean`        | Show the flow. Internally, the component only mounts while `true` — each open is a fresh mount, so there is no separate "reset on reopen" effect. |
-| `onClose`   | `() => void`     | Dismiss the whole flow (target select, or after a completed/cancelled write)                                                                      |
-| `projectId` | `string \| null` | Active project — needed to list builds/egress paths and enabled satellites                                                                        |
+| Prop        | Type             | Description                                                                              |
+| ----------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `opened`    | `boolean`        | Show the picker. Keep this component mounted when the picker closes so Write stays open. |
+| `onClose`   | `() => void`     | Dismiss the picker on cancellation or Continue                                           |
+| `projectId` | `string \| null` | Active project — needed to list builds/egress paths and enabled satellites               |
 
 ## Usage
 
@@ -26,7 +26,7 @@ Workflow A (#859, [feature-design.md §8](../../../../docs/features/satellite-ke
 
 - **Target list:** builds with a `web-serial` egress whose `profileId` is registered in `hasSatelliteKepsWriteAdapter`. Every RadioFoundry cable profile qualifies through the family check in that registry (not one row per board). Empty state when none qualify.
 - **Continue:** closes the picker and mounts the chosen build's Write dialog with keps-only ticks; the write uses that build's `satelliteOverrides` like any other write from that build.
-- **Serial lock:** navigation while the Write dialog is busy is handled by the dialog hook's `busy` flag on pages that mount it (this modal unmounts after Continue).
+- **Serial lock:** the launcher blocks navigation while the dialog is busy. Closing Write releases the target. Reopening the picker starts a new selection.
 
 ## Related
 

@@ -4,10 +4,12 @@
 
 3D orbital globe — an observer marker, every visible satellite as a live-moving dot, configurable wall-clock orbit trails per satellite, and a visible-horizon footprint circle per satellite with a resolved live position. Renders with [`react-globe.gl`](https://github.com/vasturiano/react-globe.gl) (`three`/`three-globe` underneath). **Code-split:** both callers below lazy-load this component behind `React.Suspense` so `three`/`react-globe.gl` are not in the main bundle for visitors who never open a page that uses it.
 
-Two callers today:
+Both callers use the Map and Globe switch in Satellite Tracking. The globe loads on demand. If rendering fails, the viewport falls back to the map.
+
+The globe starts with latitude and longitude lines and loads the Earth image over HTTPS from unpkg. If that image is unavailable, the lines, satellite dots, trails and footprints remain visible.
 
 - **`TrackingDashboardPage.tsx`** — multi-satellite, default 10s poll, click-to-filter wired to the pass grid.
-- **`SatelliteDetailPage.tsx`** — narrowed to a single satellite (`satellites={[satellite]}`, `interestedSatelliteIds={new Set([satellite.id])}`), `pollIntervalMs={2000}` to match the adjacent `SatelliteLiveMap`'s cadence, no `onSelectSatellite` (nothing to filter on a single-satellite page).
+- **`SatelliteDetailPage.tsx`** — narrowed to a single satellite (`satellites={[satellite]}`, `interestedSatelliteIds={new Set([satellite.id])}`), `pollIntervalMs={2000}` to match `SatelliteLiveMap`'s cadence, no `onSelectSatellite` (nothing to filter on a single-satellite page).
 
 Nothing in this component assumes multiple satellites — no count-based caps, no legend/filter chrome baked in (all of that lives in the caller). Still a **sibling** to [`SatelliteLiveMap`](../SatelliteLiveMap/SatelliteLiveMap.md) rather than a shared 2D/3D component — a 3D globe wraps longitude natively, so none of `SatelliteTrackMap/mapHelpers.ts`'s antimeridian-splitting applies here.
 
@@ -16,9 +18,9 @@ Nothing in this component assumes multiple satellites — no count-based caps, n
 | Prop                      | Type                                           | Notes                                                                                                                                                                      |
 | ------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `observer`                | `LatLon \| null`                               | Observer marker location, from `TrackingSettings`. `null` — no observer point.                                                                                             |
-| `satellites`              | `GlobeSatellite[]`                             | Enabled satellites: `{ id, name, tleLine1, tleLine2, meanMotionRevPerDay }`.                                                                                               |
+| `satellites`              | `GlobeSatellite[]`                             | Tracked satellites: `{ id, name, tleLine1, tleLine2, meanMotionRevPerDay }`.                                                                                               |
 | `interestedSatelliteIds`  | `Set<string>`                                  | Dashboard interest filter — only these satellites render (dots, trails, footprints).                                                                                       |
-| `highlightedSatelliteIds` | `Set<string>`                                  | Pass-grid multi-select highlight. Empty set = no dot emphasis.                                                                                                             |
+| `highlightedSatelliteIds` | `Set<string>`                                  | Focused pass or selected satellites. Empty set = no dot emphasis.                                                                                                          |
 | `onSelectSatellite`       | `(satelliteId: string) => void` \| `undefined` | Called when a satellite dot is clicked — wire to the same filter state `PassGrid` reads. Optional: omit on a single-satellite page where there's nothing to select-filter. |
 | `pollIntervalMs`          | `number` \| `undefined`                        | Live-position poll cadence. Defaults to `useLiveSatellitePositions`'s own 10s default (dashboard, unchanged) — pass a smaller value to match a page's other live surfaces. |
 | `lookBehindMin`           | `number` \| `undefined`                        | Wall-clock minutes to draw behind the mount anchor. Dashboard default **15**; detail page passes **30**.                                                                   |
@@ -34,7 +36,7 @@ const SatelliteGlobe = lazy(() => import('../../components/SatelliteGlobe/Satell
 <Suspense fallback={<div>Loading 3D globe…</div>}>
   <SatelliteGlobe
     observer={settings?.location ?? null}
-    satellites={enabledSatellites}
+    satellites={trackedSatellites}
     interestedSatelliteIds={interestedSatelliteIds}
     highlightedSatelliteIds={selectedSatelliteIds}
     onSelectSatellite={handleSelectSatelliteFromGlobe}

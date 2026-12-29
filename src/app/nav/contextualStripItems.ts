@@ -37,7 +37,7 @@ export const libraryStripItems: readonly ContextualStripItem[] = [
   { label: 'Receive group lists', to: '/library/rx-group-lists' },
   { label: 'Scan lists', to: '/library/scan-lists' },
   { label: 'APRS setup', to: '/library/aprs-configuration' },
-  { label: 'Satellite Keps', to: '/library/satellite-keps' },
+  { label: 'Satellites', to: '/library/satellite-keps' },
 ];
 
 /**
@@ -79,7 +79,7 @@ export function buildToolsStripItems(
   return [
     ...FIELD_TOOL_STRIP_ITEMS,
     { label: 'Band plan', to: '/reference/bands', icon: IconListDetails },
-    { label: 'Tracking Dashboard', to: '/tracking', icon: IconRadar },
+    { label: 'Satellite Tracking', to: '/tracking', icon: IconRadar },
     ...(firmwareOffered ? [FIRMWARE_FLASHER_STRIP_ITEM] : []),
     ...(showPropagation ? [PROPAGATION_VISUALISER_STRIP_ITEM] : []),
   ];

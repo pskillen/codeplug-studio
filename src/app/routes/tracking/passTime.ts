@@ -108,3 +108,29 @@ export function formatLocalClockTime(iso: string): string {
 export function formatUtcClockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { ...CLOCK_TIME_FORMAT_OPTIONS, timeZone: 'UTC' });
 }
+
+export function orbitWarning(epoch: string | undefined, now: number) {
+  if (!epoch || !Number.isFinite(Date.parse(epoch))) return 'Unknown orbit age';
+  const days = Math.floor((now - Date.parse(epoch)) / 86400000);
+  return days >= 14 ? `Orbit ${days} days old` : null;
+}
+
+/** Reconcile a refreshed orbit by local UUID and nearest rise. Do not jump an orbit ahead. */
+export function selectUpcomingPass<T extends PassWithSatelliteId>(
+  passes: T[],
+  satelliteId: string | null,
+  rise: string | null,
+): T | null {
+  const requested = rise ? Date.parse(rise) : NaN;
+  let best: T | null = null;
+  let distance = 15 * 60_000;
+  for (const row of passes) {
+    if (row.satelliteId !== satelliteId) continue;
+    const delta = Math.abs(Date.parse(row.aosAt) - requested);
+    if (delta < distance) {
+      best = row;
+      distance = delta;
+    }
+  }
+  return best ?? passes[0] ?? null;
+}

@@ -356,3 +356,32 @@ describe('native-yaml validate', () => {
 function parseYamlTree(text: string): unknown {
   return parseYaml(text);
 }
+
+it('imports independent tracking and build defaults from hand-edited YAML', () => {
+  const yaml = readFixture('../export/with-radio-build.yaml')
+    .replace('project:\n', 'project:\n  satelliteLibraryLastUpdated: 2026-07-01T09:00:00.000Z\n')
+    .replace('      epoch:', '      tracked: false\n      epoch:')
+    .replace(
+      'satelliteOverrides: []',
+      'satelliteOverrides: [{libraryEntityId: 12121212-1212-4212-8212-121212121212, forceInclude: true, wireName: FM, satelliteBankSlot: fm}]',
+    )
+    .replace('includeInWrite: true', 'includeInWrite: false');
+  const project = parseProjectDocument(yaml);
+  expect(project.meta.satelliteLibraryLastUpdated).toBe('2026-07-01T09:00:00.000Z');
+  expect(project.satellites[0]).toMatchObject({
+    tracked: false,
+    enabled: true,
+    transmitters: [{ includeInWrite: false, uplinkToneHz: 67 }],
+  });
+  expect(project.radioBuilds[0]?.satelliteOverrides).toEqual([
+    {
+      libraryEntityId: '12121212-1212-4212-8212-121212121212',
+      forceInclude: true,
+      wireName: 'FM',
+      satelliteBankSlot: 'fm',
+    },
+  ]);
+  expect(() => parseProjectDocument(yaml.replace('tracked: false', 'tracked: off'))).toThrow(
+    /tracked/,
+  );
+});

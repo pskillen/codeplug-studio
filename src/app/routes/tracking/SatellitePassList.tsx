@@ -118,7 +118,7 @@ export default function SatellitePassList({
     <Panel id={id} title={title}>
       {!hasObserver ? (
         <p className={classes.error}>
-          Set an observer location on the Tracking Dashboard to calculate passes.
+          Set an observer location in Satellite Tracking to calculate passes.
         </p>
       ) : (
         <>

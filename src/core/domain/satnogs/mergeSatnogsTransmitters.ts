@@ -45,14 +45,14 @@ export function mergeSatnogsTransmittersIntoSatellite(
   let added = 0;
   let updated = 0;
   let unchanged = 0;
-  const seenUuids = new Set<string>();
-
-  const mergedSatnogsRows: SatelliteTransmitter[] = fetched.map((info) => {
-    seenUuids.add(info.uuid);
+  const unique = new Map(fetched.filter((info) => info.uuid).map((info) => [info.uuid, info]));
+  const appended: SatelliteTransmitter[] = [];
+  const updates = new Map<string, SatelliteTransmitter>();
+  for (const info of unique.values()) {
     const existing = byUuid.get(info.uuid);
     if (!existing) {
       added += 1;
-      return {
+      appended.push({
         id: newId(),
         label: info.description || 'SatNOGS transmitter',
         mode: info.mode,
@@ -66,8 +66,9 @@ export function mergeSatnogsTransmittersIntoSatellite(
         satnogsStatus: info.status,
         satnogsSyncedAt: fetchedAt,
         dismissed: false,
-        includeInWrite: true,
-      };
+        includeInWrite: false,
+      });
+      continue;
     }
     const changed =
       existing.mode !== info.mode ||
@@ -75,30 +76,28 @@ export function mergeSatnogsTransmittersIntoSatellite(
       existing.downlinkHz !== info.downlinkHz ||
       existing.satnogsAlive !== info.alive ||
       existing.satnogsStatus !== info.status;
-    if (changed) updated += 1;
-    else unchanged += 1;
-    return {
+    if (!changed) {
+      unchanged += 1;
+      continue;
+    }
+    updated += 1;
+    updates.set(existing.id, {
       ...existing,
       mode: info.mode,
       uplinkHz: info.uplinkHz,
       downlinkHz: info.downlinkHz,
       satnogsAlive: info.alive,
       satnogsStatus: info.status,
-      satnogsSyncedAt: changed ? fetchedAt : existing.satnogsSyncedAt,
-    };
-  });
+      satnogsSyncedAt: fetchedAt,
+    });
+  }
 
-  // SatNOGS-sourced rows not present in this fetch are kept as-is (no pruning — same
-  // precedent as the session-cache merge this replaces).
-  const staleSatnogsRows = satellite.transmitters.filter(
-    (t) => t.source === 'satnogs' && t.satnogsUuid !== null && !seenUuids.has(t.satnogsUuid),
-  );
-  const manualRows = satellite.transmitters.filter((t) => t.source === 'manual');
-
+  // Some radios choose the first matching pair. Keep the operator's order.
+  const transmitters = satellite.transmitters.map((row) => updates.get(row.id) ?? row);
   return {
     satellite: {
       ...satellite,
-      transmitters: [...manualRows, ...mergedSatnogsRows, ...staleSatnogsRows],
+      transmitters: [...transmitters, ...appended],
     },
     added,
     updated,

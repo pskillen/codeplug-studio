@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterTrackingPasses,
+  orbitWarning,
+  selectUpcomingPass,
   formatCountdownMmSs,
   formatLocalClockTime,
   formatNextPassCountdown,
@@ -157,5 +159,30 @@ describe('formatLocalClockTime', () => {
 
   it("renders 24-hour HH:mm:ss regardless of the test runner's local time zone", () => {
     expect(formatLocalClockTime(iso)).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  });
+});
+
+describe('pass reconciliation', () => {
+  it('keeps the same orbit when its rise shifts and falls back to the first visible pass when it disappears', () => {
+    const active = {
+      satelliteId: 'other',
+      aosAt: '2026-08-10T11:57:00Z',
+      losAt: '2026-08-10T12:05:00Z',
+      maxElevationAt: '2026-08-10T12:01:00Z',
+      durationSec: 480,
+      maxElevationDeg: 35,
+    };
+    const same = { ...active, satelliteId: 'selected', aosAt: '2026-08-10T12:02:00Z' };
+    const next = { ...same, aosAt: '2026-08-10T13:32:00Z' };
+    const rise = '2026-08-10T12:00:00Z';
+    expect(selectUpcomingPass([active, same, next], 'selected', rise)).toBe(same);
+    expect(selectUpcomingPass([active, next], 'selected', rise)).toBe(active);
+    expect(selectUpcomingPass([], 'selected', rise)).toBeNull();
+  });
+  it('warns on the orbit epoch at fourteen days independent of library refresh', () => {
+    const epoch = '2026-08-10T12:00:00Z';
+    const stale = Date.parse(epoch) + 14 * 86400000;
+    expect(orbitWarning(epoch, stale - 1)).toBeNull();
+    expect(orbitWarning(epoch, stale)).toBe('Orbit 14 days old');
   });
 });

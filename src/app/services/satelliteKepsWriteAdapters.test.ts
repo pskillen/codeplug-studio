@@ -492,12 +492,14 @@ describe('keps freshness at the write boundary', () => {
       expect(without('July', 'Recent')).toContain('every enabled satellite is excluded');
       expect(without('Recent')).toContain('all the orbit data is over 30 days old');
     });
-    it('asks the user to enable a satellite only for RadioFoundry', () => {
+    it('asks the user to enable a satellite for an empty library', () => {
       expect(kepsWriteChecks(profile, [], undefined, now).refusals[0]?.message).toBe(
         'No satellites are enabled. Enable a satellite in the library.',
       );
       for (const id of ['radio-io-at-d890uv', 'radio-io-opengd77-1701'])
-        expect(kepsWriteChecks(id, [], undefined, now).refusals).toEqual([]);
+        expect(kepsWriteChecks(id, [], undefined, now).refusals[0]?.message).toContain(
+          'No satellites are enabled',
+        );
     });
     it.each([profile, 'radio-io-at-d890uv', 'radio-io-opengd77-1701'])(
       'keeps transmitter advice for %s',
@@ -577,13 +579,18 @@ describe('keps freshness at the write boundary', () => {
   it('retains July curation and applies the same overrides when the satellite returns', () => {
     const old = { ...july, noradId: 25544 };
     const overrides = [{ libraryEntityId: old.id, wireName: 'CUSTOM' }];
-    const missing = mergeSatelliteSet([old], [{ ...recent, noradId: 43017 }], 'celestrak', 'p');
+    const missing = mergeSatelliteSet(
+      [old],
+      [{ ...recent, noradId: 43017 }],
+      'celestrak',
+      old.projectId,
+    );
     expect(kepsWriteChecks(profile, missing.rows, overrides, now).eligible).toBe(0);
     const returned = mergeSatelliteSet(
       missing.rows,
       [{ ...recent, noradId: 25544 }],
       'celestrak',
-      'p',
+      old.projectId,
     );
     expect(
       getSatelliteKepsWritePreview(profile)!(returned.rows, { now, satelliteOverrides: overrides }),
@@ -592,4 +599,37 @@ describe('keps freshness at the write boundary', () => {
     ]);
     expect(overrides).toEqual([{ libraryEntityId: old.id, wireName: 'CUSTOM' }]);
   });
+});
+
+describe('radio-specific slot counts', () => {
+  it.each([
+    ['radio-io-at-d890uv', 28, 25],
+    ['radio-io-opengd77-1701', 15, 25],
+    ['radio-io-dm32uv-radiofoundry', 15, 10],
+  ] as const)(
+    '%s counts required slots, distinct spacecraft and refuses empty writes',
+    (id, required, max) => {
+      const now = new Date('2024-03-20');
+      const rows = Array.from({ length: 15 }, (_, i) =>
+        makeSatellite({
+          id: 'sat' + i,
+          noradId: 25544 + i,
+          name: 'Sat ' + i,
+          epoch: now.toISOString(),
+          transmitters: Array.from({ length: i < 13 ? 2 : 1 }, (_, j) =>
+            makeTransmitter({ id: i + '-' + j, label: 'FM ' + j }),
+          ),
+        }),
+      );
+      const checks = kepsWriteChecks(id, rows, undefined, now);
+      expect(checks.eligible).toBe(required);
+      expect(checks.capacity?.max).toBe(max);
+      expect(checks.spacecraftCount).toBe(15);
+      expect(checks.refusals).toHaveLength(required > max ? 1 : 0);
+      expect(kepsWriteChecks(id, [], undefined, now).refusals).toHaveLength(1);
+      const removed = kepsWriteChecks(id, rows, [{ libraryEntityId: 'sat0', excluded: true }], now);
+      expect(removed.spacecraftCount).toBe(14);
+      expect(removed.eligible).toBe(required - (required === 28 ? 2 : 1));
+    },
+  );
 });

@@ -22,7 +22,7 @@ import {
   isRadioSerialSupported,
 } from '../../../services/radioIoSession.ts';
 import { hasPersistedStepKeySwitch, mm9pdyStepKeysDescription } from '../mm9pdyStepKeysCopy.ts';
-import { getSatelliteKepsWriteCapacity } from '../../../services/satelliteKepsWriteAdapters.ts';
+import { SatelliteWriteFixes } from '../satelliteKeps/SatelliteWriteFixes.tsx';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { resolveRadioWriteGate } from '../../../services/radioWriteEnvGate.ts';
 import { useRadioLinkChoice } from '../../radio-io/useRadioLinkChoice.ts';
@@ -63,9 +63,17 @@ export function useRadioWriteDialog(args: {
 }): {
   element: ReactNode;
   open: (initialParts?: Partial<WriteParts>) => void;
+  opened: boolean;
   busy: boolean;
 } {
-  const { build, egress, onOpenSettingsPage } = args;
+  const { egress, onOpenSettingsPage } = args;
+  const [saved, setSaved] = useState<RadioBuild | null>(null);
+  const build =
+    saved && saved.id === args.build.id && saved.revision >= args.build.revision
+      ? saved
+      : args.build;
+  const [refresh, setRefresh] = useState(0);
+  const [editing, setEditing] = useState(false);
   const { activeProjectId, activeProject } = useProjects();
   const descriptors = descriptorsForEgress(egress);
   const descriptor = descriptors[0];
@@ -93,6 +101,9 @@ export function useRadioWriteDialog(args: {
     egress,
     descriptor,
     activeProjectId,
+    kepsRefresh: refresh,
+    kepsEditing: editing,
+    onBuildChanged: setSaved,
     kepsLastUpdatedIso: activeProject?.satelliteLibraryLastUpdated,
     link: linkChoice.link,
     onOpenSettingsPage,
@@ -106,7 +117,6 @@ export function useRadioWriteDialog(args: {
 
   const [verifyReportOpen, setVerifyReportOpen] = useState(false);
   const [channelLocationNote, setChannelLocationNote] = useState<string | null>(null);
-  const [kepsCount, setKepsCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (!writeSettingsRequested) return;
@@ -125,32 +135,13 @@ export function useRadioWriteDialog(args: {
     }
   }
 
-  async function loadKepsCount(now: Date) {
-    if (!activeProjectId || !supportsKepsWrite) return;
-    try {
-      const all = await persistence.listSatellites(activeProjectId);
-      setKepsCount(
-        isRadioFoundryRadioIoProfileId(egress.profileId)
-          ? getSatelliteKepsWriteCapacity(egress.profileId)!.countEligible(
-              all,
-              build.satelliteOverrides,
-              now,
-            )
-          : all.filter((s) => s.enabled).length,
-      );
-    } catch {
-      setKepsCount(null);
-    }
-  }
-
   function open(initialParts?: Partial<WriteParts>) {
     setChannelLocationNote(null);
-    setKepsCount(null);
+
     const now = new Date();
     if (isRadioFoundryRadioIoProfileId(egress.profileId)) flow.open(initialParts, now);
     else flow.open(initialParts);
     void loadChannelLocationNote();
-    void loadKepsCount(now);
   }
 
   async function handleAssignMm9pdyStepKeys(checked: boolean) {
@@ -165,10 +156,19 @@ export function useRadioWriteDialog(args: {
     linkChoice,
     writeHidden,
     options: shellOptions,
-    kepsSummary:
-      kepsCount != null
-        ? `${kepsCount} ${kepsCount === 1 ? 'satellite' : 'satellites'}`
-        : undefined,
+    kepsSummary: flowView.kepsSummary,
+    kepsFixes:
+      supportsKepsWrite && flowView.parts?.keps && flowView.step === 'whatToWrite' ? (
+        <SatelliteWriteFixes
+          build={build}
+          egress={egress}
+          onBusyChange={setEditing}
+          onChanged={(next) => {
+            setSaved(next);
+            setRefresh((n) => n + 1);
+          }}
+        />
+      ) : null,
     kepsLastUpdatedIso: activeProject?.satelliteLibraryLastUpdated,
     channelLocationNote,
     ...(isAtD890Write
@@ -265,6 +265,7 @@ export function useRadioWriteDialog(args: {
   return {
     element: descriptors.length === 0 ? null : element,
     open,
+    opened: flowView.open,
     busy: flowView.busy,
   };
 }

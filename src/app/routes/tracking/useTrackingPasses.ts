@@ -1,3 +1,4 @@
+import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
 import { useEffect, useMemo, useState } from 'react';
 import type { PassResult } from '@core/domain/satelliteTracking/types.ts';
 import type { SatelliteTransmitter } from '@core/models/satelliteTransmitter.ts';
@@ -9,6 +10,7 @@ import { PASS_PREDICTION_DEBOUNCE_MS, requestSatellitePasses } from './usePasses
 export interface SatellitePassBaseRow extends PassResult {
   satelliteId: string;
   satelliteName: string;
+  epoch?: string;
   noradId: number;
   tleLine1: string;
   tleLine2: string;
@@ -27,14 +29,12 @@ export interface UseTrackingPassesResult {
   passes: SatellitePassBaseRow[];
   loading: boolean;
   error: string | null;
-  hasObserver: boolean;
-  hasEnabledSatellites: boolean;
 }
 
 export const DEFAULT_WINDOW_HOURS = 12;
 
 /**
- * Upcoming passes for every enabled satellite in the project library, over a
+ * Upcoming passes for every tracked satellite in the project library, over a
  * caller-supplied look-ahead window (hours from now). Defaults to
  * `DEFAULT_WINDOW_HOURS` (12h) when omitted.
  */
@@ -44,11 +44,17 @@ export function useTrackingPasses(
   const { library } = useLibrary();
   const { settings } = useTrackingSettings();
   const [passes, setPasses] = useState<SatellitePassBaseRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sweep, setSweep] = useState(0);
+  // Keep an open dashboard useful beyond its original prediction window.
+  useEffect(() => {
+    const timer = setInterval(() => setSweep((previous) => previous + 1), 15 * 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
-  const enabledSatellites = useMemo(
-    () => library.satellites.filter((satellite) => satellite.enabled),
+  const trackedSatellites = useMemo(
+    () => library.satellites.filter(isSatelliteTracked),
     [library.satellites],
   );
   const observerLocation = settings?.location ?? null;
@@ -58,9 +64,10 @@ export function useTrackingPasses(
 
     const timer = setTimeout(() => {
       const run = async () => {
-        if (!observerLocation || enabledSatellites.length === 0) {
+        if (!observerLocation || trackedSatellites.length === 0) {
           if (!cancelled) {
             setPasses([]);
+            setLoading(false);
             setError(null);
           }
           return;
@@ -68,34 +75,45 @@ export function useTrackingPasses(
 
         setLoading(true);
         setError(null);
-        const fromAt = new Date().toISOString();
-        const toAt = new Date(Date.now() + windowHours * 60 * 60 * 1000).toISOString();
+        // The worker clips rise/set at the sweep endpoints. Pad both so an active
+        // LEO pass and one rising just before the end still have useful durations.
+        const now = Date.now();
+        const end = now + windowHours * 3600_000;
+        const margin = 30 * 60_000;
+        const fromAt = new Date(now - margin).toISOString();
+        const toAt = new Date(end + margin).toISOString();
         const observer = { latDeg: observerLocation.lat, lonDeg: observerLocation.lon };
 
         try {
           const perSatellite = await Promise.all(
-            enabledSatellites.map(async (satellite) => {
+            trackedSatellites.map(async (satellite) => {
               const results = await requestSatellitePasses(
                 satellite.tleLine1,
                 satellite.tleLine2,
                 observer,
                 { fromAt, toAt },
               );
-              return results.map((result) => ({
-                ...result,
-                satelliteId: satellite.id,
-                satelliteName: satellite.name,
-                noradId: satellite.noradId,
-                tleLine1: satellite.tleLine1,
-                tleLine2: satellite.tleLine2,
-                satelliteTransmitters: satellite.transmitters,
-              }));
+              return results
+                .filter(
+                  (result) => Date.parse(result.losAt) > now && Date.parse(result.aosAt) < end,
+                )
+                .map((result) => ({
+                  ...result,
+                  satelliteId: satellite.id,
+                  satelliteName: satellite.name,
+                  epoch: satellite.epoch,
+                  noradId: satellite.noradId,
+                  tleLine1: satellite.tleLine1,
+                  tleLine2: satellite.tleLine2,
+                  satelliteTransmitters: satellite.transmitters,
+                }));
             }),
           );
           if (cancelled) return;
           setPasses(perSatellite.flat().sort((a, b) => a.aosAt.localeCompare(b.aosAt)));
         } catch (err) {
           if (cancelled) return;
+          setPasses([]);
           setError(err instanceof Error ? err.message : 'Failed to compute satellite passes.');
         } finally {
           if (!cancelled) setLoading(false);
@@ -108,13 +126,11 @@ export function useTrackingPasses(
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [enabledSatellites, observerLocation, windowHours]);
+  }, [trackedSatellites, observerLocation, windowHours, sweep]);
 
   return {
     passes,
     loading,
     error,
-    hasObserver: observerLocation !== null,
-    hasEnabledSatellites: enabledSatellites.length > 0,
   };
 }

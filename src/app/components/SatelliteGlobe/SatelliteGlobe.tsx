@@ -15,7 +15,7 @@ import { useLiveSatellitePositions } from './useLiveSatellitePositions.ts';
 import { altitudeKmToGlobeRadiusUnits } from './globeAltitude.ts';
 import classes from './SatelliteGlobe.module.css';
 
-const GLOBE_IMAGE_URL = '//unpkg.com/three-globe/example/img/earth-blue-marble.jpg';
+const GLOBE_IMAGE_URL = 'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg';
 const BACKGROUND_COLOR = '#000011';
 
 const OBSERVER_COLOR = '#4d7cff';
@@ -102,6 +102,18 @@ export default function SatelliteGlobe({
   lookBehindMin = DEFAULT_GLOBE_LOOK_BEHIND_MIN,
   lookAheadMin = DEFAULT_GLOBE_LOOK_AHEAD_MIN,
 }: SatelliteGlobeProps) {
+  // Three-globe waits for the first texture before drawing any geometry. Start
+  // with a graticule so a slow or unavailable texture never hides live tracks.
+  const [textureReady, setTextureReady] = useState(false);
+  useEffect(() => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => setTextureReady(true);
+    image.src = GLOBE_IMAGE_URL;
+    return () => {
+      image.onload = null;
+    };
+  }, []);
   // Anchor instant for the orbit-trail window, fixed at mount so trails don't resample on
   // every live-position poll tick — same convention as SatelliteLiveMap.
   const [anchorAt] = useState(() => Date.now());
@@ -169,7 +181,8 @@ export default function SatelliteGlobe({
   return (
     <div className={classes.wrapper} ref={containerRef}>
       <Globe
-        globeImageUrl={GLOBE_IMAGE_URL}
+        globeImageUrl={textureReady ? GLOBE_IMAGE_URL : undefined}
+        showGraticules={!textureReady}
         backgroundColor={BACKGROUND_COLOR}
         showAtmosphere
         width={size.width || undefined}

@@ -16,7 +16,12 @@ import { hasProblemWarnings } from '@core/import-export/exportWarning.ts';
 import { programHoldSafeMs } from '@integrations/radio-io/programHold.ts';
 import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 import { WarningsList } from '../../egress/index.ts';
-import { IdentitySection, Section, TimeSection } from './reviewSectionParts.tsx';
+import {
+  KepsBuildOmissions,
+  IdentitySection,
+  Section,
+  TimeSection,
+} from './reviewSectionParts.tsx';
 import type { AtD890ReviewController } from './d890/atD890ReviewController.ts';
 import type { Rt95ReviewController } from './rt95/rt95ReviewController.ts';
 import type { RadioIdentityView } from './types.ts';
@@ -30,6 +35,13 @@ export interface ReviewContext {
   channelCount: number;
   contactsNote: string | null;
   kepsCount: number | null;
+  kepsReview?: {
+    summary: string;
+    names: string[];
+    buildName: string;
+    buildOmissions?: string[];
+    warnings: ExportWarning[];
+  };
   estimateSeconds: number | null;
   /** The radio's read happens inside upload(): Review has the ident only. */
   identityOnly: boolean;
@@ -74,6 +86,7 @@ export interface ReviewSectionProvider {
  */
 export type ReviewPauseReason =
   /** Write would send nothing (settings alone with Keep, or no override left). */
+  | 'satellite-selection'
   | 'nothing-to-write'
   /** AT-D890UV: channels the radio's range makes receive-only. */
   | 'receive-only-channels'
@@ -175,10 +188,30 @@ export function genericReviewSections(
     out.push(
       <Section key="keps" title="Satellite keps">
         <Text size="sm">
-          {ctx.kepsCount === 1
-            ? '1 satellite will be written.'
-            : `${ctx.kepsCount} satellites will be written.`}
+          {ctx.kepsReview ? (
+            <>
+              {ctx.kepsReview.buildName} · {ctx.kepsReview.summary}
+            </>
+          ) : ctx.kepsCount === 1 ? (
+            '1 satellite will be written.'
+          ) : (
+            `${ctx.kepsCount} satellites will be written.`
+          )}
         </Text>
+        <KepsBuildOmissions names={ctx.kepsReview?.buildOmissions} />
+        {ctx.kepsReview?.warnings.length ? (
+          <WarningsList operation="write" mode="full" warnings={ctx.kepsReview.warnings} />
+        ) : null}
+        {ctx.kepsReview ? (
+          <details>
+            <summary>Names on the radio</summary>
+            <ul>
+              {ctx.kepsReview.names.map((name, index) => (
+                <li key={index}>{name}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </Section>,
     );
   }
@@ -210,6 +243,7 @@ export function reviewPauseReasons(
   ctx: ReviewContext,
 ): ReviewPauseReason[] {
   const lead: ReviewPauseReason[] = [];
+  if (ctx.parts.keps) lead.push('satellite-selection');
   if (hasProblemWarnings(ctx.buildWarnings ?? [])) lead.push('build-problems');
   if (hasProblemWarnings(ctx.radioWarnings ?? [])) lead.push('radio-findings');
   const reasons = providers

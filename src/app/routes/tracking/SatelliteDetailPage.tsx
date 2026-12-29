@@ -1,19 +1,13 @@
-import { Suspense, lazy, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { IconRefresh } from '@tabler/icons-react';
-import { mergeSatnogsTransmittersIntoSatellite } from '@core/domain/satnogs/mergeSatnogsTransmitters.ts';
-import { mapSatnogsTransmitter } from '@core/domain/satnogs/parseSatnogsTransmitters.ts';
-import { fetchSatnogsTransmittersForNoradId } from '@integrations/satellites/satnogsClient.ts';
+import { useState } from 'react';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import LibraryInventoryHeader from '../../components/library/LibraryInventoryHeader.tsx';
 import NextPassCard from '../../components/NextPassCard/NextPassCard.tsx';
 import SatelliteLiveMap from '../../components/SatelliteLiveMap/SatelliteLiveMap.tsx';
-import { Button, DesignSystemV2Provider, TextInput } from '../../components/v2/index.ts';
-import { ICON_SIZE_NAV, ICON_STROKE } from '../../lib/iconSizes.ts';
-import { persistence } from '../../state/persistence.ts';
+import { DesignSystemV2Provider, TextInput } from '../../components/v2/index.ts';
 import { useLibrary } from '../../state/useLibrary.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import libraryPageClasses from '../../components/library/LibraryInventoryPage.module.css';
-import { isPassActive } from './passTime.ts';
+import { orbitWarning, isPassActive } from './passTime.ts';
 import SatelliteDetailPanel from './SatelliteDetailPanel.tsx';
 import SatellitePassList from './SatellitePassList.tsx';
 import { useDopplerShiftedFrequencies } from './useDopplerShiftedFrequencies.ts';
@@ -28,7 +22,9 @@ import {
 } from '../../components/SatelliteGlobe/orbitTrail.ts';
 import classes from './SatelliteDetailPage.module.css';
 
-const SatelliteGlobe = lazy(() => import('../../components/SatelliteGlobe/SatelliteGlobe.tsx'));
+import TrackingViewport, { SatelliteGlobe } from './TrackingViewport.tsx';
+import { useTrackingView } from './useTrackingView.tsx';
+import { Pointing } from './PassSummary.tsx';
 
 const UPCOMING_PASSES_ANCHOR_ID = 'upcoming-passes';
 
@@ -47,73 +43,20 @@ function clampOrbitTrailMultiple(value: number): number {
 }
 
 export default function SatelliteDetailPage() {
+  const { view, toggle } = useTrackingView();
+  const { state } = useLocation();
+  const dashboard =
+    typeof state?.returnTo === 'string' && state.returnTo.startsWith('/tracking?')
+      ? state.returnTo
+      : '/tracking';
   const { satelliteId } = useParams();
-  const navigate = useNavigate();
-  const { library, loading, reload } = useLibrary();
-  const [refreshingSatnogs, setRefreshingSatnogs] = useState(false);
-  const [satnogsError, setSatnogsError] = useState<string | null>(null);
+  const { library, loading } = useLibrary();
   const [globeLookBehindMin, setGlobeLookBehindMin] = useState(DETAIL_GLOBE_LOOK_BEHIND_MIN);
   const [globeLookAheadMin, setGlobeLookAheadMin] = useState(DETAIL_GLOBE_LOOK_AHEAD_MIN);
   const [orbitTrailMultiple, setOrbitTrailMultiple] = useState(DEFAULT_ORBIT_TRAIL_MULTIPLE);
   const satellite = satelliteId
     ? (library.satellites.find((s) => s.id === satelliteId) ?? null)
     : null;
-
-  async function handleRefreshSatnogs() {
-    if (!satellite) return;
-    setRefreshingSatnogs(true);
-    setSatnogsError(null);
-    try {
-      const raw = await fetchSatnogsTransmittersForNoradId(satellite.noradId, { refresh: true });
-      const merged = mergeSatnogsTransmittersIntoSatellite(
-        satellite,
-        raw.map(mapSatnogsTransmitter),
-      );
-      await persistence.putSatellite(merged.satellite, satellite.revision);
-      await reload();
-    } catch (err) {
-      setSatnogsError(err instanceof Error ? err.message : 'SatNOGS refresh failed.');
-    } finally {
-      setRefreshingSatnogs(false);
-    }
-  }
-
-  /**
-   * Per-transmitter "Include in radio write" toggle from the tracking detail panel (#1067) —
-   * mirrors `handleRefreshSatnogs`'s merge-and-persist-then-reload shape rather than inventing
-   * a new one. Only touches the one transmitter's `includeInWrite`; every other field on the
-   * satellite/transmitter is untouched.
-   */
-  async function handleToggleTransmitterIncludeInWrite(
-    transmitterId: string,
-    includeInWrite: boolean,
-  ) {
-    if (!satellite) return;
-    const updated = {
-      ...satellite,
-      transmitters: satellite.transmitters.map((t) =>
-        t.id === transmitterId ? { ...t, includeInWrite } : t,
-      ),
-    };
-    await persistence.putSatellite(updated, satellite.revision);
-    await reload();
-  }
-
-  /**
-   * "Select all" / "Select none" for the write-inclusion toggles (#1067 follow-up) — satellites
-   * with many transmitters (e.g. the ISS, 50+) make toggling each one individually impractical.
-   * Only touches visible (non-dismissed) transmitters, matching what `SatelliteDetailPanel`
-   * actually renders — a dismissed transmitter's `includeInWrite` is left untouched.
-   */
-  async function handleBulkToggleTransmitterIncludeInWrite(includeInWrite: boolean) {
-    if (!satellite) return;
-    const updated = {
-      ...satellite,
-      transmitters: satellite.transmitters.map((t) => (t.dismissed ? t : { ...t, includeInWrite })),
-    };
-    await persistence.putSatellite(updated, satellite.revision);
-    await reload();
-  }
 
   // Fixed at mount rather than recomputed every render — the pass lists refresh via the
   // hook's own debounce/effect cycle, not by chasing a moving "now" on each render.
@@ -135,7 +78,8 @@ export default function SatelliteDetailPage() {
   const observerLocation = settings?.location
     ? { latDeg: settings.location.lat, lonDeg: settings.location.lon }
     : null;
-  const nextPass = future.passes[0] ?? null;
+  const warning = orbitWarning(satellite?.epoch, nowMs);
+  const nextPass = future.passes.find((pass) => Date.parse(pass.losAt) > nowMs) ?? null;
   const nextPassActive = nextPass ? isPassActive(nowMs, nextPass.aosAt, nextPass.losAt) : false;
   const doppler = useDopplerShiftedFrequencies(
     satellite,
@@ -166,7 +110,7 @@ export default function SatelliteDetailPage() {
           <LibraryInventoryHeader title="Satellite not found" />
           <p>
             This satellite isn't in your library.{' '}
-            <Link to="/library/satellite-keps">Back to Satellite Keps</Link>.
+            <Link to="/library/satellite-keps">Back to Satellites</Link>.
           </p>
         </div>
       </DesignSystemV2Provider>
@@ -181,25 +125,20 @@ export default function SatelliteDetailPage() {
           subtitle={`NORAD ${satellite.noradId}`}
           actions={
             <>
-              <Button
-                variant="secondary"
-                leftSection={<IconRefresh size={ICON_SIZE_NAV} stroke={ICON_STROKE} />}
-                onClick={() => void handleRefreshSatnogs()}
-                disabled={refreshingSatnogs}
+              <Link to={dashboard}>Satellite Tracking</Link>
+              <Link
+                state={{ returnTo: `/tracking/satellites/${satellite.id}` }}
+                to={`/library/satellite-keps?focus=${satellite.id}`}
               >
-                {refreshingSatnogs ? 'Refreshing SatNOGS…' : 'Refresh SatNOGS'}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => navigate(`/library/satellite-keps/${satellite.id}`)}
-              >
-                Edit uplink/downlink…
-              </Button>
+                Manage in library
+              </Link>
             </>
           }
         />
-        {satnogsError ? <p className={classes.satnogsError}>{satnogsError}</p> : null}
-
+        {warning && <p>{warning} · Prediction uncertain</p>}
+        {nextPassActive && observerLocation && (
+          <Pointing row={satellite} observer={observerLocation} now={nowMs} />
+        )}
         <NextPassCard
           satelliteName={satellite.name}
           nextPass={nextPass}
@@ -223,94 +162,89 @@ export default function SatelliteDetailPage() {
             })}
           upcomingPassesAnchorId={UPCOMING_PASSES_ANCHOR_ID}
         />
-
-        <SatelliteDetailPanel
-          satellite={satellite}
-          onToggleIncludeInWrite={(transmitterId, includeInWrite) =>
-            void handleToggleTransmitterIncludeInWrite(transmitterId, includeInWrite)
-          }
-          onBulkToggleIncludeInWrite={(includeInWrite) =>
-            void handleBulkToggleTransmitterIncludeInWrite(includeInWrite)
-          }
-        />
-
-        <div className={classes.mapAndGlobe}>
-          <div className={classes.mapViewport}>
-            <SatelliteLiveMap
-              satelliteName={satellite.name}
-              tleLine1={satellite.tleLine1}
-              tleLine2={satellite.tleLine2}
-              meanMotionRevPerDay={satellite.meanMotionRevPerDay}
-              orbitTrailMultiple={orbitTrailMultiple}
-            />
-            <div className={classes.renderControls}>
-              <TextInput
-                label="Orbits ahead/behind"
-                type="number"
-                min={MIN_ORBIT_TRAIL_MULTIPLE}
-                max={MAX_ORBIT_TRAIL_MULTIPLE}
-                step={ORBIT_TRAIL_STEP}
-                value={orbitTrailMultiple}
-                onChange={(event) =>
-                  setOrbitTrailMultiple(clampOrbitTrailMultiple(Number(event.target.value)))
-                }
-              />
-            </div>
-          </div>
-          <div className={classes.mapViewport}>
-            <div className={classes.globeContainer}>
-              <Suspense fallback={<div className={classes.globeLoading}>Loading 3D globe…</div>}>
-                <SatelliteGlobe
-                  observer={settings?.location ?? null}
-                  satellites={[
-                    {
-                      id: satellite.id,
-                      name: satellite.name,
-                      noradId: satellite.noradId,
-                      tleLine1: satellite.tleLine1,
-                      tleLine2: satellite.tleLine2,
-                      meanMotionRevPerDay: satellite.meanMotionRevPerDay,
-                    },
-                  ]}
-                  interestedSatelliteIds={new Set([satellite.id])}
-                  highlightedSatelliteIds={new Set()}
-                  pollIntervalMs={2000}
-                  lookBehindMin={globeLookBehindMin}
-                  lookAheadMin={globeLookAheadMin}
+        <SatelliteDetailPanel satellite={satellite} />
+        <div className={classes.views}>
+          {toggle}
+          <TrackingViewport
+            view={view}
+            map={
+              <div className={classes.mapViewport}>
+                <SatelliteLiveMap
+                  satelliteName={satellite.name}
+                  tleLine1={satellite.tleLine1}
+                  tleLine2={satellite.tleLine2}
+                  meanMotionRevPerDay={satellite.meanMotionRevPerDay}
+                  orbitTrailMultiple={orbitTrailMultiple}
                 />
-              </Suspense>
-            </div>
-            <div className={classes.renderControls}>
-              <TextInput
-                label="Look behind (min)"
-                type="number"
-                min={MIN_GLOBE_TRAIL_MIN}
-                max={MAX_GLOBE_TRAIL_MIN}
-                step={GLOBE_TRAIL_STEP_MIN}
-                value={globeLookBehindMin}
-                onChange={(event) =>
-                  setGlobeLookBehindMin(
-                    clampGlobeTrailMinutes(Number(event.target.value), globeLookBehindMin),
-                  )
-                }
-              />
-              <TextInput
-                label="Look ahead (min)"
-                type="number"
-                min={MIN_GLOBE_TRAIL_MIN}
-                max={MAX_GLOBE_TRAIL_MIN}
-                step={GLOBE_TRAIL_STEP_MIN}
-                value={globeLookAheadMin}
-                onChange={(event) =>
-                  setGlobeLookAheadMin(
-                    clampGlobeTrailMinutes(Number(event.target.value), globeLookAheadMin),
-                  )
-                }
-              />
-            </div>
-          </div>
-        </div>
-
+                <div className={classes.renderControls}>
+                  <TextInput
+                    label="Orbits ahead/behind"
+                    type="number"
+                    min={MIN_ORBIT_TRAIL_MULTIPLE}
+                    max={MAX_ORBIT_TRAIL_MULTIPLE}
+                    step={ORBIT_TRAIL_STEP}
+                    value={orbitTrailMultiple}
+                    onChange={(event) =>
+                      setOrbitTrailMultiple(clampOrbitTrailMultiple(Number(event.target.value)))
+                    }
+                  />
+                </div>
+              </div>
+            }
+            globe={
+              <div className={classes.mapViewport}>
+                <div className={classes.globeContainer}>
+                  <SatelliteGlobe
+                    observer={settings?.location ?? null}
+                    satellites={[
+                      {
+                        id: satellite.id,
+                        name: satellite.name,
+                        noradId: satellite.noradId,
+                        tleLine1: satellite.tleLine1,
+                        tleLine2: satellite.tleLine2,
+                        meanMotionRevPerDay: satellite.meanMotionRevPerDay,
+                      },
+                    ]}
+                    interestedSatelliteIds={new Set([satellite.id])}
+                    highlightedSatelliteIds={new Set()}
+                    pollIntervalMs={2000}
+                    lookBehindMin={globeLookBehindMin}
+                    lookAheadMin={globeLookAheadMin}
+                  />
+                </div>
+                <div className={classes.renderControls}>
+                  <TextInput
+                    label="Look behind (min)"
+                    type="number"
+                    min={MIN_GLOBE_TRAIL_MIN}
+                    max={MAX_GLOBE_TRAIL_MIN}
+                    step={GLOBE_TRAIL_STEP_MIN}
+                    value={globeLookBehindMin}
+                    onChange={(event) =>
+                      setGlobeLookBehindMin(
+                        clampGlobeTrailMinutes(Number(event.target.value), globeLookBehindMin),
+                      )
+                    }
+                  />
+                  <TextInput
+                    label="Look ahead (min)"
+                    type="number"
+                    min={MIN_GLOBE_TRAIL_MIN}
+                    max={MAX_GLOBE_TRAIL_MIN}
+                    step={GLOBE_TRAIL_STEP_MIN}
+                    value={globeLookAheadMin}
+                    onChange={(event) =>
+                      setGlobeLookAheadMin(
+                        clampGlobeTrailMinutes(Number(event.target.value), globeLookAheadMin),
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            }
+          />
+        </div>{' '}
         <div className={classes.passLists}>
           <SatellitePassList
             id={UPCOMING_PASSES_ANCHOR_ID}
