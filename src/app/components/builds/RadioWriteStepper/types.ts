@@ -103,6 +103,7 @@ export interface WriteStageRow {
 }
 
 export interface WriteSummary {
+  channelSettings?: ChannelBehaviourSummary;
   codeplugWritten: boolean;
   contactsWritten: boolean;
   /** Radio settings applied to this radio: how many fields changed; null when none were applied. */

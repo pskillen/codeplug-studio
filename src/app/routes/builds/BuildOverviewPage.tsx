@@ -1,3 +1,4 @@
+import BuildReport from '../../components/builds/BuildReport.tsx';
 import { Stack, Text } from '@mantine/core';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -78,6 +79,7 @@ export default function BuildOverviewPage() {
         </Stack>
       </Panel>
 
+      <BuildReport />
       <Panel title="Capabilities">
         <Stack gap="sm">
           <Text size="sm" c="dimmed">

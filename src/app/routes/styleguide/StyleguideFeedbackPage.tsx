@@ -2,11 +2,13 @@ import { Group, Stack } from '@mantine/core';
 import { StyleguidePageShell, StyleguideSection } from './StyleguidePageShell.tsx';
 import { WarningsList } from '../../components/egress/index.ts';
 import {
+  busyBuildDemo,
   styleguideChannelLabel,
   styleguideWarningsListDemo,
 } from '../../components/egress/WarningsList/warningsListDemo.ts';
 import { DismissibleNotice, StatusBanner, StatusDot } from '../../components/v2/index.ts';
 
+const busy = busyBuildDemo();
 const DEMO_WARNINGS = styleguideWarningsListDemo();
 
 export default function StyleguideFeedbackPage() {
@@ -56,9 +58,28 @@ export default function StyleguideFeedbackPage() {
 
       <StyleguideSection
         title="Warnings list"
-        description="Problems need review. Notices explain what the build changes. Details stay folded."
+        description="Select an outcome to compare values. Review keeps problems visible. Done keeps a short receipt and the full report."
       >
         <Stack gap="lg">
+          <div>
+            <h3>What changes on the radio</h3>
+            <WarningsList
+              warnings={busy.warnings}
+              channelSettings={busy.settings}
+              mode="full"
+              operation="write"
+              testId="busy-output"
+            />
+          </div>
+          <div>
+            <h3>239 channel entries written</h3>Check write was not run.
+            <WarningsList
+              warnings={busy.warnings}
+              channelSettings={busy.settings}
+              mode="recap"
+              testId="busy-receipt"
+            />
+          </div>
           <div>
             <strong>Full</strong> (build checks / file export)
             <WarningsList

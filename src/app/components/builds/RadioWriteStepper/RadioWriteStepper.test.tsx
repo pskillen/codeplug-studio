@@ -400,7 +400,7 @@ describe('RadioWriteStepper — steps 4 to 6', () => {
         options: demoShellOptions({ successNote: 'Power-cycle the radio.' }),
       },
     );
-    expect(screen.getByText('Codeplug written (412 channels).')).toBeInTheDocument();
+    expect(screen.getByText('412 channel entries written.')).toBeInTheDocument();
     expect(screen.getByText('Check write: skipped.')).toBeInTheDocument();
     expect(screen.getByText('Power-cycle the radio.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy write timings' })).toBeNull();

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { channelBehaviourReport } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { outputReport } from '@core/services/outputReport.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/formatBuild.ts';
-import { assemble } from '@core/services/assemble.ts';
+import type { ExportWarning } from '@core/import-export/exportWarning.ts';
+import { assemble, exportInclusionWarnings } from '@core/services/assemble.ts';
 import { loadLibrarySlice } from '../lib/loadLibrarySlice.ts';
 import { channelsInCableWrite } from '../services/radioIoWriteProjection.ts';
 import { persistence } from '../state/persistence.ts';
 
 export interface BuildSettingsCheck {
-  report?: ReturnType<typeof channelBehaviourReport>;
+  report?: ReturnType<typeof outputReport>;
+  warnings?: ExportWarning[];
   failed: boolean;
   retry: () => void;
 }
@@ -25,13 +27,13 @@ export function useBuildDefaultNotes(
     build: RadioBuild;
     key: string;
     report?: BuildSettingsCheck['report'];
+    warnings?: ExportWarning[];
   }>();
   const key = JSON.stringify([projectId, formatId, profileId, revision]);
   useEffect(() => {
     if (!projectId) return;
     return persistence.subscribe?.((change) => {
-      if (change.projectId === projectId && ['project', 'channel', 'zone'].includes(change.kind))
-        refresh((n) => n + 1);
+      if (change.projectId === projectId) refresh((n) => n + 1);
     });
   }, [projectId]);
   useEffect(() => {
@@ -42,15 +44,18 @@ export function useBuildDefaultNotes(
         if (cancelled) return;
         const output = { formatId, profileId };
         const assembled = assemble(build, library, output);
-        const report = channelBehaviourReport({
-          ...output,
-          exportSettings: build.exportSettings,
-          libraryDefaults: library.channelDefaults,
-          channels: channelsInCableWrite(assembled, build, library, output).map(
-            (row) => row.entity,
-          ),
+        const report = outputReport(
+          build,
+          library,
+          assembled,
+          channelsInCableWrite(assembled, build, library, output).map((row) => row.entity),
+        );
+        setLoaded({
+          build,
+          key,
+          report,
+          warnings: [...exportInclusionWarnings(build, library, assembled), ...report.notes],
         });
-        setLoaded({ build, key, report });
       })
       .catch(() => {
         if (!cancelled) setLoaded({ build, key });
@@ -62,6 +67,7 @@ export function useBuildDefaultNotes(
   const current = loaded?.build === build && loaded.key === key ? loaded : undefined;
   return {
     report: current?.report,
+    warnings: current?.warnings,
     failed: !!current && !current.report,
     retry: () => refresh((n) => n + 1),
   };

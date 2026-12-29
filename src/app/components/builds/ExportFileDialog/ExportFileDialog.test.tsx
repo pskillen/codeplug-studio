@@ -293,9 +293,17 @@ describe('ExportFileDialog', () => {
     expect(screen.getByTestId('export-download-zip')).toBeInTheDocument();
   });
 
+  it('keeps delivery unavailable if the check failed', async () => {
+    checkCpsExport.mockRejectedValueOnce(new Error('Could not assemble this output'));
+    renderDialog('opengd77-1701');
+    expect(await screen.findByTestId('export-error-panel')).toBeVisible();
+    expect(screen.queryByTestId('export-download-zip')).toBeNull();
+    expect(screen.queryByTestId('export-warnings-full')).toBeNull();
+  });
+
   it('lists problems before the download button', async () => {
     renderDialog('opengd77-1701');
-    const group = await screen.findByRole('button', { name: /Export unlinked items/ });
+    const group = await screen.findByRole('button', { name: /Unlinked items included/ });
     const download = screen.getByTestId('export-download-zip');
     expect(group.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(group);
@@ -312,6 +320,7 @@ describe('ExportFileDialog', () => {
 
   it('warnings do not accumulate across two opens', async () => {
     renderDialog('opengd77-1701');
+    fireEvent.click(await screen.findByText(/Unlinked items included/));
     await screen.findByText(/not linked to a zone/);
     cleanup();
     checkCpsExport.mockResolvedValueOnce({

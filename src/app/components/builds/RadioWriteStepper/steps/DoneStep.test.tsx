@@ -131,10 +131,12 @@ describe('DoneBody keps summary', () => {
         },
       }),
     );
-    expect(screen.getByText('2 details')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 details'));
-    expect(screen.getByText('Skipped AO-27: out of band')).toBeTruthy();
-    expect(screen.getByText('Skipped SO-50 / SSTV: not chosen')).toBeTruthy();
+    expect(screen.getByText('Satellite data left out · 2')).toBeTruthy();
+    fireEvent.click(screen.getByText('Satellite data left out · 2'));
+    expect(screen.getByText('AO-27')).toBeTruthy();
+    expect(screen.getByText('out of band')).toBeTruthy();
+    expect(screen.getByText('SO-50 / SSTV')).toBeTruthy();
+    expect(screen.getByText('not chosen')).toBeTruthy();
   });
 
   it('falls back to ids when a row has no label', () => {
@@ -153,10 +155,12 @@ describe('DoneBody keps summary', () => {
         },
       }),
     );
-    expect(screen.getByText('2 details')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 details'));
-    expect(screen.getByText('Skipped sat-x: no FM pair')).toBeTruthy();
-    expect(screen.getByText('Skipped sat-y / tx-z: unsupported mode')).toBeTruthy();
+    expect(screen.getByText('Satellite data left out · 2')).toBeTruthy();
+    fireEvent.click(screen.getByText('Satellite data left out · 2'));
+    expect(screen.getByText('sat-x')).toBeTruthy();
+    expect(screen.getByText('no FM pair')).toBeTruthy();
+    expect(screen.getByText('sat-y / tx-z')).toBeTruthy();
+    expect(screen.getByText('unsupported mode')).toBeTruthy();
   });
 });
 

@@ -158,11 +158,11 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
 
       {view.buildChecks.status !== 'idle' ? (
         <section aria-label="Build checks" data-testid="write-build-checks">
-          <Text size="sm" fw={600}>
-            Build checks
+          <Text size="md" fw={600}>
+            What changes on the radio
           </Text>
           <Text size="xs" c="dimmed">
-            Worked out from the build, no radio needed.
+            Based on the build. Studio hasn’t read the radio yet.
           </Text>
           {view.buildChecks.status === 'checking' ? (
             <Text size="sm" role="status">
@@ -193,7 +193,11 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
             <>
               <WarningsList
                 operation="write"
-                channelSettings={view.parts.codeplug ? view.buildChecks.channelSettings : undefined}
+                channelSettings={
+                  view.parts.codeplug || view.parts.keps
+                    ? view.buildChecks.channelSettings
+                    : undefined
+                }
                 settingsLink={
                   view.busy ? undefined : { buildId: config.buildId, onClose: actions.onClose }
                 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newChannel, newRadioBuildForProfile, newZone } from '@core/domain/factories.ts';
@@ -97,6 +97,15 @@ describe('channels that still transmit in a receive-only build', () => {
     expect(
       screen.getByText(/^What this build uses .* A channel with its own setting keeps it\.$/),
     ).toBeInTheDocument();
+  });
+
+  it('opens the same report for saved choices and explicit skips on the settings page', async () => {
+    show('allow', ['b']);
+    fireEvent.click(screen.getByRole('button', { name: 'View build report' }));
+    expect(await screen.findByText('Left out by this build · 1')).toBeVisible();
+    fireEvent.click(screen.getByText('Left out by this build · 1'));
+    expect(screen.getByText('Left out')).toBeVisible();
+    expect(screen.getByText('b')).toBeVisible();
   });
 
   it('counts the channels set to Allow TX themselves', async () => {
