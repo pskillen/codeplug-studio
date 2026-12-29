@@ -6,6 +6,8 @@
 
 Both callers use the Map and Globe switch in Satellite Tracking. The globe loads on demand. If rendering fails, the viewport falls back to the map.
 
+The globe starts with latitude and longitude lines and loads the Earth image over HTTPS from unpkg. If that image is unavailable, the lines, satellite dots, trails and footprints remain visible.
+
 - **`TrackingDashboardPage.tsx`** — multi-satellite, default 10s poll, click-to-filter wired to the pass grid.
 - **`SatelliteDetailPage.tsx`** — narrowed to a single satellite (`satellites={[satellite]}`, `interestedSatelliteIds={new Set([satellite.id])}`), `pollIntervalMs={2000}` to match `SatelliteLiveMap`'s cadence, no `onSelectSatellite` (nothing to filter on a single-satellite page).
 

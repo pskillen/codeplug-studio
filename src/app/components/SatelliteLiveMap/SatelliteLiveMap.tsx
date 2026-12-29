@@ -49,6 +49,8 @@ function MapViewController() {
 
     const action = computeWorldRepeatMapView({ padding: [12, 12], maxZoom: 3 });
     map.fitBounds(L.latLngBounds(action.southWest, action.northEast), {
+      // Switching to the globe can unmount Leaflet before an animated fit finishes.
+      animate: false,
       padding: action.padding,
       maxZoom: action.maxZoom,
     });
