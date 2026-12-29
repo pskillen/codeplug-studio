@@ -73,6 +73,20 @@ describe('Build report across all configured pathways', () => {
       expect.objectContaining({ field: 'Transmit permission', group: 'unused' }),
     );
   });
+  it('says when a selected channel is not carried by the output', () => {
+    const { library } = matrixLibrary();
+    const { build, egress } = matrixBuild('baofeng-uv5r-mini');
+    const id = library.channels.find((c) => c.name === 'FmOnly')!.id;
+    const assembled = assemble(build, library, egress);
+    const sent = assembled.channels.map((row) => row.entity).filter((row) => row.id !== id);
+    expect(outputReport(build, library, assembled, sent).summary.choices).toContainEqual(
+      expect.objectContaining({
+        group: 'omitted',
+        entityId: id,
+        source: 'Not carried by this output',
+      }),
+    );
+  });
   it('distinguishes whole and partial omissions and excludes explicit skips from eligibility', () => {
     const { library } = matrixLibrary();
     const { build, egress } = matrixBuild('baofeng-uv5r-mini');

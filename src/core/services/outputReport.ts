@@ -127,12 +127,19 @@ export function outputReport(
       source,
     });
   };
+  const assembledChannels = new Set(assembled.channels.map((row) => row.entity.id));
   for (const channel of library.channels) {
     if (
       !included.has(channel.id) &&
       channelEligibleForRadio(channel, build.radioTargetId, eligibility)
     )
-      absent(channel.id, 'Channel', 'Outside the selected channel list');
+      absent(
+        channel.id,
+        'Channel',
+        assembledChannels.has(channel.id)
+          ? 'Not carried by this output'
+          : 'Outside the selected channel list',
+      );
   }
   for (const zone of library.zones)
     absent(
