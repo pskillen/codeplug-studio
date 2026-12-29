@@ -63,8 +63,17 @@ vi.mock('../../services/satelliteKepsWriteAdapters.ts', async (importOriginal) =
         ? kepsWriteFn
         : undefined,
     getSatelliteKepsWriteCapacity: actual.getSatelliteKepsWriteCapacity,
-    getSatelliteKepsWritePreview: () => kepsPreviewStub,
-    getSatelliteKepsExclusions: () => kepsExclusionsStub,
+    kepsWriteChecks: (...args: Parameters<typeof actual.kepsWriteChecks>) => {
+      const checks = actual.kepsWriteChecks(...args);
+      return {
+        ...checks,
+        entries:
+          kepsPreviewStub?.(checks.satellites, {
+            satelliteOverrides: args[2] ? [...args[2]] : [],
+          }) ?? checks.entries,
+        exclusions: kepsExclusionsStub?.(checks.satellites) ?? [],
+      };
+    },
   };
 });
 
@@ -104,7 +113,24 @@ const satellite: Satellite = {
   bstar: 0.00030721,
   elementSetNumber: 999,
   revolutionNumber: 4508,
-  transmitters: [],
+  transmitters: [
+    {
+      id: 'tx-1',
+      label: 'Voice',
+      source: 'manual',
+      includeInWrite: true,
+      dismissed: false,
+      mode: 'FM',
+      uplinkHz: 145850000,
+      downlinkHz: 436795000,
+      uplinkToneHz: null,
+      downlinkToneHz: null,
+      satnogsUuid: null,
+      satnogsAlive: null,
+      satnogsStatus: null,
+      satnogsSyncedAt: null,
+    },
+  ],
 };
 
 vi.mock('../../state/persistence.ts', () => ({
@@ -148,12 +174,15 @@ describe('BuildSatelliteKepsPage — Write Keps (#1085, moved from #859)', () =>
 
   it('renders a Write Keps button for a build with a keps-capable egress', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: 'Write Keps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review Keps write' })).toBeInTheDocument();
   });
 
-  it('the keps tab opens the Write dialog with only keps ticked', () => {
+  it('the keps tab opens the Write dialog with only keps ticked', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Write Keps' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Review Keps write' })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Review Keps write' }));
     expect(writeDialogState.open).toHaveBeenCalledWith({
       codeplug: false,
       contacts: false,
@@ -166,7 +195,7 @@ describe('BuildSatelliteKepsPage — Write Keps (#1085, moved from #859)', () =>
     writeDialogState.busy = true;
     try {
       renderPage();
-      expect(screen.getByRole('button', { name: 'Write Keps' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Review Keps write' })).toBeDisabled();
     } finally {
       writeDialogState.busy = false;
     }
@@ -457,7 +486,7 @@ describe('BuildSatelliteKepsPage — Excluded from write (#1085 follow-up)', () 
     try {
       renderPage();
       await waitFor(() =>
-        expect(screen.getByRole('button', { name: 'Write Keps' })).toBeInTheDocument(),
+        expect(screen.getByRole('button', { name: 'Review Keps write' })).toBeInTheDocument(),
       );
       expect(screen.queryByText('Excluded from write')).not.toBeInTheDocument();
     } finally {

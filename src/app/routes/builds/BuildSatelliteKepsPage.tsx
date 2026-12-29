@@ -16,7 +16,7 @@ import { Navigate } from 'react-router-dom';
 import { Alert, Group, Select, Stack, Text } from '@mantine/core';
 import { overrideByEntityId, upsertOverride } from '@core/domain/formatBuildOverrides.ts';
 import { findEncodedNameCollisions } from '@core/domain/satellite/findEncodedNameCollisions.ts';
-import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfiles.ts';
+import { SatelliteChoices } from '../../components/builds/satelliteKeps/SatelliteChoices.tsx';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { Satellite } from '@core/models/satellite.ts';
@@ -38,9 +38,7 @@ import {
 } from '../../services/radioIoSession.ts';
 import { resolveRadioWriteGate } from '../../services/radioWriteEnvGate.ts';
 import {
-  getSatelliteKepsExclusions,
-  getSatelliteKepsWriteCapacity,
-  getSatelliteKepsWritePreview,
+  kepsWriteChecks,
   hasSatelliteKepsWriteAdapter,
   type SatelliteKepsExclusion,
   type SatelliteKepsWritePreviewEntry,
@@ -137,19 +135,20 @@ function SatelliteKepsPage() {
     buildRef.current = build;
   }, [build]);
 
+  const [saveError, setSaveError] = useState('');
   const persistBuild = useCallback((mutate: (current: RadioBuild) => RadioBuild) => {
     const run = async () => {
       const current = buildRef.current;
       const next = mutate(current);
       if (next === current) return;
+      setSaveError('');
       const result = await buildService.putBuild(next, current.revision);
-      if (result.ok) {
-        const saved = { ...next, revision: result.revision };
-        buildRef.current = saved;
-        setSavedBuild(saved);
-      }
+      if (!result.ok) throw new Error('This build changed. Review your selection and retry.');
+      const saved = { ...next, revision: result.revision };
+      buildRef.current = saved;
+      setSavedBuild(saved);
     };
-    void run();
+    void run().catch((e) => setSaveError(e instanceof Error ? e.message : 'Could not save build.'));
   }, []);
 
   const [editingEntityId, setEditingEntityId] = useState<string | null>(null);
@@ -177,7 +176,7 @@ function SatelliteKepsPage() {
     });
   }
 
-  const [enabledSatellites, setEnabledSatellites] = useState<Satellite[]>([]);
+  const [satellites, setSatellites] = useState<Satellite[]>([]);
 
   const writeDialogEgress = egress ?? activeEgress ?? egressPaths[0]!;
   const writeDialog = useRadioWriteDialog({ build, egress: writeDialogEgress });
@@ -191,30 +190,18 @@ function SatelliteKepsPage() {
   const descriptors = egress ? descriptorsForEgress(egress) : [];
   const descriptor = descriptors[0];
   const serialOk = isRadioSerialSupported();
-  const writeGate = egress ? resolveRadioWriteGate(descriptor) : 'hidden';
+  const writeGate = egress
+    ? resolveRadioWriteGate(descriptor, undefined, egress.profileId)
+    : 'hidden';
   const writeHidden = writeGate === 'hidden';
-  const kepsPreview = egress ? getSatelliteKepsWritePreview(egress.profileId) : undefined;
-  const kepsExclusions = egress ? getSatelliteKepsExclusions(egress.profileId) : undefined;
-  const nameLimit = getSatelliteKepsWriteCapacity(egress?.profileId ?? '')?.nameLength ?? 8;
-  const nameScope =
-    getSatelliteKepsWriteCapacity(egress?.profileId ?? '')?.nameScope ?? 'transmitter';
-  const spacecraftNames = nameScope === 'spacecraft';
-
-  /**
-   * Live-loaded enabled satellites for the preview and the "Excluded from write" panel below
-   * (#1085 follow-up) — re-runs on `activeProjectId` change and on any persisted change for
-   * this project, so both stay live without a Write Keps or page reload. Gated on either
-   * function being registered, not just `kepsPreview`, so a profile with only one of the two
-   * still gets live data. Moved verbatim from `BuildRadioIoPanel` (#1074/#1085).
-   */
   useEffect(() => {
-    if (!activeProjectId || (!kepsPreview && !kepsExclusions)) {
+    if (!activeProjectId) {
       return;
     }
     let cancelled = false;
     const load = async () => {
       const all = await persistence.listSatellites(activeProjectId);
-      if (!cancelled) setEnabledSatellites(all.filter((s) => s.enabled));
+      if (!cancelled) setSatellites(all);
     };
     void load();
     const unsubscribe = persistence.subscribe((change) => {
@@ -226,18 +213,25 @@ function SatelliteKepsPage() {
       cancelled = true;
       unsubscribe();
     };
-  }, [activeProjectId, kepsPreview, kepsExclusions]);
+  }, [activeProjectId]);
 
-  const { previewEntries, exclusions } = useMemo(() => {
-    const options = {
-      satelliteOverrides: build.satelliteOverrides,
-      ...(egress && isRadioFoundryRadioIoProfileId(egress.profileId) ? { now: new Date() } : {}),
-    };
-    return {
-      previewEntries: kepsPreview?.(enabledSatellites, options) ?? [],
-      exclusions: kepsExclusions?.(enabledSatellites, options) ?? [],
-    };
-  }, [egress, kepsPreview, kepsExclusions, enabledSatellites, build.satelliteOverrides]);
+  const {
+    entries: previewEntries,
+    exclusions,
+    capacity,
+  } = useMemo(
+    () =>
+      kepsWriteChecks(
+        egress?.profileId ?? '',
+        satellites,
+        build.satelliteOverrides,
+        new Date(),
+        activeProject?.satelliteLibraryLastUpdated,
+      ),
+    [egress, satellites, build.satelliteOverrides, activeProject?.satelliteLibraryLastUpdated],
+  );
+  const nameLimit = capacity?.nameLength;
+  const spacecraftNames = capacity?.nameScope === 'spacecraft';
 
   const previewTreeRows = useMemo((): SatellitePreviewRow[] => {
     const parents: SatellitePreviewParentRow[] = [];
@@ -307,7 +301,7 @@ function SatelliteKepsPage() {
 
   /**
    * Live "why did this enabled satellite/transmitter not show up in the preview above" (#1085
-   * follow-up) — computed the same way `previewEntries` is, from the same `enabledSatellites`,
+   * follow-up) — computed the same way `previewEntries` is, from the same `satellites`,
    * so it updates as the operator toggles satellites/transmitters, no session or write required.
    * Resolves display names locally rather than in the pure `getSatelliteKepsExclusions` function
    * so that function can stay in `src/app/services/` without a UI-shaped return type.
@@ -318,7 +312,7 @@ function SatelliteKepsPage() {
   }
   const exclusionEntries = useMemo<ResolvedExclusion[]>(() => {
     if (!exclusions.length) return [];
-    const satelliteById = new Map(enabledSatellites.map((s) => [s.id, s]));
+    const satelliteById = new Map(satellites.map((s) => [s.id, s]));
     return exclusions.map((exclusion) => {
       const satellite = satelliteById.get(exclusion.satelliteId);
       const transmitter = satellite?.transmitters.find((t) => t.id === exclusion.transmitterId);
@@ -328,7 +322,7 @@ function SatelliteKepsPage() {
         transmitterLabel: transmitter?.label ?? null,
       };
     });
-  }, [exclusions, enabledSatellites]);
+  }, [exclusions, satellites]);
 
   const exclusionColumns = useMemo<DataTableColumn<ResolvedExclusion>[]>(
     () => [
@@ -389,6 +383,7 @@ function SatelliteKepsPage() {
       key: 'encodedName',
       header: 'Encoded name',
       render: (r) => {
+        if (nameLimit == null) return null;
         if (spacecraftNames) {
           if (!isPreviewParentRow(r)) return '—';
           const override = transmitterOverrides.get(r.id)?.wireName?.trim();
@@ -464,8 +459,8 @@ function SatelliteKepsPage() {
       <div className={classes.header}>
         <h1 className={classes.title}>Satellite keps</h1>
         <p className={classes.subtitle}>
-          Preview and write the library&apos;s enabled satellites to this build&apos;s radio.
-          Separate from the codeplug Write on Export — no prior Read/hydration required.
+          Choose spacecraft and frequencies for {build.name} · {descriptor?.label}. No prior radio
+          read required.
           {' · '}
           <KepsLastUpdated
             iso={activeProject?.satelliteLibraryLastUpdated}
@@ -475,10 +470,40 @@ function SatelliteKepsPage() {
       </div>
       <Stack gap="md">
         {!serialOk ? <Alert color="yellow">{getRadioSerialUnsupportedMessage()}</Alert> : null}
+        <SatelliteChoices
+          key={egress.id}
+          rows={satellites}
+          target={{ build, egress, onChanged: setSavedBuild }}
+          review={(blocked) =>
+            !writeHidden && (
+              <Group>
+                <Button
+                  size="sm"
+                  disabled={blocked || !serialOk || writeDialog.busy}
+                  onClick={() => {
+                    localStorage.setItem('satellite-target:' + activeProjectId, egress.id);
+                    writeDialog.open({
+                      codeplug: false,
+                      contacts: false,
+                      settings: false,
+                      keps: true,
+                    });
+                  }}
+                >
+                  Review Keps write
+                </Button>
+              </Group>
+            )
+          }
+        />
+        {saveError && (
+          <Alert color="red" role="alert">
+            {saveError}
+          </Alert>
+        )}
         <Panel title="Preview satellites to write">
           <Text size="sm" c="dimmed" mb="xs">
-            Exactly what a Write Keps would send right now, from the library&apos;s current enabled
-            satellites — no session or write required. Expand a spacecraft to see each packed radio
+            Check encoded names and slot winners here. Expand a spacecraft to see each packed radio
             {spacecraftNames
               ? ' slot. Pick a candidate in the Radio column when a slot has more than one.'
               : ' (transmitter) row.'}{' '}
@@ -506,7 +531,7 @@ function SatelliteKepsPage() {
         {exclusionEntries.length > 0 ? (
           <Panel title="Excluded from write" collapsible defaultCollapsed>
             <Text size="sm" c="dimmed" mb="xs">
-              Enabled satellites/transmitters that would not appear in the preview above, and why —
+              Spacecraft and transmitters that would not appear in the preview above, and why —
               computed live from the library, no session or write required.
             </Text>
             <DataTable
@@ -517,20 +542,6 @@ function SatelliteKepsPage() {
               emptyMessage="Nothing excluded."
             />
           </Panel>
-        ) : null}
-        {!writeHidden ? (
-          <Group>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!serialOk || writeDialog.busy}
-              onClick={() =>
-                writeDialog.open({ codeplug: false, contacts: false, settings: false, keps: true })
-              }
-            >
-              Write Keps
-            </Button>
-          </Group>
         ) : null}
       </Stack>
       {writeDialog.element}
