@@ -237,4 +237,35 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
     );
     expect(source.settings?.channelTags.get(1)?.[0]).toBe(103);
   });
+
+  it('sends the same contact table with and without a YSF and a dPMR channel', () => {
+    const build = assembled();
+    const quiet = (name: string, profile: Channel['modeProfiles'][number]) => {
+      const channel = fmChannel(name);
+      channel.entity.primaryMode = profile.mode;
+      channel.entity.modeProfiles = [profile];
+      return channel;
+    };
+    const table = (channels: AssembledChannel[]) => {
+      const source = radioFoundryWriteSourceFromAssembled({ ...build, channels, zones: [] });
+      const end = CONTACT_BASE + 1024 * CONTACT_RECORD_SIZE;
+      return [source.bytes.slice(CONTACT_BASE, end), source.owned.slice(CONTACT_BASE, end)];
+    };
+    const plain = table(build.channels);
+    expect(plain[0]![0x15]).toBe(1);
+    const both = table([
+      ...build.channels,
+      quiet('Local YSF', { mode: 'ysf', dgId: 12, wiresDtmfId: '' }),
+      quiet('Local dPMR', {
+        mode: 'dpmr',
+        addressing: null,
+        channelCode: null,
+        commonId: null,
+        calledId: null,
+        ownId: null,
+        squelchMode: null,
+      }),
+    ]);
+    expect(both).toEqual(plain);
+  });
 });
