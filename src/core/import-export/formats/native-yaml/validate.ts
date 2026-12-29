@@ -1016,6 +1016,9 @@ function parseSatellite(raw: unknown, index: number, studioSchemaVersion: number
     ...parsePersistableRow(record, label),
     name: expectString(record.name, `${label}.name`),
     noradId: expectNumber(record.noradId, `${label}.noradId`),
+    ...(record.tracked === undefined
+      ? {}
+      : { tracked: expectBoolean(record.tracked, `${label}.tracked`) }),
     enabled: expectBoolean(record.enabled, `${label}.enabled`),
     source: parseSatelliteSource(record.source, `${label}.source`),
     tleLine1: expectString(record.tleLine1, `${label}.tleLine1`),

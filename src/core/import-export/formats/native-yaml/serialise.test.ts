@@ -53,3 +53,28 @@ describe('native-yaml serialise', () => {
     );
   });
 });
+
+it('exports Track separately from radio defaults and retains sparse build choices', () => {
+  const project = projectWithRadioBuildAggregate();
+  const satellite = project.satellites[0]!;
+  satellite.tracked = false;
+  const pair = satellite.transmitters[0]!;
+  pair.dismissed = true;
+  project.radioBuilds[0]!.satelliteOverrides = [
+    { libraryEntityId: pair.id, excluded: true, wireName: 'Short' },
+  ];
+  expect(parseYaml(serialiseProject(project))).toMatchObject({
+    library: {
+      satellites: [
+        {
+          tracked: false,
+          enabled: true,
+          transmitters: [{ id: pair.id, dismissed: true, uplinkToneHz: 67 }],
+        },
+      ],
+    },
+    radioBuilds: [
+      { satelliteOverrides: [{ libraryEntityId: pair.id, excluded: true, wireName: 'Short' }] },
+    ],
+  });
+});

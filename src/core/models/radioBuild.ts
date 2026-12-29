@@ -114,7 +114,7 @@ export interface BuildExportSettings {
 export interface BuildEntityOverride {
   libraryEntityId: string;
   excluded?: boolean;
-  /** Per-build override: export as standalone zone despite library `omitFromExport`. */
+  /** Per-build override: include a satellite, transmitter or standalone zone despite library defaults. */
   forceInclude?: boolean;
   wireName?: string;
   /**

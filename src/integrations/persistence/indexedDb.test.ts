@@ -833,3 +833,21 @@ describe('IndexedDbProjectPersistence: a second tab on another version', () => {
     await expect(store.listProjects()).rejects.toBeInstanceOf(StorageOutdatedError);
   });
 });
+
+it('loads legacy satellite choices and saves independent tracking without losing build choices', async () => {
+  const store = makeStore();
+  const meta = newProjectMeta('Tracking');
+  const { build, egressPaths } = newRadioBuildWithEgresses(meta.projectId, 'baofeng-dm1701');
+  const row = newSatellite(meta.projectId, 'Custom', 25544, { enabled: false });
+  build.satelliteOverrides = [{ libraryEntityId: row.id, forceInclude: true, wireName: 'ISS' }];
+  await store.seedProject({ meta, radioBuilds: [build], egressPaths, satellites: [row] });
+  const saved = (await store.listSatellites(meta.projectId))[0]!;
+  expect(saved).toEqual(row);
+  await store.putSatellite({ ...saved, tracked: true }, saved.revision);
+  expect(await store.listSatellites(meta.projectId)).toMatchObject([
+    { id: row.id, enabled: false, tracked: true, name: 'Custom' },
+  ]);
+  expect((await store.listRadioBuilds(meta.projectId))[0]?.satelliteOverrides).toEqual(
+    build.satelliteOverrides,
+  );
+});
