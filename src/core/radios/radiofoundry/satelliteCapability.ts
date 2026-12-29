@@ -52,7 +52,7 @@ export function radioFoundrySatelliteProblem(
 ): string | null {
   const max = RADIOFOUNDRY_LIMITS.SATELLITE_CATALOG_MAX;
   if (!Number.isInteger(satellite.noradId) || satellite.noradId < 1 || satellite.noradId > max) {
-    return `RadioFoundry stores catalog numbers up to ${max} only.`;
+    return `Studio can only write catalog numbers up to ${max} to a RadioFoundry radio.`;
   }
   if (!isPrintableTleLine(satellite.tleLine1) || !isPrintableTleLine(satellite.tleLine2)) {
     return 'Its TLE is not two 69-character lines.';

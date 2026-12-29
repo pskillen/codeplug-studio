@@ -4,6 +4,7 @@
  */
 
 import { Alert, Text } from '@mantine/core';
+import { asSentence } from '../../../../services/egress/writeErrorOutcome.ts';
 import RestartCountdown from '../../../radio-io/RestartCountdown.tsx';
 import { StageProgress } from '../../../egress/index.ts';
 import { Button } from '../../../v2/index.ts';
@@ -69,7 +70,8 @@ export function RestartCheckBody({ config, view }: StepProps) {
       {view.kepsFailure ? (
         <Alert color="yellow" title="Codeplug written, satellite keps not written">
           <Text size="sm" data-testid="write-stepper-keps-failure">
-            The codeplug is on the radio. The satellite keps were not written ({view.kepsFailure}).
+            The codeplug is on the radio. The satellite keps were not written:{' '}
+            {asSentence(view.kepsFailure)}
           </Text>
         </Alert>
       ) : null}

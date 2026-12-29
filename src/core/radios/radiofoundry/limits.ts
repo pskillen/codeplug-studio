@@ -22,7 +22,10 @@ export const RADIOFOUNDRY_LIMITS = {
   SATELLITE_MAX: 10,
   /** Satellite name, UTF-8 bytes. */
   SATELLITE_NAME_MAX_BYTES: 48,
-  /** Highest catalog (NORAD) number a record may carry. */
+  /**
+   * Highest catalog (NORAD) number Studio writes: five digits, which every supported firmware stores. Firmware with
+   * satellite protocol 8 also stores six-digit (Alpha-5) numbers; Studio does not read those yet.
+   */
   SATELLITE_CATALOG_MAX: 99_999,
   /** CTCSS on a satellite uplink, tenths of Hz; 0 means none. */
   SATELLITE_TONE_MIN_TENTHS: 600,
