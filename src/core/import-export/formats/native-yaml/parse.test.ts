@@ -359,6 +359,7 @@ function parseYamlTree(text: string): unknown {
 
 it('imports independent tracking and build defaults from hand-edited YAML', () => {
   const yaml = readFixture('../export/with-radio-build.yaml')
+    .replace('project:\n', 'project:\n  satelliteLibraryLastUpdated: 2026-07-01T09:00:00.000Z\n')
     .replace('      epoch:', '      tracked: false\n      epoch:')
     .replace(
       'satelliteOverrides: []',
@@ -366,6 +367,7 @@ it('imports independent tracking and build defaults from hand-edited YAML', () =
     )
     .replace('includeInWrite: true', 'includeInWrite: false');
   const project = parseProjectDocument(yaml);
+  expect(project.meta.satelliteLibraryLastUpdated).toBe('2026-07-01T09:00:00.000Z');
   expect(project.satellites[0]).toMatchObject({
     tracked: false,
     enabled: true,

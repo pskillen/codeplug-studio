@@ -1680,6 +1680,14 @@ function parseProjectMeta(raw: unknown): ProjectMeta {
     notes: expectString(record.notes, 'project.notes'),
     author: expectString(record.author, 'project.author'),
     createdAt: expectString(record.createdAt, 'project.createdAt'),
+    ...(record.satelliteLibraryLastUpdated === undefined
+      ? {}
+      : {
+          satelliteLibraryLastUpdated: expectNullableString(
+            record.satelliteLibraryLastUpdated,
+            'project.satelliteLibraryLastUpdated',
+          ),
+        }),
     ...(interchange !== undefined ? { interchange } : {}),
     ...(record.channelDefaults !== undefined && record.channelDefaults !== null
       ? {

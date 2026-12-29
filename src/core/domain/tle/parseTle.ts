@@ -63,7 +63,7 @@ function epochToIso(yearTwoDigit: string, dayOfYear: string): string {
 
 function decodeTleGroup(name: string, line1: string, line2: string): ParsedTleEntry {
   const noradId = Number(line1.substring(2, 7));
-  if (!Number.isInteger(noradId)) {
+  if (!Number.isInteger(noradId) || noradId <= 0 || Number(line2.substring(2, 7)) !== noradId) {
     throw new Error(`Malformed NORAD catalog id: "${line1.substring(2, 7)}"`);
   }
   const classification = line1.charAt(7).trim() || 'U';
@@ -82,6 +82,7 @@ function decodeTleGroup(name: string, line1: string, line2: string): ParsedTleEn
   for (const [label, value] of Object.entries({
     inclinationDeg,
     raanDeg,
+    eccentricity,
     argPerigeeDeg,
     meanAnomalyDeg,
     meanMotionRevPerDay,
@@ -91,6 +92,10 @@ function decodeTleGroup(name: string, line1: string, line2: string): ParsedTleEn
     if (!Number.isFinite(value)) {
       throw new Error(`Malformed numeric field "${label}" for ${name}`);
     }
+  }
+
+  if (meanMotionRevPerDay <= 0 || inclinationDeg < 0 || inclinationDeg > 180) {
+    throw new Error(`Invalid orbit for ${name}`);
   }
 
   return {
