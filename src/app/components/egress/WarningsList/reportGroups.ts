@@ -256,7 +256,8 @@ export function reportGroups(
                 : 'No replacement record supplied',
             });
         } else {
-          const key = (problem ? 'problem' : 'info') + (w.topic ?? 'other');
+          // Each problem keeps its own row, so none waits behind another on the same topic.
+          const key = problem ? 'problem' + w.message : 'info' + (w.topic ?? 'other');
           add(
             key,
             w.topic ?? (problem ? 'Check this output' : 'Output information'),
@@ -312,6 +313,12 @@ export function reportGroups(
               note.source +
               ' default ' +
               note.buildValue
+            : null,
+          note.field === 'transmit' &&
+          note.source === 'build' &&
+          note.buildValue === 'Allow TX' &&
+          note.libraryValue === 'RX only'
+            ? 'The library default is RX only'
             : null,
         ]);
         group.hint =

@@ -207,7 +207,7 @@ export default function WarningsList({
           </button>
           <div className={classes.compare}>
             <nav aria-label="Report groups">
-              {groups.map((g) => (
+              {groups.filter(inspectable).map((g) => (
                 <button
                   type="button"
                   key={g.key}

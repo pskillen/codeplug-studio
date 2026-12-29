@@ -35,7 +35,7 @@ import { WarningsList } from '@app/components/egress';
 - **Problems** keeps the original severity and the transmit exception. Editing links are available only before a connection or delivery.
 - **Chip** lists meaningful counts and outcomes. Never add channel counts to message counts.
 - **Recap** keeps problems and structured omissions in sight. **Full report** reopens the comparisons. Check write and delivery have separate results.
-- `reportGroups.ts` uses typed outcomes and producer topics. Keep the full text of an unstructured message. Grouping never changes a warning’s severity. `outputReport.ts` collects explanatory choices without adding warnings to the write gate.
+- `reportGroups.ts` uses typed outcomes and producer topics. Keep the full text of an unstructured message. Every general problem has its own row and is readable without a click, even when several share a topic. Grouping never changes a warning’s severity. `outputReport.ts` collects explanatory choices without adding warnings to the write gate.
 - RadioFoundry can report a name in both the projection and the encoded image. Reconcile matching records one for one using identity, result and severity. Preserve distinct output keys and unknown IDs.
 
 ## Related

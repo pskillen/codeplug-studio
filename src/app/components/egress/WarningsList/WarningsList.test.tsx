@@ -121,19 +121,60 @@ describe('Output report', () => {
     fireEvent.click(screen.getByText('1 name change'));
     expect(screen.getByText('Short·')).toBeVisible();
   });
-  it('keeps all general problems reachable and names the issue in the summary', () => {
+  it.each(['problems', 'full', 'recap'] as const)(
+    '%s shows every general problem in full, even when they share a topic',
+    (mode) => {
+      wrap(
+        <WarningsList
+          warnings={['Channel overflow', 'Missing bank'].map((message) => ({
+            kind: 'general',
+            severity: 'problem',
+            topic: 'Radio settings',
+            message,
+          }))}
+          mode={mode}
+        />,
+      );
+      expect(screen.getByText('Channel overflow')).toBeVisible();
+      expect(screen.getByText('Missing bank')).toBeVisible();
+    },
+  );
+  it('says the library is RX only when the build allows TX', () => {
     wrap(
       <WarningsList
-        warnings={['Channel overflow', 'Missing bank'].map((message) => ({
-          kind: 'general',
-          severity: 'problem',
-          message,
-        }))}
+        warnings={[
+          {
+            kind: 'build_default',
+            severity: 'info',
+            field: 'transmit',
+            source: 'build',
+            buildValue: 'Allow TX',
+            libraryValue: 'RX only',
+            changedCount: 1,
+            changed: [{ channelId: 'a', label: 'GB3XX' }],
+            kept: [],
+          },
+        ]}
+        channelSettings={{
+          channelCount: 1,
+          buildDefaults: 1,
+          overrideChannels: 0,
+          choices: [
+            {
+              group: 'behaviour',
+              entityId: 'a',
+              label: 'GB3XX',
+              field: 'Transmit permission',
+              before: 'RX only',
+              after: 'Allow TX',
+              source: 'Build default',
+            },
+          ],
+        }}
         mode="full"
       />,
     );
-    fireEvent.click(screen.getByText('Channel overflow'));
-    expect(screen.getByText('Missing bank')).toBeVisible();
+    expect(screen.getByText(/The library default is RX only/)).toBeVisible();
   });
   it('uses meaningful units on a chip', () => {
     wrap(<WarningsList warnings={[cleanShorten(1), unlinked('One zone')]} mode="chip" />);
