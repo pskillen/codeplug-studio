@@ -28,6 +28,15 @@ describe('PreflightCard', () => {
     expect(screen.getByTestId('preflight-badge')).toHaveTextContent('cannot write');
   });
 
+  it('says restore on a restore', () => {
+    render(
+      <MantineProvider>
+        <PreflightCard status="refused" rows={[]} job="restore" />
+      </MantineProvider>,
+    );
+    expect(screen.getByTestId('preflight-badge')).toHaveTextContent('Pre-flight: cannot restore');
+  });
+
   it('tags rows by status', () => {
     render(
       <MantineProvider>

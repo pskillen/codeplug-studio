@@ -496,6 +496,18 @@ describe('RadioFoundry contacts: P25 and NXDN (#1938)', () => {
     );
   });
 
+  it('names a dropped dPMR talk group and contact as dPMR', () => {
+    const { warnings } = serialiseRadioFoundryCodeplug(
+      assembled({
+        talkGroups: [row(newTalkGroup('p', 'Club', 1, 'dpmr'))],
+        digitalContacts: [row(newDigitalContact('p', 'Dave', 5, 'dpmr'))],
+      }),
+    );
+    const text = messages(warnings);
+    expect(text).toContain('Talk group "Club" was dropped: this codeplug has no dPMR talk groups.');
+    expect(text).toContain('Contact "Dave" was dropped: this codeplug has no dPMR contacts.');
+  });
+
   it('still drops a mode the radio has no contacts for', () => {
     const { bytes, warnings } = serialiseRadioFoundryCodeplug(
       assembled({

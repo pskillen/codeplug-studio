@@ -19,6 +19,7 @@ import type { AssembledBuild } from '@core/services/assemble.ts';
 import { crc32Ieee } from '../../kit/checksums.ts';
 import {
   RadioInterlockError,
+  RadioIoError,
   RadioProtocolError,
   RadioTimeoutError,
   RadioWrongIdentError,
@@ -114,6 +115,8 @@ export class ScriptedPipe implements BytePipe {
   /** INFO byte 1 (flags); bit 1 set = storage writable. */
   infoFlags = 0x02;
   beginRefusalReason: number | null = null;
+  /** An op that gets no answer. */
+  silentOp: number | null = null;
   blockRefusalReason: number | null = null;
   endRefusalReason: number | null = null;
   silent = false;
@@ -172,6 +175,7 @@ export class ScriptedPipe implements BytePipe {
     }
     expect(request.command).toBe(CODEPLUG_COMMAND);
     const op = request.payload[0]!;
+    if (op === this.silentOp) return;
     const args = request.payload.subarray(1);
     let status = op === OP_INFO ? this.infoStatus : 0;
     let body: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
@@ -620,6 +624,22 @@ describe('RadioFoundry codeplug refusals', () => {
     expect((err as RadioInterlockError).sent).toBe('nothing-sent');
   });
 
+  // BEGIN writes no flash in the direct mode Studio uses; from BLOCK on, the driver can't tell.
+  it.each([
+    ['BEGIN', OP_BEGIN, 'nothing-saved'],
+    ['BLOCK', OP_BLOCK, undefined],
+  ])('no answer to %s: sent is %s', async (_name, op, sent) => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.silentOp = op;
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Bob'), {
+      includeLibraryContacts: true,
+    });
+    const err = await uploadSource(pipe, source).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RadioIoError);
+    expect((err as RadioIoError).sent).toBe(sent);
+    if (op === OP_BEGIN) expect(pipe.beginModes).toEqual([]);
+  });
+
   it('BLOCK refusal reason 7 (CRC) is rewrite and may hold part', async () => {
     const pipe = new ScriptedPipe(0xff);
     pipe.blockRefusalReason = 7;
@@ -715,6 +735,41 @@ describe('DM-32 RadioFoundry contacts and DMR ID database', () => {
     const rec = await uploadSource(pipe, source);
     expect(writtenBlockAddresses(pipe).some((addr) => covers(addr, CONTACT_BASE))).toBe(false);
     expect(rec.events.some((event) => event.msg === 'No contact blocks changed')).toBe(true);
+  });
+
+  it('says data was sent from the first BLOCK, not before (`dataSent`)', async () => {
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'), {
+      includeLibraryContacts: true,
+    });
+    const pipe = new ScriptedPipe(0xff);
+    const contacts = CONTACT_BASE & ~(BLOCK_SIZE - 1);
+    const radio = pipe.block(contacts);
+    for (let i = 0; i < BLOCK_SIZE && contacts + i < source.bytes.length; i += 1) {
+      if (source.owned[contacts + i]) radio[i] = source.bytes[contacts + i]!;
+    }
+    // No download first: upload() does the pre-write read itself.
+    const upload = async () => {
+      const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+      await proto.connect(pipe);
+      proto.armWriteSource(source);
+      const events: { msg?: string; dataSent?: boolean }[] = [];
+      await proto.upload(memoryMapFromBytes(source.bytes), { onProgress: (p) => events.push(p) });
+      return events;
+    };
+
+    const events = await upload();
+    expect(events.map((e) => e.msg)).toContain('No contact blocks changed');
+    const first = events.findIndex((e) => e.dataSent !== false);
+    expect(events[first]).toMatchObject({ msg: 'Writing codeplug', dataSent: true });
+    expect(events.slice(first).some((e) => e.dataSent === false)).toBe(false);
+
+    // The same write again changes no block. COMMIT still counts as sent.
+    const written = writtenBlockAddresses(pipe).length;
+    const again = await upload();
+    expect(writtenBlockAddresses(pipe)).toHaveLength(written);
+    expect(again.map((e) => e.msg)).toContain('No codeplug blocks changed');
+    expect(again.slice(0, -1).every((e) => e.dataSent === false)).toBe(true);
+    expect(again.at(-1)).toMatchObject({ msg: 'Committing codeplug', dataSent: true });
   });
 
   it('does not report the block stage complete before the last block is written', async () => {

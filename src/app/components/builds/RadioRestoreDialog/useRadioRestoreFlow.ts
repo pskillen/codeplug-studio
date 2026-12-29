@@ -19,6 +19,7 @@ import {
   restoreRadioBackup,
   type RadioBackupSession,
 } from '../../../services/radioBackupRestore.ts';
+import { useEarlierTry } from '../../egress/useEarlierTry.ts';
 import {
   classifyWriteError,
   reportWriteError,
@@ -73,6 +74,8 @@ export interface RestoreFlowView {
   restoreRows: WriteStageRow[];
   restartSecondsLeft: number;
   successNote?: string;
+  /** An earlier restore stopped part way and none has finished since: Review doesn't say nothing was written. */
+  earlierTryStopped?: boolean;
   /** The box offered with the link's confirmable refusal; unset for every other error. */
   writeConfirm?: { label: string; note: string; checked: boolean };
   /** Over Bluetooth: what Review says about the link (the radio's `restoreReviewNote`). */
@@ -196,6 +199,9 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     regionIdsRef.current = regionIds;
   }, [regionIds]);
 
+  /** One connect at a time: two retries in the same tick are one. */
+  const connectPendingRef = useRef(false);
+  const earlierTry = useEarlierTry(profileId);
   const restartCountdown = useRestartCountdown();
   const restartSecondsLeft = restartCountdown.secondsLeft;
 
@@ -204,6 +210,8 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
   function errorContext(phase: WriteErrorPhase): Parameters<typeof classifyWriteError>[1] {
     return {
       phase,
+      job: 'restore',
+      earlierTryStopped: earlierTry.isStopped(),
       transmitStarted: transmitStartedRef.current,
       uploadFinished: uploadFinishedRef.current,
       userCancelled: userCancelledRef.current,
@@ -251,7 +259,12 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
 
   function showError(err: unknown, phase: WriteErrorPhase) {
     lastPhaseRef.current = phase;
-    const outcome = classifyWriteError(err, errorContext(phase));
+    const classified = classifyWriteError(err, errorContext(phase));
+    // A cancelled retry still leaves a half-written radio: show it, with the button to go on.
+    const outcome: WriteErrorOutcome = classified.fromEarlierTry
+      ? { ...classified, kind: 'error' }
+      : classified;
+    earlierTry.failed(outcome, regionIdsRef.current);
     reportWriteError(outcome);
     setErrorOutcome(outcome);
     setRetryLabel(retryLabelFor(outcome, phase));
@@ -306,6 +319,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
 
   async function runConnect(): Promise<void> {
     const gen = ++connectGenerationRef.current;
+    connectPendingRef.current = true;
     resetRun();
     setBusy(true);
     lastPhaseRef.current = 'connect';
@@ -330,6 +344,8 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
           : [{ label: 'Model', value: descriptor?.label ?? '', status: 'ok' }],
       }));
       showError(err, 'preflight');
+    } finally {
+      if (gen === connectGenerationRef.current) connectPendingRef.current = false;
     }
   }
 
@@ -368,6 +384,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
         },
       );
       uploadFinishedRef.current = true;
+      earlierTry.finished(regionIdsRef.current);
       coalescerRef.current?.flush();
       await releaseSession();
       setBusy(false);
@@ -426,6 +443,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
     regionIds,
     backup,
     progress,
+    earlierTryStopped: earlierTry.stopped,
     restoreStartedAt,
     restoreRows,
     restartSecondsLeft,
@@ -459,6 +477,7 @@ export function useRadioRestoreFlow(args: UseRadioRestoreFlowArgs): {
       reviewDecisionRef.current?.resolve();
     },
     onRetry: () => {
+      if (connectPendingRef.current) return;
       userCancelledRef.current = false;
       if (step === 'connect' || lastPhaseRef.current === 'preflight') {
         void runConnect();

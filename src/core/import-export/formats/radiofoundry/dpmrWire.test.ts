@@ -224,12 +224,17 @@ describe('RadioFoundry dPMR export', () => {
     expect(messages(image)).toContain('Channel "Hub" has more than one mode; kept dPMR.');
   });
 
-  it('still drops a mode the codeplug does not store', () => {
+  it.each([true, false])('still drops a mode it does not store, split %s', (expandModes) => {
+    const dstar = defaultModeProfile('dstar');
     const image = serialiseRadioFoundryCodeplug(
-      assembled({ channels: [channel('D-Star only', [defaultModeProfile('dstar')])] }),
+      assembled({ channels: [channel('D-Star only', [dstar]), channel('Both', [FM, dstar])] }),
+      { expandModes },
     );
-    expect(messages(image)).toContain(
-      'Channel "D-Star only" was dropped. This codeplug stores FM, DMR, M17, NXDN, P25, dPMR and YSF only.',
+    expect(messages(image)).toEqual(
+      expect.arrayContaining([
+        `Channel "D-Star only" was dropped. This codeplug can't store its mode.`,
+        `Channel "Both" mode dstar was dropped. This codeplug can't store it.`,
+      ]),
     );
   });
 });

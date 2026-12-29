@@ -5,11 +5,11 @@ import {
   type RadioFrequencyRange,
 } from '@core/radio-targets/rfCapabilities.ts';
 import { FormSection } from '../ui/index.ts';
-import { isModeOffered } from '../../lib/channelModes.ts';
+import { isModeOffered, modeLabel } from '../../lib/channelModes.ts';
 import { useDpmrOffered } from '../../hooks/useDpmrOffered.ts';
 
 function formatMode(mode: ChannelMode): string {
-  return mode.toUpperCase();
+  return mode === 'dpmr' ? modeLabel(mode) : mode.toUpperCase();
 }
 
 function formatModes(modes: readonly ChannelMode[], dpmrOffered: boolean): string {

@@ -6,12 +6,14 @@ export interface PreflightCardProps {
   status: 'checking' | 'passed' | 'refused';
   identity?: RadioPreflightIdentity;
   rows: readonly RadioPreflightRow[];
+  /** What the refused badge says cannot be done. */
+  job?: 'write' | 'restore';
   testId?: string;
 }
 
-function badgeLabel(status: PreflightCardProps['status']): string {
+function badgeLabel(status: PreflightCardProps['status'], job: 'write' | 'restore'): string {
   if (status === 'checking') return 'Checking…';
-  if (status === 'refused') return 'Pre-flight: cannot write';
+  if (status === 'refused') return `Pre-flight: cannot ${job}`;
   return 'Pre-flight passed';
 }
 
@@ -25,6 +27,7 @@ function rowBadge(status: RadioPreflightRow['status'] | undefined): string | nul
 export default function PreflightCard({
   status,
   rows,
+  job = 'write',
   testId = 'preflight-card',
 }: PreflightCardProps) {
   const badgeColor = status === 'refused' ? 'red' : status === 'checking' ? 'gray' : 'green';
@@ -35,7 +38,7 @@ export default function PreflightCard({
           This radio
         </Text>
         <Badge color={badgeColor} variant="light" data-testid="preflight-badge">
-          {badgeLabel(status)}
+          {badgeLabel(status, job)}
         </Badge>
       </div>
       {status === 'checking' ? (

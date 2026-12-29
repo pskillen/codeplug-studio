@@ -125,8 +125,13 @@ function p25Preflight(
   return { row: { label: 'P25', value: 'not in this build', status: 'warn' }, findings };
 }
 
-/** The VERSION `features=` token of a build that runs dPMR. */
-const RADIOFOUNDRY_DPMR_FEATURE = 'DPMR';
+/** VERSION `features=` of a build that reads the dPMR channel layout Studio writes. */
+const RADIOFOUNDRY_DPMR_FEATURE = 'DPMR_ADDR';
+/** What our earlier dPMR builds listed. Another project's dPMR, with a layout of its own, uses the same name. */
+const RADIOFOUNDRY_DPMR_OLD_FEATURE = 'DPMR';
+
+export const RADIOFOUNDRY_DPMR_OLD_NOTE =
+  "This firmware is from before dPMR support had its own name. If it's one of our RadioFoundry builds, dPMR channels work. Another project's dPMR firmware may read them wrongly.";
 
 export const RADIOFOUNDRY_DPMR_PARKED_NOTE =
   "This radio's build doesn't run dPMR: its dPMR channels will be parked (they tune but stay silent).";
@@ -140,6 +145,10 @@ function dpmrPreflight(
     return { row: { label: 'dPMR', value: 'runs', status: 'ok' }, findings: [] };
   }
   const findings: ExportWarning[] = [];
+  if (features?.includes(RADIOFOUNDRY_DPMR_OLD_FEATURE)) {
+    pushGeneralInfoWarning(findings, RADIOFOUNDRY_DPMR_OLD_NOTE, 'Firmware compatibility');
+    return { row: { label: 'dPMR', value: 'runs, older marker', status: 'ok' }, findings };
+  }
   pushGeneralInfoWarning(findings, RADIOFOUNDRY_DPMR_PARKED_NOTE, 'Firmware compatibility');
   return { row: { label: 'dPMR', value: 'not in this build', status: 'warn' }, findings };
 }

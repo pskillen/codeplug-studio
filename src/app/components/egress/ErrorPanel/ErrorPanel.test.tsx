@@ -27,6 +27,14 @@ describe('ErrorPanel', () => {
     expect(screen.getByText('May hold part of the write')).toBeInTheDocument();
   });
 
+  it('has its own title when the part on the radio is from an earlier try', () => {
+    renderPanel(
+      <ErrorPanel outcome={{ ...errorOutcome, fromEarlierTry: true }} retryLabel={null} />,
+    );
+    expect(screen.getByText('The radio may be only partly written')).toBeInTheDocument();
+    expect(screen.queryByText('The write stopped part way')).toBeNull();
+  });
+
   it('takes a title and chip of its own for a job that isn’t a write', () => {
     renderPanel(
       <ErrorPanel

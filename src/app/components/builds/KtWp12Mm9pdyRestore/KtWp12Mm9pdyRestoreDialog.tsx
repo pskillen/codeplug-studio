@@ -6,6 +6,7 @@ import type { RadioSentState } from '@integrations/radio-io/kit/errors.ts';
 import { onlyReceivesText } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/restore.ts';
 import type { SavedBackup } from '@integrations/radio-io/radios/kt-wp12-mm9pdy/savedBackup.ts';
 import { EgressShell, ErrorPanel, StageProgress, type EgressStep } from '../../egress/index.ts';
+import { reviewCancelText } from '../../../services/egress/writeErrorOutcome.ts';
 import { Button } from '../../v2/index.ts';
 import CalibrationCheckNote from './CalibrationCheckNote.tsx';
 import SafetyBackupSteps from './SafetyBackupSteps.tsx';
@@ -80,7 +81,15 @@ const HOLDS_OTHER =
 const fileText = (file: SavedBackup): string =>
   `${file.fileName}, made ${new Date(file.capturedAt).toLocaleString()}`;
 
-function Review({ gate, file }: { gate: KtWp12Mm9pdyRestoreGate; file: SavedBackup }) {
+function Review({
+  gate,
+  file,
+  earlierTryStopped,
+}: {
+  gate: KtWp12Mm9pdyRestoreGate;
+  file: SavedBackup;
+  earlierTryStopped: boolean;
+}) {
   const onlyReceives = onlyReceivesText(file.memory);
   return (
     <Stack gap="sm">
@@ -115,7 +124,9 @@ function Review({ gate, file }: { gate: KtWp12Mm9pdyRestoreGate; file: SavedBack
         until you restore the same backup again.
       </Text>
       <Text size="xs" c="dimmed">
-        Nothing has been sent yet. Cancel leaves the radio as it is.
+        {earlierTryStopped
+          ? reviewCancelText('restore', 0)
+          : 'Nothing has been sent yet. Cancel leaves the radio as it is.'}
       </Text>
     </Stack>
   );
@@ -187,7 +198,8 @@ export default function KtWp12Mm9pdyRestoreDialog({
 
   let body: ReactNode;
   if (step === 'done') body = <Done view={view} />;
-  else if (reviewing) body = <Review gate={gate} file={file} />;
+  else if (reviewing)
+    body = <Review gate={gate} file={file} earlierTryStopped={view.earlierTryStopped} />;
   else {
     body = (
       <Stack gap="sm">

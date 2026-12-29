@@ -32,6 +32,7 @@ import {
 } from '@core/import-export/channelExpansion/talkGroupTimeslotClones.ts';
 import type { DMRTimeSlot, EntityRef } from '@core/models/libraryTypes.ts';
 import { isM17Can, normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
+import { modeDisplayName } from '@core/domain/modeProfiles.ts';
 import { isM17Contact, resolveM17Destination } from '@core/domain/m17Contacts.ts';
 import { isDmrDigitalEntity } from '@core/import-export/dmrContactBanks.ts';
 import {
@@ -52,7 +53,6 @@ import {
 } from '@core/radios/radiofoundry/firmware.ts';
 import { sanitiseAsciiWireString } from '@core/import-export/sanitiseAsciiWireString.ts';
 import { filterExpandedRowsByOverrides } from '@core/domain/formatBuildOverrides.ts';
-import { RADIOFOUNDRY_STORED_MODES } from './radiofoundryExportModes.ts';
 import { expandChannelsForTarget } from '@core/import-export/channelExpansion/targetChannelRows.ts';
 import { radioTargetIdForProfile } from '@core/radio-targets/index.ts';
 import {
@@ -433,7 +433,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
   if (supported.length === 0) {
     pushGeneralWarning(
       warnings,
-      `Channel "${label}" was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      `Channel "${label}" was dropped. This codeplug can't store its mode.`,
       'Channel modes',
     );
     return null;
@@ -442,7 +442,7 @@ function selectMode(row: AssembledChannel, warnings: ExportWarning[]): KeptMode 
     if (asKeptMode(profile.mode)) continue;
     pushGeneralInfoWarning(
       warnings,
-      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug can't store it.`,
       'Channel modes',
     );
   }
@@ -1653,7 +1653,7 @@ function collectContacts(
     if (isDmrDigitalEntity(row.entity) || numericPoolMode(row.entity.mode) != null) continue;
     pushGeneralWarning(
       warnings,
-      `Talk group "${row.wireName}" was dropped: this codeplug has no ${row.entity.mode.toUpperCase()} talk groups.`,
+      `Talk group "${row.wireName}" was dropped: this codeplug has no ${modeDisplayName(row.entity.mode)} talk groups.`,
       'Talk groups and slots',
     );
   }
@@ -1723,7 +1723,7 @@ function collectContacts(
     // One row per mode the contact has: the DMR row here, the others in the collectors below.
     const modes = contactModes(row.entity);
     if (!modes.some((mode) => (CONTACT_POOL_MODES as readonly string[]).includes(mode))) {
-      const names = modes.map((mode) => mode.toUpperCase()).join(', ');
+      const names = modes.map(modeDisplayName).join(', ');
       pushGeneralWarning(
         warnings,
         `Contact "${row.wireName}" was dropped: this codeplug has no ${names} contacts.`,

@@ -171,4 +171,71 @@ describe('useRadioWriteFlow reconnect after write errors', () => {
     expect(spy).toHaveBeenCalledWith('[radio-write]', expect.any(String), expect.any(String));
     spy.mockRestore();
   });
+
+  describe('after a write that stopped part way', () => {
+    const CODEPLUG = { codeplug: true, contacts: false, settings: false, keps: false };
+    const HELD = /This try sent nothing, but the radio may still hold part of the earlier write/;
+    const stopPartWay = () =>
+      vi
+        .mocked(uploadPreparedRadioWrite)
+        .mockRejectedValueOnce(
+          adviseRadioError(new RadioTimeoutError(), { retry: 'rewrite', sent: 'may-hold-part' }),
+        );
+    const refuseNext = () =>
+      vi
+        .mocked(openRadioSessionForEgress)
+        .mockRejectedValueOnce(new Error('No answer. Nothing was written.'));
+
+    async function stopped() {
+      stopPartWay();
+      const hook = mount();
+      act(() => hook.result.current.open(CODEPLUG));
+      await act(async () => hook.result.current.actions.onConnectAndRead());
+      expect(hook.result.current.view.errorOutcome?.sent).toBe('may-hold-part');
+      expect(hook.result.current.view.earlierTryStopped).toBe(true);
+      return hook;
+    }
+
+    it('retries that cannot connect say so each time, and can go on', async () => {
+      const { result } = await stopped();
+      for (let i = 0; i < 2; i++) {
+        refuseNext();
+        await act(async () => result.current.actions.onRetry());
+        expect(result.current.view.errorOutcome?.message).toMatch(HELD);
+        expect(result.current.view.errorOutcome?.message).not.toContain('Nothing was written');
+        expect(result.current.view.retryLabel).toBe('Reconnect and try again');
+      }
+    });
+
+    it('a dismissed port picker says so on step 1', async () => {
+      const { result } = await stopped();
+      act(() => result.current.open(CODEPLUG));
+      vi.mocked(grantRadioSerialPortForEgress).mockRejectedValueOnce(
+        new DOMException('No port selected by the user.', 'NotFoundError'),
+      );
+      await act(async () => result.current.actions.onConnectAndRead());
+      expect(result.current.view.step).toBe('whatToWrite');
+      expect(result.current.view.notice).toMatch(HELD);
+    });
+
+    it('closing and opening the dialog again does not forget it', async () => {
+      const { result } = await stopped();
+      act(() => result.current.actions.onClose());
+      act(() => result.current.open(CODEPLUG));
+      refuseNext();
+      await act(async () => result.current.actions.onConnectAndRead());
+      expect(result.current.view.errorOutcome?.message).toMatch(HELD);
+    });
+
+    it('a finished write clears it', async () => {
+      const { result } = await stopped();
+      vi.mocked(uploadPreparedRadioWrite).mockResolvedValueOnce({} as never);
+      await act(async () => result.current.actions.onRetry());
+      expect(result.current.view.earlierTryStopped).toBe(false);
+      act(() => result.current.open(CODEPLUG));
+      refuseNext();
+      await act(async () => result.current.actions.onConnectAndRead());
+      expect(result.current.view.errorOutcome?.message).toBe('No answer. Nothing was written.');
+    });
+  });
 });

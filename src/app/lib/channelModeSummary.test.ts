@@ -136,6 +136,7 @@ describe('modeProfileSummary', () => {
         lookup,
       );
     expect(summary({ dgId: 12, rxDgId: 0, voiceMode: 'dn' })).toBe('DG12');
+    expect(summary({ dgId: 12, rxDgId: 12 })).toBe('DG12 RX DG12');
     expect(summary({ dgId: 12, rxDgId: 34, voiceMode: 'vw' })).toBe('DG12 RX DG34 VW');
   });
 

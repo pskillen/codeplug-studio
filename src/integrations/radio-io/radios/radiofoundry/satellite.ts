@@ -13,8 +13,11 @@ export const SAT_OP_PROFILE_VALUES_GET = 11;
 export const SAT_OP_PROFILE_STAGE_CHUNK = 12;
 /** The only operations Studio sends. Everything else is refused before a byte goes out. */
 export const SAT_ALLOWED_OPS: ReadonlySet<number> = new Set([0, 1, 3, 4, 5, 9, 11, 12]);
-/** Satellite protocol versions Studio speaks: 6 added chunked profiles (up to 10), 7 is the version at 454a5b76. */
-export const SAT_PROTOCOL_VERSIONS: readonly number[] = [6, 7];
+/**
+ * Satellite protocol versions Studio speaks. 6 added chunked profiles (up to 10); 7 added an operation Studio does not
+ * send; 8 changes no operation, it marks firmware that also stores catalog numbers above 99999 (79fb28e0a).
+ */
+export const SAT_PROTOCOL_VERSIONS: readonly number[] = [6, 7, 8];
 export const SAT_DATA_CHUNK_MAX = 59;
 export const SAT_PROFILE_CHUNK_MAX = 4;
 export const SAT_TLE_LINE_LENGTH = 69;

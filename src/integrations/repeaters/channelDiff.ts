@@ -11,7 +11,7 @@ import {
   coordsWithinLocator,
   normaliseLocator,
 } from '@core/domain/channelLocation.ts';
-import { findAnalogProfile, findDmrProfile } from '@core/domain/modeProfiles.ts';
+import { findAnalogProfile, findDmrProfile, modeDisplayName } from '@core/domain/modeProfiles.ts';
 import type { RepeaterListing } from './types.ts';
 import { repeaterListingToChannel, type MapListingOptions } from './mapToChannel.ts';
 
@@ -94,7 +94,7 @@ function formatLocation(channel: Channel): string {
 }
 
 function formatMode(channel: Channel): string {
-  const modes = channel.modeProfiles.map((p) => p.mode.toUpperCase());
+  const modes = channel.modeProfiles.map((p) => modeDisplayName(p.mode));
   return modes.length ? modes.join(' + ') : '—';
 }
 

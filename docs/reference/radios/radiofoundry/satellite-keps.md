@@ -4,11 +4,11 @@ RadioFoundry stores satellite orbital data (two-line elements) and one FM uplink
 
 **Code:** `src/integrations/radio-io/radios/radiofoundry/satellite.ts`, `satelliteWrite.ts`, `protocol.ts` (`satelliteRequest`). **Eligibility (library → wire):** `src/core/radios/radiofoundry/satelliteCapability.ts`. **Capacity limits:** [limits.md](limits.md).
 
-**Upstream:** RadioFoundry at commit `454a5b76` — `docs/spec/satellite.md` §6, `docs/spec/debuglink.md` §3.30, `core/debuglink/debuglink_satellite.c`, `core/satellite/store.c`.
+**Upstream:** RadioFoundry at commit `454a5b76` — `docs/spec/satellite.md` §6, `docs/spec/debuglink.md` §3.30, `core/debuglink/debuglink_satellite.c`, `core/satellite/store.c`; protocol 8 checked against `3012d21c3` (the version moved in `79fb28e0a`).
 
 ## Detection
 
-Studio probes with SATELLITE `INFO` (status `0` required). The debug-link `VERSION` text may list `SATELLITE_TLE` under `features=` when the build includes tracking, or under `off=` when the feature is compiled but disabled. Older builds that predate the command answer `INFO` with status `1`. Status `4` means the feature is off or there is no satellite storage area — the exact message depends on whether `off=` includes `SATELLITE_TLE`. The MD-9600 maximal preset leaves satellite tracking off even when other boards enable an area. Support is a property of the **build**, not the Studio board pick alone.
+Studio probes with SATELLITE `INFO` (status `0` required). The debug-link `VERSION` text may list `SATELLITE_TLE` under `features=` when the build includes tracking, or under `off=` when the feature is compiled but disabled. Older builds that predate the command answer `INFO` with status `1`. Status `4` means the feature is off or there is no satellite storage area. When `off=` lists `SATELLITE_TLE`, Studio says the build has satellite tracking switched off; otherwise it says the radio's firmware has nowhere to store satellite data. The MD-9600 maximal preset leaves satellite tracking off even when other boards enable an area. Support is a property of the **build**, not the Studio board pick alone.
 
 ## Operations Studio sends and refuses
 
@@ -54,7 +54,7 @@ From satellite protocol **6** upward, profiles are staged with `PROFILE_STAGE_CH
 
 ## Transaction flow
 
-1. `INFO` — protocol 6 or 7, capacity, installed count.
+1. `INFO` — protocol 6, 7 or 8, capacity, installed count.
 2. `LIST` pages — prove the existing store reads (when `installed > 0`).
 3. `REPLACE_BEGIN` — whole-set replace; yields `transactionId`.
 4. `DATA` — consecutive chunks (≤ 59 bytes payload per request).
@@ -63,6 +63,19 @@ From satellite protocol **6** upward, profiles are staged with `PROFILE_STAGE_CH
 7. Read-back: `INFO`, `LIST` (epochs), `PROFILE_VALUES_GET` (frequencies).
 
 Any failure after `REPLACE_BEGIN` and before a successful `COMMIT` sends `ABORT`. Studio never sends an empty inventory (the radio refuses `recordCount` 0).
+
+### What a stopped write leaves on the radio
+
+The radio stages the new set beside the one it uses and switches to it at `COMMIT`. A failure or Cancel is reported by how far the write got (`sent` and `cancelMessage` on the error):
+
+| Stopped                                                      | `sent`           | What Studio says                                                            |
+| ------------------------------------------------------------ | ---------------- | --------------------------------------------------------------------------- |
+| Before `REPLACE_BEGIN`                                       | `nothing-sent`   | Nothing was written                                                         |
+| From `REPLACE_BEGIN` until `COMMIT` goes out                 | `nothing-saved`  | Nothing was saved; after Cancel, that the radio keeps the satellites it had |
+| `COMMIT` went out, but no answer came or it was not status 0 | `may-hold-part`  | The radio may hold the new satellites or the ones it had                    |
+| After `COMMIT` answered status 0, during the read-back       | `write-complete` | The new satellites are saved; the check did not finish, or did not match    |
+
+A Cancel pressed while `COMMIT` is on its way takes effect after the answer. After a codeplug and keps Write in one session, Done says **satellite keps not confirmed** for the last two rows and **not written** for the first two.
 
 ## Debug detail
 
@@ -76,7 +89,17 @@ Each write keeps a log of every SATELLITE request it sends: operation (number an
 
 ## Protocol versions
 
-Studio accepts satellite protocol **6** (chunked profiles, up to 10) and **7** (current upstream at `454a5b76`).
+Studio accepts these satellite protocols; every operation it sends is the same in all three:
+
+| Version | What changed upstream                                                                                                        |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 6       | Chunked profiles, up to 10                                                                                                   |
+| 7       | Added `SYNC_CHANNELS_STATUS`, which Studio does not send                                                                     |
+| 8       | No operation changed. It marks firmware that also stores catalog numbers above 99999, written as Alpha-5 (`A0000` is 100000) |
+
+Any other version is refused after `INFO`, before a transaction. The message names the number and says whether the firmware is too old (below 6) or newer than this Studio supports (above 8).
+
+Studio writes catalog numbers up to **99999** at every version. It does not read Alpha-5 yet: a TLE file entry with such a number is skipped on import with a warning, and a satellite with a six-digit number is left out of the write with a reason.
 
 ## Inferred behaviour
 

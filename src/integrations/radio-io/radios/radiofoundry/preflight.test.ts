@@ -17,6 +17,7 @@ import {
   RADIOFOUNDRY_M17_PARKED_NOTE,
   RADIOFOUNDRY_NXDN_PARKED_NOTE,
   RADIOFOUNDRY_P25_PARKED_NOTE,
+  RADIOFOUNDRY_DPMR_OLD_NOTE,
   RADIOFOUNDRY_DPMR_PARKED_NOTE,
   RADIOFOUNDRY_YSF_PARKED_NOTE,
   radioFoundryWritePreflight,
@@ -310,9 +311,12 @@ describe('RadioFoundry write pre-flight', () => {
   });
 
   it.each([
-    ['features=NXDN,DPMR', 'runs', false],
-    ['features=NXDN', 'not in this build', true],
-  ])('dPMR token %s is %s', async (features, value, parked) => {
+    ['features=NXDN,DPMR_ADDR', 'runs', 'ok', []],
+    ['features=DPMR,DPMR_ADDR', 'runs', 'ok', []],
+    ['features=NXDN,DPMR', 'runs, older marker', 'ok', [RADIOFOUNDRY_DPMR_OLD_NOTE]],
+    ['features=NXDN', 'not in this build', 'warn', [RADIOFOUNDRY_DPMR_PARKED_NOTE]],
+    ['features=XDPMR,DPMR_ADDR2', 'not in this build', 'warn', [RADIOFOUNDRY_DPMR_PARKED_NOTE]],
+  ])('dPMR: %s is %s', async (features, value, status, expected) => {
     const pipe = new ScriptedPipe(0xff);
     pipe.infoFlags = 0x02;
     pipe.versionText = `proto=1\nboard=DM-32UV\n${features}\n`;
@@ -328,12 +332,12 @@ describe('RadioFoundry write pre-flight', () => {
     expect(result.rows.find((row) => row.label === 'dPMR')).toEqual({
       label: 'dPMR',
       value,
-      status: parked ? 'warn' : 'ok',
+      status,
     });
     const notes = (result.findings ?? []).flatMap((finding) =>
       finding.kind === 'general' ? [finding.message] : [],
     );
-    expect(notes.includes(RADIOFOUNDRY_DPMR_PARKED_NOTE)).toBe(parked);
+    expect(notes).toEqual(expected);
     expect((result.findings ?? []).every((finding) => finding.severity === 'info')).toBe(true);
   });
 

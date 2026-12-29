@@ -176,7 +176,7 @@ When this browser holds an unfinished range-change record (stage `sending`, `cha
 [`RadioRestoreDialog`](../../../src/app/components/builds/RadioRestoreDialog/RadioRestoreDialog.md) on the same egress shell as Write:
 
 1. **Connect** — port picker, then pre-flight (model, full serial, serial match or model match when the backup has no serial). **Serial mismatch refuses here** with no retry; nothing is sent.
-2. **Review** — always shown: this radio, the backup (model, serial, when taken), regions to restore, the range-mismatch note when it applies, "Nothing has been written yet.", destructive **Restore to this radio**.
+2. **Review** — always shown: this radio, the backup (model, serial, when taken), regions to restore, the range-mismatch note when it applies, "Nothing has been written yet." (after a Restore that stopped part way: the radio may still hold part of it), destructive **Restore to this radio**.
 3. **Restoring** — `StageProgress` with the adapter's `restore` plan; copy must not say "Writing codeplug."
 4. **Restart** — countdown when the radio declares a restart after the session ends (no check step).
 5. **Done** — green summary, the radio's optional success note (e.g. DM-32UV power-cycle), **Back to Export**.

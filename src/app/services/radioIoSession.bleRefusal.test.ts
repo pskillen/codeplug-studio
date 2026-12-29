@@ -279,7 +279,7 @@ describe('a connection that was never made', () => {
   it.each([
     new RadioClosedError('Could not connect over Bluetooth: Connection timeout.'),
     Object.assign(new Error('Connection attempt failed.'), { name: 'NetworkError' }),
-  ])("says Studio couldn't connect, not that the link dropped (%s)", async (failure) => {
+  ])("says Studio couldn't open a link, not that the link dropped (%s)", async (failure) => {
     vi.spyOn(radioIo, 'openBleLink').mockRejectedValue(failure);
     const err = await open(STOCK, 'write').catch((e: unknown) => e);
     const outcome = classifyWriteError(err, {
@@ -291,7 +291,7 @@ describe('a connection that was never made', () => {
       link: 'ble',
     });
     expect(outcome.message).toBe(
-      "Studio couldn't connect over Bluetooth. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.",
+      "Studio couldn't open a Bluetooth link to the radio. Check that Wireless Cps is on in the radio's menu, keep the radio close, and try again. Nothing was written.",
     );
   });
 });

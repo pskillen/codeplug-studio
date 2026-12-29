@@ -599,3 +599,8 @@ export function validateModeProfiles(
   }
   return errors;
 }
+
+/** A mode's name in shown text: upper case, but `dPMR` as its standard writes it. */
+export function modeDisplayName(mode: string): string {
+  return mode === 'dpmr' ? 'dPMR' : mode.toUpperCase();
+}

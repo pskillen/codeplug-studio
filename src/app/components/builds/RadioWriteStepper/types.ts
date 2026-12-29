@@ -118,6 +118,8 @@ export interface WriteSummary {
   kepsTicked: boolean;
   /** Why the keps part failed or stopped after the codeplug went onto the radio (D890). */
   kepsError: string | null;
+  /** The keps part stopped after the radio was told to save them: it may hold the new set. `kepsError` says why. */
+  kepsUnconfirmed?: boolean;
   warnings: ExportWarning[];
   checkStatus: CheckStatus;
   checkResult: WriteVerifyResult | null;
@@ -158,6 +160,8 @@ export interface WriteFlowView {
   busy: boolean;
   errorOutcome: WriteErrorOutcome | null;
   retryLabel: string | null;
+  /** An earlier write stopped part way and none has finished since: Review doesn't say nothing was written. */
+  earlierTryStopped?: boolean;
   /** The chosen link has never written this target: warning and box on step 1, nothing connects until ticked. */
   untriedWrite?: { warning: string; label: string; checked: boolean };
   /** The box offered with the link's confirmable refusal; unset for every other error. */

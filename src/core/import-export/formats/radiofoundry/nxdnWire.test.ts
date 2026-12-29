@@ -304,7 +304,7 @@ describe('RadioFoundry NXDN export', () => {
       }),
     );
     expect(messages(image)).toContain(
-      'Channel "D-Star only" was dropped. This codeplug stores FM, DMR, M17, NXDN, P25, dPMR and YSF only.',
+      `Channel "D-Star only" was dropped. This codeplug can't store its mode.`,
     );
   });
 });

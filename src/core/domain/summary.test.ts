@@ -46,6 +46,15 @@ describe('summariseLibrary', () => {
     expect(summary.channelsByBand).toContainEqual({ band: '70 cm', count: 1 });
   });
 
+  it('names dPMR as its standard writes it', () => {
+    const channel: Channel = {
+      ...newChannel(projectId, 'D'),
+      modeProfiles: [defaultModeProfile('dpmr')],
+    };
+    const summary = summariseLibrary({ ...emptyLibrary(), channels: [channel] });
+    expect(summary.channelsByMode).toEqual([{ mode: 'dPMR', count: 1 }]);
+  });
+
   it('reports dangling references as integrity warnings', () => {
     const zone = {
       ...newZone(projectId, 'Ghosts'),

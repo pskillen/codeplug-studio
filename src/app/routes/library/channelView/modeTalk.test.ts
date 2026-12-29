@@ -350,6 +350,17 @@ describe('modeTalk', () => {
     expect(talk.facts.map((f) => f.key)).toEqual([]);
   });
 
+  it.each([
+    [{ dgId: 12, rxDgId: 12 }, 'Use DG-ID 12. Hears only DG-ID 12.', []],
+    [{ dgId: null, rxDgId: 34 }, 'Hears only DG-ID 34.', []],
+    [{ dgId: 12, rxDgId: 0 }, 'Use DG-ID 12.', ['rxDgId']],
+  ])('YSF receive DG-ID %o', (ids, sentence, facts) => {
+    const channel = newChannel(projectId, 'Test');
+    const talk = modeTalk({ mode: 'ysf', wiresDtmfId: '', ...ids }, channel, library);
+    expect(sentenceText(talk.sentence)).toBe(sentence);
+    expect(talk.facts.map((f) => f.key)).toEqual(facts);
+  });
+
   it('Tetra talk group and network', () => {
     const channel = newChannel(projectId, 'Test');
     const tg9 = newTalkGroup(projectId, 'Local', 9, 'tetra');

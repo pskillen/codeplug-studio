@@ -160,7 +160,7 @@ describe('packRadioFoundrySatellites', () => {
           id: 'catalog',
           noradId: 100_000,
         }),
-        reason: `RadioFoundry stores catalog numbers up to ${RADIOFOUNDRY_LIMITS.SATELLITE_CATALOG_MAX} only.`,
+        reason: `Studio can only write catalog numbers up to ${RADIOFOUNDRY_LIMITS.SATELLITE_CATALOG_MAX} to a RadioFoundry radio.`,
       },
       {
         sat: makeSatellite({ id: 'off', enabled: false }),
