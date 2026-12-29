@@ -241,27 +241,34 @@ export function exportBuildFile({
     throw new Error(`Format ${egress.formatId} does not support multi-file CPS export`);
   }
 
+  const behaviour = exportBehaviour(build, library, assembled);
+  const buildWarnings = () => [
+    ...projectionWarnings,
+    ...exportInclusionWarnings(build, library, assembled),
+    ...channelLocationExportNotes(build, assembled),
+    ...behaviour.notes,
+    ...adapter.collectExportWarnings(assembled, exportOptions),
+  ];
+
   if (egress.formatId === 'anytone' && isAnytoneLstFileName(fileName, exportOptions.projectName)) {
     const csvFileNames = resolveEffectiveExportFileNames(
       egress.formatId as FormatId,
       assembled,
       exportOptions,
     );
-    const content = serialiseAnytoneLstManifest(csvFileNames);
-    return { content, warnings: [], fileWarnings: [], assembled };
+    // The list has no warnings of its own; the build it lists still does.
+    return {
+      content: serialiseAnytoneLstManifest(csvFileNames),
+      warnings: dedupeWarnings(buildWarnings()),
+      fileWarnings: [],
+      assembled,
+      channelSettings: behaviour.summary,
+    };
   }
 
-  const behaviour = exportBehaviour(build, library, assembled);
   exportOptions.reportRows = recordExpansion(behaviour.summary);
   const result = adapter.serialiseFile(assembled, fileName, exportOptions);
-  const warnings = dedupeWarnings([
-    ...projectionWarnings,
-    ...exportInclusionWarnings(build, library, assembled),
-    ...channelLocationExportNotes(build, assembled),
-    ...behaviour.notes,
-    ...adapter.collectExportWarnings(assembled, exportOptions),
-    ...result.warnings,
-  ]);
+  const warnings = dedupeWarnings([...buildWarnings(), ...result.warnings]);
   return {
     ...result,
     warnings,

@@ -8,6 +8,7 @@ import { ANYTONE_EXPORT_FILE_NAMES } from './columns.ts';
 import { serialiseAnytoneLstManifest } from './lstManifest.ts';
 import {
   exportBuildAll,
+  exportBuildFile,
   exportBuildZip,
   listExportBuildFileNames,
 } from '@core/services/exportBuild.ts';
@@ -326,5 +327,26 @@ describe('anytone/export golden', () => {
     const zipped = exportBuildZip({ build, egress: anytoneEgress, library, options });
     expect(zipped.files['meep.LST']).toBe(expectedLst);
     expect(zipped.zip.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the whole build warnings when only the LST manifest is exported', () => {
+    const library = minimalAnytoneExportLibrary();
+    library.channels[0]!.forbidTransmit = 'allow';
+    const build = minimalAnytoneExportBuild(library);
+    build.exportSettings = { ...build.exportSettings, defaultForbidTransmit: 'forbid' };
+    const options = { projectName: 'meep' };
+    const result = exportBuildFile({
+      build,
+      egress: anytoneEgress,
+      library,
+      options,
+      fileName: 'meep.LST',
+    });
+    expect(result.content).toBe(serialiseAnytoneLstManifest([...ANYTONE_EXPORT_FILE_NAMES]));
+    expect(result.fileWarnings).toEqual([]);
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ kind: 'build_default', severity: 'problem' }),
+    );
+    expect(result.channelSettings?.overrideChannels).toBeGreaterThan(0);
   });
 });
