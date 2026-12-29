@@ -186,8 +186,17 @@ function noEligibleMessage(
     const enabled = satellites.filter((s) => s.enabled);
     if (!enabled.length) return 'No satellites are enabled. Enable a satellite in the library.';
     const selected = enabled.filter((s) => !isEntityExcluded(overrides, s.id));
-    if (selected.length && selected.every((s) => radioFoundryOrbitExpired(s, now))) {
-      return `No satellites are eligible. All selected orbit data is over ${RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS} days old. Update Satellite Keps in the library.`;
+    if (!selected.length) {
+      return 'Nothing to write: every enabled satellite is excluded in this build. Include one to write satellite keps.';
+    }
+    const expired = selected.filter((s) => radioFoundryOrbitExpired(s, now));
+    if (expired.length) {
+      const age = `over ${RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS} days old`;
+      const cause =
+        expired.length === selected.length
+          ? `all the orbit data is ${age}.`
+          : `some of the orbit data is ${age}, and this radio can’t use the other satellites.`;
+      return `Nothing to write: ${cause} Update Satellite Keps in the library, or enable a satellite with newer data.`;
     }
   }
   return 'Nothing to write: none of the enabled satellites has a transmitter this radio can carry. Check the satellites in the library.';

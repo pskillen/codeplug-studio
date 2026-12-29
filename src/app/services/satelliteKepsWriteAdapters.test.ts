@@ -468,8 +468,29 @@ describe('keps freshness at the write boundary', () => {
   describe('refusals and refresh advice', () => {
     it('explains how to update expired elements', () => {
       expect(kepsWriteChecks(profile, [july], undefined, now).refusals[0]?.message).toBe(
-        'No satellites are eligible. All selected orbit data is over 30 days old. Update Satellite Keps in the library.',
+        'Nothing to write: all the orbit data is over 30 days old. Update Satellite Keps in the library, or enable a satellite with newer data.',
       );
+    });
+    it('gives both causes when the current satellites have no usable transmitter', () => {
+      const unusable = { ...recent, transmitters: [makeTransmitter({ includeInWrite: false })] };
+      expect(kepsWriteChecks(profile, [july, unusable], undefined, now).refusals).toEqual([
+        {
+          message:
+            'Nothing to write: some of the orbit data is over 30 days old, and this radio can’t use the other satellites. Update Satellite Keps in the library, or enable a satellite with newer data.',
+          retry: 'none',
+        },
+      ]);
+    });
+    it('judges only the satellites the build includes', () => {
+      const without = (...ids: string[]) =>
+        kepsWriteChecks(
+          profile,
+          [july, recent],
+          ids.map((libraryEntityId) => ({ libraryEntityId, excluded: true })),
+          now,
+        ).refusals[0]?.message;
+      expect(without('July', 'Recent')).toContain('every enabled satellite is excluded');
+      expect(without('Recent')).toContain('all the orbit data is over 30 days old');
     });
     it('asks the user to enable a satellite only for RadioFoundry', () => {
       expect(kepsWriteChecks(profile, [], undefined, now).refusals[0]?.message).toBe(
@@ -523,7 +544,7 @@ describe('keps freshness at the write boundary', () => {
   it('refuses an empty replacement one second after the limit', () => {
     const checks = kepsWriteChecks(profile, [limit], undefined, new Date(now.getTime() + 1000));
     expect(checks.eligible).toBe(0);
-    expect(checks.refusals[0]?.message).toContain('No satellites are eligible');
+    expect(checks.refusals[0]?.message).toContain('all the orbit data is over 30 days old');
     expect(checks.warnings).toEqual([expect.objectContaining({ label: 'Limit' })]);
   });
   it.each([profile, 'radio-io-opengd77-1701', 'radio-io-at-d890uv'])(

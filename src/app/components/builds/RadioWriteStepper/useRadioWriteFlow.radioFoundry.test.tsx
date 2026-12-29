@@ -372,7 +372,7 @@ it('refuses expired keps before requesting a port or sending any frame', async (
     await Promise.resolve();
   });
   expect(result.current.view.buildChecks.refusals[0]?.message).toContain(
-    'No satellites are eligible',
+    'all the orbit data is over 30 days old',
   );
   await act(async () => result.current.actions.onConnectAndRead());
   expect(radioIo.requestWebSerialPort).not.toHaveBeenCalled();

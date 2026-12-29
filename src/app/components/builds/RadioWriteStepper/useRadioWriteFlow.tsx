@@ -358,7 +358,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       channelSettings: reportForParts(parts),
       warnings: mergedWarnings,
       refusals: mergedRefusals,
-      hasKepsRefusal: kepsRefusalsRef.current.length > 0,
+      onlyKepsRefusals:
+        kepsRefusalsRef.current.length > 0 && projectionRefusalsRef.current.length === 0,
       ...extra,
     });
   }

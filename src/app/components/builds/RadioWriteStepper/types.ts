@@ -196,7 +196,8 @@ export interface WriteFlowView {
     status: 'idle' | 'checking' | 'ready' | 'error';
     warnings: ExportWarning[];
     refusals: readonly RadioWriteRefusal[];
-    hasKepsRefusal?: boolean;
+    /** Every refusal is about satellites, so advice about channels doesn't apply. */
+    onlyKepsRefusals?: boolean;
     message?: string;
     progress?: string;
   };
