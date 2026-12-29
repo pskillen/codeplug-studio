@@ -3,13 +3,15 @@ import { MantineProvider } from '@mantine/core';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, Link } from 'react-router-dom';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { newProjectMeta, newSatellite } from '@core/domain/factories.ts';
+import { IndexedDbProjectPersistence } from '@integrations/persistence/index.ts';
+import { reviewSpacecraft } from '@core/domain/satellite/spacecraftEdit.ts';
+import { newProjectMeta, newSatellite, newRadioBuildForProfile } from '@core/domain/factories.ts';
 import { ProjectContext } from '@app/state/ProjectContext.ts';
 import { useSatelliteKepsRefresh } from '@app/hooks/useSatelliteKepsRefresh.ts';
 import { useTrackingSettings } from '@app/state/useTrackingSettings.ts';
 import { useLibrary } from '@app/state/useLibrary.ts';
 import { persistence } from '@app/state/persistence.ts';
-import { useTrackingSource } from './trackingSourceContext.ts';
+import { useTrackingSource, useSourceRows } from './trackingSourceContext.ts';
 import TrackingSourceLayout from './TrackingSourceLayout.tsx';
 import DeviceTrackingManager from './DeviceTrackingManager.tsx';
 
@@ -31,27 +33,16 @@ vi.mock('@app/services/satelliteCatalogue.ts', () => ({
     unchanged: 0,
   }),
 }));
-vi.mock('@app/components/SatelliteKepsWriteTargetModal/loadKepsTargets.ts', () => ({
-  loadKepsTargets: async (id: string) =>
-    id === 'first'
-      ? [
-          {
-            key: 'first-build',
-            label: 'Handheld',
-            build: { id: 'radio', name: 'Handheld' },
-            egress: { id: 'path' },
-          },
-        ]
-      : [],
-}));
 function Dashboard() {
-  const { picker, manageTo } = useTrackingSource();
+  const { picker, manageTo, target } = useTrackingSource();
   const keps = useSatelliteKepsRefresh();
   const { settings, save } = useTrackingSettings();
   const { library } = useLibrary();
+  const tracked = useSourceRows(library.satellites);
   return (
     <>
       {picker}
+      {target && <p>Build spacecraft: {tracked.length}</p>}
       <button onClick={() => void keps.refresh()}>Refresh</button>
       <p>{keps.message}</p>
       <p>{library.satellites[0]?.epoch}</p>
@@ -172,16 +163,78 @@ it('works without a project, saving the observer and catalogue rows separately a
   expect(await persistence.listProjects()).toHaveLength(1);
 });
 it('remembers a named build and does not silently follow another project when it goes missing', async () => {
-  const page = render(app('first'));
-  await screen.findByRole('option', { name: 'Handheld' });
-  await pick('build:first:radio:path');
+  const { build, egress, meta } = await seedBuild();
+  const page = render(app(meta.id));
+  await screen.findByRole('option', { name: /Handheld/ });
+  await pick('build:' + meta.id + ':' + build.id + ':' + egress.id);
   expect(screen.getByText('Manage')).toHaveAttribute(
     'href',
-    '/library/satellite-keps?scope=build&build=radio',
+    '/library/satellite-keps?scope=build&build=' + build.id,
   );
   page.rerender(app('second'));
   expect(await screen.findByRole('alert')).toHaveTextContent(/saved radio build is unavailable/);
   expect(screen.queryByText('Manage')).toBeNull();
   await pick('library');
   expect(screen.getByText('Manage')).toHaveAttribute('href', '/library/satellite-keps?scope=track');
+});
+
+async function seedBuild() {
+  const meta = newProjectMeta('Field');
+  const { build, egress } = newRadioBuildForProfile(meta.id, 'radio-io-opengd77-1701', 'Handheld');
+  const row = newSatellite(meta.id, 'Station', 25544, {
+    tracked: false,
+    transmitters: [
+      {
+        id: 'a',
+        label: 'Voice',
+        mode: 'FM',
+        uplinkHz: 145850000,
+        downlinkHz: 436795000,
+        uplinkToneHz: null,
+        downlinkToneHz: null,
+        source: 'manual',
+        satnogsUuid: null,
+        satnogsAlive: null,
+        satnogsStatus: null,
+        satnogsSyncedAt: null,
+        dismissed: false,
+        includeInWrite: true,
+      },
+    ],
+  });
+  await persistence.seedProject({
+    meta,
+    radioBuilds: [build],
+    egressPaths: [egress],
+    satellites: [row],
+  });
+  return { meta, build, egress, row };
+}
+it('refreshes the followed build when another tab applies a reviewed edit and undoes it', async () => {
+  const { meta, build, egress, row } = await seedBuild();
+  render(app(meta.id));
+  await screen.findByRole('option', { name: /Handheld/ });
+  await pick('build:' + meta.id + ':' + build.id + ':' + egress.id);
+  await screen.findByText('Build spacecraft: 1');
+  const manager = new IndexedDbProjectPersistence();
+  try {
+    const { edit } = reviewSpacecraft(
+      {
+        projectId: meta.id,
+        projectRevision: meta.revision,
+        rows: [row],
+        builds: [build],
+        paths: [egress],
+      },
+      new Set([row.id]),
+      { scope: 'build', buildId: build.id, choice: 'exclude' },
+    );
+    const undo = await manager.applySpacecraftEdit(edit);
+    expect(undo).toBeTruthy();
+    await screen.findByText('Build spacecraft: 0');
+    expect(await manager.applySpacecraftEdit(undo!)).toBeTruthy();
+    await screen.findByText('Build spacecraft: 1');
+  } finally {
+    manager.close();
+  }
 });

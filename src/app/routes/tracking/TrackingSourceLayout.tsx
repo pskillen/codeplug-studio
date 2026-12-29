@@ -107,9 +107,10 @@ function TrackingSources() {
     }
     void load(activeProjectId);
     const unsubscribe = persistence.subscribe((change) => {
+      // Reviewed edits and Undo invalidate the whole project in a single notification.
       if (
         change.projectId === activeProjectId &&
-        (change.kind === 'radioBuild' || change.kind === 'egressPath')
+        (change.kind === 'project' || change.kind === 'radioBuild' || change.kind === 'egressPath')
       )
         void load(activeProjectId);
     });
