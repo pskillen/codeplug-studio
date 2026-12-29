@@ -5,7 +5,12 @@ import {
   type DataTableColumn,
   type DataTableSortState,
 } from '../../components/v2/index.ts';
-import { formatNextPassCountdown, isPassActive, nextPassBySatelliteId } from './passTime.ts';
+import {
+  orbitWarning,
+  formatNextPassCountdown,
+  isPassActive,
+  nextPassBySatelliteId,
+} from './passTime.ts';
 import type { SatellitePassRow } from './useTrackingPasses.ts';
 import { useNowTick } from './useNowTick.ts';
 import { colorForNoradId } from '@core/domain/satelliteTracking/satelliteColor.ts';
@@ -41,6 +46,7 @@ function SatelliteNameCell({
   showCountdown: boolean;
 }) {
   const nowMs = usePassGridTick();
+  const warning = orbitWarning(row.epoch, nowMs);
   const countdown = showCountdown ? formatNextPassCountdown(nowMs, row.aosAt, row.losAt) : null;
 
   return (
@@ -63,6 +69,7 @@ function SatelliteNameCell({
           {row.satelliteName}
         </Link>
       </div>
+      {warning && <span className={classes.error}>{warning}</span>}
       {countdown ? <span className={classes.countdown}>{countdown}</span> : null}
     </div>
   );

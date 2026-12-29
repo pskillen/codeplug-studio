@@ -358,9 +358,7 @@ export default function SatelliteTrackMap({
         />
       </MapContainer>
       {!selectedPass && defaultPasses.length === 0 ? (
-        <p className={classes.hint}>
-          Select satellites in the filter or a pass row below to preview a ground track.
-        </p>
+        <p className={classes.hint}>The ground track appears when a pass is available.</p>
       ) : null}
     </div>
   );

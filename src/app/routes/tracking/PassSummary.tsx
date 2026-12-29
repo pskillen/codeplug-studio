@@ -1,0 +1,151 @@
+import { useNowTick } from './useNowTick.ts';
+import { Link } from 'react-router-dom';
+import {
+  degreesToRadians,
+  ecfToLookAngles,
+  eciToEcf,
+  gstime,
+  propagate,
+  radiansToDegrees,
+  twoline2satrec,
+} from 'satellite.js';
+import { colorForNoradId } from '@core/domain/satelliteTracking/satelliteColor.ts';
+import type { ObserverLocation } from '@core/domain/satelliteTracking/types.ts';
+import { hzToMhzString } from '../../lib/units.ts';
+import {
+  formatLocalClockTime,
+  formatNextPassCountdown,
+  isPassActive,
+  orbitWarning,
+} from './passTime.ts';
+import { useDopplerShiftedFrequencies } from './useDopplerShiftedFrequencies.ts';
+import type { SatellitePassRow } from './useTrackingPasses.ts';
+import classes from './TrackingDashboardPage.module.css';
+
+export function Pointing({
+  row,
+  observer,
+  now,
+}: {
+  row: { tleLine1: string; tleLine2: string };
+  observer: ObserverLocation;
+  now: number;
+}) {
+  const date = new Date(now);
+  const state = propagate(twoline2satrec(row.tleLine1, row.tleLine2), date);
+  if (!state?.position) return null;
+  const angles = ecfToLookAngles(
+    {
+      latitude: degreesToRadians(observer.latDeg),
+      longitude: degreesToRadians(observer.lonDeg),
+      height: observer.heightKm ?? 0,
+    },
+    eciToEcf(state.position, gstime(date)),
+  );
+  return (
+    <strong>
+      Azimuth {radiansToDegrees(angles.azimuth).toFixed(1)}° · Elevation{' '}
+      {radiansToDegrees(angles.elevation).toFixed(1)}°
+    </strong>
+  );
+}
+
+function frequency(hz: number | null) {
+  return hz === null ? '—' : hzToMhzString(hz) + ' MHz';
+}
+
+export default function PassSummary({
+  row,
+  observer,
+  first,
+  returnTo,
+}: {
+  row: SatellitePassRow;
+  observer: ObserverLocation;
+  first: boolean;
+  returnTo: string;
+}) {
+  const now = useNowTick();
+  const active = isPassActive(now, row.aosAt, row.losAt);
+  const transmitters = row.satelliteTransmitters.filter(
+    (t) => !t.dismissed && (t.uplinkHz !== null || t.downlinkHz !== null),
+  );
+  const shifted = useDopplerShiftedFrequencies(row, transmitters, observer, active, now);
+  const warning = orbitWarning(row.epoch, now);
+  const links = (
+    <div className={classes.links}>
+      <Link to={`/tracking/satellites/${row.satelliteId}`} state={{ returnTo }}>
+        Details &amp; history
+      </Link>
+      <Link to={`/library/satellite-keps?focus=${row.satelliteId}`} state={{ returnTo }}>
+        Manage in library
+      </Link>
+    </div>
+  );
+  const pairs = transmitters.map((t, i) => {
+    const corrected = shifted[i];
+    const live = active && (corrected?.uplinkHz != null || corrected?.downlinkHz != null);
+    return (
+      <div key={t.id} className={classes.pair}>
+        <span>
+          {t.label} {t.mode}
+          {live ? ' · Live Doppler' : ''}
+        </span>
+        <b>TX {frequency(corrected?.uplinkHz ?? t.uplinkHz)}</b>
+        <b>RX {frequency(corrected?.downlinkHz ?? t.downlinkHz)}</b>
+      </div>
+    );
+  });
+  return (
+    <section
+      aria-label="Pass summary"
+      className={classes.summary}
+      style={{ borderLeftColor: colorForNoradId(row.noradId) }}
+    >
+      <div className={classes.bar}>
+        <div className={classes.identity}>
+          <span>{active ? 'Above horizon' : first ? 'Next pass' : 'Selected pass'}</span>
+          <strong>{row.satelliteName}</strong>
+          <b>{formatNextPassCountdown(now, row.aosAt, row.losAt)}</b>
+        </div>
+        {links}
+      </div>
+      <div className={classes.metrics}>
+        <span>
+          {new Date(row.aosAt).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+          })}{' '}
+          · Local
+        </span>
+        <span>
+          Rise <b>{formatLocalClockTime(row.aosAt)}</b>
+        </span>
+        <span>
+          Set <b>{formatLocalClockTime(row.losAt)}</b>
+        </span>
+        <span>
+          Peak <b>{row.maxElevationDeg.toFixed(1)}°</b>
+        </span>
+        <span>
+          Duration{' '}
+          <b>
+            {Math.floor(row.durationSec / 60)}m {row.durationSec % 60}s
+          </b>
+        </span>
+      </div>
+      {warning && <span className={classes.warning}>{warning} · Prediction uncertain</span>}
+      {active && <Pointing row={row} observer={observer} now={now} />}
+      {pairs[0] ?? 'No frequencies saved'}
+      {pairs.length > 1 && (
+        <details>
+          <summary>
+            {pairs.length - 1} more transmitter{pairs.length > 2 ? 's' : ''}
+          </summary>
+          {pairs.slice(1)}
+        </details>
+      )}
+    </section>
+  );
+}

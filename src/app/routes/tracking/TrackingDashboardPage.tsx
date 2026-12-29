@@ -1,72 +1,66 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useSatelliteKepsRefresh } from '@app/hooks/useSatelliteKepsRefresh.ts';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useMediaQuery } from '@mantine/hooks';
+import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
+import { colorForNoradId } from '@core/domain/satelliteTracking/satelliteColor.ts';
 import LibraryInventoryHeader from '../../components/library/LibraryInventoryHeader.tsx';
 import KepsLastUpdated from '../../components/library/KepsLastUpdated.tsx';
-import { Checkbox, DesignSystemV2Provider, Panel, TextInput } from '../../components/v2/index.ts';
-import SatelliteTrackMap, {
-  type SelectedPass,
-} from '../../components/SatelliteTrackMap/SatelliteTrackMap.tsx';
+import { Button, DesignSystemV2Provider, SegmentedControl } from '../../components/v2/index.ts';
+import SatelliteTrackMap from '../../components/SatelliteTrackMap/SatelliteTrackMap.tsx';
+import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../lib/breakpoints.ts';
 import { useLibrary } from '../../state/useLibrary.ts';
 import { useProjects } from '../../state/useProjects.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
-import ObserverLocationSettings from './ObserverLocationSettings.tsx';
-import PassGrid from './PassGrid.tsx';
-import SatelliteFilter from './SatelliteFilter.tsx';
-import {
-  DEFAULT_WINDOW_HOURS,
-  useTrackingPasses,
-  type SatellitePassRow,
-} from './useTrackingPasses.ts';
+import { useTrackingPasses, type SatellitePassRow } from './useTrackingPasses.ts';
 import { useTrackingDashboardFilters } from './useTrackingDashboardFilters.ts';
-import {
-  filterTrackingPasses,
-  filterPassesToInterestedSatellites,
-  nextPassBySatelliteId,
-} from './passTime.ts';
+import { filterTrackingPasses, orbitWarning, selectUpcomingPass } from './passTime.ts';
 import { enrichPassRowsWithFrequencies } from './satelliteFrequencies.ts';
 import {
   computeFrequencyQualifiedSatelliteIds,
   computeInterestedSatelliteIds,
-  hasSatelliteInterestFilter,
 } from './interestedSatellites.ts';
-import {
-  clampGlobeTrailMinutes,
-  GLOBE_TRAIL_STEP_MIN,
-  MAX_GLOBE_TRAIL_MIN,
-  MIN_GLOBE_TRAIL_MIN,
-} from '../../components/SatelliteGlobe/orbitTrail.ts';
+import PassGrid from './PassGrid.tsx';
+import PassSummary from './PassSummary.tsx';
+import TrackingSettingsSheet from './TrackingSettingsSheet.tsx';
+import { useTrackingView } from './useTrackingView.tsx';
+import TrackingViewport, { SatelliteGlobe } from './TrackingViewport.tsx';
 import classes from './TrackingDashboardPage.module.css';
 import libraryPageClasses from '../../components/library/LibraryInventoryPage.module.css';
 
-const SatelliteGlobe = lazy(() => import('../../components/SatelliteGlobe/SatelliteGlobe.tsx'));
+// Only the summary and table need second-by-second ticks. Retire list entries at LOS.
+function useExpiryClock(rows: { losAt: string }[]) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const next = rows.reduce((time, row) => {
+      const end = Date.parse(row.losAt);
+      return end > now ? Math.min(time, end) : time;
+    }, Infinity);
 
-const MIN_WINDOW_HOURS = 1;
-const MAX_WINDOW_HOURS = 168;
-const MIN_DRAW_MIN = 0;
-const MAX_DRAW_MIN = 60;
-
-function clampWindowHours(value: number): number {
-  if (Number.isNaN(value)) return DEFAULT_WINDOW_HOURS;
-  return Math.min(MAX_WINDOW_HOURS, Math.max(MIN_WINDOW_HOURS, value));
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.max(0, Math.min(60_000, next - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [now, rows]);
+  return now;
 }
-
-function clampDrawMin(value: number): number {
-  if (Number.isNaN(value)) return 0;
-  return Math.min(MAX_DRAW_MIN, Math.max(MIN_DRAW_MIN, value));
-}
-
-function toSelectedPass(row: SatellitePassRow): SelectedPass {
-  return {
-    satelliteName: row.satelliteName,
-    noradId: row.noradId,
-    tleLine1: row.tleLine1,
-    tleLine2: row.tleLine2,
-    aosAt: row.aosAt,
-    losAt: row.losAt,
-  };
+function passParams(row: SatellitePassRow) {
+  return new URLSearchParams({ satellite: row.satelliteId, rise: row.aosAt });
 }
 
 export default function TrackingDashboardPage() {
+  const { activeProjectId } = useProjects();
+  return <Dashboard key={activeProjectId} />;
+}
+
+function Dashboard() {
+  const keps = useSatelliteKepsRefresh();
+  const { activeProject } = useProjects();
+  const { library } = useLibrary();
+  const { settings } = useTrackingSettings();
+  const observer = settings?.location;
+  const filters = useTrackingDashboardFilters();
   const {
     windowHours,
     drawBehindMin,
@@ -75,275 +69,228 @@ export default function TrackingDashboardPage() {
     globeLookAheadMin,
     minElevation,
     onlyWithFrequencies,
-    // Satellite multi-select filter, shared by the globe and the pass grid — a globe click
-    // narrows the grid, and (via SatelliteFilter, still owned inside PassGrid) a grid checkbox
-    // narrows the globe's highlighted dots.
     selectedSatelliteIds,
-    setWindowHours,
-    setDrawBehindMin,
-    setDrawAheadMin,
-    setGlobeLookBehindMin,
-    setGlobeLookAheadMin,
-    setMinElevation,
-    setOnlyWithFrequencies,
     setSelectedSatelliteIds,
-  } = useTrackingDashboardFilters();
-  const {
-    passes: basePasses,
-    loading,
-    error,
-    hasObserver,
-    hasEnabledSatellites,
-  } = useTrackingPasses(windowHours);
-  const { settings } = useTrackingSettings();
-  const { library } = useLibrary();
-  const { activeProject } = useProjects();
-  const [selectedPass, setSelectedPass] = useState<SelectedPass | null>(null);
-
-  const enabledSatelliteRecords = useMemo(
-    () => library.satellites.filter((satellite) => satellite.enabled),
+  } = filters;
+  const { passes: basePasses, loading, error } = useTrackingPasses(windowHours);
+  const [params, setParams] = useSearchParams();
+  const { view, toggle } = useTrackingView();
+  const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
+    getInitialValueInEffect: false,
+  });
+  const [display, setPanel] = useState<'list' | 'table' | 'view'>('list');
+  const panel = display === 'view' && !mobile ? 'list' : display;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const now = useExpiryClock(basePasses);
+  const tracked = useMemo(
+    () => library.satellites.filter(isSatelliteTracked),
     [library.satellites],
   );
-
-  const enabledSatellites = useMemo(
+  const options = useMemo(
     () =>
-      enabledSatelliteRecords.map((satellite) => ({
-        id: satellite.id,
-        name: satellite.name,
-        noradId: satellite.noradId,
-        tleLine1: satellite.tleLine1,
-        tleLine2: satellite.tleLine2,
-        meanMotionRevPerDay: satellite.meanMotionRevPerDay,
-      })),
-    [enabledSatelliteRecords],
+      tracked.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    [tracked],
   );
-
-  const enabledSatelliteIds = useMemo(
-    () => new Set(enabledSatelliteRecords.map((satellite) => satellite.id)),
-    [enabledSatelliteRecords],
-  );
-
-  const frequencyQualifiedSatelliteIds = useMemo(
-    () => computeFrequencyQualifiedSatelliteIds(enabledSatelliteRecords),
-    [enabledSatelliteRecords],
-  );
-
-  const interestedSatelliteIds = useMemo(
+  const interested = useMemo(
     () =>
       computeInterestedSatelliteIds(
-        enabledSatelliteIds,
-        frequencyQualifiedSatelliteIds,
+        new Set(tracked.map((s) => s.id)),
+        computeFrequencyQualifiedSatelliteIds(tracked),
         selectedSatelliteIds,
         onlyWithFrequencies,
       ),
-    [
-      enabledSatelliteIds,
-      frequencyQualifiedSatelliteIds,
-      selectedSatelliteIds,
-      onlyWithFrequencies,
-    ],
+    [tracked, selectedSatelliteIds, onlyWithFrequencies],
   );
-
-  const satelliteInterestFilterActive = hasSatelliteInterestFilter(
-    onlyWithFrequencies,
-    selectedSatelliteIds,
+  const rows = useMemo(() => enrichPassRowsWithFrequencies(basePasses), [basePasses]);
+  const filtered = useMemo(
+    () => filterTrackingPasses(rows, minElevation, interested),
+    [rows, minElevation, interested],
   );
-
-  const satelliteFilterOptions = useMemo(() => {
-    const byId = new Map<string, string>();
-    for (const pass of basePasses) {
-      if (!byId.has(pass.satelliteId)) byId.set(pass.satelliteId, pass.satelliteName);
-    }
-    return Array.from(byId, ([id, name]) => ({ id, name })).sort((a, b) =>
-      a.name.localeCompare(b.name),
+  const passes = filtered.filter((row) => Date.parse(row.losAt) > now);
+  const selected = selectUpcomingPass(passes, params.get('satellite'), params.get('rise'));
+  const focusedId = selected?.satelliteId;
+  const highlighted = focusedId ? new Set([focusedId]) : selectedSatelliteIds;
+  const count = rows.filter((row) => Date.parse(row.losAt) > now).length;
+  const restricted = !passes.length && count > 0;
+  const hasFilters = onlyWithFrequencies || selectedSatelliteIds.size > 0 || minElevation !== '';
+  const showView = panel === 'view' || (!mobile && panel === 'list');
+  function select(row: SatellitePassRow) {
+    setParams(passParams(row), { replace: true });
+    if (panel === 'table') setPanel('list');
+  }
+  function filterSatellite(id: string) {
+    setSelectedSatelliteIds(
+      selectedSatelliteIds.size === 1 && selectedSatelliteIds.has(id) ? new Set() : new Set([id]),
     );
-  }, [basePasses]);
-
-  const passes = useMemo(() => enrichPassRowsWithFrequencies(basePasses), [basePasses]);
-
-  const handleSelectSatelliteFromGlobe = (satelliteId: string) => {
-    // Toggle off if this satellite is already the sole filter; otherwise narrow to it.
-    if (selectedSatelliteIds.size === 1 && selectedSatelliteIds.has(satelliteId)) {
-      setSelectedSatelliteIds(new Set());
-    } else {
-      setSelectedSatelliteIds(new Set([satelliteId]));
-    }
-  };
-
-  const minElevationValue = Number.parseFloat(minElevation);
-  const hasActiveFilter = !Number.isNaN(minElevationValue) || satelliteInterestFilterActive;
-
-  const passesInInterestScope = useMemo(
-    () => filterPassesToInterestedSatellites(passes, interestedSatelliteIds),
-    [passes, interestedSatelliteIds],
-  );
-
-  const filteredPasses = useMemo(
-    () => filterTrackingPasses(passes, minElevation, interestedSatelliteIds),
-    [passes, minElevation, interestedSatelliteIds],
-  );
-
-  const defaultMapPasses = useMemo(() => {
-    // Ground-track sampling is expensive — auto-draw next pass per interested satellite when
-    // satellite-level filters are active (frequency toggle or multi-select).
-    if (!satelliteInterestFilterActive) return [];
-    const nextMap = nextPassBySatelliteId(filteredPasses);
-    return Array.from(nextMap.values()).map(toSelectedPass);
-  }, [filteredPasses, satelliteInterestFilterActive]);
-
+  }
+  function clear() {
+    setSelectedSatelliteIds(new Set());
+    filters.setOnlyWithFrequencies(false);
+    filters.setMinElevation('');
+  }
+  const locationLabel = observer
+    ? settings?.maidenheadLocator || `${observer.lat.toFixed(3)}, ${observer.lon.toFixed(3)}`
+    : 'No location';
   return (
     <DesignSystemV2Provider>
       <div className={libraryPageClasses.page}>
         <LibraryInventoryHeader
-          title="Tracking Dashboard"
+          title="Satellite Tracking"
           subtitle={
             <>
-              Upcoming satellite passes over the next {windowHours} hours.
-              {' · '}
-              <KepsLastUpdated
-                iso={activeProject?.satelliteLibraryLastUpdated}
-                libraryHref="/library/satellite-keps"
-              />
+              {locationLabel} · Next {windowHours} h{minElevation && ` · Peak ≥ ${minElevation}°`}
+              {onlyWithFrequencies && ' · With frequencies'}
+              {selectedSatelliteIds.size > 0 && ` · ${selectedSatelliteIds.size} selected`} ·{' '}
+              <KepsLastUpdated iso={activeProject?.satelliteLibraryLastUpdated} />
+            </>
+          }
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                disabled={keps.refreshing || !library.satellites.length}
+                onClick={() => void keps.refresh()}
+              >
+                {keps.refreshing ? 'Updating…' : 'Update Keps'}
+              </Button>
+              <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
+                {observer ? 'Settings & filters' : 'Set location'}
+              </Button>
             </>
           }
         />
-
-        <ObserverLocationSettings />
-
-        <Panel
-          title="Calculate passes"
-          sub="Pass prediction window and client-side filters for the grid below."
-        >
-          <div className={classes.calculatePasses}>
-            <TextInput
-              label="Look ahead (hours)"
-              type="number"
-              min={MIN_WINDOW_HOURS}
-              max={MAX_WINDOW_HOURS}
-              value={windowHours}
-              onChange={(event) => setWindowHours(clampWindowHours(Number(event.target.value)))}
-            />
-            <TextInput
-              label="Min elevation (°)"
-              type="number"
-              placeholder="0"
-              value={minElevation}
-              onChange={(event) => setMinElevation(event.target.value)}
-            />
-            <SatelliteFilter
-              options={satelliteFilterOptions}
-              selectedIds={selectedSatelliteIds}
-              onChange={setSelectedSatelliteIds}
-            />
-            <label className={classes.frequencyFilter}>
-              <Checkbox checked={onlyWithFrequencies} onCheckedChange={setOnlyWithFrequencies} />
-              <span>Only passes with TX/RX frequencies</span>
-            </label>
-          </div>
-        </Panel>
-
-        <div className={classes.mapAndGlobe}>
-          <Panel title="Ground track" sub="Preview a selected pass's ground track.">
-            <div className={classes.mapViewport}>
-              <div className={classes.map}>
-                <SatelliteTrackMap
-                  observer={settings?.location ?? null}
-                  selectedPass={selectedPass}
-                  defaultPasses={defaultMapPasses}
-                  drawBehindMin={drawBehindMin}
-                  drawAheadMin={drawAheadMin}
-                />
-              </div>
-              <div className={classes.renderControls}>
-                <TextInput
-                  label="Extend before AOS (min)"
-                  type="number"
-                  min={MIN_DRAW_MIN}
-                  max={MAX_DRAW_MIN}
-                  value={drawBehindMin}
-                  onChange={(event) => setDrawBehindMin(clampDrawMin(Number(event.target.value)))}
-                />
-                <TextInput
-                  label="Extend after LOS (min)"
-                  type="number"
-                  min={MIN_DRAW_MIN}
-                  max={MAX_DRAW_MIN}
-                  value={drawAheadMin}
-                  onChange={(event) => setDrawAheadMin(clampDrawMin(Number(event.target.value)))}
-                />
-              </div>
-            </div>
-          </Panel>
-
-          {hasEnabledSatellites ? (
-            <Panel title="Orbital globe" sub="Click a satellite to filter the pass grid to it.">
-              <div className={classes.mapViewport}>
-                <Suspense fallback={<div className={classes.globeLoading}>Loading 3D globe…</div>}>
-                  <SatelliteGlobe
-                    observer={settings?.location ?? null}
-                    satellites={enabledSatellites}
-                    interestedSatelliteIds={interestedSatelliteIds}
-                    highlightedSatelliteIds={selectedSatelliteIds}
-                    onSelectSatellite={handleSelectSatelliteFromGlobe}
-                    lookBehindMin={globeLookBehindMin}
-                    lookAheadMin={globeLookAheadMin}
-                  />
-                </Suspense>
-                <div className={classes.renderControls}>
-                  <TextInput
-                    label="Look behind (min)"
-                    type="number"
-                    min={MIN_GLOBE_TRAIL_MIN}
-                    max={MAX_GLOBE_TRAIL_MIN}
-                    step={GLOBE_TRAIL_STEP_MIN}
-                    value={globeLookBehindMin}
-                    onChange={(event) =>
-                      setGlobeLookBehindMin(
-                        clampGlobeTrailMinutes(Number(event.target.value), globeLookBehindMin),
-                      )
-                    }
-                  />
-                  <TextInput
-                    label="Look ahead (min)"
-                    type="number"
-                    min={MIN_GLOBE_TRAIL_MIN}
-                    max={MAX_GLOBE_TRAIL_MIN}
-                    step={GLOBE_TRAIL_STEP_MIN}
-                    value={globeLookAheadMin}
-                    onChange={(event) =>
-                      setGlobeLookAheadMin(
-                        clampGlobeTrailMinutes(Number(event.target.value), globeLookAheadMin),
-                      )
-                    }
-                  />
-                </div>
-              </div>
-            </Panel>
-          ) : null}
-        </div>
-
-        {!hasEnabledSatellites ? (
-          <p className={classes.empty}>
-            No enabled satellites yet.{' '}
-            <Link to="/library/satellite-keps">Refresh and enable some in Satellite Keps</Link>.
+        {keps.error && <p role="alert">{keps.error}</p>}
+        {keps.message && <p role="status">{keps.message}</p>}
+        <TrackingSettingsSheet
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          filters={filters}
+          mobile={mobile}
+          satelliteFilterOptions={options}
+        />
+        {!tracked.length ? (
+          <p>
+            No tracked satellites.{' '}
+            <Link to="/library/satellite-keps">Choose satellites to track</Link>.
           </p>
-        ) : !hasObserver ? (
-          <p className={classes.empty}>
-            Set an observer location above to calculate passes for your enabled satellites.
+        ) : !observer ? (
+          <p>Set your observer location to predict passes.</p>
+        ) : error ? (
+          <p role="alert">{error}</p>
+        ) : !selected ? (
+          <p role="status">
+            {loading
+              ? 'Calculating passes…'
+              : restricted
+                ? 'No passes match these filters.'
+                : `No passes in the next ${windowHours} hours. Try a longer window.`}{' '}
+            {restricted && hasFilters && (
+              <Button variant="secondary" onClick={clear}>
+                Clear filters
+              </Button>
+            )}
           </p>
         ) : (
-          <PassGrid
-            passes={filteredPasses}
-            allPasses={passes}
-            totalRowCount={
-              satelliteInterestFilterActive ? passesInInterestScope.length : passes.length
-            }
-            loading={loading}
-            error={error}
-            windowLabel={`${windowHours} hours`}
-            hasActiveFilter={hasActiveFilter}
-            onSelectPass={(row) => setSelectedPass(toSelectedPass(row))}
+          <PassSummary
+            row={selected}
+            observer={{ latDeg: observer.lat, lonDeg: observer.lon }}
+            first={selected === passes[0]}
+            returnTo={`/tracking?${passParams(selected)}`}
           />
+        )}
+        {tracked.length > 0 && (
+          <>
+            <div className={classes.toolbar}>
+              <SegmentedControl<'list' | 'table' | 'view'>
+                aria-label="Pass display"
+                options={[
+                  { value: 'list', label: `Passes (${passes.length})` },
+                  ...(mobile ? [{ value: 'view' as const, label: 'View' }] : []),
+                  { value: 'table', label: 'Full table' },
+                ]}
+                value={panel}
+                onChange={setPanel}
+              />
+              {showView && toggle}
+            </div>
+            {panel === 'table' ? (
+              <PassGrid
+                passes={passes}
+                allPasses={passes}
+                totalRowCount={count}
+                loading={loading}
+                error={error}
+                hasActiveFilter={hasFilters}
+                windowLabel={windowHours + ' hours'}
+                onSelectPass={select}
+              />
+            ) : (
+              <div className={classes.workspace}>
+                {panel === 'list' && passes.length > 0 && (
+                  <div className={classes.list} role="group" aria-label="Chronological passes">
+                    {passes.map((row) => {
+                      const warning = orbitWarning(row.epoch, now);
+                      return (
+                        <button
+                          key={row.satelliteId + row.aosAt}
+                          type="button"
+                          onClick={() => select(row)}
+                          aria-pressed={selected === row}
+                          className={classes.pass}
+                        >
+                          <span
+                            aria-hidden
+                            className={classes.dot}
+                            style={{ backgroundColor: colorForNoradId(row.noradId) }}
+                          />
+                          <span>
+                            <strong>{row.satelliteName}</strong>
+                            <small>
+                              {new Date(row.aosAt).toLocaleString(undefined, {
+                                weekday: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: false,
+                              })}{' '}
+                              · {Math.round(row.durationSec / 60)} min
+                            </small>
+                            {warning && <small className={classes.warning}>{warning}</small>}
+                          </span>
+                          <b>{row.maxElevationDeg.toFixed(1)}°</b>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {showView && (
+                  <div className={classes.viewport}>
+                    <TrackingViewport
+                      view={view}
+                      map={
+                        <SatelliteTrackMap
+                          observer={observer ?? null}
+                          selectedPass={selected}
+                          drawBehindMin={drawBehindMin}
+                          drawAheadMin={drawAheadMin}
+                        />
+                      }
+                      globe={
+                        <SatelliteGlobe
+                          observer={observer ?? null}
+                          satellites={tracked}
+                          interestedSatelliteIds={interested}
+                          highlightedSatelliteIds={highlighted}
+                          onSelectSatellite={filterSatellite}
+                          lookBehindMin={globeLookBehindMin}
+                          lookAheadMin={globeLookAheadMin}
+                        />
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </DesignSystemV2Provider>

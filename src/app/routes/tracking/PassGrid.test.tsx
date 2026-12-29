@@ -10,6 +10,7 @@ const PASSES: SatellitePassRow[] = [
   {
     satelliteId: 'sat-1',
     satelliteName: 'ISS',
+    epoch: new Date().toISOString(),
     noradId: 25544,
     tleLine1: '',
     tleLine2: '',
@@ -28,6 +29,7 @@ const PASSES: SatellitePassRow[] = [
   {
     satelliteId: 'sat-2',
     satelliteName: 'AO-91',
+    epoch: new Date().toISOString(),
     noradId: 43017,
     tleLine1: '',
     tleLine2: '',
