@@ -63,6 +63,7 @@ export function useRadioWriteDialog(args: {
 }): {
   element: ReactNode;
   open: (initialParts?: Partial<WriteParts>) => void;
+  opened: boolean;
   busy: boolean;
 } {
   const { build, egress, onOpenSettingsPage } = args;
@@ -265,6 +266,7 @@ export function useRadioWriteDialog(args: {
   return {
     element: descriptors.length === 0 ? null : element,
     open,
+    opened: flowView.open,
     busy: flowView.busy,
   };
 }
