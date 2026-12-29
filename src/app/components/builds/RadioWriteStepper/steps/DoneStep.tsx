@@ -30,8 +30,8 @@ function writtenLines(summary: WriteSummary): string[] {
   if (summary.codeplugWritten) {
     lines.push(
       summary.channelCount === 1
-        ? '1 channel entry written.'
-        : `${summary.channelCount} channel entries written.`,
+        ? 'Codeplug written (1 channel entry).'
+        : `Codeplug written (${summary.channelCount} channel entries).`,
     );
   }
   if (summary.contactsWritten) lines.push('Digital contacts written.');

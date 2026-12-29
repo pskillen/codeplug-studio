@@ -425,7 +425,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     openStepper(id);
     await connect();
     // No Write click: Read & write was the consent, and nothing needed the user.
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(uploaded).toBe(1);
     expect(radioIoSession.uploadPreparedRadioWrite).toHaveBeenCalledTimes(1);
     expect(radioIoSession.openRadioSessionForEgress).toHaveBeenCalledTimes(1);
@@ -450,7 +450,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     );
     openStepper('radio-io-uv5r-mini');
     await connect();
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(uploaded).toBe(1);
     expect(radioIoSession.uploadPreparedRadioWrite).toHaveBeenCalledTimes(1);
     expect(radioIoSession.openRadioSessionForEgress).toHaveBeenCalledTimes(1);
@@ -464,7 +464,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 2_000);
     fireEvent.click(write);
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(radioIoSession.uploadPreparedRadioWrite).toHaveBeenCalledTimes(2);
     expect(uploaded).toBe(1);
   });
@@ -541,7 +541,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     openStepper('radio-io-at-d890uv');
     await connect();
     fireEvent.click(await screen.findByRole('button', { name: 'Write codeplug' }));
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(uploaded).toBe(1);
     // No timings from this upload: no Copy button.
     expect(screen.queryByRole('button', { name: 'Copy write timings' })).toBeNull();
@@ -570,7 +570,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     openStepper('radio-io-at-d890uv');
     await connect();
     fireEvent.click(await screen.findByRole('button', { name: 'Write codeplug' }));
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Copy write timings' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(line));
     expect(writeText.mock.calls[0]![0]).toMatch(/^\[d890-write-timing\] /);
@@ -598,7 +598,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     openStepper('radio-io-at-d890uv');
     await connect();
     fireEvent.click(await screen.findByRole('button', { name: 'Write codeplug' }));
-    await screen.findByText('3 channel entries written.');
+    await screen.findByText('Codeplug written (3 channel entries).');
     fireEvent.click(screen.getByRole('button', { name: 'Copy write timings' }));
     expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeInTheDocument();
     expect(warn).toHaveBeenCalled();
@@ -696,7 +696,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     expect(radioIoSession.closeRadioSession).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Check write' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Skip and finish' }));
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(
       screen.getByText(/Satellite keps were not written: Satellite unit busy/),
     ).toBeInTheDocument();
@@ -717,7 +717,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Write codeplug + keps' }));
     await waitFor(() => expect(kepsWrite).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(screen.getByText(/Satellite keps were not written: cancelled/)).toBeInTheDocument();
   });
 
@@ -806,7 +806,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 60_000);
     fireEvent.click(write);
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     // First pass reached Review and was refused; the second pass read again and wrote.
     expect(radioIoSession.uploadPreparedRadioWrite).toHaveBeenCalledTimes(2);
     expect(uploaded).toBe(1);
@@ -821,7 +821,7 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 3_600_000);
     fireEvent.click(write);
-    expect(await screen.findByText('3 channel entries written.')).toBeInTheDocument();
+    expect(await screen.findByText('Codeplug written (3 channel entries).')).toBeInTheDocument();
     expect(radioIoSession.uploadPreparedRadioWrite).toHaveBeenCalledTimes(1);
   });
 
