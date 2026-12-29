@@ -118,3 +118,18 @@ it.each(['satellite', 'build', 'connection', 'project', 'added build', 'deleted 
     store.close();
   },
 );
+
+it('refuses delayed refresh or editor saves after deletion, and Undo after a concurrent build edit', async () => {
+  const { store, before, projectId, row, first } = await fixture();
+  const review = reviewSpacecraft(before, new Set([row.id]), { scope: 'delete' });
+  const undo = await store.applySpacecraftEdit(review.edit);
+  expect(
+    (await store.putSatellitesBatch([{ row, expectedRevision: row.revision }])).results[0]?.ok,
+  ).toBe(false);
+  expect((await store.putSatellite(row, row.revision)).ok).toBe(false);
+  await store.putRadioBuild({ ...first, name: 'Renamed' }, 2);
+  expect(await store.applySpacecraftEdit(undo!)).toBeNull();
+  expect(await store.getSatellite(projectId, row.id)).toBeNull();
+  expect((await store.getRadioBuild(projectId, first.id))?.name).toBe('Renamed');
+  store.close();
+});

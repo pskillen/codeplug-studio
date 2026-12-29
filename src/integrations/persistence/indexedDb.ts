@@ -1006,7 +1006,7 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
         const getReq = os.get([row.projectId, row.id]);
         getReq.onsuccess = () => {
           const stored = getReq.result as Satellite | undefined;
-          if (stored && expectedRevision !== null && stored.revision !== expectedRevision) {
+          if (expectedRevision !== null && stored?.revision !== expectedRevision) {
             results[i] = { ok: false, reason: 'revision_conflict' };
             return;
           }
@@ -1333,6 +1333,10 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
       let outcome: PutResult = { ok: false, reason: 'not_found' };
       getReq.onsuccess = () => {
         const stored = getReq.result as T | undefined;
+        if (kind === 'satellite' && !stored && expectedRevision !== null) {
+          outcome = { ok: false, reason: 'not_found' };
+          return;
+        }
         if (stored && expectedRevision !== null && stored.revision !== expectedRevision) {
           outcome = { ok: false, reason: 'revision_conflict' };
           return; // skip write; transaction completes without change

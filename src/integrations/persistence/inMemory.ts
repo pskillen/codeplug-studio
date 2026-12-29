@@ -746,6 +746,8 @@ export class InMemoryProjectPersistence implements ProjectPersistence {
   ): PutResult {
     const key = rowKey(row.projectId, row.id);
     const stored = store.get(key);
+    if (kind === 'satellite' && !stored && expectedRevision !== null)
+      return { ok: false, reason: 'not_found' };
     const conflict = checkRevision(stored, expectedRevision);
     if (conflict) return conflict;
     const updated = {
