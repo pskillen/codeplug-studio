@@ -278,7 +278,10 @@ export function kepsWriteChecks(
   now: Date = new Date(),
   lastUpdated?: string | null,
 ): KepsWriteChecksResult {
-  const satellites = effectiveWriteSatellites(library, overrides);
+  const satellites = effectiveWriteSatellites(library, overrides, {
+    // OpenGD77 keeps an orbit record even when the build leaves every pair slot empty.
+    deferPairExclusions: kepsWriteFnForProfile(profileId) === writeOpenGd77SatellitesToRadio,
+  });
   const capacity = getSatelliteKepsWriteCapacity(profileId);
   const eligible = capacity?.countEligible(satellites, overrides, now) ?? 0;
   const refusals: KepsWriteChecksResult['refusals'] = [];

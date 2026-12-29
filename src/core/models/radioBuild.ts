@@ -163,7 +163,7 @@ export interface RadioBuild extends PersistableRow {
   talkGroupOverrides: BuildEntityOverride[];
   rxGroupListOverrides: BuildEntityOverride[];
   contactOverrides: BuildEntityOverride[];
-  /** Per-transmitter encoded wire name overrides for keps write (sparse — `libraryEntityId` = transmitter id). */
+  /** Sparse Keps choices keyed by spacecraft or transmitter UUID, including membership, wire names and slot winners. */
   satelliteOverrides: BuildEntityOverride[];
   /** Include library channels not in any zone member list. Default true. */
   exportUnlinkedChannels?: boolean;

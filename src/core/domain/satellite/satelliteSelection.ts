@@ -33,6 +33,7 @@ export function withSatelliteSelection(
 export function effectiveWriteSatellites(
   satellites: readonly Satellite[],
   overrides?: readonly BuildEntityOverride[],
+  options?: { deferPairExclusions?: boolean },
 ): Satellite[] {
   const byId = overrideByEntityId(overrides);
   function selected(id: string, fallback: boolean) {
@@ -49,7 +50,12 @@ export function effectiveWriteSatellites(
         const frequencies = [t.uplinkHz, t.downlinkHz].filter((hz) => hz !== null);
         const valid =
           frequencies.length > 0 && frequencies.every((hz) => Number.isFinite(hz) && hz > 0);
-        return { ...t, includeInWrite: valid && !t.dismissed && selected(t.id, t.includeInWrite) };
+        // Some adapters decide orbit eligibility before excluding pairs from individual slots.
+        const included =
+          options?.deferPairExclusions && byId.get(t.id)?.excluded
+            ? t.includeInWrite
+            : selected(t.id, t.includeInWrite);
+        return { ...t, includeInWrite: valid && !t.dismissed && included };
       }),
     }));
 }
