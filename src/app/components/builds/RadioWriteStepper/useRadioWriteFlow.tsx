@@ -1311,7 +1311,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
             await writeKeps(session);
             earlierTry.finished(['keps']);
           } catch (err) {
-            // `transmitStarted` is the codeplug's; what the keps left on the radio is on the error.
+            // `transmitStarted` is the codeplug's; what the keps left on the radio is on the error. The earlier-try
+            // wording says "This try sent nothing", which is wrong next to a codeplug that this try wrote.
             const outcome = classifyWriteError(err, {
               ...errorContext('keps'),
               transmitStarted: false,

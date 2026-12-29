@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Alert, Stack, Text } from '@mantine/core';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import { pushKepsExcludedWarning } from '@core/import-export/exportWarning.ts';
+import { asSentence } from '../../../../services/egress/writeErrorOutcome.ts';
 import { WarningsList } from '../../../egress/index.ts';
 import { Button, Checkbox } from '../../../v2/index.ts';
 import classes from '../RadioWriteStepper.module.css';
@@ -52,11 +53,13 @@ function writtenLines(summary: WriteSummary): string[] {
     }
     lines.push(kepsLine);
   } else if (summary.kepsTicked && summary.kepsUnconfirmed) {
-    lines.push(`Satellite keps not confirmed: ${summary.kepsError} Write them again from Write.`);
+    lines.push(
+      `Satellite keps not confirmed: ${asSentence(summary.kepsError ?? '')} Write them again from Write.`,
+    );
   } else if (summary.kepsTicked) {
     lines.push(
       summary.kepsError
-        ? `Satellite keps were not written: ${summary.kepsError}. Write them again from Write.`
+        ? `Satellite keps were not written: ${asSentence(summary.kepsError)} Write them again from Write.`
         : 'Satellite keps: not written.',
     );
   }

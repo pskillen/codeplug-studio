@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WriteSummary } from '../types.ts';
 import { demoFlowView, demoStepperConfig, noopActions } from '../stepperDemo.ts';
 import { DoneBody } from './DoneStep.tsx';
+import { RestartCheckBody } from './RestartCheckStep.tsx';
 
 function makeSummary(overrides: Partial<WriteSummary> = {}): WriteSummary {
   return {
@@ -189,5 +190,32 @@ describe('DoneBody keps that stopped', () => {
   it('says not written when the radio keeps its old set', () => {
     renderDone(makeSummary({ codeplugWritten: true, kepsError: 'cancelled' }));
     expect(document.body.textContent).toContain('Satellite keps were not written: cancelled.');
+  });
+
+  it.each(['The radio refused.', 'The radio refused'])('ends the reason "%s" once', (kepsError) => {
+    for (const kepsUnconfirmed of [false, true]) {
+      const { unmount } = renderDone(
+        makeSummary({ codeplugWritten: true, kepsError, kepsUnconfirmed }),
+      );
+      expect(document.body.textContent).toContain(
+        ': The radio refused. Write them again from Write.',
+      );
+      unmount();
+    }
+  });
+
+  it('the restart step ends the reason once too', () => {
+    render(
+      <MantineProvider>
+        <RestartCheckBody
+          config={demoStepperConfig({ radioLabel: 'Test radio' })}
+          view={demoFlowView({ kepsFailure: 'The radio refused.' })}
+          actions={noopActions(() => () => {})}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.getByTestId('write-stepper-keps-failure').textContent).toBe(
+      'The codeplug is on the radio. The satellite keps were not written: The radio refused.',
+    );
   });
 });

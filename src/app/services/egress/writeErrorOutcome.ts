@@ -121,7 +121,7 @@ function withoutNothingClaim(text: string): string {
     .trimEnd();
 }
 
-function asSentence(text: string): string {
+export function asSentence(text: string): string {
   return text === '' || /[.!?]$/.test(text) ? text : `${text}.`;
 }
 

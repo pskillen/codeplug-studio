@@ -1,5 +1,6 @@
 /** What the Write dialog says the radio holds after a RadioFoundry write that stops, with the real services and a scripted radio. */
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newChannel, newOwnDigitalId, newRadioBuildForProfile } from '@core/domain/factories.ts';
 import type { Satellite } from '@core/models/satellite.ts';
@@ -20,9 +21,12 @@ import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/protoco
 import {
   SAT_OP_COMMIT,
   SAT_OP_DATA,
+  SAT_OP_INFO,
   SATELLITE_COMMAND,
 } from '@integrations/radio-io/radios/radiofoundry/satellite.ts';
 import type { BytePipe } from '@integrations/radio-io/types.ts';
+import { DoneBody } from './steps/DoneStep.tsx';
+import { demoStepperConfig, noopActions } from './stepperDemo.ts';
 import { useRadioWriteFlow } from './useRadioWriteFlow.tsx';
 
 const { satellites } = vi.hoisted(() => ({ satellites: [] as Satellite[] }));
@@ -121,12 +125,15 @@ function mount(parts: { codeplug: boolean; keps: boolean }) {
   return result;
 }
 
-async function writeToEnd(result: ReturnType<typeof mount>) {
+async function writeToEnd(
+  result: ReturnType<typeof mount>,
+  start: 'onConnectAndRead' | 'onWriteAnother' = 'onConnectAndRead',
+) {
   const stopped = () => {
     const { errorOutcome, notice, step } = result.current.view;
     return errorOutcome !== null || !!notice || step === 'done';
   };
-  await act(async () => result.current.actions.onConnectAndRead());
+  await act(async () => result.current.actions[start]());
   await waitFor(() => expect(stopped() || result.current.view.step === 'review').toBe(true), {
     timeout: 30_000,
   });
@@ -135,6 +142,21 @@ async function writeToEnd(result: ReturnType<typeof mount>) {
   }
   await waitFor(() => expect(stopped()).toBe(true), { timeout: 30_000 });
   return result.current.view;
+}
+
+function doneText(result: ReturnType<typeof mount>): string {
+  const { container, unmount } = render(
+    <MantineProvider>
+      <DoneBody
+        config={demoStepperConfig({ radioLabel: 'Test radio' })}
+        view={result.current.view}
+        actions={noopActions(() => () => {})}
+      />
+    </MantineProvider>,
+  );
+  const text = container.textContent ?? '';
+  unmount();
+  return text;
 }
 
 /** Press Cancel the first time `op` goes out. */
@@ -234,6 +256,19 @@ describe('keps alone', () => {
   }, 60_000);
 });
 
+describe('keps alone, refused', () => {
+  it('gives the reason and nothing sent, which the panel titles "Nothing was written"', async () => {
+    satellites.push(satellite());
+    const result = mount({ codeplug: false, keps: true });
+    satelliteRadio.protocol = 9;
+    const view = await writeToEnd(result);
+    expect(view.errorOutcome).toMatchObject({ kind: 'error', sent: 'nothing-sent' });
+    expect(view.errorOutcome?.message).toMatch(
+      /satellite protocol 9, and Studio supports up to 8\.$/,
+    );
+  }, 60_000);
+});
+
 describe('codeplug and keps in one session', () => {
   beforeEach(() => void satellites.push(satellite()));
 
@@ -260,4 +295,63 @@ describe('codeplug and keps in one session', () => {
     },
     60_000,
   );
+
+  it.each([
+    [
+      'refused at satellite protocol 9',
+      () => (satelliteRadio.protocol = 9),
+      'it has satellite protocol 9, and Studio supports up to 8.',
+    ],
+    [
+      'refused with status 4',
+      () => satelliteRadio.fixedStatus.set(SAT_OP_INFO, 4),
+      "This radio's firmware has nowhere to store satellite data.",
+    ],
+    [
+      'stopped by a link timeout',
+      () => (satelliteRadio.silentOp = SAT_OP_DATA),
+      'Radio I/O timed out waiting for bytes.',
+    ],
+  ])(
+    'keps %s: Done says the codeplug was written and why the keps were not',
+    async (_name, arrange, reason) => {
+      const result = mount({ codeplug: true, keps: true });
+      arrange();
+      const view = await writeToEnd(result);
+      expect(view.summary).toMatchObject({ codeplugWritten: true, kepsUnconfirmed: false });
+      expect(view.earlierTryStopped).toBe(false);
+      const text = doneText(result);
+      expect(text).toContain('written, satellite keps not written');
+      expect(text).toContain('Codeplug written (');
+      expect(text).toContain('Satellite keps were not written: ');
+      expect(text).toContain(`${reason} Write them again from Write.`);
+      expect(text).not.toMatch(/nothing was written/i);
+      expect(text).not.toContain('..');
+    },
+    60_000,
+  );
+
+  it('no answer to COMMIT: not confirmed, and remembered until a keps write finishes', async () => {
+    const result = mount({ codeplug: true, keps: true });
+    satelliteRadio.silentOp = SAT_OP_COMMIT;
+    let view = await writeToEnd(result);
+    expect(view.summary?.kepsUnconfirmed).toBe(true);
+    expect(view.earlierTryStopped).toBe(true);
+    expect(doneText(result)).toContain(
+      'The radio may hold the new satellites or the ones it had. Write them again from Write.',
+    );
+
+    satelliteRadio.silentOp = null;
+    satelliteRadio.protocol = 9;
+    view = await writeToEnd(result, 'onWriteAnother');
+    expect(view.summary).toMatchObject({ codeplugWritten: true, kepsUnconfirmed: false });
+    expect(view.earlierTryStopped).toBe(true);
+    // The codeplug went out in this try.
+    expect(doneText(result)).not.toMatch(/this try sent nothing/i);
+
+    satelliteRadio.protocol = 8;
+    view = await writeToEnd(result, 'onWriteAnother');
+    expect(view.summary?.kepsResult?.readBack).toBe('matched');
+    expect(view.earlierTryStopped).toBe(false);
+  }, 90_000);
 });

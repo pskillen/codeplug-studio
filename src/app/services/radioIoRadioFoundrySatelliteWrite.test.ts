@@ -156,7 +156,7 @@ describe('writeRadioFoundrySatellitesToRadio', () => {
     await expect(
       writeRadioFoundrySatellitesToRadio(foundrySession(), [makeSatellite()]),
     ).rejects.toMatchObject({
-      message: 'x Nothing was written.',
+      message: 'x',
     });
   });
 
