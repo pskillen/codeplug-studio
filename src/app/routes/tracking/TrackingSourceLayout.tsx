@@ -42,7 +42,11 @@ function DeviceTracking({ children }: { children: ReactNode }) {
     }
   }
   useEffect(() => {
-    void loadDeviceMeta().then(setMeta, () => setFailed(true));
+    const load = () => void loadDeviceMeta().then(setMeta, () => setFailed(true));
+    load();
+    return deviceStore.subscribe((change) => {
+      if (change.kind === 'project') load();
+    });
   }, []);
   if (failed)
     return (

@@ -8,6 +8,8 @@ Start here with no project or radio. Choose **Manage spacecraft → Browse catal
 
 The list, saved orbits, last check and observer live in a separate IndexedDB database in this browser or app. Opening or deleting a project leaves them alone. Project exports and Drive saves omit them. Clearing site data removes the list. With the app available offline, saved orbits and a saved location suffice for pass prediction. Catalogue lookups, new map tiles, address searches and orbit updates need a connection.
 
+**Review stale orbits** opens the stale group at the age set in **Settings & filters**. Select all stale spacecraft or tick individual rows. Review the names and change counts before starting or stopping tracking, or removing the selection. **Undo** restores the last edit while the list is unchanged. Unknown ages are listed separately.
+
 ## Follow active library
 
 This follows the open project's **Track** choices, including spacecraft excluded from every radio. Changing projects changes the observer and list. Manage spacecraft opens that project's tracking choices. **Update Keps** updates saved orbits in the open project. The observer and spacecraft travel with a saved project snapshot. Copies opened elsewhere do not sync automatically.

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, Link } from 'react-router-dom';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { newProjectMeta, newSatellite } from '@core/domain/factories.ts';
 import { ProjectContext } from '@app/state/ProjectContext.ts';
+import { useSatelliteKepsRefresh } from '@app/hooks/useSatelliteKepsRefresh.ts';
 import { useTrackingSettings } from '@app/state/useTrackingSettings.ts';
 import { useLibrary } from '@app/state/useLibrary.ts';
 import { persistence } from '@app/state/persistence.ts';
@@ -12,6 +13,13 @@ import { useTrackingSource } from './trackingSourceContext.ts';
 import TrackingSourceLayout from './TrackingSourceLayout.tsx';
 import DeviceTrackingManager from './DeviceTrackingManager.tsx';
 
+vi.mock('@integrations/satellites/fetchSatelliteSet.ts', () => ({
+  fetchSatelliteSet: async () => ({
+    entries: [newSatellite('feed', 'ISS', 25544, { epoch: '2025-03-01T00:00:00.000Z' })],
+    source: 'amsat',
+    warnings: [],
+  }),
+}));
 vi.mock('@app/services/satelliteCatalogue.ts', () => ({
   browseSatelliteCatalogue: async (id: string) => [
     newSatellite(id, 'ISS', 25544, { enabled: false, tracked: false }),
@@ -38,11 +46,15 @@ vi.mock('@app/components/SatelliteKepsWriteTargetModal/loadKepsTargets.ts', () =
 }));
 function Dashboard() {
   const { picker, manageTo } = useTrackingSource();
+  const keps = useSatelliteKepsRefresh();
   const { settings, save } = useTrackingSettings();
   const { library } = useLibrary();
   return (
     <>
       {picker}
+      <button onClick={() => void keps.refresh()}>Refresh</button>
+      <p>{keps.message}</p>
+      <p>{library.satellites[0]?.epoch}</p>
       <Link to={manageTo}>Manage</Link>
       <button
         onClick={() =>
@@ -114,6 +126,7 @@ it('works without a project, saving the observer and catalogue rows separately a
   fireEvent.click(await screen.findByText('ISS · 25544'));
   fireEvent.click(await screen.findByText('Add to my tracking list'));
   expect(screen.queryByText(/Include spacecraft/)).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Stale orbits (1)' }));
   const checkbox = await screen.findByRole('checkbox', { name: /Track ISS/ });
   expect(checkbox).toBeChecked();
   fireEvent.click(checkbox);
@@ -129,13 +142,28 @@ it('works without a project, saving the observer and catalogue rows separately a
   await pick('device');
   await screen.findByText('ISS off');
   await screen.findByText('IO91');
+  fireEvent.click(screen.getByText('Refresh'));
+  await screen.findByText('AMSAT · 1 updated');
+  await screen.findByText('2025-03-01T00:00:00.000Z');
   second.rerender(app('second'));
   await screen.findByText('ISS off');
   second.unmount();
   render(app('first'));
+  await screen.findByText('2025-03-01T00:00:00.000Z');
   await screen.findByText('ISS off');
   await screen.findByText('IO91');
   fireEvent.click(screen.getByText('Manage'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Stale orbits (1)' }));
+  fireEvent.click(screen.getByText('Select all stale (1)'));
+  fireEvent.click(screen.getByText('Start tracking'));
+  fireEvent.click(screen.getByText('Apply changes'));
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: /Track ISS/ })).toBeChecked());
+  fireEvent.click(screen.getByText('Select all stale (1)'));
+  fireEvent.click(screen.getByText('Remove selected (1)'));
+  fireEvent.click(screen.getByText('Confirm removal'));
+  await screen.findByText(/first spacecraft/);
+  fireEvent.click(screen.getByText('Undo'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Stale orbits (1)' }));
   fireEvent.click(await screen.findByText('Remove'));
   fireEvent.click(screen.getByText('Confirm removal'));
   await screen.findByText(/first spacecraft/);

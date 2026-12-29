@@ -27,7 +27,7 @@ function publish(id: string, state: RefreshState) {
 }
 
 export function useSatelliteKepsRefresh() {
-  const { activeProjectId, refreshProjects } = useProjects();
+  const { activeProjectId, refreshProjects, trackingStore = persistence } = useProjects();
   const current = useSyncExternalStore(subscribe, () =>
     activeProjectId ? checks.get(activeProjectId) : undefined,
   );
@@ -37,7 +37,7 @@ export function useSatelliteKepsRefresh() {
     publish(projectId, { refreshing: true });
     let report: KepsReport | undefined;
     try {
-      report = await refreshSatelliteKeps(persistence, projectId);
+      report = await refreshSatelliteKeps(trackingStore, projectId);
       await refreshProjects();
       publish(projectId, { report, error: report.error });
     } catch (cause) {
