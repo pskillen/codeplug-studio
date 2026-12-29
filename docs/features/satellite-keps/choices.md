@@ -24,3 +24,13 @@ The summary counts updates, matches at the same epoch, older entries, missing sp
 ## Catalogue review
 
 [Catalogue browsing and transmitter review](../../../src/app/services/satelliteCatalogue.ts) return proposed rows in memory. The caller saves confirmed choices. Newly discovered spacecraft start with tracking and radio inclusion off. Looking up one spacecraft fetches its SatNOGS transmitters. Existing rows match by SatNOGS UUID and keep local UUIDs, labels, tones, dismissal, write choices and order. Manual rows and missing pairs remain intact. New pairs append unchecked. Review a proposed change to mode or frequencies before saving it against the original revision.
+
+## Review a build
+
+The count above the filters covers the whole build. **Multiple slots** finds spacecraft consuming extra records. **Left out** includes partial omissions such as an alternate pair. **On this radio** shows planned records, and **Old orbits** includes unreadable epochs and epochs at least 14 days old.
+
+- AT-D890UV uses one slot per eligible transmitter. **Suggest a fit** protects the first eligible pair and pinned pairs, then checks the proposed selection with the radio adapter. It appears only if dropping secondary pairs reaches the limit and keeps every spacecraft. Review each change before **Apply**. **Undo** restores the previous build choices until another build revision or leaving the selection.
+- OpenGD77 counts one record per spacecraft even when its FM, APRS and beacon positions are empty. Exclude the spacecraft to free a record. Pick the slot winner where candidates compete.
+- RadioFoundry keeps one eligible FM pair per spacecraft. Choose which spacecraft to exclude when over capacity.
+
+Set an individual choice to **Inherit** to keep custom names and slot pins. **Reset to defaults** on an expanded spacecraft clears that spacecraft’s build choices, names and slot pins together. Neither changes the saved library defaults.
