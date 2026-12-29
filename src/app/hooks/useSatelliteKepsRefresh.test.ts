@@ -14,14 +14,12 @@ vi.mock('../services/satelliteKepsRefresh.ts', async (importOriginal) => ({
 }));
 
 it('reports errors, allows retry, coalesces clicks and scopes results to the active project', async () => {
-  state.update
-    .mockRejectedValueOnce(new Error('Offline'))
-    .mockResolvedValueOnce({
-      source: 'AMSAT',
-      groups: { updated: [{ id: '1' }], older: [], missing: [], unchanged: [], failed: [] },
-      warnings: [],
-      error: null,
-    });
+  state.update.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({
+    source: 'AMSAT',
+    groups: { updated: [{ id: '1' }], older: [], missing: [], unchanged: [], failed: [] },
+    warnings: [],
+    error: null,
+  });
   const { result, rerender } = renderHook(useSatelliteKepsRefresh);
   await act(async () => {
     await result.current.refresh();
