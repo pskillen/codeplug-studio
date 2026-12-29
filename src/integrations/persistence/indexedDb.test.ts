@@ -10,6 +10,12 @@ import {
   newTalkGroup,
   newTrackingSettings,
 } from '@core/domain/factories.ts';
+import { synthesizeLegacySatelliteTransmitters } from '@core/domain/satellite/legacySatelliteTransmitters.ts';
+import {
+  effectiveWriteSatellites,
+  withSatelliteDefaults,
+  isSatelliteTracked,
+} from '@core/domain/satellite/satelliteSelection.ts';
 import { ownDigitalIdValue } from '@core/domain/ownDigitalIds.ts';
 import type { Channel } from '@core/models/library.ts';
 import type { Satellite } from '@core/models/satellite.ts';
@@ -838,16 +844,47 @@ it('loads legacy satellite choices and saves independent tracking without losing
   const store = makeStore();
   const meta = newProjectMeta('Tracking');
   const { build, egressPaths } = newRadioBuildWithEgresses(meta.projectId, 'baofeng-dm1701');
-  const row = newSatellite(meta.projectId, 'Custom', 25544, { enabled: false });
-  build.satelliteOverrides = [{ libraryEntityId: row.id, forceInclude: true, wireName: 'ISS' }];
-  await store.seedProject({ meta, radioBuilds: [build], egressPaths, satellites: [row] });
+  const other = newRadioBuildWithEgresses(meta.projectId, 'baofeng-dm1701');
+  const [pair] = synthesizeLegacySatelliteTransmitters({
+    uplinkHz: 145990000,
+    downlinkHz: 437800000,
+    uplinkToneHz: 67,
+    downlinkToneHz: null,
+  });
+  const row = newSatellite(meta.projectId, 'Custom', 25544, {
+    transmitters: [
+      { ...pair, label: 'My repeater' },
+      { ...pair, id: 'hidden', dismissed: true },
+    ],
+  });
+  build.satelliteOverrides = [
+    { libraryEntityId: pair.id, wireName: 'Short', satelliteBankSlot: 'fm' },
+  ];
+  other.build.satelliteOverrides = [{ libraryEntityId: row.id, excluded: true }];
+  await store.seedProject({
+    meta,
+    radioBuilds: [build, other.build],
+    egressPaths: [...egressPaths, ...other.egressPaths],
+    satellites: [row],
+  });
   const saved = (await store.listSatellites(meta.projectId))[0]!;
   expect(saved).toEqual(row);
-  await store.putSatellite({ ...saved, tracked: true }, saved.revision);
-  expect(await store.listSatellites(meta.projectId)).toMatchObject([
-    { id: row.id, enabled: false, tracked: true, name: 'Custom' },
+  expect(isSatelliteTracked(saved)).toBe(true);
+  const builds = await store.listRadioBuilds(meta.projectId);
+  const first = builds.find((b) => b.id === build.id)!;
+  const second = builds.find((b) => b.id === other.build.id)!;
+  expect(first.satelliteOverrides).toEqual(build.satelliteOverrides);
+  expect(second.satelliteOverrides).toEqual(other.build.satelliteOverrides);
+  const before = effectiveWriteSatellites([saved], first.satelliteOverrides);
+  expect(before[0]?.transmitters.filter((t) => t.includeInWrite)).toEqual([row.transmitters[0]]);
+  expect(effectiveWriteSatellites([saved], second.satelliteOverrides)).toEqual([]);
+  await store.putSatellite(withSatelliteDefaults(saved, { tracked: false }), saved.revision);
+  const rows = await store.listSatellites(meta.projectId);
+  expect(rows).toMatchObject([
+    { id: row.id, enabled: true, tracked: false, name: 'Custom', transmitters: row.transmitters },
   ]);
-  expect((await store.listRadioBuilds(meta.projectId))[0]?.satelliteOverrides).toEqual(
-    build.satelliteOverrides,
-  );
+  expect(effectiveWriteSatellites(rows, first.satelliteOverrides)).toEqual([
+    { ...before[0], tracked: false, revision: rows[0].revision, updatedAt: rows[0].updatedAt },
+  ]);
+  expect(effectiveWriteSatellites(rows, second.satelliteOverrides)).toEqual([]);
 });
