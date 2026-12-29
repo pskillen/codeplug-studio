@@ -55,6 +55,7 @@ export function assignNeonplugExpandedChannelNumbers(
     pushGeneralWarning(
       warnings,
       `Truncated ${expandedRows.length - maxChannels} expanded channel(s) to fit ${maxChannels} channels for ${profileLabel}`,
+      'Channel entries',
     );
   }
   const limit = Math.min(expandedRows.length, maxChannels);

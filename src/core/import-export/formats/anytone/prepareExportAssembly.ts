@@ -72,6 +72,7 @@ export function prepareAnytoneExportAssembly(
     pushGeneralWarning(
       warnings,
       `Scan list count ${mergedScanLists.length} exceeds profile cap ${profile.maxScanLists}`,
+      'Scan lists',
     );
   }
 

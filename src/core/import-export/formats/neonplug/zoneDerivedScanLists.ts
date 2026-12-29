@@ -137,6 +137,7 @@ export function deriveNeonplugZoneDerivedScanLists(
       pushGeneralWarning(
         warnings,
         `Additional zone-derived scan list(s) skipped; NeonPlug channel scanListId supports at most ${maxLists} lists`,
+        'Scan lists',
       );
       break;
     }
@@ -159,6 +160,7 @@ export function deriveNeonplugZoneDerivedScanLists(
       pushGeneralWarning(
         warnings,
         `Zone "${assembledZone.wireName}" has no scan-eligible members; scan list skipped`,
+        'Scan lists',
       );
       continue;
     }
@@ -189,6 +191,7 @@ export function deriveNeonplugZoneDerivedScanLists(
       pushGeneralWarning(
         warnings,
         `Zone "${assembledZone.wireName}" has no scan-eligible members; scan list skipped`,
+        'Scan lists',
       );
       continue;
     }

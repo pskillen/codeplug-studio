@@ -42,11 +42,12 @@ export function filterOpenGd77ExportChannel(
         channel.name,
         dropped.map((p) => p.mode),
       ),
+      'Channel modes',
     );
   }
   const exportableProfiles = channel.modeProfiles.filter((p) => isOpenGd77ExportableMode(p.mode));
   if (exportableProfiles.length === 0) {
-    pushGeneralWarning(warnings, openGd77OmittedChannelWarning(channel.name));
+    pushGeneralWarning(warnings, openGd77OmittedChannelWarning(channel.name), 'Channel modes');
     return null;
   }
   if (exportableProfiles.length === channel.modeProfiles.length) {

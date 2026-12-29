@@ -52,6 +52,10 @@ export interface WireNameExportWarning {
   profileLabel?: string;
   /** The library entity's id when the emitter had it, so the UI can show a channel as callsign then name. */
   entityId?: string;
+  peerId?: string;
+  peerLabel?: string;
+  sharedName?: string;
+  outputKey?: string;
 }
 
 /** A satellite or one transmitter the radio can't carry (mode, band); the write skips it. Always a note. */
@@ -85,12 +89,21 @@ export interface MemberCapExportWarning {
 }
 
 export interface UnlinkedExportWarning {
+  items?: { id: string; label: string }[];
   kind: 'unlinked';
   severity: 'problem';
   message: string;
 }
 
+export type OutputFact =
+  | { type: 'excluded'; reason: 'unsupported-mode' | 'out-of-range'; channels: BehaviourChannel[] }
+  | { type: 'modes'; channel: BehaviourChannel; kept: string[]; dropped: string[] }
+  | { type: 'contacts'; used: number; capacity: number; byMode: Record<string, number> }
+  | { type: 'settings-merge' | 'settings-kept'; replaces?: Record<string, boolean> };
+
 export interface GeneralExportWarning {
+  fact?: OutputFact;
+  topic?: string;
   kind: 'general';
   /** `info` for benign notes (e.g. MM9PDY channel position counts); shown apart from problems. */
   severity: ExportWarningSeverity;
@@ -168,13 +181,26 @@ export type ExportWarning =
   | { kind: 'zone_order'; severity: 'problem'; zoneName: string };
 
 /** Push a plain informational/problem note with no further structure. */
-export function pushGeneralWarning(warnings: ExportWarning[], message: string): void {
-  warnings.push({ kind: 'general', severity: 'problem', message });
+export function pushGeneralWarning(
+  warnings: ExportWarning[],
+  message: string,
+  topic?: string,
+): void {
+  warnings.push({ kind: 'general', severity: 'problem', message, ...(topic && { topic }) });
 }
 
 /** Push a benign informational note — rendered apart from the problem list. */
-export function pushGeneralInfoWarning(warnings: ExportWarning[], message: string): void {
-  warnings.push({ kind: 'general', severity: 'info', message });
+export function pushGeneralInfoWarning(
+  warnings: ExportWarning[],
+  message: string,
+  fact?: OutputFact | string,
+): void {
+  warnings.push({
+    kind: 'general',
+    severity: 'info',
+    message,
+    ...(typeof fact === 'string' ? { topic: fact } : fact && { fact }),
+  });
 }
 
 /** Push a member/element cardinality-cap warning (zone/scan-list/RX-group-list caps and truncation). */
@@ -201,8 +227,12 @@ export function pushZoneScanSetWarning(
 }
 
 /** Push an "orphan entities included at export" note (assemble-time). */
-export function pushUnlinkedWarning(warnings: ExportWarning[], message: string): void {
-  warnings.push({ kind: 'unlinked', severity: 'problem', message });
+export function pushUnlinkedWarning(
+  warnings: ExportWarning[],
+  message: string,
+  items?: UnlinkedExportWarning['items'],
+): void {
+  warnings.push({ kind: 'unlinked', severity: 'problem', message, ...(items && { items }) });
 }
 
 const BUILD_DEFAULT_TITLES: Record<BuildDefaultField, string> = {
@@ -301,6 +331,9 @@ export function exportWarningIdentity(warning: ExportWarning): string {
       return [
         'wire_name',
         warning.remediation,
+        warning.severity,
+        warning.entityId ?? '',
+        warning.outputKey ?? '',
         warning.entityKind,
         warning.original,
         warning.exported,
@@ -320,7 +353,7 @@ export function exportWarningIdentity(warning: ExportWarning): string {
     case 'unlinked':
       return `unlinked\0${warning.message}`;
     case 'general':
-      return `general\0${warning.message}`;
+      return `general\0${warning.severity}\0${warning.message}\0${JSON.stringify(warning.fact)}`;
     case 'zone_scan_set':
       return `zone_scan_set\0${formatZoneScanSetWarning(warning)}`;
     case 'zone_order':

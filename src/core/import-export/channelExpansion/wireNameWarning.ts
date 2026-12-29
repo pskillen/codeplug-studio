@@ -63,6 +63,7 @@ export function pushWireNameResolutionWarning(
   warnings: ExportWarning[],
   params: {
     entityKind: WireNameEntityKind;
+    collision?: { id: string; label: string; name: string };
     remediation: WireNameRemediation;
     original: string;
     exported: string;
@@ -78,6 +79,11 @@ export function pushWireNameResolutionWarning(
     kind: 'wire_name',
     severity,
     remediation: params.remediation,
+    ...(params.collision && {
+      peerId: params.collision.id,
+      peerLabel: params.collision.label,
+      sharedName: params.collision.name,
+    }),
     entityKind: params.entityKind,
     original: params.original.trim(),
     exported: params.exported.trim(),

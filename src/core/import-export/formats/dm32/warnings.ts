@@ -27,6 +27,7 @@ export function collectDm32ExportWarnings(
     pushGeneralWarning(
       warnings,
       `Build has ${ctx.expandedChannels.length} channel rows; only ${profile.maxChannels} export to DM32`,
+      'Channel entries',
     );
   }
 
@@ -46,6 +47,7 @@ export function collectDm32ExportWarnings(
     pushGeneralWarning(
       warnings,
       `Build has ${assembled.rxGroupLists.length} RX group list(s); only ${profile.maxRxGroupLists} export to DM32`,
+      'RX groups',
     );
   }
 

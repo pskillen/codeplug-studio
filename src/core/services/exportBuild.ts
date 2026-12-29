@@ -1,10 +1,8 @@
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import { mergeExportOptions } from '@core/import-export/exportSettingsMerge.ts';
-import {
-  channelBehaviourReport,
-  type ChannelBehaviourSummary,
-} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { outputReport, recordExpansion } from '@core/services/outputReport.ts';
+import { type ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { getExportAdapter } from '@core/import-export/registry.ts';
 import { pushStockChannelLocationNote } from '@core/radio-targets/channelLocationNotes.ts';
 import {
@@ -83,6 +81,7 @@ export function validateNeonplugDonorBase(
     pushGeneralWarning(
       warnings,
       `Donor radioInfo.model is "${data.radioInfo.model}" but this build targets "${expected}"`,
+      'File merge',
     );
   }
   return { warnings };
@@ -125,13 +124,7 @@ function channelLocationExportNotes(build: RadioBuild, assembled: AssembledBuild
 }
 
 function exportBehaviour(build: RadioBuild, library: LibrarySlice, assembled: AssembledBuild) {
-  return channelBehaviourReport({
-    formatId: assembled.formatId,
-    profileId: assembled.profileId,
-    exportSettings: build.exportSettings,
-    libraryDefaults: library.channelDefaults,
-    channels: assembled.channels.map((row) => row.entity),
-  });
+  return outputReport(build, library, assembled);
 }
 
 function assembleForExport(
@@ -230,7 +223,12 @@ export function exportBuildFile({
   library,
   fileName,
   options,
-}: ExportBuildParams): ExportResult & { content: string; assembled: AssembledBuild } {
+}: ExportBuildParams): ExportResult & {
+  content: string;
+  assembled: AssembledBuild;
+  fileWarnings: ExportWarning[];
+  channelSettings?: ChannelBehaviourSummary;
+} {
   const exportOptions = exportOptionsForEgress(build, egress, options, library);
   const { assembled, projectionWarnings } = assembleForExport(
     build,
@@ -250,10 +248,11 @@ export function exportBuildFile({
       exportOptions,
     );
     const content = serialiseAnytoneLstManifest(csvFileNames);
-    return { content, warnings: [], assembled };
+    return { content, warnings: [], fileWarnings: [], assembled };
   }
 
   const behaviour = exportBehaviour(build, library, assembled);
+  exportOptions.reportRows = recordExpansion(behaviour.summary);
   const result = adapter.serialiseFile(assembled, fileName, exportOptions);
   const warnings = dedupeWarnings([
     ...projectionWarnings,
@@ -263,7 +262,13 @@ export function exportBuildFile({
     ...adapter.collectExportWarnings(assembled, exportOptions),
     ...result.warnings,
   ]);
-  return { ...result, warnings, assembled };
+  return {
+    ...result,
+    warnings,
+    assembled,
+    fileWarnings: result.warnings,
+    channelSettings: behaviour.summary,
+  };
 }
 
 /** Serialise all CPS files for a build. */
@@ -286,6 +291,7 @@ export function exportBuildAll({
   }
 
   const behaviour = exportBehaviour(build, library, assembled);
+  exportOptions.reportRows = recordExpansion(behaviour.summary);
   const files: Record<string, string> = {};
   const warnings: ExportWarning[] = [
     ...projectionWarnings,
@@ -342,6 +348,7 @@ export function exportBuildSingleFile({
   const fileName =
     options?.fileName ?? adapter.defaultFileName(exportOptions.profileId ?? egress.profileId);
   const behaviour = exportBehaviour(build, library, assembled);
+  exportOptions.reportRows = recordExpansion(behaviour.summary);
   const result = adapter.serialise(assembled, exportOptions);
   const warnings = dedupeWarnings([
     ...projectionWarnings,
@@ -388,6 +395,7 @@ export function exportBuildBinary({
     throw new Error(`Format ${egress.formatId} does not support binary CPS export`);
   }
   const behaviour = exportBehaviour(build, library, assembled);
+  exportOptions.reportRows = recordExpansion(behaviour.summary);
   const result = adapter.serialise(assembled, exportOptions);
   const warnings = dedupeWarnings([
     ...projectionWarnings,

@@ -85,7 +85,30 @@ function resolveField(
   }
 }
 
+export interface OutputChoice {
+  group:
+    | 'behaviour'
+    | 'unused'
+    | 'settings'
+    | 'inclusion'
+    | 'omitted'
+    | 'scan'
+    | 'power'
+    | 'squelch'
+    | 'read'
+    | 'layout'
+    | 'expansion';
+  label: string;
+  field: string;
+  before: string;
+  after: string;
+  source: string;
+  entityId?: string;
+}
+
 export interface ChannelBehaviourSummary {
+  choices?: OutputChoice[];
+  channelLabels?: ReadonlyMap<string, string>;
   channelCount: number;
   buildDefaults: number;
   overrideChannels: number;
@@ -122,6 +145,13 @@ export function channelBehaviourReport(args: ReportInput) {
   const overrides = new Set<string>();
   const fields = {} as Record<BuildDefaultField, BehaviourFieldState>;
   const notes: BuildDefaultExportWarning[] = [];
+  const choices: OutputChoice[] = [];
+  const names = {
+    transmit: 'Transmit permission',
+    txPermit: 'TX permit',
+    talkerAlias: 'Talker alias',
+    analogSquelch: 'Analog squelch',
+  };
   let buildDefaults = 0;
   for (const field of FIELDS) {
     const { value, layer } = resolveField(field, context)!;
@@ -135,12 +165,39 @@ export function channelBehaviourReport(args: ReportInput) {
       agreed: [],
     };
     fields[field] = state;
-    if (!written) continue;
+
     const kept: BuildDefaultExportWarning['kept'] = [];
     const changed: BehaviourChannel[] = [];
     for (const channel of channels.values()) {
       const resolved = resolveField(field, context, channel);
       if (!resolved) continue;
+      if (resolved.layer === 'channel' || (written && value !== libraryDefault)) {
+        const own = resolved.layer === 'channel';
+        const before = own ? VALUE_LABELS[value]! : state.libraryValue;
+        const after = VALUE_LABELS[resolved.value]!;
+        choices.push({
+          group: written ? 'behaviour' : 'unused',
+          label: channelDisplayLabel(channel),
+          entityId: channel.id,
+          field: names[field],
+          before,
+          after,
+          source: !written
+            ? 'Channel · saved, unused on this output'
+            : own
+              ? (field === 'talkerAlias'
+                  ? 'DMR profile'
+                  : field === 'analogSquelch'
+                    ? 'Analogue profile'
+                    : 'Channel') +
+                (before === after ? ' · same as ' : ' · overrides ') +
+                layer +
+                ' default' +
+                (layer === 'build' ? ' · library ' + state.libraryValue : '')
+              : 'Build default · channel follows Default',
+        });
+      }
+      if (!written) continue;
       state.applicable++;
       if (resolved.layer !== 'channel' && value === libraryDefault) continue;
       const row = {
@@ -156,7 +213,22 @@ export function channelBehaviourReport(args: ReportInput) {
         else kept.push({ ...row, value: VALUE_LABELS[resolved.value]! });
       }
     }
-    if (layer === 'build' && state.applicable > 0) buildDefaults++;
+    if (layer === 'build') {
+      const active = written && state.applicable > 0;
+      if (active) buildDefaults++;
+      choices.push({
+        group: active ? 'behaviour' : 'unused',
+        label: 'Build default',
+        field: names[field],
+        before: state.libraryValue,
+        after: VALUE_LABELS[value]!,
+        source: !active
+          ? 'Saved, unused on this output'
+          : state.sameAsLibrary
+            ? 'Same as library default'
+            : 'Replaces library default',
+      });
+    }
     if (!changed.length && !kept.length) continue;
     state.note = {
       kind: 'build_default',
@@ -172,6 +244,8 @@ export function channelBehaviourReport(args: ReportInput) {
     notes.push(state.note);
   }
   const summary: ChannelBehaviourSummary = {
+    choices,
+    channelLabels: new Map(args.channels.map((c) => [c.id, channelDisplayLabel(c)])),
     channelCount: channels.size,
     buildDefaults,
     overrideChannels: overrides.size,

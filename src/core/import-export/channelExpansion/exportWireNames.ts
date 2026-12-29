@@ -78,6 +78,47 @@ export function applyWireNameLimits(
   warnings: ExportWarning[],
   reserve = true,
   isOverride = false,
+  fixedSuffix?: string,
+  outputKey?: string,
+): string {
+  const start = warnings.length;
+  const value = resolveLimitedName(
+    baseWireName,
+    channel,
+    reserved,
+    options,
+    profileId,
+    warnings,
+    reserve,
+    isOverride,
+    fixedSuffix,
+  );
+  const owners = nameOwners.get(reserved) ?? new Map<string, string>();
+  for (const warning of warnings.slice(start)) {
+    if (warning.kind !== 'wire_name') continue;
+    if (outputKey) warning.outputKey = outputKey;
+    const owner = owners.get(warning.original);
+    if (owner && warning.remediation === 'disambiguated') warning.peerId = owner;
+  }
+  if (reserve) {
+    owners.set(value, channel.id);
+    nameOwners.set(reserved, owners);
+  }
+  return value;
+}
+
+// Same lifetime and namespace as the resolver's reservation set, with no effect on allocation.
+const nameOwners = new WeakMap<Set<string>, Map<string, string>>();
+
+function resolveLimitedName(
+  baseWireName: string,
+  channel: Channel,
+  reserved: Set<string>,
+  options: CpsExportOptions | undefined,
+  profileId: string | undefined,
+  warnings: ExportWarning[],
+  reserve = true,
+  isOverride = false,
   /**
    * Protected trailing text already appended to `baseWireName` (e.g. ` Scratch`) that
    * shortening must never drop — only the leading, style-composed portion is shortened.

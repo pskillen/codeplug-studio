@@ -96,6 +96,8 @@ export function buildAnytoneExportWireContext(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Talk group',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -118,6 +120,8 @@ export function buildAnytoneExportWireContext(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Contact',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -139,6 +143,8 @@ export function buildAnytoneExportWireContext(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Zone',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -158,6 +164,8 @@ export function buildAnytoneExportWireContext(
       pushWireNameResolutionWarning(warnings, {
         entityKind: 'Scan list',
         remediation: resolution.remediation,
+        entityId: resolution.libraryEntityId,
+        collision: resolution.collision,
         original: resolution.override ?? resolution.libraryName,
         exported: resolution.effective,
         limit: resolution.limit,
@@ -199,6 +207,8 @@ export function buildAnytoneExportWireContext(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'RX group list',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,

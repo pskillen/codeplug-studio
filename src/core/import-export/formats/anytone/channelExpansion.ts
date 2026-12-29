@@ -35,7 +35,9 @@ function withProjectionExclusions(
   rows: ExpandedAnytoneChannelRow[],
   options?: CpsExportOptions,
 ): ExpandedAnytoneChannelRow[] {
-  return filterExpandedRowsByOverrides(rows, options?.channelOverrides);
+  const kept = filterExpandedRowsByOverrides(rows, options?.channelOverrides);
+  options?.reportRows?.(kept);
+  return kept;
 }
 
 /** Anytone site wire-name composer for MxN expansion (CSV, serial, preview). */
