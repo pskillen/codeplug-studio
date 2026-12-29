@@ -20,8 +20,8 @@ const summary: RadioReadSummary = {
     zonesLeftOut: 1,
   },
   buildNote: 'The MM9PDY build was used.',
-  droppedFields: ['Busy channel lockout'],
-  notes: ['Channel order was inferred.'],
+  droppedFields: ['Busy channel lockout', 'Compander'],
+  notes: ['Channel order was inferred.', 'A name was trimmed.'],
 };
 
 function renderSummary(value: RadioReadSummary) {
@@ -61,6 +61,9 @@ describe('ReadIntoLibrarySummary', () => {
     expect(screen.getByText('The MM9PDY build was used.')).toBeInTheDocument();
     expect(screen.getByText('Channel order was inferred.')).toBeInTheDocument();
     expect(screen.getByText('An empty slot was skipped.')).toBeInTheDocument();
+    // Losses are all listed, not folded behind the first.
+    expect(screen.getByText('Compander')).toBeVisible();
+    expect(screen.getByText('A name was trimmed.')).toBeVisible();
   });
 
   it('omits the zone count, zone link and exclusions when none apply', () => {

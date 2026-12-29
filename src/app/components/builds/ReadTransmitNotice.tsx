@@ -24,7 +24,13 @@ export default function ReadTransmitNotice({ note, buildName, fromFile = false }
     : subject + outcome + ' in ' + name;
   const value = receiveOnly ? 'RX only' : 'Allow TX';
   return (
-    <Alert variant="transparent" p={0} role="status" title={title}>
+    <Alert
+      color={receiveOnly ? 'orange' : undefined}
+      variant={receiveOnly ? 'light' : 'transparent'}
+      p={receiveOnly ? 'sm' : 0}
+      role="status"
+      title={title}
+    >
       <Stack gap={4}>
         <Text size="sm">
           {input} allows TX on {count === 1 ? 'this channel' : 'these channels'}.{' '}

@@ -1,9 +1,8 @@
 import type { ReadTransmitNote } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import BuildReport from './BuildReport.tsx';
-import { WarningsList } from '../egress/index.ts';
 import ReadTransmitNotice from './ReadTransmitNotice.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, FileButton, Stack, Text } from '@mantine/core';
+import { Alert, Button, FileButton, List, Stack, Text } from '@mantine/core';
 import type { BuildExportSettings, RadioBuild } from '@core/models/formatBuild.ts';
 import { prepareBuildForFrequencyRangeExportPatch } from '../../lib/frequencyRangeExportSettingsPatch.ts';
 import { traitProfileFor } from '@core/models/traits.ts';
@@ -442,15 +441,13 @@ export default function ExportBuildCpsPanel({
           <ReadTransmitNotice fromFile note={importTransmit} buildName={build.name} />
         )}
         {codeplugImportWarnings.length > 0 ? (
-          <WarningsList
-            mode="full"
-            warnings={codeplugImportWarnings.map((message) => ({
-              kind: 'general',
-              severity: 'info',
-              message,
-              topic: 'Check these after the import',
-            }))}
-          />
+          <Alert color="orange" title="Check these after the import">
+            <List size="sm" spacing="xs">
+              {codeplugImportWarnings.map((warning) => (
+                <List.Item key={warning}>{warning}</List.Item>
+              ))}
+            </List>
+          </Alert>
         ) : null}
       </Stack>
     );
