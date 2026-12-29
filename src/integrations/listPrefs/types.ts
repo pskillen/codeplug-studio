@@ -54,6 +54,7 @@ export interface EntityListPrefs {
 }
 
 export interface TrackingDashboardPrefs {
+  orbitAgeDays?: number;
   windowHours?: number;
   drawBehindMin?: number;
   drawAheadMin?: number;

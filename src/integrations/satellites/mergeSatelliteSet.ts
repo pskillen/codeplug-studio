@@ -63,6 +63,7 @@ export function mergeSatelliteSet(
   projectId?: string,
 ) {
   const latest = latestByNorad(incoming);
+  const outcomes = new Map<string, 'missing' | 'older' | 'unchanged' | 'updated'>();
   const missing: string[] = [];
   const older: string[] = [];
   let updated = 0;
@@ -72,20 +73,24 @@ export function mergeSatelliteSet(
       throw new Error('Satellite belongs to a different project.');
     const entry = latest.get(row.noradId);
     if (!entry) {
+      outcomes.set(row.id, 'missing');
       missing.push(row.name);
       return row;
     }
     const delta = Date.parse(entry.epoch) - Date.parse(row.epoch);
     if (delta < 0) {
+      outcomes.set(row.id, 'older');
       older.push(row.name);
       return row;
     }
     if (delta === 0) {
+      outcomes.set(row.id, 'unchanged');
       unchanged++;
       return row;
     }
+    outcomes.set(row.id, 'updated');
     updated++;
     return { ...row, ...entry, name: row.name, source };
   });
-  return { rows, updated, unchanged, missing, older };
+  return { rows, outcomes, updated, unchanged, missing, older };
 }

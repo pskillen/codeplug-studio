@@ -1,0 +1,25 @@
+.notice,
+.history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.notice {
+  border-radius: var(--dsv2-radius-panel);
+  background: var(--dsv2-accent-tint-10);
+  padding: 12px;
+}
+.text {
+  flex: 1 1 230px;
+  overflow-wrap: anywhere;
+}
+.text strong {
+  display: block;
+}
+.names {
+  padding-left: 1.25em;
+  overflow-wrap: anywhere;
+}
