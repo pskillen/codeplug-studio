@@ -194,3 +194,33 @@ describe('Flat and mixed radios with no fan-out', () => {
     ).toBe(true);
   });
 });
+
+it('reports each MD-9600 RadioFoundry output name once across projection and image', async () => {
+  const { build, egress, library } = target(
+    'tyt-md9600-radiofoundry',
+    'radio-io-md9600-radiofoundry',
+  );
+  const channel = library.channels[0]!;
+  channel.name = 'Very Long Harbour Repeater North';
+  const result = await cableChannels(build, egress, library);
+  const changes = result.warnings.flatMap((w) =>
+    w.kind === 'wire_name' && w.entityId === channel.id && w.remediation === 'shortened' ? [w] : [],
+  );
+  expect(changes).toHaveLength(2);
+  expect(new Set(changes.map((w) => w.outputKey)).size).toBe(2);
+  for (const change of changes)
+    expect(result.channels.map((c) => c.wireName)).toContain(change.exported);
+  expect(result.warnings).toContainEqual(
+    expect.objectContaining({
+      fact: expect.objectContaining({
+        type: 'settings-merge',
+        replaces: expect.objectContaining({ 'NXDN unit ID': true }),
+      }),
+    }),
+  );
+  expect(
+    result.channelSettings?.choices?.filter(
+      (c) => c.group === 'expansion' && c.label === channel.name,
+    ),
+  ).toHaveLength(2);
+});

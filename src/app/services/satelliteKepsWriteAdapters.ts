@@ -310,6 +310,7 @@ export function kepsWriteChecks(
     pushGeneralInfoWarning(
       warnings,
       `${countLabel} orbit data 14 or more days old; the oldest, ${oldest.satellite.name}, is ${oldest.days} days old. Refresh keps in the library before writing.`,
+      'Satellite data',
     );
   }
 

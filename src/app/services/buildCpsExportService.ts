@@ -37,6 +37,8 @@ export interface CpsDriveUploadTarget {
 }
 
 export interface CpsDownloadResult {
+  channelSettings?: ChannelBehaviourSummary;
+  fileWarnings?: ExportWarning[];
   warnings: ExportWarning[];
 }
 
@@ -298,7 +300,11 @@ export async function downloadCpsFile(
   );
   const result = exportBuildFile({ build, egress, library, fileName, options: exportOptions });
   downloadTextFile(result.content, fileName);
-  return { warnings: result.warnings };
+  return {
+    warnings: result.warnings,
+    channelSettings: result.channelSettings,
+    fileWarnings: result.fileWarnings,
+  };
 }
 
 /** Download a single CPS CSV file for a build (CHIRP memory export). */
@@ -322,7 +328,7 @@ export async function downloadCpsSingleFile(
   const result = exportBuildSingleFile({ build, egress, library, options: exportOptions });
   const fileName = cpsOptions.fileName ?? result.fileName;
   downloadTextFile(result.content, fileName);
-  return { warnings: result.warnings };
+  return { warnings: result.warnings, channelSettings: result.channelSettings };
 }
 
 export type CpsZipExportOptions = CpsAppExportOptions & {
@@ -361,11 +367,16 @@ export async function downloadCpsZip(
     );
     const result = exportBuildBinary({ build, egress, library, options: exportOptions });
     downloadBinaryFile(result.bytes, result.fileName);
-    return { warnings: result.warnings };
+    return { warnings: result.warnings, channelSettings: result.channelSettings };
   }
-  const { zip, fileName, warnings } = await buildCpsZipBytes(projectId, buildId, options, store);
+  const { zip, fileName, warnings, channelSettings } = await buildCpsZipBytes(
+    projectId,
+    buildId,
+    options,
+    store,
+  );
   downloadZip(zip, fileName);
-  return { warnings };
+  return { warnings, channelSettings };
 }
 
 /** Build CPS ZIP bytes without triggering a browser download. */
@@ -417,7 +428,7 @@ export async function uploadCpsZipToDrive(
   options?: CpsZipExportOptions,
   store: ProjectPersistence = persistence,
 ): Promise<CpsDownloadResult> {
-  const { zip, warnings } = await buildCpsZipBytes(
+  const { zip, warnings, channelSettings } = await buildCpsZipBytes(
     projectId,
     buildId,
     { ...options, fileName: target.fileName },
@@ -430,5 +441,5 @@ export async function uploadCpsZipToDrive(
     mimeType: 'application/zip',
     fileId: target.existingFileId,
   });
-  return { warnings };
+  return { warnings, channelSettings };
 }

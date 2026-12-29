@@ -15,7 +15,12 @@ describe('openGd77WriteWarnings', () => {
     };
     const warnings = openGd77WriteWarnings(session);
     expect(warnings).toEqual([
-      { kind: 'general', severity: 'info', message: OPENGD77_ZERO_DIRTY_SECTORS_MESSAGE },
+      {
+        kind: 'general',
+        severity: 'info',
+        topic: 'Radio settings',
+        message: OPENGD77_ZERO_DIRTY_SECTORS_MESSAGE,
+      },
     ]);
   });
 });

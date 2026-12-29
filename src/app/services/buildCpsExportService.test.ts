@@ -60,7 +60,7 @@ describe('buildCpsExportService', () => {
       radioBuilds: [build],
       egressPaths,
     });
-    return { store, build, projectId: meta.projectId };
+    return { store, build, projectId: meta.projectId, channel };
   }
 
   it('defaultCpsZipFileName slugifies build name and format id', () => {
@@ -69,7 +69,7 @@ describe('buildCpsExportService', () => {
   });
 
   it('buildCpsZipBytes returns a non-empty zip with expected filename', async () => {
-    const { store, build, projectId } = await seedStore();
+    const { store, build, projectId, channel } = await seedStore();
     const result = await buildCpsZipBytes(projectId, build.id, undefined, store);
     expect(result.fileName).toBe('OpenGD77-1701-opengd77.zip');
     expect(result.zip.byteLength).toBeGreaterThan(0);
@@ -79,6 +79,7 @@ describe('buildCpsExportService', () => {
         kind: 'unlinked',
         severity: 'problem',
         message: 'Including 1 channel(s) not linked to a zone',
+        items: [{ id: channel.id, label: 'GB3DA — GB3DA Demo' }],
       },
     ]);
   });
@@ -147,10 +148,11 @@ describe('buildCpsExportService', () => {
 
   it('checkCpsExport returns the same warnings the download does for multi-file', async () => {
     downloadZip.mockClear();
-    const { store, build, projectId } = await seedStore();
+    const { store, build, projectId, channel } = await seedStore();
     const check = await checkCpsExport(projectId, build.id, undefined, store);
     const download = await buildCpsZipBytes(projectId, build.id, undefined, store);
-    await downloadCpsZip(projectId, build.id, undefined, store);
+    const receipt = await downloadCpsZip(projectId, build.id, undefined, store);
+    expect(receipt.channelSettings).toEqual(check.channelSettings);
     expect(check.warnings).toEqual(download.warnings);
     expect(downloadZip).toHaveBeenCalledOnce();
     expect(check.warnings).toEqual([
@@ -158,6 +160,7 @@ describe('buildCpsExportService', () => {
         kind: 'unlinked',
         severity: 'problem',
         message: 'Including 1 channel(s) not linked to a zone',
+        items: [{ id: channel.id, label: 'GB3DA — GB3DA Demo' }],
       },
     ]);
   });
@@ -214,7 +217,7 @@ describe('buildCpsExportService', () => {
 
   it('uploadCpsZipToDrive writes binary zip to Google Drive', async () => {
     writeBinaryFile.mockClear();
-    const { store, build, projectId } = await seedStore();
+    const { store, build, projectId, channel } = await seedStore();
     const result = await uploadCpsZipToDrive(
       projectId,
       build.id,
@@ -236,6 +239,7 @@ describe('buildCpsExportService', () => {
         kind: 'unlinked',
         severity: 'problem',
         message: 'Including 1 channel(s) not linked to a zone',
+        items: [{ id: channel.id, label: 'GB3DA — GB3DA Demo' }],
       },
     ]);
   });

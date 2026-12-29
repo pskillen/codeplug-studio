@@ -128,6 +128,7 @@ export async function collectDualBankDirectorySlice(
     pushGeneralWarning(
       args.warnings,
       `Skipped ${skippedOverlap} directory row(s) whose DMR ID already exists on a library digital contact`,
+      'Contacts and directories',
     );
   }
   if (collected >= cap && total > cap) {
@@ -135,21 +136,25 @@ export async function collectDualBankDirectorySlice(
       pushGeneralWarning(
         args.warnings,
         `Directory has ${total} contacts and the OpenGD77 User Database holds ${cap}; only ${cap} write from directory`,
+        'Contacts and directories',
       );
     } else if (forAtD890) {
       pushGeneralWarning(
         args.warnings,
         `Directory has more contacts than the AT-D890 ID database allows; only ${cap} write from directory`,
+        'Contacts and directories',
       );
     } else if (forRadioFoundry) {
       pushGeneralWarning(
         args.warnings,
         `Directory has more contacts than the RadioFoundry DMR ID database allows; only ${cap} write from directory`,
+        'Contacts and directories',
       );
     } else {
       pushGeneralWarning(
         args.warnings,
         `Directory has more contacts than the DM-32 address book allows; only ${cap} write from directory`,
+        'Contacts and directories',
       );
     }
   }

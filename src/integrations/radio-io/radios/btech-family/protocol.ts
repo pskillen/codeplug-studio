@@ -462,6 +462,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
       pushGeneralInfoWarning(
         findings,
         `Studio couldn't read this radio's band limits, so it used ${vhf.min}–${vhf.max} and ${uhf.min}–${uhf.max} MHz.`,
+        'Frequency and band limits',
       );
     }
     const { inBand, outOfBand } = splitChannelsByBand(limits, prepared.channels);
@@ -472,6 +473,7 @@ export class BtechCloneProtocol implements CloneImageRadio {
       pushGeneralWarning(
         findings,
         `${outOfBand.length} ${outOfBand.length === 1 ? 'channel is' : 'channels are'} outside the band limits this radio reports (VHF ${limits.vhf.low}–${limits.vhf.high} MHz, UHF ${limits.uhf.low}–${limits.uhf.high} MHz) and were left empty: ${list}.`,
+        'Frequency and band limits',
       );
     }
     const encoded = memoryMapFromBytes(image.bytes);

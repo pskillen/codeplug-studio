@@ -42,12 +42,14 @@ export function projectUv5rMiniMm9pdy(input: Uv5rMiniMm9pdyProjectionInput): {
       pushGeneralWarning(
         warnings,
         `Zone "${name}": characters the radio cannot show were replaced with "-".`,
+        'Zone membership',
       );
     }
     if (folded.text.length > ZONE_NAME_LENGTH) {
       pushGeneralWarning(
         warnings,
         `Zone "${folded.text}" was shortened to "${name}" to fit the radio's ${ZONE_NAME_LENGTH}-character zone names.`,
+        'Zone membership',
       );
     }
 
@@ -57,12 +59,14 @@ export function projectUv5rMiniMm9pdy(input: Uv5rMiniMm9pdyProjectionInput): {
       pushGeneralWarning(
         warnings,
         `Zone "${name}": channels beyond ${ZONE_SLOTS} are not on the radio and were left out of the zone.`,
+        'Zone membership',
       );
     }
     if (members.length === 0) {
       pushGeneralWarning(
         warnings,
         `Zone "${name}" has no channels on the radio, so empty zones are skipped and it was not written.`,
+        'Zone membership',
       );
       continue;
     }
@@ -74,6 +78,7 @@ export function projectUv5rMiniMm9pdy(input: Uv5rMiniMm9pdyProjectionInput): {
     pushGeneralWarning(
       warnings,
       `${dropped} zones were not written: the UV-5R Mini MM9PDY firmware holds ${ZONE_MAX}.`,
+      'Zone membership',
     );
     zones.length = ZONE_MAX;
   }
@@ -121,6 +126,7 @@ export function projectUv5rMiniMm9pdy(input: Uv5rMiniMm9pdyProjectionInput): {
     pushGeneralInfoWarning(
       warnings,
       "Some zones scan only part of their channels. Firmware older than 1.1.0 uses each channel's Scan in All channels setting instead, or scans all channels if none are included.",
+      'Scan lists',
     );
   }
 

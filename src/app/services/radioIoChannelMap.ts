@@ -363,6 +363,7 @@ function truncateToRadioCapacity(
     pushGeneralWarning(
       warnings,
       `Expanded channel count ${dtos.length} exceeds radio capacity ${maxSlots}; truncating`,
+      'Channel entries',
     );
     return dtos.slice(0, maxSlots);
   }
@@ -484,6 +485,8 @@ function projectChannelsToRadioDtos(args: ProjectChannelsArgs): AssembledChannel
         pushWireNameResolutionWarning(warnings, {
           entityKind: 'Channel',
           remediation: resolution.remediation,
+          entityId: resolution.libraryEntityId,
+          collision: resolution.collision,
           original: resolution.override ?? resolution.libraryName,
           exported: resolution.effective,
           limit: resolution.limit,
@@ -630,12 +633,14 @@ function pushNxdnProjectionWarnings(
     pushGeneralWarning(
       warnings,
       `${counts.nxdnWithAnalog} channel(s) have analogue and NXDN settings. They are written as separate analogue and NXDN channels, because the radio's NXDN channels are digital only.`,
+      'Channel modes',
     );
   }
   if (counts.invalidRan > 0) {
     pushGeneralWarning(
       warnings,
       `${counts.invalidRan} NXDN RAN value(s) are outside 0-63 and were not written.`,
+      'Channel modes',
     );
   }
 }

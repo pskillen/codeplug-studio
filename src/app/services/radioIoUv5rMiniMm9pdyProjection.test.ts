@@ -1,3 +1,4 @@
+import { outputReport } from '@core/services/outputReport.ts';
 import { describe, expect, it, vi } from 'vitest';
 import * as miniScanSets from '@integrations/radio-io/radios/uv5r-mini/modData/scanSets.ts';
 import { withExportEligibleDefaults } from '@core/domain/channelTestHelpers.ts';
@@ -275,6 +276,7 @@ function writeProjection(
     projection,
     intent,
     encoded: intent ? encodeUv5rMiniZoneTable(intent) : null,
+    choices: outputReport(build, library, assembled).summary.choices,
     texts: projection.warnings.map(formatExportWarning),
   };
 }
@@ -371,12 +373,29 @@ describe('UV-5R Mini MM9PDY Write projection wiring', () => {
       { wireName: 'Local', channelNumbers: [1, 2, 3], scanChannelNumbers: [1] },
     ]);
     expect(skipping.intent?.zones[0]?.scanSlotIndexes).toEqual([0]);
+    expect(skipping.choices).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          group: 'scan',
+          entityId: 'b',
+          after: 'Skip',
+          source: 'Member setting',
+        }),
+        expect.objectContaining({
+          group: 'scan',
+          entityId: 'c',
+          after: 'Skip',
+          source: 'Projection setting',
+        }),
+      ]),
+    );
     expect(skipping.encoded?.frames.slice(0, -1)).toEqual(plain.encoded?.frames.slice(0, -1));
     expect(skipping.encoded?.frames.at(-1)).not.toEqual(plain.encoded?.frames.at(-1));
     expect(skipping.texts.some((t) => t.includes("won't scan"))).toBe(true);
     expect(skipping.projection.warnings).toContainEqual({
       kind: 'general',
       severity: 'info',
+      topic: 'Scan lists',
       message: firmwareNote,
     });
   });

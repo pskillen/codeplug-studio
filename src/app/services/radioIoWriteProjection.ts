@@ -205,6 +205,8 @@ function resolvedWireName(
   pushWireNameResolutionWarning(warnings, {
     entityKind,
     remediation: resolution.remediation,
+    entityId: resolution.libraryEntityId,
+    collision: resolution.collision,
     original: resolution.override ?? resolution.libraryName,
     exported: resolution.effective,
     limit: resolution.limit,
@@ -343,6 +345,7 @@ function buildDm32Organisation(
         pushGeneralWarning(
           warnings,
           `Additional zone-derived scan list(s) skipped; channel scanListId supports at most ${maxScanLists} lists`,
+          'Scan lists',
         );
       }
     } else if (wantScan) {
@@ -575,6 +578,7 @@ function buildTalkGroupsAndRx(
     pushGeneralWarning(
       warnings,
       `Build has ${talkGroupTotal} talk group(s); only ${maxTalkGroups} export to radio quick contacts`,
+      'Talk groups and slots',
     );
   }
 
@@ -609,6 +613,7 @@ function buildTalkGroupsAndRx(
       pushGeneralWarning(
         warnings,
         `Build has ${digitalContactTotal} digital contact(s); only ${maxDigitalContacts} export to radio address book`,
+        'Contacts and directories',
       );
     }
   }
@@ -641,6 +646,7 @@ function buildTalkGroupsAndRx(
       pushGeneralWarning(
         warnings,
         `The radio's Contacts list holds ${maxTalkGroups} entries shared by talk groups and contacts; ${dropped} contact(s) were not written to it (talk groups go first)`,
+        'Talk groups and slots',
       );
     }
   }
@@ -715,6 +721,7 @@ function buildTalkGroupsAndRx(
     pushGeneralWarning(
       warnings,
       `Build has ${rxGroupTotal} RX group list(s); only ${maxRx} export to radio RX group lists`,
+      'RX groups',
     );
   }
 
@@ -845,18 +852,21 @@ function buildAtD890NxdnLists(
     pushGeneralWarning(
       warnings,
       `${badId} NXDN talk group(s) or contact(s) have an ID the radio does not accept (1-65519, or 65535 for a talk group) and were not written`,
+      'Talk groups and slots',
     );
   }
   if (duplicateIds > 0) {
     pushGeneralWarning(
       warnings,
       `${duplicateIds} NXDN talk group(s) or contact(s) repeat an ID and kind already in the list and were not written again (the first one is kept)`,
+      'Talk groups and slots',
     );
   }
   if (overCap > 0) {
     pushGeneralWarning(
       warnings,
       `The radio's NXDN list holds ${listMax} entries shared by talk groups and contacts; ${overCap} were not written (talk groups go first)`,
+      'Talk groups and slots',
     );
   }
 
@@ -913,24 +923,28 @@ function buildAtD890NxdnLists(
     pushGeneralWarning(
       warnings,
       `${droppedOtherMode} RX group list member(s) are not NXDN and were left out of the radio's NXDN RX group lists`,
+      'RX groups',
     );
   }
   if (droppedUnlisted > 0) {
     pushGeneralWarning(
       warnings,
       `${droppedUnlisted} NXDN RX group list member(s) are not in the radio's NXDN list and were left out`,
+      'RX groups',
     );
   }
   if (droppedOverMembers > 0) {
     pushGeneralWarning(
       warnings,
       `NXDN RX group lists hold ${AT_D890UV_LIMITS.NXDN_RX_GROUP_MEMBERS_MAX} members; ${droppedOverMembers} were left out`,
+      'RX groups',
     );
   }
   if (listsOverCap > 0) {
     pushGeneralWarning(
       warnings,
       `The radio holds ${AT_D890UV_LIMITS.NXDN_RX_GROUP_LISTS_MAX} NXDN RX group lists; ${listsOverCap} were not written`,
+      'RX groups',
     );
   }
 
@@ -961,12 +975,14 @@ function pushAtD890NxdnUnlistedChannelWarning(
     pushGeneralWarning(
       warnings,
       `${noTarget} NXDN channel(s) call a talk group or contact that is not in the radio's NXDN list (not NXDN, or not written); they are written with no call target`,
+      'Talk groups and slots',
     );
   }
   if (noRxList > 0) {
     pushGeneralWarning(
       warnings,
       `${noRxList} NXDN channel(s) use an RX group list that is not in the radio's NXDN RX group lists; they are written with no RX group list`,
+      'RX groups',
     );
   }
 }
@@ -989,7 +1005,11 @@ function atD890NxdnOwnId(
   if (!fallback) {
     // Only builds with NXDN channels need the ID; a DMR-only build gets no notice.
     if (assembledHasNxdnChannels(assembled)) {
-      pushGeneralWarning(warnings, ATD890_NXDN_OWN_ID_NOT_WRITTEN_NOTICE);
+      pushGeneralWarning(
+        warnings,
+        ATD890_NXDN_OWN_ID_NOT_WRITTEN_NOTICE,
+        'Digital IDs and callsigns',
+      );
     }
     return undefined;
   }
@@ -1007,6 +1027,7 @@ function atD890NxdnOwnId(
       `The radio has one NXDN ID. Studio writes your default, ${label}; ${others} ${
         others === 1 ? 'channel chooses' : 'channels choose'
       } another NXDN ID.`,
+      'Digital IDs and callsigns',
     );
   }
   return { nxdnOwnId: fallback.number, nxdnOwnIdLabel: label };
@@ -1037,6 +1058,7 @@ function mergeLookupStoreContacts(
       pushGeneralWarning(
         warnings,
         `Directory has more contacts than the ${storeLabel} allows; only ${serialCap} write from directory`,
+        'Contacts and directories',
       );
     }
     return directoryContacts.slice(0, serialCap);
@@ -1067,12 +1089,14 @@ function mergeLookupStoreContacts(
     pushGeneralWarning(
       warnings,
       `Skipped ${skippedOverlap} directory row(s) whose DMR ID already exists on a library digital contact`,
+      'Contacts and directories',
     );
   }
   if (truncated > 0) {
     pushGeneralWarning(
       warnings,
       `Directory has more contacts than the ${storeLabel} allows; only ${serialCap} write from directory`,
+      'Contacts and directories',
     );
   }
   return merged;
@@ -1175,6 +1199,7 @@ function buildOwnRadioIdList(
     pushGeneralWarning(
       warnings,
       `Build has ${entries.length} distinct DMR radio ID(s); only ${maxRadioIds} export to operator radio-ID bank`,
+      'Digital IDs and callsigns',
     );
   }
   const capped = entries.slice(0, maxRadioIds);
@@ -1267,6 +1292,7 @@ function radioAprsFromAnytoneLibrary(
         pushGeneralWarning(
           warnings,
           `APRS slot references channel "${slot.channelRef.id}" outside the DMR bank; encoding Current Channel on Web Serial Write`,
+          'APRS settings',
         );
       } else {
         // Channel numbers are 1-based. The codec writes this value unchanged.
@@ -1677,6 +1703,7 @@ function buildAtD890DmrBankAssembled(
     pushGeneralWarning(
       warnings,
       `${fmBroadcastChannels.length} broadcast FM channel(s) omitted from Web Serial Write — use Anytone CSV for FM.CSV updates.`,
+      'Channel entries',
     );
   }
 
@@ -1733,6 +1760,7 @@ function buildAtD890AmAirOrganisation(
     pushGeneralWarning(
       warnings,
       `${ordered.length} AM airband channel(s) present but no AM zone membership — Web Serial leaves the radio AM airband bank unchanged (zones ship with channels). Add airband channels to a zone, or use Anytone CSV.`,
+      'Frequency and band limits',
     );
     return undefined;
   }
@@ -1748,6 +1776,7 @@ function buildAtD890AmAirOrganisation(
       pushGeneralWarning(
         warnings,
         `AM airband channel "${row.wireName}" slot ${slot} is outside 1–${AT_D890UV_LIMITS.AM_AIR_CHANNEL_MAX}; omitted from Web Serial Write`,
+        'Frequency and band limits',
       );
       return;
     }
@@ -1755,6 +1784,7 @@ function buildAtD890AmAirOrganisation(
       pushGeneralWarning(
         warnings,
         `AM airband channel bank exceeds ${AT_D890UV_LIMITS.AM_AIR_CHANNEL_MAX}; extra channels omitted from Web Serial Write`,
+        'Frequency and band limits',
       );
       return;
     }
@@ -1787,6 +1817,7 @@ function buildAtD890AmAirOrganisation(
       pushGeneralWarning(
         warnings,
         `AM airband zone bank exceeds ${AT_D890UV_LIMITS.AM_ZONE_MAX}; extra zones omitted from Web Serial Write`,
+        'Frequency and band limits',
       );
       break;
     }
@@ -1821,6 +1852,7 @@ function buildAtD890AmAirOrganisation(
     pushGeneralWarning(
       warnings,
       'AM airband channels could not be mapped into any AM zone for Web Serial Write — radio AM airband bank unchanged.',
+      'Frequency and band limits',
     );
     return undefined;
   }
@@ -1907,6 +1939,7 @@ function pushAtD890UnlistedContactChannelWarning(
     pushGeneralWarning(
       warnings,
       `${n} channel(s) call a contact that is not in the radio's Contacts list; they are written with no TX contact`,
+      'Contacts and directories',
     );
   }
 }
@@ -2028,6 +2061,7 @@ export function buildRadioWriteProjection(
         pushGeneralWarning(
           warnings,
           'Radio IDs not written: set a default DMR ID in Digital IDs. The radio keeps the radio IDs and master ID it has.',
+          'Digital IDs and callsigns',
         );
       }
     }
