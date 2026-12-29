@@ -168,3 +168,26 @@ describe('DoneBody radio note', () => {
     expect(screen.queryByTestId('write-stepper-radio-note')).toBeNull();
   });
 });
+
+describe('DoneBody keps that stopped', () => {
+  it('never says not written when the radio may hold the new set', () => {
+    renderDone(
+      makeSummary({
+        codeplugWritten: true,
+        kepsError: 'No answer. The radio may hold the new satellites or the ones it had.',
+        kepsUnconfirmed: true,
+      }),
+    );
+    expect(document.body.textContent).toContain('written, satellite keps not confirmed');
+    expect(document.body.textContent).toContain(
+      'Satellite keps not confirmed: No answer. The radio may hold the new satellites or the ones it had. Write them again from Write.',
+    );
+    expect(document.body.textContent).not.toContain('keps not written');
+    expect(document.body.textContent).not.toContain('keps were not written');
+  });
+
+  it('says not written when the radio keeps its old set', () => {
+    renderDone(makeSummary({ codeplugWritten: true, kepsError: 'cancelled' }));
+    expect(document.body.textContent).toContain('Satellite keps were not written: cancelled.');
+  });
+});

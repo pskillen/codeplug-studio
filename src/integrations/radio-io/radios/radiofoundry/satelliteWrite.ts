@@ -1,7 +1,7 @@
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
 import type { RadioFoundrySatelliteProfile } from '@core/radios/radiofoundry/satelliteCapability.ts';
 import { crc32Ieee } from '../../kit/checksums.ts';
-import { RadioProtocolError } from '../../kit/errors.ts';
+import { RadioIoError, RadioProtocolError, type RadioSentState } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import type { ProgressFn } from '../../types.ts';
 import type { RadioFoundryCableProtocol } from './protocol.ts';
@@ -152,11 +152,54 @@ function recordingRequest(
   return { req, frames };
 }
 
+/** The read-back answered, and the radio holds something else. */
+const READ_BACK_MISMATCH =
+  'The satellites on the radio after the write do not match what Studio sent.';
+
+/**
+ * How far the write got, as what the radio may hold. The radio stages a set beside the one it uses and switches only at
+ * COMMIT, so until COMMIT goes out it keeps its old set. From then until COMMIT is acknowledged it holds one or the other.
+ */
+interface WriteReach {
+  sent: RadioSentState;
+}
+
+/** What a user's own Cancel left on the radio. */
+const CANCEL_MESSAGES: Record<RadioSentState, string> = {
+  'nothing-sent': 'Write cancelled. Nothing was written.',
+  'nothing-saved': 'Write cancelled. The radio keeps the satellites it had.',
+  'may-hold-part':
+    'Write cancelled while the radio was saving the satellites. It may hold the new satellites or the ones it had.',
+  'write-complete':
+    'Write cancelled after the radio saved the new satellites. Studio did not finish checking them.',
+};
+
+/** The error to throw: it says what the radio may hold, past COMMIT in the message too. */
+function adviseKepsError(cause: unknown, reach: WriteReach): unknown {
+  if (cause instanceof RadioFoundrySatellitesUnavailableError) return cause;
+  // A browser's own link error (DOMException) can't carry the fields, and its message is read-only.
+  const err =
+    cause instanceof RadioIoError
+      ? cause
+      : new RadioIoError('closed', cause instanceof Error ? cause.message : String(cause), {
+          cause,
+        });
+  err.sent = reach.sent;
+  err.cancelMessage = CANCEL_MESSAGES[reach.sent];
+  if (reach.sent === 'may-hold-part') {
+    err.message += ' The radio may hold the new satellites or the ones it had.';
+  } else if (reach.sent === 'write-complete' && err.message !== READ_BACK_MISMATCH) {
+    err.message += ' The radio saved the new satellites, but Studio could not check them.';
+  }
+  return err;
+}
+
 /** Replace the radio's whole satellite set with `input`, then read it back. */
 async function writeInner(
   radio: RadioFoundryCableProtocol,
   req: SatelliteRequestFn,
   input: RadioFoundrySatelliteWriteInput,
+  reach: WriteReach,
   opts?: { onProgress?: ProgressFn; signal?: AbortSignal },
 ): Promise<{ written: number; capacity: number }> {
   throwIfAborted(opts?.signal);
@@ -219,6 +262,7 @@ async function writeInner(
   const crc = crc32Ieee(stream);
 
   throwIfAborted(opts?.signal);
+  reach.sent = 'nothing-saved';
   const beginReply = await req(
     SAT_OP_REPLACE_BEGIN,
     encodeReplaceBegin(records.length, stream.length, crc),
@@ -271,10 +315,14 @@ async function writeInner(
     }
 
     throwIfAborted(opts?.signal);
+    reach.sent = 'may-hold-part';
     const commitReply = await req(SAT_OP_COMMIT, encodeCommit(transactionId, crc), 10_000);
     if (commitReply.status !== 0) {
-      throw new RadioProtocolError('The radio did not commit the satellite set.');
+      throw new RadioProtocolError(
+        `The radio reported an error while saving the satellites (status ${commitReply.status}).`,
+      );
     }
+    reach.sent = 'write-complete';
   } catch (err) {
     try {
       await req(SAT_OP_ABORT, encodeTransactionId(transactionId), 2000);
@@ -287,15 +335,11 @@ async function writeInner(
   throwIfAborted(opts?.signal);
   const infoAfter = await req(SAT_OP_INFO, new Uint8Array(0), 2000);
   if (infoAfter.status !== 0) {
-    throw new RadioProtocolError(
-      'The satellites on the radio after the write do not match what Studio sent.',
-    );
+    throw new RadioProtocolError(READ_BACK_MISMATCH);
   }
   const afterInfo = parseSatelliteInfo(infoAfter.body);
   if (afterInfo.capacity !== info.capacity || afterInfo.installed !== records.length) {
-    throw new RadioProtocolError(
-      'The satellites on the radio after the write do not match what Studio sent.',
-    );
+    throw new RadioProtocolError(READ_BACK_MISMATCH);
   }
 
   const expectedEpochs = new Map(
@@ -307,9 +351,7 @@ async function writeInner(
     throwIfAborted(opts?.signal);
     const listReply = await req(SAT_OP_LIST, listArgs(listIndex), 2000);
     if (listReply.status !== 0) {
-      throw new RadioProtocolError(
-        'The satellites on the radio after the write do not match what Studio sent.',
-      );
+      throw new RadioProtocolError(READ_BACK_MISMATCH);
     }
     const page = parseSatelliteList(listReply.body);
     for (const entry of page) {
@@ -319,25 +361,19 @@ async function writeInner(
   }
   for (const [catalog, epoch] of expectedEpochs) {
     if (readEpochs.get(catalog) !== epoch) {
-      throw new RadioProtocolError(
-        'The satellites on the radio after the write do not match what Studio sent.',
-      );
+      throw new RadioProtocolError(READ_BACK_MISMATCH);
     }
   }
 
   throwIfAborted(opts?.signal);
   const profReply = await req(SAT_OP_PROFILE_VALUES_GET, new Uint8Array(0), 2000);
   if (profReply.status !== 0) {
-    throw new RadioProtocolError(
-      'The satellites on the radio after the write do not match what Studio sent.',
-    );
+    throw new RadioProtocolError(READ_BACK_MISMATCH);
   }
   const readProfiles = parseProfileValues(profReply.body);
   const sortedExpected = [...profiles].sort((a, b) => a.catalogId - b.catalogId);
   if (readProfiles.length !== sortedExpected.length) {
-    throw new RadioProtocolError(
-      'The satellites on the radio after the write do not match what Studio sent.',
-    );
+    throw new RadioProtocolError(READ_BACK_MISMATCH);
   }
   for (let i = 0; i < sortedExpected.length; i += 1) {
     const a = readProfiles[i]!;
@@ -348,9 +384,7 @@ async function writeInner(
       a.txHz !== b.txHz ||
       a.toneTenths !== b.toneTenths
     ) {
-      throw new RadioProtocolError(
-        'The satellites on the radio after the write do not match what Studio sent.',
-      );
+      throw new RadioProtocolError(READ_BACK_MISMATCH);
     }
   }
 
@@ -372,9 +406,11 @@ export async function writeRadioFoundrySatellites(
   },
 ): Promise<{ written: number; capacity: number }> {
   const { req, frames } = recordingRequest(radio, opts?.frameLog);
+  const reach: WriteReach = { sent: 'nothing-sent' };
   try {
-    return await writeInner(radio, req, input, opts);
-  } catch (err) {
+    return await writeInner(radio, req, input, reach, opts);
+  } catch (cause) {
+    const err = adviseKepsError(cause, reach);
     if (err instanceof Error && frames.length > 0) {
       (err as Error & { debugText?: string }).debugText = [
         `Satellite keps write failed: ${err.message}`,

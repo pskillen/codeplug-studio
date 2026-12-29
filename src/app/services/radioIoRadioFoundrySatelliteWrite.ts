@@ -73,7 +73,9 @@ export async function writeRadioFoundrySatellitesToRadio(
     console.info('[radiofoundry-keps]', debugText);
   } catch (err) {
     if (err instanceof RadioFoundrySatellitesUnavailableError) {
-      throw new RadioWriteBlockedError(`${err.message} Nothing was written.`);
+      throw new RadioWriteBlockedError(`${err.message} Nothing was written.`, undefined, {
+        sent: 'nothing-sent',
+      });
     }
     throw err;
   }

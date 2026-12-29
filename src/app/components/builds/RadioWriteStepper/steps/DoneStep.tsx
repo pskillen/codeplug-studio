@@ -51,6 +51,8 @@ function writtenLines(summary: WriteSummary): string[] {
       kepsLine += ' The radio read them back and they match.';
     }
     lines.push(kepsLine);
+  } else if (summary.kepsTicked && summary.kepsUnconfirmed) {
+    lines.push(`Satellite keps not confirmed: ${summary.kepsError} Write them again from Write.`);
   } else if (summary.kepsTicked) {
     lines.push(
       summary.kepsError
@@ -104,6 +106,9 @@ export function DoneBody({ config, view, actions }: StepProps) {
     });
   }
   const kepsNotWritten = summary.kepsTicked && !summary.kepsResult;
+  const kepsState = summary.kepsUnconfirmed
+    ? 'satellite keps not confirmed'
+    : 'satellite keps not written';
   const wroteSomething =
     summary.codeplugWritten || summary.contactsWritten || summary.settingsChanged !== null;
   return (
@@ -113,8 +118,8 @@ export function DoneBody({ config, view, actions }: StepProps) {
         title={
           kepsNotWritten
             ? wroteSomething
-              ? `${who} written, satellite keps not written`
-              : `${who}: satellite keps not written`
+              ? `${who} written, ${kepsState}`
+              : `${who}: ${kepsState}`
             : `${who} written`
         }
       >

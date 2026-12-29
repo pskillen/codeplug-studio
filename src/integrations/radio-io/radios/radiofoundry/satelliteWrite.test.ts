@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RadioInterlockError } from '../../kit/errors.ts';
+import { RadioInterlockError, RadioIoError } from '../../kit/errors.ts';
 import { FakeSatelliteRadio } from './__fixtures__/fakeSatelliteRadio.ts';
 import { DM32UV_RADIOFOUNDRY_CABLE_BOARD } from './board.ts';
 import { createRadioFoundryCableProtocol } from './protocol.ts';
@@ -232,7 +232,7 @@ describe('writeRadioFoundrySatellites', () => {
     pipe.commitStatus = 7;
     const radio = await connectedRadio(pipe);
     await expect(writeRadioFoundrySatellites(radio, twoSatellites())).rejects.toThrow(
-      'The radio did not commit the satellite set.',
+      'The radio reported an error while saving the satellites (status 7).',
     );
     expect(satOps(pipe).includes(SAT_OP_ABORT)).toBe(true);
   });
@@ -305,5 +305,105 @@ describe('writeRadioFoundrySatellites', () => {
       info: { protocol: 7, capacity: 10, installed: 0 },
     });
     expect(satOps(pipe)).toEqual([SAT_OP_INFO]);
+  });
+
+  describe('what the radio holds after a write that did not finish', () => {
+    async function stopped(
+      setUp: (pipe: FakeSatelliteRadio, controller: AbortController) => void,
+    ): Promise<{ err: RadioIoError; pipe: FakeSatelliteRadio }> {
+      const pipe = new FakeSatelliteRadio();
+      const radio = await connectedRadio(pipe);
+      const controller = new AbortController();
+      setUp(pipe, controller);
+      const err: unknown = await writeRadioFoundrySatellites(radio, twoSatellites(), {
+        signal: controller.signal,
+      }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(RadioIoError);
+      return { err: err as RadioIoError, pipe };
+    }
+    const cancelAt = (op: number) => (pipe: FakeSatelliteRadio, controller: AbortController) => {
+      pipe.onOp = (seen) => {
+        if (seen === op) controller.abort();
+      };
+    };
+
+    it('nothing sent: cancelled at the version check', async () => {
+      const { err, pipe } = await stopped(cancelAt(SAT_OP_INFO));
+      expect(err.sent).toBe('nothing-sent');
+      expect(err.cancelMessage).toBe('Write cancelled. Nothing was written.');
+      expect(satOps(pipe)).toEqual([SAT_OP_INFO]);
+    });
+
+    it.each([
+      ['REPLACE_BEGIN', SAT_OP_REPLACE_BEGIN],
+      ['DATA', SAT_OP_DATA],
+      ['PROFILE_STAGE_CHUNK', SAT_OP_PROFILE_STAGE_CHUNK],
+    ])('the old set: cancelled at %s, before COMMIT', async (_name, op) => {
+      const { err, pipe } = await stopped(cancelAt(op));
+      expect(err.sent).toBe('nothing-saved');
+      expect(err.cancelMessage).toBe('Write cancelled. The radio keeps the satellites it had.');
+      expect(satOps(pipe)).not.toContain(SAT_OP_COMMIT);
+      expect(satOps(pipe).at(-1)).toBe(SAT_OP_ABORT);
+      expect(pipe.inventory).toEqual([]);
+    });
+
+    it('the old set: the link fails before COMMIT', async () => {
+      const { err } = await stopped((pipe) => (pipe.silentOp = SAT_OP_DATA));
+      expect(err.sent).toBe('nothing-saved');
+      expect(err.message).not.toContain('may hold');
+    });
+
+    it('either set: COMMIT is not answered', async () => {
+      const { err, pipe } = await stopped((p) => (p.silentOp = SAT_OP_COMMIT));
+      expect(pipe.inventory).toHaveLength(2);
+      expect(err.sent).toBe('may-hold-part');
+      expect(err.message).toContain('The radio may hold the new satellites or the ones it had.');
+      expect(err.debugText).toContain('4 COMMIT args=');
+    });
+
+    it('either set: COMMIT is refused', async () => {
+      const { err } = await stopped((pipe) => (pipe.commitStatus = 7));
+      expect(err.sent).toBe('may-hold-part');
+    });
+
+    it("either set: the browser's own link error at COMMIT", async () => {
+      const { err } = await stopped((pipe) => {
+        pipe.onOp = (op) => {
+          if (op === SAT_OP_COMMIT) throw new DOMException('The device has been lost.');
+        };
+      });
+      expect(err.sent).toBe('may-hold-part');
+      expect(err.message).toBe(
+        'The device has been lost. The radio may hold the new satellites or the ones it had.',
+      );
+    });
+
+    it('the new set: cancelled while COMMIT was on its way', async () => {
+      const { err, pipe } = await stopped(cancelAt(SAT_OP_COMMIT));
+      expect(pipe.inventory).toHaveLength(2);
+      expect(err.sent).toBe('write-complete');
+      expect(err.cancelMessage).toBe(
+        'Write cancelled after the radio saved the new satellites. Studio did not finish checking them.',
+      );
+    });
+
+    it('the new set: the link fails during the read-back', async () => {
+      const { err } = await stopped((pipe) => (pipe.silentOp = SAT_OP_LIST));
+      expect(err.sent).toBe('write-complete');
+      expect(err.message).toContain(
+        'The radio saved the new satellites, but Studio could not check them.',
+      );
+    });
+
+    it('a read-back that differs says only that', async () => {
+      const { err } = await stopped((pipe) => (pipe.listWrongEpoch = true));
+      expect(err.sent).toBe('write-complete');
+      expect(err.message).toBe(
+        'The satellites on the radio after the write do not match what Studio sent.',
+      );
+    });
   });
 });

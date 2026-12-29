@@ -190,6 +190,7 @@ interface WrittenFacts {
   kepsResult: SatelliteKepsWriteResult | null;
   kepsUnitNoun: string | null;
   kepsError: string | null;
+  kepsUnconfirmed: boolean;
   warnings: ExportWarning[];
   /** Per-stage write timings from the upload (AT-D890); keps after a restart are not timed. */
   writeTimings: string | null;
@@ -203,6 +204,7 @@ const EMPTY_FACTS: WrittenFacts = {
   kepsResult: null,
   kepsUnitNoun: null,
   kepsError: null,
+  kepsUnconfirmed: false,
   warnings: [],
   writeTimings: null,
 };
@@ -725,6 +727,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       kepsUnitNoun: facts.kepsUnitNoun,
       kepsTicked: partsRef.current.keps,
       kepsError: facts.kepsError,
+      kepsUnconfirmed: facts.kepsUnconfirmed,
       warnings: facts.warnings,
       checkStatus: checkStatusRef.current,
       // A ref, not the render's state: check-then-keps reaches here from an older closure.
@@ -1306,10 +1309,27 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           // keps failure or abort is reported next to that fact, not as a failed write.
           try {
             await writeKeps(session);
+            earlierTry.finished(['keps']);
           } catch (err) {
-            const aborted = signal.aborted;
-            const reason = aborted ? 'cancelled' : errorMessage(err);
-            factsRef.current = { ...factsRef.current, kepsError: reason };
+            // `transmitStarted` is the codeplug's; what the keps left on the radio is on the error.
+            const outcome = classifyWriteError(err, {
+              ...errorContext('keps'),
+              transmitStarted: false,
+              earlierTryStopped: false,
+            });
+            earlierTry.failed(outcome, ['keps']);
+            const unconfirmed =
+              outcome.sent === 'may-hold-part' || outcome.sent === 'write-complete';
+            const reason = unconfirmed
+              ? outcome.message
+              : signal.aborted
+                ? 'cancelled'
+                : errorMessage(err);
+            factsRef.current = {
+              ...factsRef.current,
+              kepsError: reason,
+              kepsUnconfirmed: unconfirmed,
+            };
             setKepsFailure(reason);
           }
         }

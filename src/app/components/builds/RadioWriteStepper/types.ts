@@ -116,6 +116,8 @@ export interface WriteSummary {
   kepsTicked: boolean;
   /** Why the keps part failed or stopped after the codeplug went onto the radio (D890). */
   kepsError: string | null;
+  /** The keps part stopped after the radio was told to save them: it may hold the new set. `kepsError` says why. */
+  kepsUnconfirmed?: boolean;
   warnings: ExportWarning[];
   checkStatus: CheckStatus;
   checkResult: WriteVerifyResult | null;
