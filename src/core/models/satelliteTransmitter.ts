@@ -47,8 +47,8 @@ export interface SatelliteTransmitter {
 
   /**
    * Whether this transmitter should be included the next time this satellite's keps are
-   * written to a radio (e.g. Anytone D890, #856). Defaults to `true` — a newly added or
-   * SatNOGS-synced transmitter is write-eligible until an operator opts it out. Independent
+   * written to a radio (e.g. Anytone D890, #856). Manual and legacy rows default to true.
+   * New catalogue pairs require explicit selection. Independent
    * of `dismissed` (editor-visibility) and `Satellite.enabled` (library-wide inclusion) —
    * all three answer different questions; see the doc comment on `dismissed` above for why
    * they don't collapse into one flag.

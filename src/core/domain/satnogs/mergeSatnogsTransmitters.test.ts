@@ -213,14 +213,14 @@ describe('mergeSatnogsTransmittersIntoSatellite', () => {
     expect(result.satellite.transmitters).toHaveLength(2);
   });
 
-  it('defaults includeInWrite to true on a newly appended row', () => {
+  it('defaults includeInWrite to false on a newly appended row', () => {
     const result = mergeSatnogsTransmittersIntoSatellite(
       satellite([]),
       [transmitterInfo({ uuid: 'uuid-1' })],
       '2024-06-01T00:00:00.000Z',
     );
 
-    expect(result.satellite.transmitters[0].includeInWrite).toBe(true);
+    expect(result.satellite.transmitters[0].includeInWrite).toBe(false);
   });
 
   it('never touches includeInWrite on an existing row, even when other fields change', () => {
