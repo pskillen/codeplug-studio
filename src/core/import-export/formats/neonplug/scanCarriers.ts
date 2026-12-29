@@ -79,6 +79,7 @@ export function appendNeonplugScanCarriers(
       pushGeneralWarning(
         warnings,
         `Truncated ${carriers.length - i} scan carrier channel(s) to fit ${maxChannels} channels for ${profileLabel}`,
+        'Scan lists',
       );
       break;
     }

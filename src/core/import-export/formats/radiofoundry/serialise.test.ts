@@ -228,7 +228,12 @@ describe('RadioFoundry multi-mode channel export', () => {
   it('counts mode copies toward the channel cap', () => {
     const dualCount = Math.floor(LIMITS.CHANNEL_MAX / 2) + 1;
     const channels = Array.from({ length: dualCount }, (_, i) => fmDmrChannel(`C${i}`));
-    const { bytes, warnings } = serialiseRadioFoundryCodeplug(assembled({ channels }));
+    const reported: string[] = [];
+    const { bytes, warnings } = serialiseRadioFoundryCodeplug(assembled({ channels }), {
+      reportRows: (rows) => reported.push(...rows.map((row) => row.sourceChannelId)),
+    });
+    expect(reported).toHaveLength(LIMITS.CHANNEL_MAX);
+    expect(reported).not.toContain(channels[dualCount - 1]!.entity.id);
     const dropped = dualCount * 2 - LIMITS.CHANNEL_MAX;
     expect(warnings.map(formatExportWarning).join('\n')).toContain(String(LIMITS.CHANNEL_MAX));
     expect(warnings.map(formatExportWarning).join('\n')).toMatch(

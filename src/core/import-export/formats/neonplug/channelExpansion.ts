@@ -35,7 +35,9 @@ function withProjectionExclusions(
   rows: ExpandedNeonplugChannelRow[],
   options?: CpsExportOptions,
 ): ExpandedNeonplugChannelRow[] {
-  return filterExpandedRowsByOverrides(rows, options?.channelOverrides);
+  const kept = filterExpandedRowsByOverrides(rows, options?.channelOverrides);
+  options?.reportRows?.(kept);
+  return kept;
 }
 
 /** Expand one channel into export rows (RX-list fan-out + optional scratch). */

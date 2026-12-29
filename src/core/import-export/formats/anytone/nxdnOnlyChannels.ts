@@ -33,6 +33,7 @@ export function dropNxdnOnlyChannels(
     pushGeneralWarning(
       warnings,
       `${dropped} NXDN-only channel(s) not exported: this export does not carry NXDN.`,
+      'Channel modes',
     );
   }
   return { ...assembled, channels: kept };

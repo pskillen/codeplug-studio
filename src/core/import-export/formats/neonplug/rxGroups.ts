@@ -45,6 +45,8 @@ export function serialiseNeonplugRxGroups(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'RX group list',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -68,6 +70,7 @@ export function serialiseNeonplugRxGroups(
       pushGeneralWarning(
         warnings,
         `RX group list "${row.wireName}" truncated from ${talkGroupIndices.length} to ${profile.rxGroupListMembers} members`,
+        'RX groups',
       );
       talkGroupIndices.length = profile.rxGroupListMembers;
     }

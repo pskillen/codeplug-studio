@@ -32,7 +32,9 @@ function withProjectionExclusions(
   rows: ExpandedDm32ChannelRow[],
   options?: CpsExportOptions,
 ): ExpandedDm32ChannelRow[] {
-  return filterExpandedRowsByOverrides(rows, options?.channelOverrides);
+  const kept = filterExpandedRowsByOverrides(rows, options?.channelOverrides);
+  options?.reportRows?.(kept);
+  return kept;
 }
 
 /** Expand one channel into export wire rows (RX-list fan-out + optional scratch). */

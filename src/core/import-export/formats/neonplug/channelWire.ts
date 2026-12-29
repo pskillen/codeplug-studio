@@ -140,7 +140,7 @@ export function formatNeonplugChannelMode(
   return 'Analog';
 }
 
-function formatNeonplugSquelchLevel(
+export function formatNeonplugSquelchLevel(
   percent: number | null,
   profile: NeonplugRadioProfile,
   isAnalog: boolean,

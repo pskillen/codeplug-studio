@@ -66,6 +66,7 @@ function resolveSlotWireName(
     pushGeneralWarning(
       warnings,
       `APRS report channel ${slotIndex} references a channel that is not in this DM32 export; shown as missing in APRS.md`,
+      'APRS settings',
     );
     return '(missing from export)';
   }
@@ -96,12 +97,14 @@ export function buildDm32AprsGuide(assembled: AssembledBuild): Dm32AprsGuideSumm
       pushGeneralWarning(
         warnings,
         `APRS slots disagree on call type (CPS supports one value); APRS.md uses slot 1 — check slot ${index}`,
+        'APRS settings',
       );
     }
     if (slot.targetDmrId !== uploadNumber) {
       pushGeneralWarning(
         warnings,
         `APRS slots disagree on upload DMR ID (CPS supports one value); APRS.md uses slot 1 — check slot ${index}`,
+        'APRS settings',
       );
     }
   }
@@ -124,6 +127,7 @@ export function buildDm32AprsGuide(assembled: AssembledBuild): Dm32AprsGuideSumm
     pushGeneralWarning(
       warnings,
       `APRS configuration has ${config.channelSlots.length} channel slots; APRS.md lists the first ${MAX_REPORT_CHANNELS} only`,
+      'APRS settings',
     );
   }
 
@@ -198,7 +202,7 @@ export function collectDm32AprsGuideWarnings(assembled: AssembledBuild): ExportW
   const guide = buildDm32AprsGuide(assembled);
   if (!guide) return [];
   const warnings: ExportWarning[] = [];
-  pushGeneralInfoWarning(warnings, DM32_APRS_GUIDE_TIP);
+  pushGeneralInfoWarning(warnings, DM32_APRS_GUIDE_TIP, 'APRS settings');
   warnings.push(...guide.warnings);
   return warnings;
 }

@@ -92,6 +92,7 @@ export function deriveAnytoneZoneDerivedScanLists(
       pushGeneralWarning(
         warnings,
         `Zone "${assembledZone.wireName}" has no scan-eligible members; scan list skipped`,
+        'Scan lists',
       );
       continue;
     }

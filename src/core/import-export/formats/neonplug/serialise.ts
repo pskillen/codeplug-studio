@@ -217,6 +217,7 @@ function serialiseUv5rminiChannels(
         pushGeneralWarning(
           warnings,
           `Skipped non-analogue channel "${row.wireName}" (slot ${slot.slot}) — UV5R-Mini NeonPlug export is FM/AM only.`,
+          'Channel modes',
         );
         continue;
       }
@@ -245,6 +246,7 @@ function serialiseUv5rminiChannels(
       pushGeneralWarning(
         warnings,
         `Skipped non-analogue channel "${row.wireName}" — UV5R-Mini NeonPlug export is FM/AM only.`,
+        'Channel modes',
       );
       continue;
     }

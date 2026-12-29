@@ -91,7 +91,7 @@ export function pushChannelLocationWriteSummary(
   counts: ChannelLocationWriteCounts,
 ): void {
   const message = channelLocationWriteSummary(counts);
-  if (message) pushGeneralInfoWarning(warnings, message);
+  if (message) pushGeneralInfoWarning(warnings, message, 'Channel locations');
 }
 
 /**
@@ -105,7 +105,8 @@ export function pushStockChannelLocationNote(
 ): void {
   if (!hasMm9pdyChannelLocationSibling(radioTargetId)) return;
   const located = countChannelsWithUsableLocation(channels);
-  if (located > 0) pushGeneralInfoWarning(warnings, stockChannelLocationNote(located));
+  if (located > 0)
+    pushGeneralInfoWarning(warnings, stockChannelLocationNote(located), 'Channel locations');
 }
 
 /**

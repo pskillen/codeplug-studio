@@ -127,6 +127,8 @@ function buildListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Zone',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -150,6 +152,8 @@ function buildListWireMaps(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'RX group list',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,

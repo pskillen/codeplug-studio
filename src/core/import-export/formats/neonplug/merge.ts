@@ -98,7 +98,7 @@ export function parseNeonplugZip(bytes: Uint8Array): NeonplugParseResult {
 
   const data = parseNeonplugCodeplugJson(parsed);
   if (!data.radioInfo.model) {
-    pushGeneralWarning(warnings, 'Donor .neonplug has empty radioInfo.model');
+    pushGeneralWarning(warnings, 'Donor .neonplug has empty radioInfo.model', 'File merge');
   }
   return { data, warnings };
 }
@@ -138,6 +138,7 @@ export function mergeNeonplugCodeplug(
     pushGeneralWarning(
       warnings,
       `Donor radioInfo.model is "${base.radioInfo.model}" but this build targets "${options.expectedRadioModel}"`,
+      'File merge',
     );
   }
 

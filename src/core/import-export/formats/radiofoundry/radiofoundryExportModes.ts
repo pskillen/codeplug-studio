@@ -38,6 +38,7 @@ export function filterRadioFoundryExportChannel(
     pushGeneralWarning(
       warnings,
       `Channel "${label}" was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      'Channel modes',
     );
     return null;
   }
@@ -46,6 +47,7 @@ export function filterRadioFoundryExportChannel(
     pushGeneralInfoWarning(
       warnings,
       `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      'Channel modes',
     );
   }
   if (supported.length === channel.modeProfiles.length) {

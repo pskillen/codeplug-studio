@@ -82,6 +82,7 @@ export function resolveNeonplugAprsScheduledSendTime(
       pushGeneralWarning(
         warnings,
         `APRS manual (${manual}s) and auto (${auto}s) intervals snap to different NeonPlug scheduled-send values; using auto`,
+        'APRS settings',
       );
     }
   }
@@ -132,6 +133,7 @@ export function neonplugGpsModeForPositionSource(
       pushGeneralWarning(
         warnings,
         'APRS position source galileo has no NeonPlug GPS mode; exporting as GPS+BDS (gpsMode 2)',
+        'APRS settings',
       );
       return 2;
     case 'allGnss':
@@ -153,6 +155,7 @@ export function resolveNeonplugAprsReportChannelNumber(
     pushGeneralWarning(
       warnings,
       `APRS report channel ${slotIndex} references a channel that is not in this NeonPlug export; using current channel (0)`,
+      'APRS settings',
     );
     return 0;
   }
@@ -160,6 +163,7 @@ export function resolveNeonplugAprsReportChannelNumber(
     pushGeneralWarning(
       warnings,
       `APRS report channel ${slotIndex} source channel expanded to ${numbers.length} NeonPlug rows; using first number ${numbers[0]}`,
+      'APRS settings',
     );
   }
   return numbers[0]!;
@@ -182,12 +186,14 @@ function resolveCallTypeAndUpload(
       pushGeneralWarning(
         warnings,
         `APRS slots disagree on call type (NeonPlug supports one value); using slot 1 — check slot ${index}`,
+        'APRS settings',
       );
     }
     if (slot.targetDmrId !== uploadId) {
       pushGeneralWarning(
         warnings,
         `APRS slots disagree on upload DMR ID (NeonPlug supports one value); using slot 1 — check slot ${index}`,
+        'APRS settings',
       );
     }
   }
@@ -214,6 +220,7 @@ export function buildNeonplugAprsRadioSettingsPatch(
     pushGeneralWarning(
       warnings,
       `APRS configuration has ${config.channelSlots.length} channel slots; NeonPlug exports the first ${NEONPLUG_APRS_MAX_REPORT_CHANNELS} only`,
+      'APRS settings',
     );
   }
 
@@ -261,6 +268,7 @@ export function buildNeonplugAprsRadioSettingsPatch(
       pushGeneralWarning(
         warnings,
         'APRS position source is fixed but fixedLocation is unset; beacon on with 0/0',
+        'APRS settings',
       );
     }
   } else {

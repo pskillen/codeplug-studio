@@ -55,6 +55,8 @@ export function serialiseNeonplugContacts(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Talk group',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,
@@ -75,6 +77,8 @@ export function serialiseNeonplugContacts(
     pushWireNameResolutionWarning(warnings, {
       entityKind: 'Contact',
       remediation: resolution.remediation,
+      entityId: resolution.libraryEntityId,
+      collision: resolution.collision,
       original: resolution.override ?? resolution.libraryName,
       exported: resolution.effective,
       limit: resolution.limit,

@@ -43,7 +43,12 @@ describe('leaveOutM17Contacts', () => {
     expect(out.digitalContacts.map((row) => row.entity.name)).toEqual(['Alice DMR']);
     expect(out.rxGroupLists[0]!.entity.members.map((member) => member.ref.id)).toEqual([alice.id]);
     expect(warnings).toEqual([
-      { kind: 'general', severity: 'info', message: m17ContactsLeftOutNote(1) },
+      {
+        kind: 'general',
+        severity: 'info',
+        topic: 'Contacts and directories',
+        message: m17ContactsLeftOutNote(1),
+      },
     ]);
   });
 

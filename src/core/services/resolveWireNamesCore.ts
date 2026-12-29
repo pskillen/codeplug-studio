@@ -68,6 +68,8 @@ export type WireNameRemediation =
   'none' | 'shortened' | 'disambiguated' | 'truncated' | 'over_limit';
 
 export interface WireNameResolution {
+  /** The earlier reservation, where the resolver can identify it. */
+  collision?: { id: string; label: string; name: string };
   /** Stable key for override storage — library entity id (expansion rows: phase 2+). */
   key: string;
   libraryEntityId: string;
@@ -322,6 +324,7 @@ export function resolveWireNamesFromOptions(
   const candidates = candidatesForKind(entityKind, library, options, args.digitalMode);
   const reservedForEffective = new Set<string>();
   const results: WireNameResolution[] = [];
+  const owners = new Map<string, { id: string; label: string; name: string }>();
 
   for (const candidate of candidates) {
     const overrideRaw = overrides.get(candidate.id)?.wireName?.trim();
@@ -358,7 +361,26 @@ export function resolveWireNamesFromOptions(
       isOverride,
     });
 
+    // Resolve against an empty namespace to recover the requested name before the
+    // suffix. This cannot reserve a name or change a later output.
+    const collision =
+      remediation === 'disambiguated'
+        ? owners.get(
+            resolveNameForKind(
+              entityKind,
+              effectiveBase,
+              isOverride,
+              new Set(),
+              limit,
+              candidate,
+              options,
+              profileId,
+            ),
+          )
+        : undefined;
+    owners.set(effective, { id: candidate.id, label: candidate.libraryName, name: effective });
     results.push({
+      ...(collision && { collision }),
       key: candidate.id,
       libraryEntityId: candidate.id,
       entityKind,

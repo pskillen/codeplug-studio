@@ -1,3 +1,4 @@
+import { channelDisplayLabel } from '@core/domain/channelNaming.ts';
 import type { BuildEntityOverride, RadioBuild } from '@core/models/radioBuild.ts';
 import { resolveBuildDefaultEgress } from '@core/radio-targets/index.ts';
 import type {
@@ -503,6 +504,7 @@ export function aprsConfigurationWarnings(
     pushGeneralWarning(
       warnings,
       'One or more channels have digital APRS reporting but no APRS configuration exists in the library',
+      'APRS settings',
     );
   }
   return warnings;
@@ -540,9 +542,14 @@ export function exportInclusionWarnings(
       // Flat-memory assemble never includes channels outside the memory list.
     } else {
       const zoneLinked = zoneLinkedChannelIds(normalized, library);
-      const orphanCount = assembled.channels.filter((row) => !zoneLinked.has(row.entity.id)).length;
+      const unlinked = assembled.channels.filter((row) => !zoneLinked.has(row.entity.id));
+      const orphanCount = unlinked.length;
       if (orphanCount > 0) {
-        pushUnlinkedWarning(warnings, `Including ${orphanCount} channel(s) not linked to a zone`);
+        pushUnlinkedWarning(
+          warnings,
+          `Including ${orphanCount} channel(s) not linked to a zone`,
+          unlinked.map(({ entity }) => ({ id: entity.id, label: channelDisplayLabel(entity) })),
+        );
       }
     }
   }
@@ -558,49 +565,55 @@ export function exportInclusionWarnings(
   );
 
   if (normalized.exportUnlinkedTalkGroups !== false) {
-    const orphanTgCount = assembled.talkGroups.filter(
-      (row) => !refs.talkGroupIds.has(row.entity.id),
-    ).length;
+    const unlinked = assembled.talkGroups.filter((row) => !refs.talkGroupIds.has(row.entity.id));
+    const orphanTgCount = unlinked.length;
     if (orphanTgCount > 0) {
       pushUnlinkedWarning(
         warnings,
         `Including ${orphanTgCount} talk group(s) not referenced by a channel`,
+        unlinked.map(({ entity }) => ({ id: entity.id, label: entity.name })),
       );
     }
   }
 
   if (normalized.exportUnlinkedRxGroupLists !== false) {
-    const orphanListCount = assembled.rxGroupLists.filter(
+    const unlinked = assembled.rxGroupLists.filter(
       (row) => !refs.rxGroupListIds.has(row.entity.id),
-    ).length;
+    );
+    const orphanListCount = unlinked.length;
     if (orphanListCount > 0) {
       pushUnlinkedWarning(
         warnings,
         `Including ${orphanListCount} RX group list(s) not referenced by a channel`,
+        unlinked.map(({ entity }) => ({ id: entity.id, label: entity.name })),
       );
     }
   }
 
   if (normalized.exportUnlinkedDigitalContacts !== false) {
-    const orphanContactCount = assembled.digitalContacts.filter(
+    const unlinked = assembled.digitalContacts.filter(
       (row) => !refs.digitalContactIds.has(row.entity.id),
-    ).length;
+    );
+    const orphanContactCount = unlinked.length;
     if (orphanContactCount > 0) {
       pushUnlinkedWarning(
         warnings,
         `Including ${orphanContactCount} digital contact(s) not referenced by a channel`,
+        unlinked.map(({ entity }) => ({ id: entity.id, label: entity.name })),
       );
     }
   }
 
   if (normalized.exportUnlinkedAnalogContacts !== false) {
-    const orphanContactCount = assembled.analogContacts.filter(
+    const unlinked = assembled.analogContacts.filter(
       (row) => !refs.analogContactIds.has(row.entity.id),
-    ).length;
+    );
+    const orphanContactCount = unlinked.length;
     if (orphanContactCount > 0) {
       pushUnlinkedWarning(
         warnings,
         `Including ${orphanContactCount} analog contact(s) not referenced by a channel`,
+        unlinked.map(({ entity }) => ({ id: entity.id, label: entity.name })),
       );
     }
   }

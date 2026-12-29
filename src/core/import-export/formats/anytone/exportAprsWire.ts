@@ -86,6 +86,7 @@ function serialiseAprsSlot(
     pushGeneralWarning(
       warnings,
       `APRS slot references channel "${label}" which is not in this Anytone export (missing from build or unsupported bank); exporting channel wire as 0`,
+      'APRS settings',
     );
   }
 
@@ -124,6 +125,7 @@ export function serialiseAprsCsv(
     pushGeneralWarning(
       warnings,
       `APRS configuration has ${slots.length} channel slots; exporting first ${profile.maxAprsSlots} only`,
+      'APRS settings',
     );
   }
 

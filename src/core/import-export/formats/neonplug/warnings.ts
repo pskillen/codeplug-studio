@@ -22,12 +22,14 @@ export function collectNeonplugExportWarnings(
       pushGeneralWarning(
         warnings,
         `Build has ${assembled.channels.length} channel(s); only ${profile.maxChannels} export to NeonPlug (${profile.label})`,
+        'Channel entries',
       );
     }
     if (assembled.zones.length > profile.maxZones) {
       pushGeneralWarning(
         warnings,
         `Build has ${assembled.zones.length} zone(s); only ${profile.maxZones} export to NeonPlug (${profile.label})`,
+        'Zone membership',
       );
     }
     const contactTotal = assembled.talkGroups.length + assembled.digitalContacts.length;
@@ -35,12 +37,14 @@ export function collectNeonplugExportWarnings(
       pushGeneralWarning(
         warnings,
         `Build has ${contactTotal} talk group(s)/contact(s); only ${profile.maxContacts} export to NeonPlug contacts book (${profile.label})`,
+        'Talk groups and slots',
       );
     }
     if (assembled.rxGroupLists.length > profile.maxRxGroupLists) {
       pushGeneralWarning(
         warnings,
         `Build has ${assembled.rxGroupLists.length} RX group list(s); only ${profile.maxRxGroupLists} export to NeonPlug (${profile.label})`,
+        'RX groups',
       );
     }
     const scanExportZones =
@@ -50,6 +54,7 @@ export function collectNeonplugExportWarnings(
       pushGeneralWarning(
         warnings,
         `Build requests ${scanExportZones} zone-derived scan list(s); only ${maxScanLists} export to NeonPlug (channel scanListId bit-field)`,
+        'Scan lists',
       );
     }
   } else {
@@ -60,6 +65,7 @@ export function collectNeonplugExportWarnings(
       pushGeneralWarning(
         warnings,
         `Truncated ${filled - profile.maxMemorySlots} channel(s) to fit ${profile.maxMemorySlots} memory slots for ${profile.label}.`,
+        'Channel entries',
       );
     }
   }

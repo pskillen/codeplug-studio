@@ -100,6 +100,7 @@ export function keepDigitalModeTalkGroupsAndContacts(
     pushGeneralWarning(
       warnings,
       `${skippedTalkGroups} talk group(s) and ${skippedContacts} contact(s) are not DMR (e.g. NXDN) and were left out of the radio's DMR contact lists and RX group lists${channelNote}`,
+      'Contacts and directories',
     );
   }
 
@@ -188,7 +189,11 @@ export function leaveOutM17Contacts(
     if (isM17OnlyContact(row.entity)) skippedIds.add(row.entity.id);
   }
   if (skippedIds.size === 0) return assembled;
-  pushGeneralInfoWarning(warnings, m17ContactsLeftOutNote(skippedIds.size));
+  pushGeneralInfoWarning(
+    warnings,
+    m17ContactsLeftOutNote(skippedIds.size),
+    'Contacts and directories',
+  );
   const rxGroupLists = assembled.rxGroupLists.map((row) => {
     const members = row.entity.members.filter((member) => !skippedIds.has(member.ref.id));
     return members.length === row.entity.members.length
