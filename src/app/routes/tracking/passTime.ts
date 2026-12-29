@@ -1,6 +1,19 @@
 import { orbitAge } from '../../hooks/useOrbitAge.ts';
 import type { PassResult } from '@core/domain/satelliteTracking/types.ts';
 
+/**
+ * The worker clips passes at sweep boundaries and samples from the start instant.
+ * Pad for low-orbit passes and align the minute grid across dashboard and details.
+ */
+export function paddedPassWindow(start: number, end: number) {
+  const minute = 60_000;
+  const margin = 30 * minute;
+  return {
+    fromAt: new Date(Math.floor(start / minute) * minute - margin).toISOString(),
+    toAt: new Date(Math.ceil(end / minute) * minute + margin).toISOString(),
+  };
+}
+
 /** Whether wall-clock `nowMs` falls inside a pass window [AOS, LOS). */
 export function isPassActive(nowMs: number, aosAt: string, losAt: string): boolean {
   const aosMs = Date.parse(aosAt);

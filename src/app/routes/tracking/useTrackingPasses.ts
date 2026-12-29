@@ -2,6 +2,7 @@ import type { Satellite } from '@core/models/satellite.ts';
 import { useEffect, useState } from 'react';
 import type { PassResult } from '@core/domain/satelliteTracking/types.ts';
 import type { SatelliteTransmitter } from '@core/models/satelliteTransmitter.ts';
+import { paddedPassWindow } from './passTime.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import { PASS_PREDICTION_DEBOUNCE_MS, requestSatellitePasses } from './usePassesForSatellite.ts';
 
@@ -70,13 +71,9 @@ export function useTrackingPasses(
 
         setLoading(true);
         setError(null);
-        // The worker clips rise/set at the sweep endpoints. Pad both so an active
-        // LEO pass and one rising just before the end still have useful durations.
         const now = Date.now();
         const end = now + windowHours * 3600_000;
-        const margin = 30 * 60_000;
-        const fromAt = new Date(now - margin).toISOString();
-        const toAt = new Date(end + margin).toISOString();
+        const window = paddedPassWindow(now, end);
         const observer = { latDeg: observerLocation.lat, lonDeg: observerLocation.lon };
 
         try {
@@ -86,7 +83,7 @@ export function useTrackingPasses(
                 satellite.tleLine1,
                 satellite.tleLine2,
                 observer,
-                { fromAt, toAt },
+                window,
               );
               return results
                 .filter(

@@ -9,7 +9,7 @@ import { useTrackingSource, useSourceRows } from './trackingSourceContext.ts';
 import { useLibrary } from '../../state/useLibrary.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import libraryPageClasses from '../../components/library/LibraryInventoryPage.module.css';
-import { orbitWarning, isPassActive } from './passTime.ts';
+import { orbitWarning, isPassActive, paddedPassWindow } from './passTime.ts';
 import SatelliteDetailPanel from './SatelliteDetailPanel.tsx';
 import SatellitePassList from './SatellitePassList.tsx';
 import { useDopplerShiftedFrequencies } from './useDopplerShiftedFrequencies.ts';
@@ -60,29 +60,28 @@ export default function SatelliteDetailPage() {
   const [orbitTrailMultiple, setOrbitTrailMultiple] = useState(DEFAULT_ORBIT_TRAIL_MULTIPLE);
   const satellite = satelliteId ? (rows.find((s) => s.id === satelliteId) ?? null) : null;
 
-  // Fixed at mount rather than recomputed every render — the pass lists refresh via the
-  // hook's own debounce/effect cycle, not by chasing a moving "now" on each render.
-  const [now] = useState(() => Date.now());
-  const futureWindow = {
-    fromAt: new Date(now).toISOString(),
-    toAt: new Date(now + FUTURE_WINDOW_HOURS * 60 * 60 * 1000).toISOString(),
-  };
-  const pastWindow = {
-    fromAt: new Date(now - PAST_WINDOW_HOURS * 60 * 60 * 1000).toISOString(),
-    toAt: new Date(now).toISOString(),
-  };
-
-  const future = usePassesForSatellite(satellite, futureWindow);
-  const past = usePassesForSatellite(satellite, pastWindow);
-
+  // Keep the sweep stable while the live clock moves completed passes into history.
+  const [openedAt] = useState(Date.now);
+  const start = openedAt - PAST_WINDOW_HOURS * 3600_000;
+  const end = openedAt + FUTURE_WINDOW_HOURS * 3600_000;
+  const prediction = usePassesForSatellite(satellite, paddedPassWindow(start, end));
   const nowMs = useNowTick(1000);
+  const upcoming = prediction.passes.filter(
+    (pass) => Date.parse(pass.losAt) > nowMs && Date.parse(pass.aosAt) < end,
+  );
+  const completed = prediction.passes.filter(
+    (pass) =>
+      Date.parse(pass.losAt) <= nowMs &&
+      Date.parse(pass.losAt) > start &&
+      Date.parse(pass.aosAt) < end,
+  );
   const { settings } = useTrackingSettings();
   const observerLocation = settings?.location
     ? { latDeg: settings.location.lat, lonDeg: settings.location.lon }
     : null;
   const { thresholdDays } = useOrbitAge();
   const warning = orbitWarning(satellite?.epoch, nowMs, thresholdDays);
-  const nextPass = future.passes.find((pass) => Date.parse(pass.losAt) > nowMs) ?? null;
+  const nextPass = upcoming[0] ?? null;
   const nextPassActive = nextPass ? isPassActive(nowMs, nextPass.aosAt, nextPass.losAt) : false;
   const doppler = useDopplerShiftedFrequencies(
     satellite,
@@ -153,7 +152,7 @@ export default function SatelliteDetailPage() {
           satelliteName={satellite.name}
           nextPass={nextPass}
           nowMs={nowMs}
-          hasObserver={future.hasObserver}
+          hasObserver={prediction.hasObserver}
           transmitters={satellite.transmitters
             .filter((t) => !t.dismissed)
             .map((t) => {
@@ -260,19 +259,19 @@ export default function SatelliteDetailPage() {
             id={UPCOMING_PASSES_ANCHOR_ID}
             title="Upcoming passes"
             emptyMessage={`No upcoming passes in the next ${FUTURE_WINDOW_HOURS} hours.`}
-            passes={future.passes}
-            loading={future.loading}
-            error={future.error}
-            hasObserver={future.hasObserver}
+            passes={upcoming}
+            loading={prediction.loading}
+            error={prediction.error}
+            hasObserver={prediction.hasObserver}
             countdownRowLimit={3}
           />
           <SatellitePassList
             title="Past passes"
             emptyMessage={`No passes in the last ${PAST_WINDOW_HOURS} hours.`}
-            passes={past.passes}
-            loading={past.loading}
-            error={past.error}
-            hasObserver={past.hasObserver}
+            passes={completed}
+            loading={prediction.loading}
+            error={prediction.error}
+            hasObserver={prediction.hasObserver}
           />
         </div>
       </div>
