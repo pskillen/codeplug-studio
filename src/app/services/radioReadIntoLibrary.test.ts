@@ -57,6 +57,9 @@ describe('applyRadioReadToLibrary', () => {
     expect(await applyRadioReadToLibrary(args)).toMatchObject({
       ok: true,
       summary: {
+        changes: expect.arrayContaining([
+          expect.objectContaining({ group: 'read', source: 'New channel' }),
+        ]),
         channels: { created: 1 },
         zones: { created: 1 },
         build: { action: 'created', channelsLeftOut: 0, zonesLeftOut: 0 },
@@ -68,6 +71,9 @@ describe('applyRadioReadToLibrary', () => {
       ok: true,
       summary: {
         channels: { unchanged: 1 },
+        changes: expect.arrayContaining([
+          expect.objectContaining({ group: 'read', after: 'Unchanged' }),
+        ]),
         zones: { unchanged: 1 },
         build: { action: 'updated', channelsLeftOut: 0, zonesLeftOut: 0 },
       },

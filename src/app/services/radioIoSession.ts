@@ -3,10 +3,9 @@
  * No PROGRAM frame bytes here — integrations/radio-io owns protocol.
  */
 
-import {
-  channelBehaviourReport,
-  type ChannelBehaviourSummary,
-} from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { reconcileNameWarnings } from '@core/import-export/dedupeWarnings.ts';
+import { outputReport, recordExpansion } from '@core/services/outputReport.ts';
+import { type ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -656,6 +655,7 @@ export const ATD890_RESET_PROTOCOL_OFF_NOTICE = 'Reset Digital Protocol set to O
  * in-session read says NXDN is enabled.
  */
 export interface AtD890NxdnWriteVariant {
+  channelSettings?: ChannelBehaviourSummary;
   channels: readonly RadioChannelDto[];
   organisation: RadioWriteOrganisation;
   warnings: ExportWarning[];
@@ -805,18 +805,41 @@ export async function prepareRadioWriteImage(
   );
   // The same "left out / skipped" notes a file export shows, as info: what the radio did not get.
   // With them, the build defaults in place and the channels that keep their own setting.
-  const behaviour = channelBehaviourReport({
-    formatId: egress.formatId,
-    profileId: egress.profileId,
-    exportSettings: build.exportSettings,
-    libraryDefaults: library.channelDefaults,
-    channels: channelsInCableWrite(assembled, build, library, egress).map((row) => row.entity),
-  });
+  const behaviour = outputReport(
+    build,
+    library,
+    assembled,
+    channelsInCableWrite(assembled, build, library, egress).map((row) => row.entity),
+  );
+  function choicesFor(plan: typeof projection) {
+    const summary = { ...behaviour.summary, choices: [...(behaviour.summary.choices ?? [])] };
+    const bySlot = new Map(plan.channels.map((row) => [row.slotIndex, row]));
+    const expanded = recordExpansion(summary);
+    for (const [sourceChannelId, slots] of plan.numbersBySourceChannelId) {
+      if (slots.length < 2) continue;
+      expanded(
+        slots.flatMap((slot) => {
+          const row = bySlot.get(slot);
+          return row
+            ? [
+                {
+                  sourceChannelId,
+                  key: sourceChannelId + ':' + slot,
+                  mode: row.mode ?? 'Channel',
+                  wireName: row.wireName,
+                },
+              ]
+            : [];
+        }),
+      );
+    }
+
+    return summary;
+  }
   const droppedNotes = [...exportChannelEligibilityWarnings(build, library), ...behaviour.notes];
   const warnings = [
     ...projectionWarnings,
-    ...projection.warnings,
-    ...(radioFoundry?.warnings ?? []),
+    ...reconcileNameWarnings(projection.warnings, radioFoundry?.warnings ?? []),
     ...droppedNotes,
   ];
   const organisation: RadioWriteOrganisation = { ...projection.organisation };
@@ -845,6 +868,7 @@ export async function prepareRadioWriteImage(
       atD890Nxdn: true,
     });
     nxdn = {
+      channelSettings: choicesFor(withNxdn),
       channels: withNxdn.channels,
       organisation: { ...withNxdn.organisation },
       warnings: [...projectionWarnings, ...withNxdn.warnings, ...droppedNotes],
@@ -852,7 +876,7 @@ export async function prepareRadioWriteImage(
   }
   return {
     warnings,
-    channelSettings: behaviour.summary,
+    channelSettings: choicesFor(projection),
     contactWarnings: projectionWarnings,
     organisation,
     channels: projection.channels,
@@ -1041,10 +1065,10 @@ export function openGd77WriteWarnings(session: RadioSession): ExportWarning[] {
   if (!(session.radio instanceof OpenGd77Protocol)) return [];
   const warnings: ExportWarning[] = [];
   if (session.radio.getLastDirtySectorCount() === 0) {
-    pushGeneralInfoWarning(warnings, OPENGD77_ZERO_DIRTY_SECTORS_MESSAGE);
+    pushGeneralInfoWarning(warnings, OPENGD77_ZERO_DIRTY_SECTORS_MESSAGE, 'Radio settings');
   }
   for (const userDb of session.radio.getLastUserDatabaseWarnings()) {
-    pushGeneralWarning(warnings, userDb);
+    pushGeneralWarning(warnings, userDb, 'Contacts and directories');
   }
   return warnings;
 }
@@ -1266,6 +1290,7 @@ export async function uploadPreparedRadioWrite(
   warnings?: ExportWarning[];
   /** The projection warnings that apply to what was sent; set only when `opts.nxdn` was given. */
   projectionWarnings?: ExportWarning[];
+  channelSettings?: ChannelBehaviourSummary;
   /** The channels sent; set only when `opts.nxdn` was given. */
   channels?: readonly RadioChannelDto[];
   /** AT-D890UV: the `[d890-write-timing]` console line (#1406), for the Done step's copy button. */
@@ -1291,7 +1316,13 @@ export async function uploadPreparedRadioWrite(
   // Per-stage timings with frame counts; the Review pause is excluded (#1406).
   const timing = startAtD890WriteTiming(session, opts?.onProgress);
   const onProgress = timing ? timing.timeline.onProgress : opts?.onProgress;
-  let nxdnOutcome: { channels: readonly RadioChannelDto[]; warnings: ExportWarning[] } | undefined;
+  let nxdnOutcome:
+    | {
+        channelSettings?: ChannelBehaviourSummary;
+        channels: readonly RadioChannelDto[];
+        warnings: ExportWarning[];
+      }
+    | undefined;
   try {
     // AT-D890UV MM9PDY: the NXDN gate is the radio's own settings-store record, so it is decided
     // here, from the in-session read, before anything is seeded, reviewed or sent.
@@ -1308,11 +1339,15 @@ export async function uploadPreparedRadioWrite(
       const nxdnEnabled = isAtD890Mm9pdyNxdnEnabled(cache);
       if (opts?.nxdn) {
         if (nxdnEnabled) {
-          nxdnOutcome = { channels: opts.nxdn.channels, warnings: opts.nxdn.warnings };
+          nxdnOutcome = {
+            channelSettings: opts.nxdn.channelSettings,
+            channels: opts.nxdn.channels,
+            warnings: opts.nxdn.warnings,
+          };
           opts = { ...opts, channels: opts.nxdn.channels, organisation: opts.nxdn.organisation };
         } else {
           const notice: ExportWarning[] = [];
-          pushGeneralWarning(notice, ATD890_NXDN_NOT_WRITTEN_NOTICE);
+          pushGeneralWarning(notice, ATD890_NXDN_NOT_WRITTEN_NOTICE, 'Channel modes');
           nxdnOutcome = {
             channels: opts.channels ?? [],
             warnings: [...(opts.warnings ?? []), ...notice],
@@ -1403,7 +1438,7 @@ export async function uploadPreparedRadioWrite(
       }
     }
     if (resetProtocolReplaced) {
-      pushGeneralInfoWarning(radioWarnings, ATD890_RESET_PROTOCOL_OFF_NOTICE);
+      pushGeneralInfoWarning(radioWarnings, ATD890_RESET_PROTOCOL_OFF_NOTICE, 'Radio settings');
     }
     if (opts?.beforeTransmit) {
       timing?.timeline.markPauseStart();
@@ -1519,7 +1554,8 @@ export async function uploadPreparedRadioWrite(
     }
     const captured = session.descriptor.writeVerify?.captureAfterUpload(session);
     const warnings = openGd77WriteWarnings(session);
-    if (resetProtocolReplaced) pushGeneralInfoWarning(warnings, ATD890_RESET_PROTOCOL_OFF_NOTICE);
+    if (resetProtocolReplaced)
+      pushGeneralInfoWarning(warnings, ATD890_RESET_PROTOCOL_OFF_NOTICE, 'Radio settings');
     const timings = timing?.finish({
       profileId: egress.profileId,
       contacts: opts?.organisation?.digitalContacts?.length ?? 0,
@@ -1528,7 +1564,11 @@ export async function uploadPreparedRadioWrite(
       ...(captured ? { writeVerifyPending: captured } : {}),
       ...(warnings.length ? { warnings } : {}),
       ...(nxdnOutcome
-        ? { projectionWarnings: nxdnOutcome.warnings, channels: nxdnOutcome.channels }
+        ? {
+            ...(nxdnOutcome.channelSettings && { channelSettings: nxdnOutcome.channelSettings }),
+            projectionWarnings: nxdnOutcome.warnings,
+            channels: nxdnOutcome.channels,
+          }
         : {}),
       ...(timings ? { timings } : {}),
     };

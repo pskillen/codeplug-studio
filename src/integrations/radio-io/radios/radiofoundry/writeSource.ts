@@ -120,7 +120,11 @@ export function radioFoundryWriteSourceFromAssembled(
   }
   const m17ContactCount = ownedM17ContactSlots(image).length;
   if (m17ContactCount > 0) {
-    pushGeneralInfoWarning(image.warnings, RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE);
+    pushGeneralInfoWarning(
+      image.warnings,
+      RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE,
+      'Contacts and directories',
+    );
   }
   const directory = options?.directoryRows ?? [];
   const area2 =
@@ -137,7 +141,7 @@ export function radioFoundryWriteSourceFromAssembled(
   return {
     bytes: image.bytes,
     owned: image.owned,
-    warnings: cableSettingsWarnings(image.warnings),
+    warnings: cableSettingsWarnings(image.warnings, modeSettings),
     settings: {
       ownsChannelTable: radioFoundryWriteOwnsChannelTable(image.owned),
       channelTags: modeSettings?.channelTags ?? new Map(),
@@ -169,10 +173,25 @@ export function radioFoundryWriteOwnsChannelTable(owned: Uint8Array): boolean {
   return false;
 }
 
-function cableSettingsWarnings(warnings: ExportWarning[]): ExportWarning[] {
+function cableSettingsWarnings(
+  warnings: ExportWarning[],
+  settings: ReturnType<typeof serialiseRadioFoundryCodeplug>['modeSettings'],
+): ExportWarning[] {
   return warnings.map((warning) =>
     warning.kind === 'general' && warning.message === SETTINGS_AREA_KEPT_NOTE
-      ? { ...warning, message: RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE }
+      ? {
+          ...warning,
+          fact: {
+            type: 'settings-merge',
+            replaces: {
+              'M17 callsign': !!settings?.callsignRecord,
+              'YSF callsign': !!settings?.ysfCallsignRecord,
+              'NXDN unit ID': !!settings?.nxdnUnitIdRecord,
+              'P25 unit ID': !!settings?.p25UnitIdRecord,
+            },
+          },
+          message: RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE,
+        }
       : warning,
   );
 }

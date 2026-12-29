@@ -136,6 +136,7 @@ export function encodeDmrIdDatabase(
     pushGeneralWarning(
       warnings,
       `Dropped ${invalid} DMR ID database row(s) whose ID does not fit in 3 bytes.`,
+      'Contacts and directories',
     );
   }
   kept.sort((a, b) => a.digitalId - b.digitalId);
@@ -144,6 +145,7 @@ export function encodeDmrIdDatabase(
     pushGeneralWarning(
       warnings,
       `Dropped ${dropped} DMR ID database row(s) that do not fit before the native codeplug (${maxRecords} records).`,
+      'Contacts and directories',
     );
     kept.length = maxRecords;
   }

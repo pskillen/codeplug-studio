@@ -37,7 +37,11 @@ export function ktWp12Mm9pdyWritableAssembled(
   warnings: ExportWarning[],
 ): AssembledBuild {
   const leaveOut = (row: AssembledChannel, why: string) =>
-    pushGeneralWarning(warnings, `${channelDisplayLabel(row.entity)} was left out: ${why}.`);
+    pushGeneralWarning(
+      warnings,
+      `${channelDisplayLabel(row.entity)} was left out: ${why}.`,
+      'Channel entries',
+    );
   const possible = assembled.channels.filter((row) => {
     const why = whyLeftOut(row);
     if (why) leaveOut(row, why);
@@ -77,7 +81,11 @@ function radioText(
 ): string {
   const text = toAscii(asked, { forbidUnderscore: false }).text.slice(0, max).trim() || fallback;
   if (text !== asked) {
-    pushGeneralWarning(warnings, `${what} "${asked}" is written as "${text}".`);
+    pushGeneralWarning(
+      warnings,
+      `${what} "${asked}" is written as "${text}".`,
+      'Names and descriptions',
+    );
   }
   return text;
 }
@@ -108,11 +116,13 @@ export function projectKtWp12Mm9pdy(input: {
       pushGeneralWarning(
         warnings,
         `Zone "${zone.wireName}" was left out: none of its channels are written.`,
+        'Channel entries',
       );
     } else if (zones.length === LIMITS.ZONE_MAX) {
       pushGeneralWarning(
         warnings,
         `Zone "${zone.wireName}" was left out: the radio holds ${LIMITS.ZONE_MAX} zones. Its channels are still written.`,
+        'Channel entries',
       );
     } else {
       const fallback = `Zone ${zones.length + 1}`;

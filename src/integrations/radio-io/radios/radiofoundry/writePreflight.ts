@@ -86,7 +86,7 @@ function m17Preflight(
     return { row: { label: 'M17', value: 'runs', status: 'ok' }, findings: [] };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralInfoWarning(findings, RADIOFOUNDRY_M17_PARKED_NOTE);
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_M17_PARKED_NOTE, 'Firmware compatibility');
   return {
     row: { label: 'M17', value: 'not in this build', status: 'warn' },
     findings,
@@ -105,7 +105,7 @@ function nxdnPreflight(
     return { row: { label: 'NXDN', value: 'runs', status: 'ok' }, findings: [] };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralInfoWarning(findings, RADIOFOUNDRY_NXDN_PARKED_NOTE);
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_NXDN_PARKED_NOTE, 'Firmware compatibility');
   return { row: { label: 'NXDN', value: 'not in this build', status: 'warn' }, findings };
 }
 
@@ -121,7 +121,7 @@ function p25Preflight(
     return { row: { label: 'P25', value: 'runs', status: 'ok' }, findings: [] };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralInfoWarning(findings, RADIOFOUNDRY_P25_PARKED_NOTE);
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_P25_PARKED_NOTE, 'Firmware compatibility');
   return { row: { label: 'P25', value: 'not in this build', status: 'warn' }, findings };
 }
 
@@ -140,7 +140,7 @@ function dpmrPreflight(
     return { row: { label: 'dPMR', value: 'runs', status: 'ok' }, findings: [] };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralInfoWarning(findings, RADIOFOUNDRY_DPMR_PARKED_NOTE);
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_DPMR_PARKED_NOTE, 'Firmware compatibility');
   return { row: { label: 'dPMR', value: 'not in this build', status: 'warn' }, findings };
 }
 
@@ -156,7 +156,7 @@ function ysfPreflight(
     return { row: { label: 'YSF', value: 'runs', status: 'ok' }, findings: [] };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralInfoWarning(findings, RADIOFOUNDRY_YSF_PARKED_NOTE);
+  pushGeneralInfoWarning(findings, RADIOFOUNDRY_YSF_PARKED_NOTE, 'Firmware compatibility');
   return { row: { label: 'YSF', value: 'not in this build', status: 'warn' }, findings };
 }
 
@@ -172,7 +172,11 @@ function m17ContactsPreflight(
     };
   }
   const findings: ExportWarning[] = [];
-  pushGeneralInfoWarning(findings, radioFoundryM17ContactsLeftOutNote(count));
+  pushGeneralInfoWarning(
+    findings,
+    radioFoundryM17ContactsLeftOutNote(count),
+    'Contacts and directories',
+  );
   return {
     row: { label: 'M17 contacts', value: 'not in this build: left out', status: 'warn' },
     findings,

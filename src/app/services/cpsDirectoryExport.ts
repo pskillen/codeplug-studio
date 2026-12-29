@@ -85,12 +85,14 @@ async function collectAnytoneCpsProjection(
       pushGeneralWarning(
         warnings,
         `Skipped ${skippedOverlap} directory row(s) whose DMR ID already exists on a library digital contact`,
+        'Contacts and directories',
       );
     }
     if (truncated > 0) {
       pushGeneralWarning(
         warnings,
         `Directory has more contacts than the AT-D890 ID database allows; only ${cap} export from directory`,
+        'Contacts and directories',
       );
     }
   }
@@ -122,7 +124,7 @@ async function collectDualBankCpsProjection(
   warnings: ExportWarning[],
 ): Promise<CpsDirectoryProjectionPayload> {
   if (options.includeDigitalIdDirectory) {
-    pushGeneralWarning(warnings, dualBankCpsDirectoryWarning(egress));
+    pushGeneralWarning(warnings, dualBankCpsDirectoryWarning(egress), 'Contacts and directories');
   }
   return {
     dualBank: {

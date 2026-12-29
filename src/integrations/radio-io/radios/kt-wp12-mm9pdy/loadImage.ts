@@ -79,7 +79,11 @@ function settingsFindings(
     : 'It has no transmit range, so it never transmits.';
   if (source === 'radio') {
     const but = changes.length > 0 ? ', apart from the changes listed under Radio settings' : '';
-    pushGeneralInfoWarning(findings, `The radio keeps its own settings${but}. ${where}`);
+    pushGeneralInfoWarning(
+      findings,
+      `The radio keeps its own settings${but}. ${where}`,
+      'Radio settings',
+    );
     return;
   }
   const push = ranges ? pushGeneralInfoWarning : pushGeneralWarning;
@@ -88,6 +92,7 @@ function settingsFindings(
     pushGeneralWarning(
       findings,
       `The build lets the radio transmit outside Studio’s default ranges: ${rangesText(wider)}. Check that you may transmit there.`,
+      'Radio settings',
     );
   }
 }
@@ -110,6 +115,7 @@ function keepTable(
     pushGeneralWarning(
       findings,
       `Damaged ${what} in the radio are left out: ${damaged.map((d) => `${d.number} (${d.reason})`).join(', ')}.`,
+      'Radio settings',
     );
   }
 }
@@ -119,6 +125,7 @@ function roundedNotes(label: string, rounded: readonly RoundedFrequency[], out: 
     pushGeneralInfoWarning(
       out,
       `${label}: the ${what} frequency ${mhz(askedHz)} is stored as ${mhz(storedHz)}, the radio’s nearest step.`,
+      'Frequency and band limits',
     );
   }
 }
@@ -182,6 +189,7 @@ export function buildLoad(input: {
         .slice(LIMITS.ZONE_MAX)
         .map((z) => `"${z.wireName}"`)
         .join(', ')}.`,
+      'Channel entries',
     );
   }
   zones.forEach((zone, i) => {
@@ -196,7 +204,7 @@ export function buildLoad(input: {
     if (ch.empty) continue;
     const label = `Channel ${ch.slotIndex} "${ch.wireName}"`;
     const leaveOut = (why: string) =>
-      pushGeneralWarning(findings, `${label} was left out: ${why}.`);
+      pushGeneralWarning(findings, `${label} was left out: ${why}.`, 'Channel entries');
     if (!Number.isInteger(ch.slotIndex) || ch.slotIndex < 1 || ch.slotIndex > LIMITS.CHANNEL_MAX) {
       leaveOut(`the radio holds channels 1 to ${LIMITS.CHANNEL_MAX}`);
       continue;
@@ -241,12 +249,14 @@ export function buildLoad(input: {
     pushGeneralWarning(
       findings,
       `Written as receive only, because the transmit frequency is outside the radio’s bands: ${outsideBands.join(', ')}.`,
+      'Channel entries',
     );
   }
   if (receiveOnly.length > 0) {
     pushGeneralWarning(
       findings,
       `These channels will only receive, because their transmit frequency is outside the radio’s transmit ranges: ${receiveOnly.join(', ')}.`,
+      'Channel entries',
     );
   }
   const wireNames = new Map(input.channels.map((ch) => [ch.slotIndex, ch.wireName]));
@@ -256,6 +266,7 @@ export function buildLoad(input: {
     pushGeneralWarning(
       findings,
       `Zone "${zone.wireName}" loses channels that aren’t written: ${missing.map((n) => numberAndName(n, wireNames.get(n))).join(', ')}.`,
+      'Zone membership',
     );
   }
   if (ours) {
@@ -271,6 +282,7 @@ export function buildLoad(input: {
       pushGeneralInfoWarning(
         findings,
         `Busy lock by tone can’t be set in a build, so no channel has it after this write. Channels in the radio that have it now: ${toneLock.map(([n, ch]) => numberAndName(n, ch.name)).join(', ')}.`,
+        'Tones and squelch',
       );
     }
   }
