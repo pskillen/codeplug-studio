@@ -65,9 +65,14 @@ export function formatCountdownMmSs(durationMs: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-/**
- * Label for the next pass of a satellite: `LOS mm:ss` when active, `AOS mm:ss` before AOS.
- */
+function passCountdown(durationMs: number) {
+  const seconds = Math.ceil(durationMs / 1000);
+  if (seconds < 3600) return formatCountdownMmSs(durationMs);
+  const hours = Math.floor(seconds / 3600);
+  return `${hours}:${formatCountdownMmSs((seconds % 3600) * 1000).padStart(5, '0')}`;
+}
+
+/** Include the hour field only for long countdowns. */
 export function formatNextPassCountdown(
   nowMs: number,
   aosAt: string,
@@ -77,10 +82,10 @@ export function formatNextPassCountdown(
   const losMs = Date.parse(losAt);
   if (Number.isNaN(aosMs) || Number.isNaN(losMs)) return null;
   if (isPassActive(nowMs, aosAt, losAt)) {
-    return `LOS ${formatCountdownMmSs(losMs - nowMs)}`;
+    return `LOS ${passCountdown(losMs - nowMs)}`;
   }
   if (nowMs < aosMs) {
-    return `AOS ${formatCountdownMmSs(aosMs - nowMs)}`;
+    return `AOS ${passCountdown(aosMs - nowMs)}`;
   }
   return null;
 }

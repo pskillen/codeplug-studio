@@ -76,6 +76,7 @@ export default function PassSummary({
   first,
   returnTo,
   thresholdDays = 14,
+  device = false,
   manageTo = '/library/satellite-keps?scope=track',
 }: {
   row: SatellitePassRow;
@@ -83,6 +84,7 @@ export default function PassSummary({
   first: boolean;
   returnTo: string;
   thresholdDays?: number;
+  device?: boolean;
   manageTo?: string;
 }) {
   const now = useNowTick();
@@ -92,13 +94,14 @@ export default function PassSummary({
   );
   const shifted = useDopplerShiftedFrequencies(row, transmitters, observer, active, now);
   const warning = orbitWarning(row.epoch, now, thresholdDays);
+  const manageSatellite = `${manageTo}&focus=${row.satelliteId}`;
   const links = (
     <div className={classes.links}>
       <Link to={`/tracking/satellites/${row.satelliteId}`} state={{ returnTo }}>
         Details &amp; history
       </Link>
-      <Link to={`${manageTo}&focus=${row.satelliteId}`} state={{ returnTo }}>
-        Manage in library
+      <Link to={manageSatellite} state={{ returnTo }}>
+        {device ? 'Manage on device' : 'Manage in library'}
       </Link>
     </div>
   );
@@ -174,6 +177,25 @@ export default function PassSummary({
           {pairs.slice(1)}
         </details>
       )}
+      <div className={classes.links}>
+        <Link
+          to={manageSatellite + (device ? '&action=track' : '&action=stop')}
+          state={{ returnTo }}
+        >
+          Stop tracking
+        </Link>
+        {!device && (
+          <Link to={manageSatellite + '&action=radio'} state={{ returnTo }}>
+            Radio selections
+          </Link>
+        )}
+        <Link
+          to={manageSatellite + (device ? '&action=remove' : '&action=delete')}
+          state={{ returnTo }}
+        >
+          {device ? 'Remove from my tracking list…' : 'Delete from library…'}
+        </Link>
+      </div>
     </section>
   );
 }

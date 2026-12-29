@@ -123,6 +123,11 @@ describe('formatNextPassCountdown', () => {
   const aos = '2026-08-10T12:00:00.000Z';
   const los = '2026-08-10T12:30:00.000Z';
 
+  it('includes hours for long waits, including rounding up at the boundary', () => {
+    expect(formatNextPassCountdown(Date.parse(aos) - 9119000, aos, los)).toBe('AOS 2:31:59');
+    expect(formatNextPassCountdown(Date.parse(aos) - 3599999, aos, los)).toBe('AOS 1:00:00');
+  });
+
   it('returns LOS mm:ss when active', () => {
     expect(formatNextPassCountdown(Date.parse('2026-08-10T12:10:00.000Z'), aos, los)).toBe(
       'LOS 20:00',

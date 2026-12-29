@@ -61,7 +61,7 @@ import NextPassCard from '../../components/NextPassCard/NextPassCard.tsx';
 ## Behaviour
 
 - **Active/above-horizon state:** computed internally via `isPassActive(nowMs, nextPass.aosAt, nextPass.losAt)` (`src/app/routes/tracking/passTime.ts`) — the same helper `PassGrid.tsx`/`SatellitePassList.tsx` use for row highlighting, so "above horizon" means the same thing everywhere in this feature area. When active, the card gets a persistent accent border/tint (the same `color-mix` treatment `DataTable.module.css`'s `.rowActive` uses for live in-progress rows) and an "Above horizon" badge.
-- **Countdown:** `formatNextPassCountdown` (`passTime.ts`) — `AOS mm:ss` before the pass, `LOS mm:ss` while active.
+- **Countdown:** `formatNextPassCountdown` (`passTime.ts`) — `AOS mm:ss` before the pass, `LOS mm:ss` while active. Countdown values of an hour or longer use `h:mm:ss`.
 - **AOS/LOS clocks:** both local and UTC render for each, always 24-hour (`formatLocalClockTime`/`formatUtcClockTime` in `passTime.ts`) — never 12-hour AM/PM, which previously produced invalid-looking zero-padded output like "04:49:52 PM".
 - **Per-transmitter blocks:** one block per entry in `transmitters`, each with its own label heading and mode/uplink/downlink/tone grid. `mode` is a real persisted `SatelliteTransmitter.mode` field, not a SatNOGS-enrichment workaround — no picking a single "representative" mode across transmitters.
 - **No-transmitter state:** when `transmitters` is empty, renders "No transmitter data for this satellite." in place of the transmitter grid — AOS/LOS/max-elevation above it still render normally.
