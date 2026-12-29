@@ -9,9 +9,6 @@ import {
   type ExportWarning,
 } from '@core/import-export/exportWarning.ts';
 
-/** What every "dropped" note says this codeplug stores. */
-export const RADIOFOUNDRY_STORED_MODES = 'FM, DMR, M17, NXDN, P25, dPMR and YSF';
-
 /**
  * FM, DMR, M17, NXDN, P25, dPMR and YSF. For all but FM and DMR the base record is a receive-only DMR
  * stand-in; a tag in the settings area carries the mode.
@@ -37,7 +34,7 @@ export function filterRadioFoundryExportChannel(
   if (supported.length === 0) {
     pushGeneralWarning(
       warnings,
-      `Channel "${label}" was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      `Channel "${label}" was dropped. This codeplug can't store its mode.`,
     );
     return null;
   }
@@ -45,7 +42,7 @@ export function filterRadioFoundryExportChannel(
     if (isRadioFoundryExportableMode(profile.mode)) continue;
     pushGeneralInfoWarning(
       warnings,
-      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug stores ${RADIOFOUNDRY_STORED_MODES} only.`,
+      `Channel "${label}" mode ${profile.mode} was dropped. This codeplug can't store it.`,
     );
   }
   if (supported.length === channel.modeProfiles.length) {

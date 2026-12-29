@@ -10,6 +10,7 @@ import StockFirmwareConfirm from '../../radio-io/StockFirmwareConfirm.tsx';
 import { Button } from '../../v2/index.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { RESTORE_RANGE_MISMATCH_NOTE } from '../../../services/radioBackupRestore.ts';
+import { reviewCancelText, sentStateLabel } from '../../../services/egress/writeErrorOutcome.ts';
 import classes from '../RadioWriteStepper/RadioWriteStepper.module.css';
 import { restoreSteps } from './restoreSteps.ts';
 import type { RestoreFlowActions, RestoreFlowView } from './useRadioRestoreFlow.ts';
@@ -50,6 +51,7 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
             }
             identity={view.preflight.identity}
             rows={view.preflight.rows}
+            job="restore"
             testId="restore-connect-preflight"
           />
         </div>
@@ -101,9 +103,10 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
             </Text>
           ) : null}
           <Text size="xs" c="dimmed">
-            {options.restartAfterEndSeconds > 0
-              ? `Nothing has been written yet. Cancel writes nothing, but the radio restarts (about ${options.restartAfterEndSeconds} s).`
-              : 'Nothing has been written yet. Cancel leaves the radio as it is.'}
+            {reviewCancelText(
+              view.earlierTryStopped ? 'restore' : null,
+              options.restartAfterEndSeconds,
+            )}
           </Text>
         </Stack>
       ) : null;
@@ -203,6 +206,7 @@ export default function RadioRestoreDialog({ options, view, actions }: RadioRest
           <ErrorPanel
             testId="restore-dialog-error"
             outcome={view.errorOutcome}
+            sentLabel={sentStateLabel(view.errorOutcome.sent, 'restore')}
             retryLabel={view.retryLabel}
             onRetry={view.retryLabel ? actions.onRetry : undefined}
             wayOut={

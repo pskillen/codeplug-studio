@@ -39,7 +39,7 @@ export const UV5R_MINI_FFE0_LINK: BleLinkSpec = {
     profileIds: [UV5R_MINI_MM9PDY_PROFILE_ID],
     prodDisabled: true,
     warning:
-      'Writing to a radio that runs MM9PDY firmware has never been tried over Bluetooth. If it fails, the radio may be left with part of the new codeplug. Back up first, so you can restore it. The programming cable is the normal way to write this radio.',
+      'Writing to a radio that runs MM9PDY firmware has never been tried over Bluetooth. If it fails, the radio may be left with an incomplete codeplug. Back up first, so you can restore it. The programming cable is the normal way to write this radio.',
     label: 'Write this MM9PDY radio over Bluetooth anyway',
   },
   writeConfirm: {

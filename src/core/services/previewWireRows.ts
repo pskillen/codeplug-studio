@@ -86,6 +86,7 @@ import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfil
 import { digitalContactAddressLabel } from '@core/domain/m17Contacts.ts';
 import { isAtD890RadioIoProfileId } from '@core/import-export/formats/radio-io/profiles.ts';
 import { contactModes } from '@core/domain/digitalContactModes.ts';
+import { modeDisplayName } from '@core/domain/modeProfiles.ts';
 
 export type WirePreviewEntityKind =
   'channel' | 'zone' | 'scanList' | 'talkGroup' | 'contact' | 'rxGroupList';
@@ -676,7 +677,7 @@ export function previewWireRows(
             entityKind: 'channel',
             displayLabel:
               generatedExpansions.length > 1
-                ? `${channelDisplayLabel(channel)} (${generated.mode === 'dpmr' ? 'dPMR' : generated.mode.toUpperCase()})`
+                ? `${channelDisplayLabel(channel)} (${modeDisplayName(generated.mode)})`
                 : channelDisplayLabel(channel),
             generatedWireName: sanitiseAsciiWireString(generatedWireName),
             effectiveWireName: sanitiseAsciiWireString(
@@ -859,7 +860,7 @@ export function previewWireRows(
             contact.id,
             'contact',
             `${contact.name} (${contactModes(contact)
-              .map((mode) => mode.toUpperCase())
+              .map(modeDisplayName)
               .join(', ')} ${digitalContactAddressLabel(contact)})`,
             resolution,
             build.contactOverrides,

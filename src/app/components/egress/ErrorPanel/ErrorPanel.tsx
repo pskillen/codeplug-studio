@@ -17,7 +17,8 @@ export interface ErrorPanelProps {
   sentLabel?: string;
 }
 
-function titleForSent(sent: WriteErrorOutcome['sent']): string {
+function titleForSent({ sent, fromEarlierTry }: WriteErrorOutcome): string {
+  if (fromEarlierTry) return 'The radio may be only partly written';
   if (sent === 'may-hold-part') return 'The write stopped part way';
   if (sent === 'write-complete') return 'The write finished, but the check did not';
   if (sent === 'nothing-saved') return 'The write stopped; nothing was saved';
@@ -47,7 +48,7 @@ export default function ErrorPanel({
   return (
     <Alert color="red" mb="sm" data-testid={testId}>
       <Text fw={600} mb={4}>
-        {title ?? titleForSent(outcome.sent)}
+        {title ?? titleForSent(outcome)}
       </Text>
       <span className={classes.chip}>{sentLabel ?? sentStateLabel(outcome.sent)}</span>
       <Text size="sm">{outcome.message}</Text>

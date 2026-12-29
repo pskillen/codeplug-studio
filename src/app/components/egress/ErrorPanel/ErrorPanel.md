@@ -29,7 +29,8 @@ Shows a radio or Write dialog error with a consistent layout: what reached the r
 
 ## Behaviour
 
-- Title comes from `outcome.sent`; chip text from `sentStateLabel`. `title` and `sentLabel` replace them for a job that isn't a Write.
+- Title comes from `outcome.sent`; chip text from `sentStateLabel`. `title` and `sentLabel` replace them for a job that isn't a Write; the Restore dialog passes `sentStateLabel(sent, 'restore')`.
+- `outcome.fromEarlierTry` (this try sent nothing, an earlier one stopped part way) has its own title, "The radio may be only partly written". The write and restore flows get it from `useEarlierTry` and `classifyWriteError`.
 - Copy debug text puts `message` and `debugText` on the clipboard. The Debug details block is open by default, so selecting and copying the panel text includes the trace. Long lines in it wrap anywhere, so a stack URL can't widen the panel on a phone.
 - Does not decide retry wording itself.
 

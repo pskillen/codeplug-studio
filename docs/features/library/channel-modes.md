@@ -86,7 +86,7 @@ The channel **view** page (`ChannelViewPage`) answers how to use each mode, not 
 | DMR               | Talk group or private call, timeslot, colour code; optional RX list sentence.                                                                |
 | NXDN              | Talk group or private call and RAN (split TX/RX RAN when they differ); optional RX list.                                                     |
 | D-STAR            | UR call, optional RPT1 gateway.                                                                                                              |
-| YSF               | TX DG-ID when set.                                                                                                                           |
+| YSF               | TX DG-ID when set; the only DG-ID heard when a receive filter is set.                                                                        |
 | Tetra             | Talk group (or GSSI), optional MCC-MNC network.                                                                                              |
 | M17               | Calls **ECHO** on **CAN 3**. Broadcast displays as **ALL**. A picked contact shows as its name with its callsign: **Reflector (M17-M17 A)**. |
 | P25               | Talk group or private call and NAC; split NAC when they differ.                                                                              |

@@ -257,7 +257,11 @@ describe('Rt95Protocol.restoreFromBackup', () => {
         },
         { regionIds: [RT95_PROGRAMMING_IMAGE_REGION_ID] },
       ),
-    ).rejects.toThrow(/different band/);
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/different band/),
+      retry: 'none',
+      sent: 'nothing-sent',
+    });
     const sent = pipe.writes.slice(writesBefore);
     expect(sent.filter((w) => w[0] === PROGRAM_QX_WRITE_OPCODE)).toHaveLength(0);
     expect(sent.filter((w) => w[0] === PROGRAM_QX_READ_OPCODE)).toHaveLength(0);

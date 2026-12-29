@@ -29,6 +29,7 @@ import {
   type WriteErrorOutcome,
   type WriteErrorPhase,
 } from '../../../services/egress/writeErrorOutcome.ts';
+import { useEarlierTry } from '../../egress/useEarlierTry.ts';
 import { reviewNeedsReconnect } from '@integrations/radio-io/programHold.ts';
 import type {
   PlannedStage,
@@ -208,6 +209,11 @@ const EMPTY_FACTS: WrittenFacts = {
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** The ticked parts the main upload sends; keps go out on their own, in the `keps` phase. */
+function uploadParts(parts: WriteParts): string[] {
+  return Object.entries(parts).flatMap(([part, on]) => (on && part !== 'keps' ? [part] : []));
 }
 
 export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
@@ -480,6 +486,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const readPlanRef = useRef<PlannedStage[]>([]);
   const transmitStartedRef = useRef(false);
   const uploadFinishedRef = useRef(false);
+  const earlierTry = useEarlierTry(egress.profileId);
   const userCancelledRef = useRef(false);
   const lastStageRef = useRef<string | undefined>(undefined);
   const stepRef = useRef(step);
@@ -512,6 +519,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   function errorContext(phase: WriteErrorPhase): WriteErrorContext {
     return {
       phase,
+      earlierTryStopped: earlierTry.isStopped(),
       transmitStarted: transmitStartedRef.current,
       uploadFinished: uploadFinishedRef.current,
       userCancelled: userCancelledRef.current,
@@ -818,6 +826,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       buildWarnings: buildWarningsRef.current,
       radioWarnings: [...(tx.radioWarnings ?? []), ...preflightFindingsRef.current],
       channelLabel,
+      earlierTryStopped: earlierTry.isStopped(),
       ...(gate ? { gate } : {}),
       ...radioBindings,
     };
@@ -1215,6 +1224,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           },
         });
         uploadFinishedRef.current = true;
+        earlierTry.finished(uploadParts(p));
         factsRef.current = {
           ...factsRef.current,
           codeplugWritten: p.codeplug,
@@ -1246,6 +1256,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           },
         });
         uploadFinishedRef.current = true;
+        earlierTry.finished(uploadParts(p));
         factsRef.current = {
           ...factsRef.current,
           settingsChanged: settingsAppliedRef.current,
@@ -1270,6 +1281,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       );
       enterWriting();
       await writeKeps(session);
+      earlierTry.finished(['keps']);
       await releaseSession();
       coalescerRef.current?.flush();
       setWriteFinished(true);
@@ -1355,6 +1367,10 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     coalescerRef.current?.flush();
     setBusyNotify(false);
     const outcome = classifyWriteError(err, errorContext(runPhaseFromHook()));
+    earlierTry.failed(
+      outcome,
+      phaseRef.current === 'keps' ? ['keps'] : uploadParts(partsRef.current),
+    );
     reportWriteError(outcome);
     if (outcome.kind === 'cancelled') {
       setNotice(outcome.message);
@@ -1563,6 +1579,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     busy,
     errorOutcome,
     retryLabel,
+    earlierTryStopped: earlierTry.stopped,
     writeConfirm,
     untriedWrite,
     notice,

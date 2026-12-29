@@ -234,6 +234,29 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
     expect(alert).toHaveTextContent('Press Write');
   });
 
+  it('step 3 never says that nothing was written after a write that stopped part way', () => {
+    renderStepper(
+      {
+        earlierTryStopped: true,
+        step: 'review',
+        review: {
+          channelCount: 3,
+          contactsNote: null,
+          kepsCount: null,
+          estimateSeconds: null,
+          identityOnly: false,
+          sections: [],
+        },
+      },
+      { options: demoShellOptions({ restartAfterEndSeconds: 0 }) },
+    );
+    const alert = screen.getByTestId('review-not-written-alert');
+    expect(alert).toHaveTextContent('Stopped before writing');
+    expect(alert).toHaveTextContent('may still hold part of the earlier write');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Nothing has been written/);
+    expect(alert).toHaveTextContent('Press Write');
+  });
+
   it('step 3 Cancel is the secondary action and writes nothing', () => {
     const actions = renderStepper({
       step: 'review',

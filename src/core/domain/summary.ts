@@ -1,5 +1,6 @@
 import type { Library } from '../models/library.ts';
 import { bandLabelForFrequencyHz } from './bandPlan.ts';
+import { modeDisplayName } from './modeProfiles.ts';
 import { findDanglingReferences, type DanglingReference } from './references.ts';
 
 export interface LibrarySummary {
@@ -29,7 +30,7 @@ function tally(values: string[]): { key: string; count: number }[] {
 /** Read-only projection over a library for the summary view. Pure. */
 export function summariseLibrary(library: Library): LibrarySummary {
   const byMode = tally(
-    library.channels.map((c) => (c.modeProfiles[0]?.mode ?? 'unknown').toUpperCase()),
+    library.channels.map((c) => modeDisplayName(c.modeProfiles[0]?.mode ?? 'unknown')),
   ).map(({ key, count }) => ({ mode: key, count }));
 
   const byBand = tally(library.channels.map((c) => bandLabelForFrequencyHz(c.rxFrequency))).map(
