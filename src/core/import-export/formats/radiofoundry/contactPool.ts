@@ -2,8 +2,11 @@
  * The radio's one contact table, built from every mode's talk groups and contacts.
  * RadioFoundry's pool has no mode: a record is a name, a number and a type, and DMR, P25 and
  * NXDN channels all read it by slot. This module only orders, shares and cuts; the caller
- * encodes each row's 24-byte record.
+ * encodes each row's 24-byte record with no scope, and the pool then marks each slot with the
+ * modes of the rows that share it (contactScope.ts).
  */
+
+import { writeContactScope, type ContactScopeMode } from './contactScope.ts';
 
 /** Order within the pool. The radio names a DMR caller from the first slot with that ID, so DMR rows go first. */
 export const CONTACT_POOL_MODES = ['dmr', 'nxdn', 'p25', 'm17'] as const;
@@ -27,7 +30,10 @@ export interface ContactPoolRow {
   /** `contactPoolRowKey(mode, refKey)`. Unique per row. */
   key: string;
   mode: ContactPoolMode;
-  /** The encoded record. Rows whose records are byte for byte the same share one slot. */
+  /**
+   * The encoded record, its scope bytes 0. Rows whose records are byte for byte the same, so
+   * alike in everything but the mode, share one slot.
+   */
   record: Uint8Array;
   /** True when something written to the radio refers to the row: a channel's call, an RX list member, an M17 destination. */
   referenced: boolean;
@@ -49,6 +55,8 @@ export interface ContactPool {
 interface PoolSlot {
   record: Uint8Array;
   rank: number;
+  /** Modes of the rows in the slot: what a numeric record's scope says. */
+  modes: Set<ContactScopeMode>;
   referenced: boolean;
   keys: string[];
   order: number;
@@ -76,11 +84,13 @@ export function buildContactPool(rows: readonly ContactPoolRow[], capacity: numb
       shared.rank = Math.min(shared.rank, rank);
       shared.referenced = shared.referenced || row.referenced;
       shared.keys.push(row.key);
+      if (row.mode !== 'm17') shared.modes.add(row.mode);
       continue;
     }
     const slot: PoolSlot = {
       record: row.record,
       rank,
+      modes: new Set(row.mode === 'm17' ? [] : [row.mode]),
       referenced: row.referenced,
       keys: [row.key],
       order: slots.length,
@@ -107,7 +117,13 @@ export function buildContactPool(rows: readonly ContactPoolRow[], capacity: numb
     if (slot.referenced) dropped.referenced += 1;
     else dropped.unreferenced += 1;
   }
-  return { records: kept.map((slot) => slot.record), slotByKey, droppedKeys, dropped, slotsByMode };
+  const records = kept.map((slot) => {
+    const record = slot.record.slice();
+    // Leaves an M17 record alone: its address is in the scope bytes.
+    writeContactScope(record, slot.modes);
+    return record;
+  });
+  return { records, slotByKey, droppedKeys, dropped, slotsByMode };
 }
 
 const MODE_LABEL: Record<ContactPoolMode, string> = {
