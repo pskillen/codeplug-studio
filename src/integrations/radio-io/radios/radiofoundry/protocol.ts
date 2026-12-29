@@ -662,10 +662,26 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       throw err;
     }
     if (!this.readBlocks) {
-      await this.download({ ...opts, progressStage: PRE_WRITE_STAGE });
+      await this.download({
+        ...opts,
+        onProgress: (p) => opts.onProgress?.({ ...p, dataSent: false }),
+        progressStage: PRE_WRITE_STAGE,
+      });
     }
     this.assertSettingsWritable();
     const jobs = this.changedBlocks();
+    // Nothing reaches the flash before the first BLOCK, and Cancel says so (`dataSent`).
+    reportProgress(
+      opts.onProgress,
+      {
+        cur: 0,
+        max: Math.max(1, jobs.length),
+        stage: BLOCKS_STAGE,
+        msg: 'Writing codeplug',
+        dataSent: false,
+      },
+      opts.signal,
+    );
     if (this.privateContactTableMatches(jobs)) {
       // A note, not progress: cur 0 so the forward-only stage cursor does not mark the block
       // stage done before the blocks below are written.
@@ -676,6 +692,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
           max: Math.max(1, jobs.length),
           stage: BLOCKS_STAGE,
           msg: 'No contact blocks changed',
+          dataSent: false,
         },
         opts.signal,
       );
@@ -683,7 +700,13 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     if (jobs.length === 0) {
       reportProgress(
         opts.onProgress,
-        { cur: 1, max: 1, stage: BLOCKS_STAGE, msg: 'No codeplug blocks changed' },
+        {
+          cur: 1,
+          max: 1,
+          stage: BLOCKS_STAGE,
+          msg: 'No codeplug blocks changed',
+          dataSent: false,
+        },
         opts.signal,
       );
     }
@@ -697,6 +720,19 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       throw err;
     }
     try {
+      if (jobs.length > 0) {
+        reportProgress(
+          opts.onProgress,
+          {
+            cur: 0,
+            max: jobs.length,
+            stage: BLOCKS_STAGE,
+            msg: 'Writing codeplug',
+            dataSent: true,
+          },
+          opts.signal,
+        );
+      }
       for (let i = 0; i < jobs.length; i += 1) {
         const job = jobs[i]!;
         await this.writeBlock(job.addr, job.data, opts.signal);
@@ -718,7 +754,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     }
     reportProgress(
       opts.onProgress,
-      { cur: 1, max: 1, stage: COMMIT_STAGE, msg: 'Committing codeplug' },
+      { cur: 1, max: 1, stage: COMMIT_STAGE, msg: 'Committing codeplug', dataSent: true },
       opts.signal,
     );
     try {

@@ -6,7 +6,15 @@ import type { Satellite } from '@core/models/satellite.ts';
 import * as radioIo from '@integrations/radio-io/index.ts';
 import { decodeDebugFrame } from '@integrations/radio-io/kit/codecs/radioFoundryDebugLink.ts';
 import { FakeSatelliteRadio } from '@integrations/radio-io/radios/radiofoundry/__fixtures__/fakeSatelliteRadio.ts';
-import { CODEPLUG_COMMAND } from '@integrations/radio-io/radios/radiofoundry/constants.ts';
+import {
+  CODEPLUG_COMMAND,
+  OP_BEGIN,
+  OP_BLOCK,
+  OP_COMMIT,
+  OP_DATA,
+  OP_END,
+  OP_SUMS,
+} from '@integrations/radio-io/radios/radiofoundry/constants.ts';
 import { DM32_RADIOFOUNDRY_DESCRIPTOR } from '@integrations/radio-io/radios/radiofoundry/descriptor.ts';
 import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/protocol.test.ts';
 import {
@@ -138,6 +146,46 @@ function cancelAt(result: ReturnType<typeof mount>, op: number) {
     result.current.actions.onAbort();
   };
 }
+
+describe('codeplug: Cancel', () => {
+  it.each([
+    ['DATA', OP_DATA],
+    ['END', OP_END],
+  ])(
+    'at the first block %s: the radio may hold part',
+    async (_name, op) => {
+      const result = mount({ codeplug: true, keps: false });
+      onCodeplugOp = cancelAt(result, op);
+      const view = await writeToEnd(result);
+      expect(codeplugOps).not.toContain(OP_COMMIT);
+      expect(view.notice).toBeNull();
+      expect(view.errorOutcome).toMatchObject({
+        sent: 'may-hold-part',
+        message:
+          'Write stopped by Cancel after data was sent. The radio may hold part of the write.',
+      });
+      expect(view.earlierTryStopped).toBe(true);
+    },
+    60_000,
+  );
+
+  it.each([
+    ['during the read', OP_SUMS, OP_BEGIN],
+    ['at BEGIN, before the first block', OP_BEGIN, OP_BLOCK],
+  ])(
+    '%s: nothing was written',
+    async (_name, op, neverSent) => {
+      const result = mount({ codeplug: true, keps: false });
+      onCodeplugOp = cancelAt(result, op);
+      const view = await writeToEnd(result);
+      expect(codeplugOps).not.toContain(neverSent);
+      expect(view.errorOutcome).toBeNull();
+      expect(view.notice).toContain('Nothing was written.');
+      expect(view.earlierTryStopped).toBe(false);
+    },
+    60_000,
+  );
+});
 
 describe('keps alone', () => {
   beforeEach(() => void satellites.push(satellite()));
