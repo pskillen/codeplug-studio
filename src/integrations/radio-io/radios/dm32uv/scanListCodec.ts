@@ -1,6 +1,6 @@
 /**
- * DM-32UV scan-list encode — metadata 0x11 blocks.
- * Cite: NeonPlug encodeScanList + writeAllData packing; tier-3 contacts-zones-lists.md.
+ * DM-32UV scan lists — metadata 0x11 blocks: encode, and the scan settings of a stored record.
+ * Block packing follows NeonPlug writeAllData; the record is as in tier-3 contacts-zones-lists.md.
  */
 
 import type { MemoryMap } from '../../types.ts';
@@ -14,9 +14,61 @@ export const DM32_SCAN_LISTS_MAX = DM32UV_LIMITS.SCAN_LISTS_MAX;
 
 const TE = new TextEncoder();
 
+/** High nibble of `+0x0C`: the channel PTT transmits on during a scan. */
+export const DM32_SCAN_TX_MODE = {
+  /** The channel the scan was started from. */
+  CURRENT: 0,
+  /** The channel last heard. */
+  LAST_ACTIVE: 1,
+  /** The channel at `+0x0F`. Never written: the radio has no known guard for channel 0 here. */
+  DESIGNATED: 2,
+} as const;
+
+/** Low nibble of `+0x0C`: which channels must match their CTCSS/DCS tone to stop the scan. */
+export const DM32_SCAN_TONE_MODE = {
+  NOT_DETECTED: 0,
+  NON_PRIORITY: 1,
+  PRIORITY: 2,
+  DETECTED: 3,
+} as const;
+
+/** Unit of the hang time byte `+0x0D`. */
+export const DM32_SCAN_HANG_UNIT_SECONDS = 0.5;
+const SCAN_HANG_SECONDS = 5;
+
+/** `+0x15` bit 1. */
+const SCAN_TALKBACK_BIT = 0x02;
+
+/** The scan settings of a stored record. Nibbles are as stored: any value may be there. */
+export interface Dm32ScanListSettings {
+  txMode: number;
+  toneMode: number;
+  hangSeconds: number;
+  /** Channel numbers; 0 = none. */
+  designatedTxChannel: number;
+  priorityChannel1: number;
+  priorityChannel2: number;
+  talkback: boolean;
+}
+
+export function decodeDm32ScanListSettings(record: Uint8Array): Dm32ScanListSettings {
+  const u16 = (offset: number) => record[offset]! | (record[offset + 1]! << 8);
+  return {
+    txMode: record[0x0c]! >> 4,
+    toneMode: record[0x0c]! & 0x0f,
+    hangSeconds: record[0x0d]! * DM32_SCAN_HANG_UNIT_SECONDS,
+    designatedTxChannel: u16(0x0f),
+    priorityChannel1: u16(0x11),
+    priorityChannel2: u16(0x13),
+    talkback: (record[0x15]! & SCAN_TALKBACK_BIT) !== 0,
+  };
+}
+
 /**
  * Encode one scan list (57 bytes).
- * Defaults: CTC detection 0, designated TX = current (scanTxMode 1), hang 50 (5.0s).
+ * PTT during a scan transmits on the channel last heard, as in the CPS file export, so the record names no
+ * transmit channel: `designatedTxChannel` is not written. No priority channels; the scan waits 5 s after a
+ * signal ends.
  */
 export function encodeDm32ScanList(list: RadioScanListDto): Uint8Array {
   const data = new Uint8Array(DM32_SCAN_LIST_ENTRY_SIZE);
@@ -33,19 +85,9 @@ export function encodeDm32ScanList(list: RadioScanListDto): Uint8Array {
   // writing 1 would look like one member. Members themselves stay at +0x1A.
   data[0x0b] = channelCount === 0 ? 0 : channelCount + 1;
 
-  // CTC=0 (Detection), TX mode: 1 = current when no designated channel, else 2
-  const hasDesignated = list.designatedTxChannel != null && list.designatedTxChannel > 0;
-  const scanTxMode = hasDesignated ? 2 : 1;
-  data[0x0c] = 0 | (scanTxMode << 2);
-  data[0x0d] = 50; // 5.0 s hang
-  data[0x0e] = 0; // priority types none
-
-  if (hasDesignated) {
-    const ch = list.designatedTxChannel!;
-    const encoded = ch < 2 ? 0 : ch - 2;
-    data[0x11] = encoded & 0xff;
-    data[0x12] = (encoded >>> 8) & 0xff;
-  }
+  data[0x0c] = (DM32_SCAN_TX_MODE.LAST_ACTIVE << 4) | DM32_SCAN_TONE_MODE.DETECTED;
+  data[0x0d] = SCAN_HANG_SECONDS / DM32_SCAN_HANG_UNIT_SECONDS;
+  // +0x0E priority types, +0x0F designated channel, +0x11 and +0x13 priority channels: none (0).
 
   for (let i = 0; i < channelCount; i++) {
     const ch = list.channelNumbers[i]!;

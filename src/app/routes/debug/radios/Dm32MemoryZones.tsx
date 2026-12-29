@@ -9,6 +9,7 @@ import {
   DM32_ZONES_EMPTY,
   DM32_ZONES_UNAVAILABLE_NOTE,
   dm32ScanListExcessText,
+  dm32ScanListSettingRows,
   dm32ScanListSummary,
   dm32ZoneCaveat,
   dm32ZoneExcessText,
@@ -273,10 +274,13 @@ function ScanListMembers({ list }: { list: Dm32ScanListEntry }) {
         </Alert>
       ) : (
         <>
+          {dm32ScanListSettingRows(list.state.settings).map((row) => (
+            <Text key={row.id} size="sm">
+              {row.label}: {row.value}
+            </Text>
+          ))}
           <Text size="sm">
-            Raw bytes: +0x0C = {hex(list.state.raw.b0c)}, +0x0D (hang) = {hex(list.state.raw.b0d)},
-            +0x0E (priority) = {hex(list.state.raw.b0e)}, +0x11 / +0x12 (designated TX) ={' '}
-            {hex(list.state.raw.b11)} {hex(list.state.raw.b12)}
+            Raw settings bytes (+0x0C to +0x15): {Array.from(list.state.raw, hex).join(' ')}
           </Text>
           {list.state.namedCount === undefined ? (
             <Alert color="yellow" title="Invalid member count">

@@ -175,6 +175,7 @@ describe('Dm32Memory', () => {
     scan[0] = 1;
     scan.set(new TextEncoder().encode('Scan'), 1);
     scan[1 + 0x0b] = 2;
+    scan.set([0x20, 7, 0, 2, 0, 1, 0], 1 + 0x0c);
     scan[1 + 0x1a] = 2;
     return dm32Capture({
       discovered: [
@@ -215,7 +216,11 @@ describe('Dm32Memory', () => {
     fireEvent.click(screen.getByText('Scan'));
     const region = screen.getByRole('region', { name: 'Scan list 1 members' });
     expect(region).toHaveTextContent('TWO');
-    expect(region).toHaveTextContent('+0x0D (hang)');
+    expect(region).toHaveTextContent('PTT during a scan transmits on: Designated channel');
+    expect(region).toHaveTextContent('Designated transmit channel: 2');
+    expect(region).toHaveTextContent('Wait after a signal ends: 3.5 s');
+    expect(region).toHaveTextContent('Priority channel 1: 1');
+    expect(region).toHaveTextContent('(+0x0C to +0x15): 20 07 00 02 00 01 00 00 00 00');
   });
 
   it('says zones are not captured rather than empty, and resets selection on replace', async () => {

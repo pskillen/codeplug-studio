@@ -12,6 +12,7 @@ import { dm32ComparisonEvidence } from './debugCompare.ts';
 import { buildDm32SparseCapture, projectDm32Channels } from './debugMemory.ts';
 import { projectDm32RxGroups, projectDm32TalkGroups } from './debugMemoryLists.ts';
 import { projectDm32Settings } from './debugMemorySettings.ts';
+import { dm32ScanListSettingRows } from './debugMemoryText.ts';
 import {
   projectDm32ScanLists,
   projectDm32Zones,
@@ -174,7 +175,6 @@ function scanListsDomain(archive: DebugCompareArchive): DecodedDomain {
       const s = e.state;
       if (s.kind === 'vacant')
         return { key, slot: e.slot, identity: {}, occupied: false, fields: [] };
-      const r = s.raw;
       return {
         key,
         slot: e.slot,
@@ -187,11 +187,8 @@ function scanListsDomain(archive: DebugCompareArchive): DecodedDomain {
             label: 'Members (channel slots)',
             value: s.namedCount === undefined ? undefined : slots(s.members),
           },
-          {
-            id: 'unestablished',
-            label: 'Bytes with no established meaning (+0x0C, +0x0D, +0x0E, +0x11, +0x12)',
-            value: hex([r.b0c, r.b0d, r.b0e, r.b11, r.b12]),
-          },
+          ...dm32ScanListSettingRows(s.settings),
+          { id: 'settings-raw', label: 'Raw settings bytes (+0x0C to +0x15)', value: hex(s.raw) },
         ],
       };
     }),
