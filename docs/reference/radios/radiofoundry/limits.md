@@ -22,6 +22,7 @@ Limits every radio running RadioFoundry shares: they are fixed by the firmware's
 | Constraint              | Value                     | Notes                                                                                                                                             |
 | ----------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Satellites              | **10**                    | Whole-set replace only; see [satellite keps](satellite-keps.md)                                                                                   |
+| Maximum orbit age       | **30 days**               | Inclusive, measured in whole seconds from the line 1 epoch                                                                                        |
 | Satellite name (UTF-8)  | **48** bytes              |                                                                                                                                                   |
 | Catalog (NORAD) ceiling | **99999**                 | Studio's ceiling. Firmware with satellite protocol 8 stores higher numbers; [Studio does not write them yet](satellite-keps.md#protocol-versions) |
 | Uplink CTCSS            | **60.0–260.0 Hz** or none | Stored as tenths of Hz (600–2600); 0 = no tone                                                                                                    |

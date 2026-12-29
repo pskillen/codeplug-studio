@@ -3,6 +3,7 @@
  * `RadioDescriptor.satelliteKeps`; the write functions stay here because they use app services.
  */
 
+import { KEPS_STALE_AFTER_MS } from '../lib/kepsLastUpdated.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import {
   pushGeneralInfoWarning,
@@ -57,6 +58,7 @@ export type SatelliteKepsWriteFn = (
   session: RadioSession,
   satellites: readonly Satellite[],
   opts?: {
+    now?: Date;
     onProgress?: ProgressFn;
     signal?: AbortSignal;
     satelliteOverrides?: readonly BuildEntityOverride[];
@@ -98,6 +100,7 @@ function countEligibleForWriteFn(
   writeFn: SatelliteKepsWriteFn,
   satellites: readonly Satellite[],
   overrides?: readonly BuildEntityOverride[],
+  now = new Date(),
 ): number {
   if (writeFn === writeSatellitesToRadio) {
     return countWriteEligibleSatelliteRecords(satellites, overrides);
@@ -107,6 +110,7 @@ function countEligibleForWriteFn(
   }
   if (writeFn === writeRadioFoundrySatellitesToRadio) {
     return countRadioFoundryWriteSatellites(satellites, {
+      now,
       bands: radioFoundryCableBoardForProfileId(profileId).limits.BANDS_HZ,
       satelliteOverrides: overrides,
     });
@@ -133,6 +137,7 @@ export interface SatelliteKepsWriteCapacity {
   countEligible: (
     satellites: readonly Satellite[],
     overrides?: readonly BuildEntityOverride[],
+    now?: Date,
   ) => number;
   nameLength: number;
   unitNoun: string;
@@ -148,8 +153,8 @@ export function getSatelliteKepsWriteCapacity(
   if (!keps || !writeFn) return undefined;
   return {
     ...keps.limits,
-    countEligible: (satellites, overrides) =>
-      countEligibleForWriteFn(profileId, writeFn, satellites, overrides),
+    countEligible: (satellites, overrides, now) =>
+      countEligibleForWriteFn(profileId, writeFn, satellites, overrides, now),
   };
 }
 
@@ -185,7 +190,7 @@ export function satelliteKepsCapacityWarning(
 }
 
 const NOTHING_KEPS_ELIGIBLE_REFUSAL =
-  'Nothing to write: none of the enabled satellites has a transmitter this radio can carry. Check the satellites in the library.';
+  'Nothing to write. No satellites are eligible for this radio. Check the exclusions in the build.';
 
 function isOpenGd77BuildSlotSkip(reason: string): boolean {
   return (
@@ -251,10 +256,11 @@ function writtenSatellitesForKeps(
   previewFn: SatelliteKepsPreviewFn | undefined,
   satellites: readonly Satellite[],
   overrides: readonly BuildEntityOverride[] | undefined,
+  now: Date,
 ): readonly Satellite[] {
   if (!previewFn) return [];
   const writtenIds = new Set(
-    previewFn(satellites, { satelliteOverrides: overrides }).map((e) => e.satelliteId),
+    previewFn(satellites, { satelliteOverrides: overrides, now }).map((e) => e.satelliteId),
   );
   return satellites.filter((s) => writtenIds.has(s.id));
 }
@@ -264,9 +270,10 @@ export function kepsWriteChecks(
   satellites: readonly Satellite[],
   overrides?: readonly BuildEntityOverride[],
   now: Date = new Date(),
+  lastUpdated?: string | null,
 ): KepsWriteChecksResult {
   const capacity = getSatelliteKepsWriteCapacity(profileId);
-  const eligible = capacity?.countEligible(satellites, overrides) ?? 0;
+  const eligible = capacity?.countEligible(satellites, overrides, now) ?? 0;
   const refusals: KepsWriteChecksResult['refusals'] = [];
   const warnings: ExportWarning[] = [];
 
@@ -278,13 +285,17 @@ export function kepsWriteChecks(
     if (capacityMsg) refusals.push({ message: capacityMsg, retry: 'none' });
   }
 
-  if (capacity && eligible === 0 && satellites.length > 0) {
+  if (
+    capacity &&
+    eligible === 0 &&
+    (satellites.length > 0 || isRadioFoundryRadioIoProfileId(profileId))
+  ) {
     refusals.push({ message: NOTHING_KEPS_ELIGIBLE_REFUSAL, retry: 'none' });
   }
 
   const exclusionsFn = getSatelliteKepsExclusions(profileId);
   if (exclusionsFn) {
-    for (const exclusion of exclusionsFn(satellites, { satelliteOverrides: overrides })) {
+    for (const exclusion of exclusionsFn(satellites, { satelliteOverrides: overrides, now })) {
       if (isEntityExcluded(overrides, exclusion.satelliteId)) continue;
       if (exclusion.transmitterId != null && isEntityExcluded(overrides, exclusion.transmitterId)) {
         continue;
@@ -300,16 +311,21 @@ export function kepsWriteChecks(
   }
 
   const previewFn = getSatelliteKepsWritePreview(profileId);
-  const written = writtenSatellitesForKeps(previewFn, satellites, overrides);
+  const written = writtenSatellitesForKeps(previewFn, satellites, overrides, now);
   const stale = written
     .map((s) => ({ satellite: s, days: wholeDaysSinceEpoch(s.epoch, now) }))
     .filter((row) => row.days >= TLE_STALE_DAYS);
   if (stale.length > 0) {
     const oldest = stale.reduce((a, b) => (b.days > a.days ? b : a));
     const countLabel = stale.length === 1 ? '1 satellite has' : `${stale.length} satellites have`;
+    const sinceRefresh = now.getTime() - Date.parse(lastUpdated ?? '');
+    const advice =
+      sinceRefresh >= 0 && sinceRefresh <= KEPS_STALE_AFTER_MS
+        ? `The latest update may not have included newer data for ${oldest.satellite.name}.`
+        : 'Refresh keps in the library before writing.';
     pushGeneralInfoWarning(
       warnings,
-      `${countLabel} orbit data 14 or more days old; the oldest, ${oldest.satellite.name}, is ${oldest.days} days old. Refresh keps in the library before writing.`,
+      `${countLabel} orbit data 14 or more days old; the oldest, ${oldest.satellite.name}, is ${oldest.days} days old. ${advice}`,
       'Satellite data',
     );
   }

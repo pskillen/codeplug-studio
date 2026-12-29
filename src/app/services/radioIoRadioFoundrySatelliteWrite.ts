@@ -24,6 +24,7 @@ export async function writeRadioFoundrySatellitesToRadio(
   session: RadioSession,
   satellites: readonly Satellite[],
   opts?: {
+    now?: Date;
     onProgress?: ProgressFn;
     signal?: AbortSignal;
     satelliteOverrides?: readonly BuildEntityOverride[];
@@ -34,6 +35,7 @@ export async function writeRadioFoundrySatellitesToRadio(
   }
 
   const options = {
+    now: opts?.now ?? new Date(),
     bands: session.radio.board.limits.BANDS_HZ,
     satelliteOverrides: opts?.satelliteOverrides,
   };
@@ -49,7 +51,7 @@ export async function writeRadioFoundrySatellitesToRadio(
   }
   if (selected === 0) {
     throw new RadioWriteBlockedError(
-      `No satellite in the library can go to the ${radioLabel}: RadioFoundry needs an FM uplink and downlink in this radio’s bands. The radio’s satellites are unchanged.`,
+      `No satellites are eligible for the ${radioLabel}. The radio’s satellites are unchanged.`,
     );
   }
 

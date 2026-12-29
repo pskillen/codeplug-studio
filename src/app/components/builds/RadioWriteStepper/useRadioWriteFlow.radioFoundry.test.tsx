@@ -84,6 +84,7 @@ let satelliteRadio: FakeSatelliteRadio;
 let onCodeplugOp: ((op: number) => void) | null;
 
 beforeEach(() => {
+  vi.setSystemTime(new Date('2024-03-20'));
   satellites.length = 0;
   codeplugOps = [];
   onCodeplugOp = null;
@@ -108,7 +109,10 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function mount(parts: { codeplug: boolean; keps: boolean }) {
   const { build, egress } = newRadioBuildForProfile('p1', 'radio-io-dm32uv-radiofoundry');
@@ -354,4 +358,19 @@ describe('codeplug and keps in one session', () => {
     expect(view.summary?.kepsResult?.readBack).toBe('matched');
     expect(view.earlierTryStopped).toBe(false);
   }, 90_000);
+});
+
+it('refuses expired keps before requesting a port or sending any frame', async () => {
+  vi.setSystemTime(new Date('2026-12-29'));
+  satellites.push(satellite());
+  const result = mount({ codeplug: false, keps: true });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(result.current.view.buildChecks.refusals[0]?.message).toContain(
+    'No satellites are eligible',
+  );
+  await act(async () => result.current.actions.onConnectAndRead());
+  expect(radioIo.requestWebSerialPort).not.toHaveBeenCalled();
+  expect(codeplugOps).toEqual([]);
 });

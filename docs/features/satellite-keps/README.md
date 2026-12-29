@@ -6,6 +6,16 @@ Tier-1 hub for **satellite Keplerian elements (keps / TLEs)** in Codeplug Studio
 
 ---
 
+## Refresh and orbit age
+
+**Update from CelesTrak/AMSAT** tries AMSAT if CelesTrak fails or has no usable elements. If neither feed supplies a usable satellite, Studio shows an error and leaves the library and **Last updated** unchanged. A partial update reports the warning count and first parser warning.
+
+**Last updated** records the last successful library refresh. Sort **Epoch** in the library to check individual satellites. Studio keeps missing satellites and ignores older elements for the same NORAD ID. Equal or newer elements follow the normal merge rules. A returning satellite keeps its identity, enabled state, transmitter choices and build overrides.
+
+The write dialog gives one note for selected satellites with orbit data at least 14 days old. After a refresh within the last seven days, the note explains that the feed may lack newer data. Check **Excluded from write** in the build for individual reasons.
+
+[RadioFoundry](../../reference/radios/radiofoundry/satellite-keps.md) excludes orbit data older than 30 days. OpenGD77 and stock AT-D890UV still include otherwise eligible satellites of any age.
+
 ## Implementation status
 
 | Area                                                             | Status  | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

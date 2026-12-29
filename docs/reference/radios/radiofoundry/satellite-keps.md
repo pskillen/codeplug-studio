@@ -4,6 +4,8 @@ RadioFoundry stores satellite orbital data (two-line elements) and one FM uplink
 
 **Code:** `src/integrations/radio-io/radios/radiofoundry/satellite.ts`, `satelliteWrite.ts`, `protocol.ts` (`satelliteRequest`). **Eligibility (library → wire):** `src/core/radios/radiofoundry/satelliteCapability.ts`. **Capacity limits:** [limits.md](limits.md).
 
+Studio compares the whole-second epoch in TLE line 1 with UTC when the write dialog opens. The preview and write selection exclude records older than 30 × 86,400 seconds, matching `SAT_TLE_MAX_AGE_SECONDS` in RadioFoundry `core/satellite/orbit.c` at `ceaaa8d6`. Exactly 30 days qualifies. If no records qualify, Studio sends no replacement.
+
 **Upstream:** RadioFoundry at commit `454a5b76` — `docs/spec/satellite.md` §6, `docs/spec/debuglink.md` §3.30, `core/debuglink/debuglink_satellite.c`, `core/satellite/store.c`; protocol 8 checked against `3012d21c3` (the version moved in `79fb28e0a`).
 
 ## Detection

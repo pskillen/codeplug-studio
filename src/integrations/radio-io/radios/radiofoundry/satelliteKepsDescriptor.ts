@@ -21,10 +21,15 @@ export function radioFoundrySatelliteKepsCapability(
     preview: (satellites, options) =>
       previewRadioFoundrySatelliteWriteRecords(satellites, {
         bands,
+        now: options?.now ?? new Date(),
         satelliteOverrides: options?.satelliteOverrides,
       }),
     exclusions: (satellites, options) => {
-      const opts = { bands, satelliteOverrides: options?.satelliteOverrides };
+      const opts = {
+        bands,
+        now: options?.now ?? new Date(),
+        satelliteOverrides: options?.satelliteOverrides,
+      };
       return [
         ...radioFoundrySkippedSatellites(satellites, opts).map((s) => ({
           satelliteId: s.satelliteId,

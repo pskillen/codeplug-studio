@@ -16,6 +16,7 @@ import { Navigate } from 'react-router-dom';
 import { Alert, Group, Select, Stack, Text } from '@mantine/core';
 import { overrideByEntityId, upsertOverride } from '@core/domain/formatBuildOverrides.ts';
 import { findEncodedNameCollisions } from '@core/domain/satellite/findEncodedNameCollisions.ts';
+import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfiles.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { Satellite } from '@core/models/satellite.ts';
@@ -227,13 +228,16 @@ function SatelliteKepsPage() {
     };
   }, [activeProjectId, kepsPreview, kepsExclusions]);
 
-  const previewEntries = useMemo<SatelliteKepsWritePreviewEntry[]>(
-    () =>
-      kepsPreview
-        ? kepsPreview(enabledSatellites, { satelliteOverrides: build.satelliteOverrides })
-        : [],
-    [kepsPreview, enabledSatellites, build.satelliteOverrides],
-  );
+  const { previewEntries, exclusions } = useMemo(() => {
+    const options = {
+      satelliteOverrides: build.satelliteOverrides,
+      ...(egress && isRadioFoundryRadioIoProfileId(egress.profileId) ? { now: new Date() } : {}),
+    };
+    return {
+      previewEntries: kepsPreview?.(enabledSatellites, options) ?? [],
+      exclusions: kepsExclusions?.(enabledSatellites, options) ?? [],
+    };
+  }, [egress, kepsPreview, kepsExclusions, enabledSatellites, build.satelliteOverrides]);
 
   const previewTreeRows = useMemo((): SatellitePreviewRow[] => {
     const parents: SatellitePreviewParentRow[] = [];
@@ -313,11 +317,9 @@ function SatelliteKepsPage() {
     transmitterLabel: string | null;
   }
   const exclusionEntries = useMemo<ResolvedExclusion[]>(() => {
-    if (!kepsExclusions) return [];
+    if (!exclusions.length) return [];
     const satelliteById = new Map(enabledSatellites.map((s) => [s.id, s]));
-    return kepsExclusions(enabledSatellites, {
-      satelliteOverrides: build.satelliteOverrides,
-    }).map((exclusion) => {
+    return exclusions.map((exclusion) => {
       const satellite = satelliteById.get(exclusion.satelliteId);
       const transmitter = satellite?.transmitters.find((t) => t.id === exclusion.transmitterId);
       return {
@@ -326,7 +328,7 @@ function SatelliteKepsPage() {
         transmitterLabel: transmitter?.label ?? null,
       };
     });
-  }, [kepsExclusions, enabledSatellites, build.satelliteOverrides]);
+  }, [exclusions, enabledSatellites]);
 
   const exclusionColumns = useMemo<DataTableColumn<ResolvedExclusion>[]>(
     () => [

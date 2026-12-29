@@ -23,6 +23,7 @@ export interface SatelliteKepsExclusion {
 }
 
 export interface SatelliteKepsPreviewOptions {
+  now?: Date;
   satelliteOverrides?: readonly BuildEntityOverride[];
 }
 

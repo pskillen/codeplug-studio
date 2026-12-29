@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mergeSatelliteSet } from '@integrations/satellites/mergeSatelliteSet.ts';
 import { RADIOFOUNDRY_PROFILES } from '@core/import-export/formatProfiles.ts';
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { OPENGD77_FAMILY_LIMITS } from '@core/radios/opengd77/limits.ts';
@@ -83,7 +84,13 @@ describe('satelliteKepsWriteAdapters', () => {
       }),
     ];
     const id = 'radio-io-dm32uv-radiofoundry';
-    expect(getSatelliteKepsWriteCapacity(id)!.countEligible(satellites)).toBe(1);
+    expect(
+      getSatelliteKepsWriteCapacity(id)!.countEligible(
+        satellites,
+        undefined,
+        new Date('2024-03-20'),
+      ),
+    ).toBe(1);
   });
 });
 
@@ -440,5 +447,91 @@ describe('keps capacity and write checks', () => {
     ];
     const checks = kepsWriteChecks('radio-io-opengd77-1701', satellites);
     expect(checks.warnings).toEqual([]);
+  });
+});
+
+describe('keps freshness at the write boundary', () => {
+  const profile = 'radio-io-dm32uv-radiofoundry';
+  const now = new Date('2026-12-29T12:00:00Z');
+  function dated(name: string, day: string, epoch: string) {
+    const sat = makeSatellite({
+      id: name,
+      name,
+      epoch,
+      transmitters: [makeTransmitter({ id: name + '-fm' })],
+    });
+    return { ...sat, tleLine1: sat.tleLine1.replace('24079.51782528', day) };
+  }
+  const july = dated('July', '26199.75000000', '2026-07-18T18:00:00Z');
+  const recent = dated('Recent', '26362.50000000', '2026-12-28T12:00:00Z');
+  const limit = dated('Limit', '26333.50000000', '2026-11-29T12:00:00Z');
+  const fortnight = dated('Fortnight', '26349.50000000', '2026-12-15T12:00:00Z');
+  it('counts exactly 30 days, names only expired exclusions and warns once for written rows', () => {
+    const checks = kepsWriteChecks(profile, [recent, fortnight, limit, july], undefined, now);
+    expect(checks.eligible).toBe(3);
+    expect(checks.warnings).toEqual([
+      expect.objectContaining({
+        kind: 'keps_excluded',
+        label: 'July',
+        reason: expect.stringContaining('30 days'),
+      }),
+      expect.objectContaining({
+        kind: 'general',
+        message: expect.stringContaining(
+          '2 satellites have orbit data 14 or more days old; the oldest, Limit, is 30 days old.',
+        ),
+      }),
+    ]);
+  });
+  it('refuses an empty replacement one second after the limit', () => {
+    const checks = kepsWriteChecks(profile, [limit], undefined, new Date(now.getTime() + 1000));
+    expect(checks.eligible).toBe(0);
+    expect(checks.refusals[0]?.message).toContain('No satellites are eligible');
+    expect(checks.warnings).toEqual([expect.objectContaining({ label: 'Limit' })]);
+  });
+  it.each([profile, 'radio-io-opengd77-1701', 'radio-io-at-d890uv'])(
+    'uses the last refresh in the single 14-day note for %s',
+    (id) => {
+      const checks = kepsWriteChecks(id, [fortnight], undefined, now, recent.epoch);
+      expect(checks.warnings).toEqual([
+        expect.objectContaining({
+          message: expect.stringContaining(
+            'The latest update may not have included newer data for Fortnight.',
+          ),
+        }),
+      ]);
+    },
+  );
+  it.each(['radio-io-opengd77-1701', 'radio-io-at-d890uv'])(
+    'keeps the July record in %s output',
+    (id) => {
+      const checks = kepsWriteChecks(id, [july], undefined, now);
+      expect(checks.eligible).toBe(1);
+      expect(
+        new Set(getSatelliteKepsWritePreview(id)!([july], { now }).map((row) => row.satelliteId)),
+      ).toEqual(new Set([july.id]));
+      expect(checks.warnings).toEqual([
+        expect.objectContaining({ message: expect.stringContaining('163 days old') }),
+      ]);
+    },
+  );
+
+  it('retains July curation and applies the same overrides when the satellite returns', () => {
+    const old = { ...july, noradId: 25544 };
+    const overrides = [{ libraryEntityId: old.id, wireName: 'CUSTOM' }];
+    const missing = mergeSatelliteSet([old], [{ ...recent, noradId: 43017 }], 'celestrak', 'p');
+    expect(kepsWriteChecks(profile, missing.rows, overrides, now).eligible).toBe(0);
+    const returned = mergeSatelliteSet(
+      missing.rows,
+      [{ ...recent, noradId: 25544 }],
+      'celestrak',
+      'p',
+    );
+    expect(
+      getSatelliteKepsWritePreview(profile)!(returned.rows, { now, satelliteOverrides: overrides }),
+    ).toMatchObject([
+      { satelliteId: old.id, encodedName: 'CUSTOM', transmitterId: old.transmitters[0]!.id },
+    ]);
+    expect(overrides).toEqual([{ libraryEntityId: old.id, wireName: 'CUSTOM' }]);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import validTle from '@core/domain/tle/__fixtures__/valid.tle?raw';
 import type { Satellite } from '@core/models/satellite.ts';
 import type { SatelliteTransmitter } from '@core/models/satelliteTransmitter.ts';
@@ -111,6 +111,12 @@ function foundrySession(): RadioSession {
 }
 
 describe('writeRadioFoundrySatellitesToRadio', () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2024-02-15'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it('reports readBack matched after a successful write', async () => {
     writeSpy.mockClear();
     writeSpy.mockResolvedValueOnce({ written: 1, capacity: 10 });
@@ -169,4 +175,14 @@ describe('writeRadioFoundrySatellitesToRadio', () => {
       'RadioFoundry satellite write needs a RadioFoundry radio session.',
     );
   });
+});
+
+it('refuses expired elements before invoking the frame writer', async () => {
+  writeSpy.mockClear();
+  await expect(
+    writeRadioFoundrySatellitesToRadio(foundrySession(), [makeSatellite()], {
+      now: new Date('2026-12-29'),
+    }),
+  ).rejects.toThrow('No satellites are eligible');
+  expect(writeSpy).not.toHaveBeenCalled();
 });
