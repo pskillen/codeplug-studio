@@ -15,8 +15,9 @@ export default function KepsRefreshNotice({
   const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY);
   const { report, error, message, dismiss, dismissed } = keps;
   if (!error && !report) return null;
+  const fallback = report?.source === 'AMSAT' ? 'CelesTrak unavailable. Used AMSAT.' : null;
   const retry =
-    error || report?.warnings.length ? (
+    error || fallback || report?.warnings.length ? (
       <Button
         variant="secondary"
         onClick={() => {
@@ -34,6 +35,7 @@ export default function KepsRefreshNotice({
           <>
             <div role={error ? 'alert' : 'status'} className={classes.text}>
               {message}
+              {fallback && <div>{fallback}</div>}
               {error && <strong>{error}</strong>}
             </div>
             {retry}
@@ -62,6 +64,7 @@ export default function KepsRefreshNotice({
           }
         >
           {error && <strong>{error}</strong>}
+          {fallback && <div>{fallback}</div>}
           {report && (
             <>
               <p>
