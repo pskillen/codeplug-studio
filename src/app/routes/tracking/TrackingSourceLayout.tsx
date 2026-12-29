@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import classes from './TrackingDashboardPage.module.css';
 import { NativeSelect } from '@mantine/core';
 import { newProjectMeta } from '@core/domain/factories.ts';
 import type { ProjectMeta } from '@core/models/project.ts';
@@ -143,8 +144,8 @@ function TrackingSources() {
         choose(value);
         saveTrackingSource(value);
       }}
-      style={{ maxWidth: 480, marginBottom: 12 }}
-      description={
+      classNames={{ root: classes.source, wrapper: classes.sourceControl }}
+      title={
         device
           ? 'Spacecraft, orbits and location stay on this device.'
           : target
@@ -154,7 +155,8 @@ function TrackingSources() {
     >
       <option value="device">My tracking list</option>
       <option value="library" disabled={!activeProjectId}>
-        Follow active library · {activeProject?.name ?? 'Open a project first'}
+        Follow active library
+        {source !== 'library' && ' · ' + (activeProject?.name ?? 'Open a project first')}
       </option>
       <optgroup label="Follow a radio build">
         {missing && (

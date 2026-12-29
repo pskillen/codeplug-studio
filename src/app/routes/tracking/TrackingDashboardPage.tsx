@@ -1,8 +1,9 @@
 import { useSatelliteKepsRefresh } from '@app/hooks/useSatelliteKepsRefresh.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
-import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
+import { useSourceRows, useTrackingSource } from './trackingSourceContext.ts';
 import { useOrbitAge } from '@app/hooks/useOrbitAge.ts';
 import KepsRefreshNotice from '@app/components/library/KepsRefreshNotice.tsx';
 import PassList from './PassList.tsx';
@@ -58,7 +59,7 @@ export default function TrackingDashboardPage() {
 }
 
 function Dashboard() {
-  const manageTo = '/library/satellite-keps?scope=track';
+  const { manageTo, device, target, picker } = useTrackingSource();
   const { thresholdDays, setThresholdDays } = useOrbitAge();
   const [focus, setFocus] = useState<string | null>(null);
   const keps = useSatelliteKepsRefresh();
@@ -78,7 +79,8 @@ function Dashboard() {
     selectedSatelliteIds: savedIds,
     setSelectedSatelliteIds,
   } = filters;
-  const { passes: basePasses, loading, error } = useTrackingPasses(windowHours);
+  const tracked = useSourceRows(library.satellites);
+  const { passes: basePasses, loading, error } = useTrackingPasses(tracked, windowHours);
   const [params, setParams] = useSearchParams();
   const { view, toggle } = useTrackingView();
   const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
@@ -88,10 +90,6 @@ function Dashboard() {
   const panel = display === 'view' && !mobile ? 'list' : display;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const now = useExpiryClock(basePasses);
-  const tracked = useMemo(
-    () => library.satellites.filter(isSatelliteTracked),
-    [library.satellites],
-  );
   const options = useMemo(
     () =>
       tracked.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -188,12 +186,24 @@ function Dashboard() {
               >
                 {keps.refreshing ? 'Updating…' : 'Update Keps'}
               </Button>
-              <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
-                {observer ? 'Settings & filters' : 'Set location'}
+              <Button
+                variant="secondary"
+                aria-label={observer ? 'Settings & filters' : 'Set location'}
+                title={observer ? 'Settings & filters' : 'Set location'}
+                onClick={() => setSettingsOpen(true)}
+              >
+                {mobile && observer ? (
+                  <IconAdjustmentsHorizontal aria-hidden size={19} />
+                ) : observer ? (
+                  'Settings & filters'
+                ) : (
+                  'Set location'
+                )}
               </Button>
             </>
           }
         />
+        {picker}
         <KepsRefreshNotice keps={keps} />
         {(focused || selectedSatelliteIds.size > 0) && (
           <div className={classes.restriction}>
@@ -230,9 +240,13 @@ function Dashboard() {
         />
         {!tracked.length ? (
           <p>
-            {library.satellites.length
-              ? 'No tracked satellites. Turn on Track in Manage spacecraft.'
-              : 'Add a spacecraft in Manage spacecraft to start tracking. No radio is needed.'}
+            {target
+              ? 'No eligible spacecraft in this build. Review its choices in Manage spacecraft.'
+              : library.satellites.length
+                ? 'No tracked satellites. Turn on Track in Manage spacecraft.'
+                : device
+                  ? 'Choose Manage spacecraft to add your first spacecraft from the catalogue.'
+                  : 'Add a spacecraft in Manage spacecraft to start tracking. No radio is needed.'}
           </p>
         ) : !observer ? (
           <p>Set your observer location to predict passes.</p>
@@ -255,6 +269,8 @@ function Dashboard() {
           </p>
         ) : (
           <PassSummary
+            device={device}
+            followingBuild={target?.build.name}
             row={selected}
             manageTo={manageTo}
             thresholdDays={thresholdDays}

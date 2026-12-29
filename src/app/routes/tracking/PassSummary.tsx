@@ -77,6 +77,7 @@ export default function PassSummary({
   returnTo,
   thresholdDays = 14,
   device = false,
+  followingBuild,
   manageTo = '/library/satellite-keps?scope=track',
 }: {
   row: SatellitePassRow;
@@ -85,6 +86,7 @@ export default function PassSummary({
   returnTo: string;
   thresholdDays?: number;
   device?: boolean;
+  followingBuild?: string;
   manageTo?: string;
 }) {
   const now = useNowTick();
@@ -100,9 +102,37 @@ export default function PassSummary({
       <Link to={`/tracking/satellites/${row.satelliteId}`} state={{ returnTo }}>
         Details &amp; history
       </Link>
-      <Link to={manageSatellite} state={{ returnTo }}>
-        {device ? 'Manage on device' : 'Manage in library'}
-      </Link>
+      <details key={row.satelliteId} className={classes.passActions}>
+        <summary>Manage</summary>
+        <div>
+          <Link to={manageSatellite} state={{ returnTo }}>
+            {device
+              ? 'Manage on device'
+              : followingBuild
+                ? 'Manage in ' + followingBuild
+                : 'Manage in library'}
+          </Link>
+          {!followingBuild && (
+            <Link
+              to={manageSatellite + (device ? '&action=track' : '&action=stop')}
+              state={{ returnTo }}
+            >
+              Stop tracking
+            </Link>
+          )}
+          {!device && (
+            <Link to={manageSatellite + '&action=radio'} state={{ returnTo }}>
+              Radio selections
+            </Link>
+          )}
+          <Link
+            to={manageSatellite + (device ? '&action=remove' : '&action=delete')}
+            state={{ returnTo }}
+          >
+            {device ? 'Remove from my tracking list…' : 'Delete from library…'}
+          </Link>
+        </div>
+      </details>
     </div>
   );
   const pairs = transmitters.map((t, i) => {
@@ -177,25 +207,6 @@ export default function PassSummary({
           {pairs.slice(1)}
         </details>
       )}
-      <div className={classes.links}>
-        <Link
-          to={manageSatellite + (device ? '&action=track' : '&action=stop')}
-          state={{ returnTo }}
-        >
-          Stop tracking
-        </Link>
-        {!device && (
-          <Link to={manageSatellite + '&action=radio'} state={{ returnTo }}>
-            Radio selections
-          </Link>
-        )}
-        <Link
-          to={manageSatellite + (device ? '&action=remove' : '&action=delete')}
-          state={{ returnTo }}
-        >
-          {device ? 'Remove from my tracking list…' : 'Delete from library…'}
-        </Link>
-      </div>
     </section>
   );
 }

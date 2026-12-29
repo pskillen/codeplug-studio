@@ -54,6 +54,9 @@ vi.mock('../../components/SatelliteGlobe/SatelliteGlobe.tsx', () => ({
   default: () => <div data-testid="satellite-globe" />,
 }));
 
+vi.mock('../../state/useProjects.ts', () => ({
+  useProjects: () => ({ activeProjectId: 'proj-1' }),
+}));
 const mockUseLibrary = vi.fn();
 vi.mock('../../state/useLibrary.ts', () => ({
   useLibrary: () => mockUseLibrary(),

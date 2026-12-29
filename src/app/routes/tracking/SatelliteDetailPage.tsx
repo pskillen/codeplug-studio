@@ -1,3 +1,4 @@
+import { useOrbitAge } from '@app/hooks/useOrbitAge.ts';
 import { useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import LibraryInventoryHeader from '../../components/library/LibraryInventoryHeader.tsx';
@@ -79,7 +80,8 @@ export default function SatelliteDetailPage() {
   const observerLocation = settings?.location
     ? { latDeg: settings.location.lat, lonDeg: settings.location.lon }
     : null;
-  const warning = orbitWarning(satellite?.epoch, nowMs);
+  const { thresholdDays } = useOrbitAge();
+  const warning = orbitWarning(satellite?.epoch, nowMs, thresholdDays);
   const nextPass = future.passes.find((pass) => Date.parse(pass.losAt) > nowMs) ?? null;
   const nextPassActive = nextPass ? isPassActive(nowMs, nextPass.aosAt, nextPass.losAt) : false;
   const doppler = useDopplerShiftedFrequencies(
@@ -98,7 +100,10 @@ export default function SatelliteDetailPage() {
     return (
       <DesignSystemV2Provider>
         <div className={libraryPageClasses.page}>
-          <LibraryInventoryHeader title="Satellite" subtitle="Loading library…" />
+          <LibraryInventoryHeader
+            title="Satellite"
+            subtitle={device ? 'Loading your tracking list…' : 'Loading library…'}
+          />
         </div>
       </DesignSystemV2Provider>
     );

@@ -1,4 +1,5 @@
 import { Button, Checkbox, ModalShell, Panel, TextInput } from '../../components/v2/index.ts';
+import { useTrackingSource } from './trackingSourceContext.ts';
 import ObserverLocationSettings from './ObserverLocationSettings.tsx';
 import SatelliteFilter, { type SatelliteFilterOption } from './SatelliteFilter.tsx';
 import type { TrackingDashboardFilters } from './useTrackingDashboardFilters.ts';
@@ -42,6 +43,7 @@ export default function TrackingSettingsSheet({
   mobile: boolean;
   satelliteFilterOptions: SatelliteFilterOption[];
 }) {
+  const { device } = useTrackingSource();
   const {
     windowHours,
     drawBehindMin,
@@ -102,7 +104,11 @@ export default function TrackingSettingsSheet({
 
       <Panel
         title="Orbit age"
-        sub="Applies to Tracking and Library for this project on this device. Radio write checks stay the same."
+        sub={
+          device
+            ? 'Applies to passes and spacecraft in My tracking list on this device.'
+            : 'Applies to Tracking and Library for this project on this device. Radio write checks stay the same.'
+        }
       >
         <TextInput
           label="Mark orbits stale after (days)"

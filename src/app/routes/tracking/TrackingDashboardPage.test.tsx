@@ -117,6 +117,9 @@ describe('Satellite Tracking', () => {
     fireEvent.click(screen.getByText(/Stale or unknown orbits/));
     fireEvent.click(screen.getByRole('button', { name: /Second/ }));
     expect(summary().getByText(/Orbit 18 days old/)).toBeTruthy();
+    expect(summary().getByText('Manage').closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary().getByText('Manage'));
+    expect(summary().getByText('Stop tracking')).toBeVisible();
     expect(summary().getByText('Manage in library')).toHaveAttribute(
       'href',
       '/library/satellite-keps?scope=track&focus=two',
