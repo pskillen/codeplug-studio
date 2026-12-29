@@ -14,7 +14,7 @@ Tier-1 hub for **satellite Keplerian elements (keps / TLEs)** in Codeplug Studio
 
 The write dialog gives one note for selected satellites with orbit data at least 14 days old. After a refresh within the last seven days, the note explains that the feed may lack newer data. Check **Excluded from write** in the build for individual reasons.
 
-[RadioFoundry](../../reference/radios/radiofoundry/satellite-keps.md) excludes orbit data older than 30 days. OpenGD77 and stock AT-D890UV still include otherwise eligible satellites of any age.
+[RadioFoundry](../../reference/radios/radiofoundry/satellite-keps.md) excludes orbit data older than 30 days. If all selected elements have expired, update Satellite Keps in the library. If no satellites are enabled, enable one in the library before writing to RadioFoundry. OpenGD77 and stock AT-D890UV still include otherwise eligible satellites of any age.
 
 ## Implementation status
 

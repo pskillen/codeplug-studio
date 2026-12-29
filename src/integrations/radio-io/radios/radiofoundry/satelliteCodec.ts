@@ -85,13 +85,20 @@ interface ResolvedWriteRow {
   candidates: SatelliteTransmitter[];
 }
 
+export function radioFoundryOrbitExpired(satellite: Satellite, now: Date): boolean {
+  // Use the exact whole seconds the radio stores from the outgoing line.
+  const epoch = radioFoundryTleEpochSeconds(satellite.tleLine1);
+  return (
+    epoch !== null &&
+    Math.floor(now.getTime() / 1000) - epoch > RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS * 86400
+  );
+}
+
 function recordProblem(satellite: Satellite, now: Date): string | null {
   const problem = radioFoundrySatelliteProblem(satellite);
   if (problem) return problem;
-  // Use the exact whole seconds the radio stores from the outgoing line.
-  const epoch = radioFoundryTleEpochSeconds(satellite.tleLine1);
-  const days = RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS;
-  if (epoch !== null && Math.floor(now.getTime() / 1000) - epoch > days * 86400) {
+  if (radioFoundryOrbitExpired(satellite, now)) {
+    const days = RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS;
     return `Orbit data is more than ${days} days old. RadioFoundry cannot predict passes with this data.`;
   }
   return null;

@@ -89,7 +89,6 @@ import {
   saveWriteVerifyPending,
   serializeWriteVerifyPending,
 } from '../../../services/writeVerifyStorage.ts';
-import { isRadioFoundryRadioIoProfileId } from '@core/import-export/formatProfiles.ts';
 import {
   enrichSatelliteKepsWriteResult,
   getSatelliteKepsWriteCapacity,
@@ -359,6 +358,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       channelSettings: reportForParts(parts),
       warnings: mergedWarnings,
       refusals: mergedRefusals,
+      hasKepsRefusal: kepsRefusalsRef.current.length > 0,
       ...extra,
     });
   }
@@ -1487,9 +1487,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         kepsNow.current,
         args.kepsLastUpdatedIso,
       );
-      kepsCountRef.current = isRadioFoundryRadioIoProfileId(egress.profileId)
-        ? checks.eligible
-        : satellitesRef.current.length;
+      kepsCountRef.current = checks.displayCount;
       if (checks.refusals.length) {
         fail(
           new RadioWriteBlockedError(checks.refusals[0]!.message, undefined, {

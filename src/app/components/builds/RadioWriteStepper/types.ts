@@ -196,6 +196,7 @@ export interface WriteFlowView {
     status: 'idle' | 'checking' | 'ready' | 'error';
     warnings: ExportWarning[];
     refusals: readonly RadioWriteRefusal[];
+    hasKepsRefusal?: boolean;
     message?: string;
     progress?: string;
   };

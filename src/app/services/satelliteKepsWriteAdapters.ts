@@ -24,7 +24,11 @@ import type {
 } from '@integrations/radio-io/satelliteKepsCapability.ts';
 import type { CapabilitySkippedTransmitter } from '@integrations/radio-io/radios/at-d890uv/index.ts';
 import { radioFoundryCableBoardForProfileId } from '@integrations/radio-io/radios/radiofoundry/board.ts';
-import { countRadioFoundryWriteSatellites } from '@integrations/radio-io/radios/radiofoundry/satelliteCodec.ts';
+import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
+import {
+  countRadioFoundryWriteSatellites,
+  radioFoundryOrbitExpired,
+} from '@integrations/radio-io/radios/radiofoundry/satelliteCodec.ts';
 import {
   countWriteEligibleSatelliteRecords,
   writeSatellitesToRadio,
@@ -172,25 +176,22 @@ export function formatSatelliteKepsCapacityWarning(
   );
 }
 
-export function satelliteKepsCapacityWarning(
-  profileId: string,
+function noEligibleMessage(
   satellites: readonly Satellite[],
-  overrides?: readonly BuildEntityOverride[],
-): string | null {
-  const capacity = getSatelliteKepsWriteCapacity(profileId);
-  if (!capacity) return null;
-  return formatSatelliteKepsCapacityWarning(
-    capacity.countEligible(satellites, overrides),
-    capacity.max,
-    {
-      unitNoun: capacity.unitNoun,
-      limitsDoc: capacity.limitsDoc,
-    },
-  );
+  overrides: readonly BuildEntityOverride[] | undefined,
+  now: Date,
+  radioFoundry: boolean,
+): string {
+  if (radioFoundry) {
+    const enabled = satellites.filter((s) => s.enabled);
+    if (!enabled.length) return 'No satellites are enabled. Enable a satellite in the library.';
+    const selected = enabled.filter((s) => !isEntityExcluded(overrides, s.id));
+    if (selected.length && selected.every((s) => radioFoundryOrbitExpired(s, now))) {
+      return `No satellites are eligible. All selected orbit data is over ${RADIOFOUNDRY_LIMITS.SATELLITE_MAX_AGE_DAYS} days old. Update Satellite Keps in the library.`;
+    }
+  }
+  return 'Nothing to write: none of the enabled satellites has a transmitter this radio can carry. Check the satellites in the library.';
 }
-
-const NOTHING_KEPS_ELIGIBLE_REFUSAL =
-  'Nothing to write. No satellites are eligible for this radio. Check the exclusions in the build.';
 
 function isOpenGd77BuildSlotSkip(reason: string): boolean {
   return (
@@ -242,6 +243,7 @@ export interface KepsWriteChecksResult {
   refusals: { message: string; retry: 'none' }[];
   warnings: ExportWarning[];
   eligible: number;
+  displayCount: number;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -285,12 +287,12 @@ export function kepsWriteChecks(
     if (capacityMsg) refusals.push({ message: capacityMsg, retry: 'none' });
   }
 
-  if (
-    capacity &&
-    eligible === 0 &&
-    (satellites.length > 0 || isRadioFoundryRadioIoProfileId(profileId))
-  ) {
-    refusals.push({ message: NOTHING_KEPS_ELIGIBLE_REFUSAL, retry: 'none' });
+  const radioFoundry = isRadioFoundryRadioIoProfileId(profileId);
+  if (capacity && eligible === 0 && (satellites.length > 0 || radioFoundry)) {
+    refusals.push({
+      message: noEligibleMessage(satellites, overrides, now, radioFoundry),
+      retry: 'none',
+    });
   }
 
   const exclusionsFn = getSatelliteKepsExclusions(profileId);
@@ -330,7 +332,12 @@ export function kepsWriteChecks(
     );
   }
 
-  return { refusals, warnings, eligible };
+  return {
+    refusals,
+    warnings,
+    eligible,
+    displayCount: radioFoundry ? eligible : satellites.length,
+  };
 }
 
 export function getSatelliteKepsWritePreview(

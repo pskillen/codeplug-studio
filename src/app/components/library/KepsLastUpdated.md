@@ -29,7 +29,7 @@ import KepsLastUpdated from '@app/components/library/KepsLastUpdated.tsx';
 
 - `Never refreshed` when `iso` is missing or invalid — always stale styling.
 - `Last updated: {locale}` when set; stale after seven days (`formatKepsLastUpdated` in `src/app/lib/kepsLastUpdated.ts`).
-- A refresh needs at least one usable satellite. Missing satellites and newer stored elements keep their previous epochs, so check **Epoch** for individual ages.
+- A refresh needs at least one usable satellite. If CelesTrak returns invalid data and AMSAT fails, the error includes the first CelesTrak warning. Missing satellites and newer stored elements keep their previous epochs, so check **Epoch** for individual ages.
 - Optional library link for surfaces that cannot run **Update from CelesTrak/AMSAT** themselves.
 
 ## Related

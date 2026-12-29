@@ -25,6 +25,9 @@ import {
   SATELLITE_COMMAND,
 } from '@integrations/radio-io/radios/radiofoundry/satellite.ts';
 import type { BytePipe } from '@integrations/radio-io/types.ts';
+import { MemoryRouter } from 'react-router-dom';
+import * as review from './reviewSections.tsx';
+import { WhatToWriteBody } from './steps/WhatToWriteStep.tsx';
 import { DoneBody } from './steps/DoneStep.tsx';
 import { demoStepperConfig, noopActions } from './stepperDemo.ts';
 import { useRadioWriteFlow } from './useRadioWriteFlow.tsx';
@@ -114,7 +117,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(parts: { codeplug: boolean; keps: boolean }) {
+function mount(parts: { codeplug: boolean; keps: boolean }, kepsLastUpdatedIso?: string) {
   const { build, egress } = newRadioBuildForProfile('p1', 'radio-io-dm32uv-radiofoundry');
   const { result } = renderHook(() =>
     useRadioWriteFlow({
@@ -122,6 +125,7 @@ function mount(parts: { codeplug: boolean; keps: boolean }) {
       egress,
       descriptor: DM32_RADIOFOUNDRY_DESCRIPTOR,
       activeProjectId: 'p1',
+      kepsLastUpdatedIso,
       link: 'serial',
     }),
   );
@@ -374,3 +378,63 @@ it('refuses expired keps before requesting a port or sending any frame', async (
   expect(radioIo.requestWebSerialPort).not.toHaveBeenCalled();
   expect(codeplugOps).toEqual([]);
 });
+
+it('omits the channel remedy for a satellite refusal', async () => {
+  const result = mount({ codeplug: false, keps: true });
+  await waitFor(() => expect(result.current.view.buildChecks.refusals).toHaveLength(1));
+  const { getByTestId } = render(
+    <MemoryRouter>
+      <MantineProvider>
+        <WhatToWriteBody
+          config={demoStepperConfig()}
+          view={result.current.view}
+          actions={result.current.actions}
+        />
+      </MantineProvider>
+    </MemoryRouter>,
+  );
+  const alert = getByTestId('write-projection-refusals');
+  expect(alert).not.toHaveTextContent('Fix these channels');
+  expect(alert).toHaveTextContent('Enable a satellite in the library.');
+  expect(alert).toHaveTextContent('Nothing has been sent.');
+});
+
+it('stops a combined write after the library changes before connection', async () => {
+  satellites.push(satellite());
+  const result = mount({ codeplug: true, keps: true });
+  await waitFor(() => expect(result.current.view.buildChecks.status).toBe('ready'));
+  expect(result.current.view.buildChecks.refusals).toEqual([]);
+  satellites[0] = { ...satellite(), enabled: false };
+  await act(async () => result.current.actions.onConnectAndRead());
+  await waitFor(() =>
+    expect(
+      result.current.view.errorOutcome || vi.mocked(radioIo.requestWebSerialPort).mock.calls.length,
+    ).toBeTruthy(),
+  );
+  expect(radioIo.requestWebSerialPort).not.toHaveBeenCalled();
+  expect(codeplugOps).toEqual([]);
+});
+
+it('uses the orbit snapshot for review count, recent advice and the eventual write', async () => {
+  vi.setSystemTime(new Date('2024-04-03T00:00:00Z'));
+  const pause = vi.spyOn(review, 'reviewPauseReasons');
+  const fresh = satellite();
+  satellites.push(fresh, {
+    ...fresh,
+    id: 'old',
+    name: 'Old',
+    tleLine1: fresh.tleLine1.replace('24079', '24001'),
+    epoch: '2024-01-01T12:25:40Z',
+  });
+  const result = mount({ codeplug: true, keps: true }, '2024-04-02T00:00:00Z');
+  await waitFor(() =>
+    expect(result.current.view.buildChecks.warnings).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining('The latest update') }),
+    ),
+  );
+  vi.setSystemTime(new Date('2024-05-03T00:00:00Z'));
+  const view = await writeToEnd(result);
+  expect(pause).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kepsCount: 1 }));
+  expect(view.summary?.kepsResult?.written).toBe(1);
+  expect(satelliteRadio.inventory).toHaveLength(1);
+}, 60000);

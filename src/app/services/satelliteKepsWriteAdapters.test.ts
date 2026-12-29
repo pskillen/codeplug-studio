@@ -14,7 +14,6 @@ import {
   getSatelliteKepsWritePreview,
   hasSatelliteKepsWriteAdapter,
   kepsWriteChecks,
-  satelliteKepsCapacityWarning,
   satelliteKepsSameSessionAfterUpload,
   SATELLITE_KEPS_WRITE_ADAPTERS,
 } from './satelliteKepsWriteAdapters.ts';
@@ -282,10 +281,10 @@ describe('keps capacity and write checks', () => {
       }),
     );
     expect(capacity.countEligible(satellites)).toBe(capacity.max + 1);
-    expect(satelliteKepsCapacityWarning('radio-io-at-d890uv', satellites)).not.toBeNull();
+    expect(kepsWriteChecks('radio-io-at-d890uv', satellites).refusals).toHaveLength(1);
     const overrides = [{ libraryEntityId: satellites[0]!.id, excluded: true }];
     expect(capacity.countEligible(satellites, overrides)).toBe(capacity.max);
-    expect(satelliteKepsCapacityWarning('radio-io-at-d890uv', satellites, overrides)).toBeNull();
+    expect(kepsWriteChecks('radio-io-at-d890uv', satellites, overrides).refusals).toHaveLength(0);
   });
 
   it('nothing eligible is a refusal', () => {
@@ -466,6 +465,44 @@ describe('keps freshness at the write boundary', () => {
   const recent = dated('Recent', '26362.50000000', '2026-12-28T12:00:00Z');
   const limit = dated('Limit', '26333.50000000', '2026-11-29T12:00:00Z');
   const fortnight = dated('Fortnight', '26349.50000000', '2026-12-15T12:00:00Z');
+  describe('refusals and refresh advice', () => {
+    it('explains how to update expired elements', () => {
+      expect(kepsWriteChecks(profile, [july], undefined, now).refusals[0]?.message).toBe(
+        'No satellites are eligible. All selected orbit data is over 30 days old. Update Satellite Keps in the library.',
+      );
+    });
+    it('asks the user to enable a satellite only for RadioFoundry', () => {
+      expect(kepsWriteChecks(profile, [], undefined, now).refusals[0]?.message).toBe(
+        'No satellites are enabled. Enable a satellite in the library.',
+      );
+      for (const id of ['radio-io-at-d890uv', 'radio-io-opengd77-1701'])
+        expect(kepsWriteChecks(id, [], undefined, now).refusals).toEqual([]);
+    });
+    it.each([profile, 'radio-io-at-d890uv', 'radio-io-opengd77-1701'])(
+      'keeps transmitter advice for %s',
+      (id) => {
+        expect(
+          kepsWriteChecks(
+            id,
+            [{ ...recent, transmitters: [makeTransmitter({ includeInWrite: false })] }],
+            undefined,
+            now,
+          ).refusals[0]?.message,
+        ).toBe(
+          'Nothing to write: none of the enabled satellites has a transmitter this radio can carry. Check the satellites in the library.',
+        );
+      },
+    );
+    it.each([
+      ['2026-12-22T12:00:00Z', 'The latest update'],
+      ['2026-12-22T11:59:59Z', 'Refresh keps'],
+      ['2026-12-29T12:00:01Z', 'Refresh keps'],
+    ])('checks the refresh window at %s', (iso, advice) => {
+      expect(kepsWriteChecks(profile, [fortnight], undefined, now, iso).warnings).toEqual([
+        expect.objectContaining({ message: expect.stringContaining(advice) }),
+      ]);
+    });
+  });
   it('counts exactly 30 days, names only expired exclusions and warns once for written rows', () => {
     const checks = kepsWriteChecks(profile, [recent, fortnight, limit, july], undefined, now);
     expect(checks.eligible).toBe(3);

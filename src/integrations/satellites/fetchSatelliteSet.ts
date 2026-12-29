@@ -25,10 +25,22 @@ export async function fetchSatelliteSet(options?: {
   } catch {
     // Try AMSAT on a transport error as well as an empty feed.
   }
-  const fallback = parseTleBlock(await fetchAmsatNasabareTle(options));
-  warnings.push(...fallback.warnings);
-  if (!fallback.entries.length) {
-    throw new Error('No usable satellite data from CelesTrak or AMSAT. The library is unchanged.');
+  try {
+    const fallback = parseTleBlock(await fetchAmsatNasabareTle(options));
+    if (!fallback.entries.length) {
+      throw new Error(
+        'No usable satellite data from CelesTrak or AMSAT. The library is unchanged.',
+      );
+    }
+    return {
+      source: 'amsat',
+      entries: fallback.entries,
+      warnings: [...warnings, ...fallback.warnings],
+    };
+  } catch (error) {
+    if (!warnings.length || !(error instanceof Error)) throw error;
+    throw new Error(`CelesTrak reported a problem. ${warnings[0]!.message}. ${error.message}`, {
+      cause: error,
+    });
   }
-  return { source: 'amsat', entries: fallback.entries, warnings };
 }
