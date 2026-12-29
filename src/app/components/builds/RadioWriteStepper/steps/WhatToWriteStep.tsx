@@ -12,6 +12,7 @@ import KepsLastUpdated from '../../../library/KepsLastUpdated.tsx';
 import { Button, FormField, SegmentedControl } from '../../../v2/index.ts';
 import RadioLinkChoice from '../../../radio-io/RadioLinkChoice.tsx';
 import UntriedWriteWarning from '../../../radio-io/UntriedWriteWarning.tsx';
+import { KepsBuildOmissions } from '../reviewSectionParts.tsx';
 import WritePartRow from '../WritePartRow.tsx';
 import classes from '../RadioWriteStepper.module.css';
 import type { WriteFlowActions, WriteFlowView, WriteStepperConfig } from '../types.ts';
@@ -151,6 +152,7 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
                 libraryHref="/library/satellite-keps"
               />
             </Text>
+            <KepsBuildOmissions names={view.kepsBuildOmissions} />
             {config.kepsFixes ? (
               <details>
                 <summary>Update Keps or change this build’s selection</summary>

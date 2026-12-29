@@ -153,6 +153,7 @@ export interface WriteReviewView {
 export interface WriteFlowView {
   kepsSummary?: string;
   kepsPending?: boolean;
+  kepsBuildOmissions?: string[];
   open: boolean;
   step: WriteStep;
   parts: WriteParts;

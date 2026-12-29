@@ -16,7 +16,12 @@ import { hasProblemWarnings } from '@core/import-export/exportWarning.ts';
 import { programHoldSafeMs } from '@integrations/radio-io/programHold.ts';
 import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 import { WarningsList } from '../../egress/index.ts';
-import { IdentitySection, Section, TimeSection } from './reviewSectionParts.tsx';
+import {
+  KepsBuildOmissions,
+  IdentitySection,
+  Section,
+  TimeSection,
+} from './reviewSectionParts.tsx';
 import type { AtD890ReviewController } from './d890/atD890ReviewController.ts';
 import type { Rt95ReviewController } from './rt95/rt95ReviewController.ts';
 import type { RadioIdentityView } from './types.ts';
@@ -30,7 +35,13 @@ export interface ReviewContext {
   channelCount: number;
   contactsNote: string | null;
   kepsCount: number | null;
-  kepsReview?: { summary: string; names: string[]; buildName: string; warnings: ExportWarning[] };
+  kepsReview?: {
+    summary: string;
+    names: string[];
+    buildName: string;
+    buildOmissions?: string[];
+    warnings: ExportWarning[];
+  };
   estimateSeconds: number | null;
   /** The radio's read happens inside upload(): Review has the ident only. */
   identityOnly: boolean;
@@ -187,6 +198,7 @@ export function genericReviewSections(
             `${ctx.kepsCount} satellites will be written.`
           )}
         </Text>
+        <KepsBuildOmissions names={ctx.kepsReview?.buildOmissions} />
         {ctx.kepsReview?.warnings.length ? (
           <WarningsList operation="write" mode="full" warnings={ctx.kepsReview.warnings} />
         ) : null}

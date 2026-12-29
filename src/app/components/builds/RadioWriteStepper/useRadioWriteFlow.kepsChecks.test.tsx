@@ -255,3 +255,22 @@ it('abandons a pending recheck when the user closes the dialog', async () => {
   await act(async () => resolve([sat]));
   expect(grantRadioSerialPortForEgress).not.toHaveBeenCalled();
 });
+
+it('stops before the port request when saved build choices have changed', async () => {
+  const latest = { ...build, satelliteOverrides: [{ libraryEntityId: 'sat-1', excluded: true }] };
+  vi.mocked(persistence.listSatellites).mockResolvedValue([makeSatellite()]);
+  vi.mocked(persistence.getRadioBuild).mockResolvedValueOnce(latest);
+  const onBuildChanged = vi.fn();
+  const { result } = renderHook(() =>
+    useRadioWriteFlow({ build, egress, descriptor, activeProjectId: 'p1', onBuildChanged }),
+  );
+  await act(async () =>
+    result.current.open({ codeplug: true, contacts: false, settings: false, keps: true }),
+  );
+  expect(result.current.view.kepsSummary).toBe('1 spacecraft · 1 / 25 slots');
+  await act(async () => result.current.actions.onConnectAndRead());
+  expect(onBuildChanged).toHaveBeenCalledWith(latest);
+  expect(result.current.view.notice).toContain('Satellite choices changed');
+  expect(result.current.view.parts).toMatchObject({ codeplug: true, keps: true });
+  expect(grantRadioSerialPortForEgress).not.toHaveBeenCalled();
+});

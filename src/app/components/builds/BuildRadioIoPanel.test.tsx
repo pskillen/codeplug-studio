@@ -117,8 +117,12 @@ function LocationProbe() {
   return <span data-testid="location">{useLocation().pathname}</span>;
 }
 
-function renderPanel(profileId: string) {
+function renderPanel(profileId: string, exclusions: string[] = []) {
   const { build, egress, egressPaths } = newRadioBuildForProfile('project-1', profileId);
+  build.satelliteOverrides = exclusions.map((libraryEntityId) => ({
+    libraryEntityId,
+    excluded: true,
+  }));
   const layoutValue = {
     build,
     buildId: build.id,
@@ -688,6 +692,36 @@ describe('BuildRadioIoPanel — Write stepper flow (#1393)', () => {
     expect(findAtD890PendingBlock('SN-A')).toBeNull();
     await waitFor(() => expect(screen.queryByTestId('write-stepper-error')).toBeNull());
   });
+
+  it.each([true, false])(
+    'names deliberate omissions on step one and Review (codeplug %s)',
+    async (codeplug) => {
+      const original = vi.mocked(persistence.listSatellites).getMockImplementation()!;
+      const [row] = await original('project-1');
+      const other = { ...row!, id: 'other', name: 'AO-91', noradId: 43017, transmitters: [] };
+      const pair = { ...row!.transmitters[0]!, id: 'alternate', label: 'Alternate FM' };
+      vi.mocked(persistence.listSatellites).mockResolvedValue([
+        other,
+        { ...row!, transmitters: [...row!.transmitters, pair] },
+      ]);
+      onTestFinished(() => {
+        vi.mocked(persistence.listSatellites).mockImplementation(original);
+      });
+      const { build } = renderPanel('radio-io-at-d890uv', ['other', 'alternate']);
+      vi.mocked(persistence.getRadioBuild).mockResolvedValueOnce(build);
+      fireEvent.click(screen.getByRole('button', { name: 'Write radio…' }));
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Satellite keps' }));
+      if (!codeplug) fireEvent.click(screen.getByRole('checkbox', { name: 'Codeplug' }));
+      const omissions = 'Excluded on this build · AO-91, Test / Alternate FM';
+      expect(await screen.findByText(omissions)).toBeInTheDocument();
+      await connect();
+      expect(await screen.findByTestId('review-section-satellite keps')).toHaveTextContent(
+        omissions,
+      );
+      expect(kepsWrite).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    },
+  );
 
   it('D890 keps need a new session: restart step, then Write keps (#1406)', async () => {
     openStepper('radio-io-at-d890uv');

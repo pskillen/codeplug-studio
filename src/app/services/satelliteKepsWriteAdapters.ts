@@ -257,6 +257,8 @@ export interface KepsWriteChecksResult {
   capacity: SatelliteKepsWriteCapacity | undefined;
   entries: SatelliteKepsPreviewEntry[];
   exclusions: SatelliteKepsExclusion[];
+  /** Operator choices, kept separate from radio capability warnings. */
+  buildOmissions: string[];
   spacecraftCount: number;
   satellites: Satellite[];
 }
@@ -356,6 +358,12 @@ export function kepsWriteChecks(
     refusals,
     warnings,
     eligible,
+    buildOmissions: library.flatMap((s) => {
+      if (isEntityExcluded(overrides, s.id)) return [s.name];
+      return s.transmitters
+        .filter((t) => isEntityExcluded(overrides, t.id))
+        .map((t) => s.name + ' / ' + t.label);
+    }),
     displayCount: ids.size,
     spacecraftCount: ids.size,
     capacity,
