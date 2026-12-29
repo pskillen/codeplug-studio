@@ -77,10 +77,10 @@ export const ATTRIBUTIONS: AttributionEntry[] = [
     id: 'nominatim',
     name: 'OpenStreetMap / Nominatim',
     description:
-      'Address and place search for the Tracking Dashboard observer location. Requests go through the Studio same-origin proxy; no operator API key required.',
+      'Address and place search for the Satellite Tracking observer location. Requests go through the Studio same-origin proxy; no operator API key required.',
     homeUrl: 'https://nominatim.openstreetmap.org/',
     termsUrl: 'https://operations.osmfoundation.org/policies/nominatim/',
-    usedIn: ['Tracking Dashboard → Observer location → Search address'],
+    usedIn: ['Satellite Tracking → Observer location → Search address'],
   },
   {
     id: 'celestrak',

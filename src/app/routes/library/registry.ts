@@ -45,7 +45,7 @@ export const LIBRARY_KINDS: LibraryKindMeta[] = [
     kind: 'satellite',
     slug: 'satellite-keps',
     label: 'Satellite',
-    plural: 'Satellite Keps',
+    plural: 'Satellites',
   },
 ];
 

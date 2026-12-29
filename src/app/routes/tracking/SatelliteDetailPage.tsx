@@ -1,15 +1,9 @@
 import { Suspense, lazy, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { IconRefresh } from '@tabler/icons-react';
-import { mergeSatnogsTransmittersIntoSatellite } from '@core/domain/satnogs/mergeSatnogsTransmitters.ts';
-import { mapSatnogsTransmitter } from '@core/domain/satnogs/parseSatnogsTransmitters.ts';
-import { fetchSatnogsTransmittersForNoradId } from '@integrations/satellites/satnogsClient.ts';
+import { Link, useParams } from 'react-router-dom';
 import LibraryInventoryHeader from '../../components/library/LibraryInventoryHeader.tsx';
 import NextPassCard from '../../components/NextPassCard/NextPassCard.tsx';
 import SatelliteLiveMap from '../../components/SatelliteLiveMap/SatelliteLiveMap.tsx';
-import { Button, DesignSystemV2Provider, TextInput } from '../../components/v2/index.ts';
-import { ICON_SIZE_NAV, ICON_STROKE } from '../../lib/iconSizes.ts';
-import { persistence } from '../../state/persistence.ts';
+import { DesignSystemV2Provider, TextInput } from '../../components/v2/index.ts';
 import { useLibrary } from '../../state/useLibrary.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import libraryPageClasses from '../../components/library/LibraryInventoryPage.module.css';
@@ -48,72 +42,13 @@ function clampOrbitTrailMultiple(value: number): number {
 
 export default function SatelliteDetailPage() {
   const { satelliteId } = useParams();
-  const navigate = useNavigate();
-  const { library, loading, reload } = useLibrary();
-  const [refreshingSatnogs, setRefreshingSatnogs] = useState(false);
-  const [satnogsError, setSatnogsError] = useState<string | null>(null);
+  const { library, loading } = useLibrary();
   const [globeLookBehindMin, setGlobeLookBehindMin] = useState(DETAIL_GLOBE_LOOK_BEHIND_MIN);
   const [globeLookAheadMin, setGlobeLookAheadMin] = useState(DETAIL_GLOBE_LOOK_AHEAD_MIN);
   const [orbitTrailMultiple, setOrbitTrailMultiple] = useState(DEFAULT_ORBIT_TRAIL_MULTIPLE);
   const satellite = satelliteId
     ? (library.satellites.find((s) => s.id === satelliteId) ?? null)
     : null;
-
-  async function handleRefreshSatnogs() {
-    if (!satellite) return;
-    setRefreshingSatnogs(true);
-    setSatnogsError(null);
-    try {
-      const raw = await fetchSatnogsTransmittersForNoradId(satellite.noradId, { refresh: true });
-      const merged = mergeSatnogsTransmittersIntoSatellite(
-        satellite,
-        raw.map(mapSatnogsTransmitter),
-      );
-      await persistence.putSatellite(merged.satellite, satellite.revision);
-      await reload();
-    } catch (err) {
-      setSatnogsError(err instanceof Error ? err.message : 'SatNOGS refresh failed.');
-    } finally {
-      setRefreshingSatnogs(false);
-    }
-  }
-
-  /**
-   * Per-transmitter "Include in radio write" toggle from the tracking detail panel (#1067) —
-   * mirrors `handleRefreshSatnogs`'s merge-and-persist-then-reload shape rather than inventing
-   * a new one. Only touches the one transmitter's `includeInWrite`; every other field on the
-   * satellite/transmitter is untouched.
-   */
-  async function handleToggleTransmitterIncludeInWrite(
-    transmitterId: string,
-    includeInWrite: boolean,
-  ) {
-    if (!satellite) return;
-    const updated = {
-      ...satellite,
-      transmitters: satellite.transmitters.map((t) =>
-        t.id === transmitterId ? { ...t, includeInWrite } : t,
-      ),
-    };
-    await persistence.putSatellite(updated, satellite.revision);
-    await reload();
-  }
-
-  /**
-   * "Select all" / "Select none" for the write-inclusion toggles (#1067 follow-up) — satellites
-   * with many transmitters (e.g. the ISS, 50+) make toggling each one individually impractical.
-   * Only touches visible (non-dismissed) transmitters, matching what `SatelliteDetailPanel`
-   * actually renders — a dismissed transmitter's `includeInWrite` is left untouched.
-   */
-  async function handleBulkToggleTransmitterIncludeInWrite(includeInWrite: boolean) {
-    if (!satellite) return;
-    const updated = {
-      ...satellite,
-      transmitters: satellite.transmitters.map((t) => (t.dismissed ? t : { ...t, includeInWrite })),
-    };
-    await persistence.putSatellite(updated, satellite.revision);
-    await reload();
-  }
 
   // Fixed at mount rather than recomputed every render — the pass lists refresh via the
   // hook's own debounce/effect cycle, not by chasing a moving "now" on each render.
@@ -135,7 +70,7 @@ export default function SatelliteDetailPage() {
   const observerLocation = settings?.location
     ? { latDeg: settings.location.lat, lonDeg: settings.location.lon }
     : null;
-  const nextPass = future.passes[0] ?? null;
+  const nextPass = future.passes.find((pass) => Date.parse(pass.losAt) > nowMs) ?? null;
   const nextPassActive = nextPass ? isPassActive(nowMs, nextPass.aosAt, nextPass.losAt) : false;
   const doppler = useDopplerShiftedFrequencies(
     satellite,
@@ -166,7 +101,7 @@ export default function SatelliteDetailPage() {
           <LibraryInventoryHeader title="Satellite not found" />
           <p>
             This satellite isn't in your library.{' '}
-            <Link to="/library/satellite-keps">Back to Satellite Keps</Link>.
+            <Link to="/library/satellite-keps">Back to Satellites</Link>.
           </p>
         </div>
       </DesignSystemV2Provider>
@@ -181,24 +116,16 @@ export default function SatelliteDetailPage() {
           subtitle={`NORAD ${satellite.noradId}`}
           actions={
             <>
-              <Button
-                variant="secondary"
-                leftSection={<IconRefresh size={ICON_SIZE_NAV} stroke={ICON_STROKE} />}
-                onClick={() => void handleRefreshSatnogs()}
-                disabled={refreshingSatnogs}
+              <Link to="/tracking">Satellite Tracking</Link>
+              <Link
+                state={{ returnTo: `/tracking/satellites/${satellite.id}` }}
+                to={`/library/satellite-keps?focus=${satellite.id}`}
               >
-                {refreshingSatnogs ? 'Refreshing SatNOGS…' : 'Refresh SatNOGS'}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => navigate(`/library/satellite-keps/${satellite.id}`)}
-              >
-                Edit uplink/downlink…
-              </Button>
+                Manage in library
+              </Link>
             </>
           }
         />
-        {satnogsError ? <p className={classes.satnogsError}>{satnogsError}</p> : null}
 
         <NextPassCard
           satelliteName={satellite.name}
@@ -224,15 +151,7 @@ export default function SatelliteDetailPage() {
           upcomingPassesAnchorId={UPCOMING_PASSES_ANCHOR_ID}
         />
 
-        <SatelliteDetailPanel
-          satellite={satellite}
-          onToggleIncludeInWrite={(transmitterId, includeInWrite) =>
-            void handleToggleTransmitterIncludeInWrite(transmitterId, includeInWrite)
-          }
-          onBulkToggleIncludeInWrite={(includeInWrite) =>
-            void handleBulkToggleTransmitterIncludeInWrite(includeInWrite)
-          }
-        />
+        <SatelliteDetailPanel satellite={satellite} />
 
         <div className={classes.mapAndGlobe}>
           <div className={classes.mapViewport}>

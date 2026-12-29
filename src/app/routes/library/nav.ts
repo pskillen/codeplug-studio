@@ -79,10 +79,10 @@ export const LIBRARY_NAV: LibraryNavEntry[] = [
   },
   {
     label: 'Satellite',
-    plural: 'Satellite Keps',
+    plural: 'Satellites',
     listPath: '/library/satellite-keps',
     editorSlugs: ['satellite-keps'],
-    sectionNavTitle: 'Satellite Keps',
+    sectionNavTitle: 'Satellites',
     icon: entityNavIcons.satellites,
   },
 ];
