@@ -1,3 +1,4 @@
+import { orbitAge } from '../../hooks/useOrbitAge.ts';
 import type { PassResult } from '@core/domain/satelliteTracking/types.ts';
 
 /** Whether wall-clock `nowMs` falls inside a pass window [AOS, LOS). */
@@ -109,10 +110,10 @@ export function formatUtcClockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { ...CLOCK_TIME_FORMAT_OPTIONS, timeZone: 'UTC' });
 }
 
-export function orbitWarning(epoch: string | undefined, now: number) {
-  if (!epoch || !Number.isFinite(Date.parse(epoch))) return 'Unknown orbit age';
-  const days = Math.floor((now - Date.parse(epoch)) / 86400000);
-  return days >= 14 ? `Orbit ${days} days old` : null;
+export function orbitWarning(epoch: string | undefined, now: number, thresholdDays = 14) {
+  const age = orbitAge(epoch, now, thresholdDays);
+  if (age.kind === 'unknown') return 'Unknown orbit age';
+  return age.kind === 'stale' ? `Orbit ${age.days} days old` : null;
 }
 
 /** Reconcile a refreshed orbit by local UUID and nearest rise. Do not jump an orbit ahead. */
@@ -120,6 +121,7 @@ export function selectUpcomingPass<T extends PassWithSatelliteId>(
   passes: T[],
   satelliteId: string | null,
   rise: string | null,
+  fallback: T | null = passes[0] ?? null,
 ): T | null {
   const requested = rise ? Date.parse(rise) : NaN;
   let best: T | null = null;
@@ -132,5 +134,5 @@ export function selectUpcomingPass<T extends PassWithSatelliteId>(
       distance = delta;
     }
   }
-  return best ?? passes[0] ?? null;
+  return best ?? fallback;
 }

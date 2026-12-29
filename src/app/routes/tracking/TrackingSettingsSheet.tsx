@@ -27,12 +27,16 @@ function clampDrawMin(value: number): number {
 
 export default function TrackingSettingsSheet({
   filters,
+  thresholdDays,
+  setThresholdDays,
   open,
   onClose,
   mobile,
   satelliteFilterOptions,
 }: {
   filters: TrackingDashboardFilters;
+  thresholdDays: number;
+  setThresholdDays: (days: number) => void;
   open: boolean;
   onClose: () => void;
   mobile: boolean;
@@ -96,6 +100,21 @@ export default function TrackingSettingsSheet({
         </div>
       </Panel>
 
+      <Panel
+        title="Orbit age"
+        sub="Applies to Tracking and Library for this project on this device. Radio write checks stay the same."
+      >
+        <TextInput
+          label="Mark orbits stale after (days)"
+          type="number"
+          min={1}
+          defaultValue={thresholdDays}
+          onChange={(event) => setThresholdDays(Number(event.target.value))}
+          onBlur={(event) => {
+            event.target.value = String(thresholdDays);
+          }}
+        />
+      </Panel>
       <Panel title="Map extensions">
         <div className={classes.renderControls}>
           <TextInput

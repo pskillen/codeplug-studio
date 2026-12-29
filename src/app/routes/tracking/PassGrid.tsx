@@ -41,12 +41,14 @@ function DateTimeCell({ iso }: { iso: string }) {
 function SatelliteNameCell({
   row,
   showCountdown,
+  thresholdDays,
 }: {
   row: SatellitePassRow;
   showCountdown: boolean;
+  thresholdDays: number;
 }) {
   const nowMs = usePassGridTick();
-  const warning = orbitWarning(row.epoch, nowMs);
+  const warning = orbitWarning(row.epoch, nowMs, thresholdDays);
   const countdown = showCountdown ? formatNextPassCountdown(nowMs, row.aosAt, row.losAt) : null;
 
   return (
@@ -76,6 +78,7 @@ function SatelliteNameCell({
 }
 
 export interface PassGridProps {
+  thresholdDays?: number;
   passes: SatellitePassRow[];
   /** Unfiltered pass list for per-satellite next-pass countdown (defaults to `passes`). */
   allPasses?: SatellitePassRow[];
@@ -99,6 +102,7 @@ export default function PassGrid({
   onSelectPass,
   windowLabel,
   hasActiveFilter = false,
+  thresholdDays = 14,
 }: PassGridProps) {
   const [sort, setSort] = useState<DataTableSortState | null>({ key: 'aos', direction: 'asc' });
   const nowMs = useNowTick();
@@ -118,7 +122,13 @@ export default function PassGrid({
         render: (row) => {
           const next = nextPassMap.get(row.satelliteId);
           const isNextForSat = next?.aosAt === row.aosAt;
-          return <SatelliteNameCell row={row} showCountdown={isNextForSat} />;
+          return (
+            <SatelliteNameCell
+              row={row}
+              thresholdDays={thresholdDays}
+              showCountdown={isNextForSat}
+            />
+          );
         },
       },
       {
@@ -164,7 +174,7 @@ export default function PassGrid({
         render: (row) => `${row.maxElevationDeg.toFixed(1)}°`,
       },
     ];
-  }, [nextPassMap]);
+  }, [nextPassMap, thresholdDays]);
 
   const displayTotal = totalRowCount ?? passes.length;
 
