@@ -93,9 +93,9 @@ describe('radioFoundrySatelliteProblem', () => {
     const { line1, line2 } = validPair();
     expect(
       radioFoundrySatelliteProblem({ noradId: 100_000, tleLine1: line1, tleLine2: line2 }),
-    ).toBe('RadioFoundry stores catalog numbers up to 99999 only.');
+    ).toBe('Studio can only write catalog numbers up to 99999 to a RadioFoundry radio.');
     expect(radioFoundrySatelliteProblem({ noradId: 0, tleLine1: line1, tleLine2: line2 })).toBe(
-      'RadioFoundry stores catalog numbers up to 99999 only.',
+      'Studio can only write catalog numbers up to 99999 to a RadioFoundry radio.',
     );
     const short = line1.slice(0, 68);
     expect(radioFoundrySatelliteProblem({ noradId: 25544, tleLine1: short, tleLine2: line2 })).toBe(
