@@ -46,6 +46,11 @@ export function mergeSatelliteSet(
     }
 
     remainingByNorad.delete(entry.noradId);
+    if (Date.parse(entry.epoch) < Date.parse(match.epoch)) {
+      rows.push(match);
+      unchanged += 1;
+      continue;
+    }
     const changed = match.tleLine1 !== entry.tleLine1 || match.tleLine2 !== entry.tleLine2;
     rows.push({
       ...entry,

@@ -55,3 +55,17 @@ describe('fetchSatelliteSet', () => {
     await expect(fetchSatelliteSet()).rejects.toThrow();
   });
 });
+
+it('tries AMSAT after an unreadable primary feed and keeps both sets of warnings', async () => {
+  const replies = ['broken', validTle + '\nbroken'];
+  vi.stubGlobal('fetch', async () => new Response(replies.shift()));
+  const result = await fetchSatelliteSet({ refresh: true });
+  expect(result.source).toBe('amsat');
+  expect(result.entries).toHaveLength(2);
+  expect(result.warnings).toHaveLength(2);
+});
+
+it('rejects two empty feeds', async () => {
+  mockTextFetch(200, '');
+  await expect(fetchSatelliteSet({ refresh: true })).rejects.toThrow(/no usable satellite data/i);
+});
