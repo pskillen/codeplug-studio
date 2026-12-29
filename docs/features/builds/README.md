@@ -37,9 +37,17 @@ Native YAML remains **project interchange** (library + all radio builds + egress
 
 ## Channel settings in a build
 
+Choose **View build report** on Overview, Export settings or Wire preview to inspect the active pathway without starting a download or a connection. The [build report](../../../src/app/components/builds/BuildReport.md) previews choices and inclusions. The delivery dialog adds the format’s final conversions and any findings from the connected device.
+
 **Export settings → Channel behaviour** shows the library value, saved build defaults, and which included channels have their own settings. A matching override stays visible because it will keep its value if the default changes. Counts cover the selected output and count each library channel once, even when several radio entries are created. Expand a group to see affected channels. Search longer lists by callsign or name and follow a channel link to inspect it.
 
-File **Checks** and **What to write** show channel settings for the selected output. **In this build** explains changes without adding a step. Routine details stay folded. **Check before writing** names channels that still allow TX despite an RX-only default inherited from the library or set by the build. Write pauses on **Review** each time. Cancel to edit the channels. Choosing **Default** in the library affects every build using that channel. Choosing **Allow TX** as the build default over an RX-only library is a visible notice.
+File **Checks** and **What to write** group results by what happens to this output. A missing channel and a channel losing a mode are different outcomes. A single library channel can produce several names and radio entries. Check the number beside each outcome. The counts overlap.
+
+Select a row to compare the original and output values. Search by callsign, name, setting, mode or value. **Back to summary** returns to the row. Selecting a channel link before connecting closes the dialog. On **Review**, cancel before editing. **Full report** on the receipt reopens the comparisons for this operation. Downloading a file does not change the radio.
+
+Saved settings can agree with the default, change an output or be unused. A saved build preference describes the input. The individual output rows and any restrictions from the connected radio describe what the target can carry. Check scan membership separately from channel inclusion. A channel skipped by a scan list can still appear in its zone.
+
+**Check before writing** names channels that still allow TX despite an RX-only default inherited from the library or set by the build. Write pauses on **Review** each time. Cancel to edit the channels. Choosing **Default** in the library affects every build using that channel. Choosing **Allow TX** as the build default over an RX-only library is a visible notice.
 
 See [channel behavioural defaults](../../reference/channel-behavioural-defaults.md), [BuildDefaultNote](../../../src/app/components/builds/BuildDefaultNote.md) and [WarningsList](../../../src/app/components/egress/WarningsList/WarningsList.md).
 

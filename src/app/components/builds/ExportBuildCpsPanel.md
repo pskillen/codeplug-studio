@@ -17,7 +17,7 @@ Requires `useBuildLayout()` — `formatId` / `profileId` come from the **active 
 - Pathway-specific chrome (CHIRP profile picker, NeonPlug donor merge, Web Serial Connect/Read/Write, download buttons, pathway wire-name caps) follows the switcher.
 - CHIRP keeps a runtime **export profile** override (`ProfilePicker`) within the CHIRP egress only; non-CHIRP ids are ignored via `resolveChirpExportProfileId`.
 - Disables export actions when the project library has no channels.
-- Shows export checks and links back to Channel behaviour. RadioFoundry imports use [ReadTransmitNotice](ReadTransmitNotice.md) beside the import counts, separately from parser warnings.
+- Shows export checks and links back to Channel behaviour. RadioFoundry imports use [ReadTransmitNotice](ReadTransmitNotice.md) beside the import counts, separately from the searchable group of parser warnings.
 - **DM32** (`formatId === 'dm32'`): mounts `Dm32PreferNeonPlugAlert` once after the pathway switcher — orange deprecation of native Baofeng DM-32 CPS CSV for radio write (**Export only**, not New Radio). Conditional `Dm32AprsSetupAlert` when `APRS.md` is in the export file list. Downloads stay enabled.
 - **Web Serial** (`formatId === 'radio-io'`): `BuildRadioIoPanel` is organised around one **Write radio…** action (header card, Before you write, radio settings and backup cards, collapsed coverage table). The intro line says there is no CPS file export and that Write overlays the build onto a read of the connected radio from the same session. The experimental warning is one line with a **Details** link.
 - No soft “try NeonPlug” tips on CHIRP / Web Serial — those pathways are siblings under the same radio build.

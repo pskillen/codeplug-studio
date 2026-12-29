@@ -96,7 +96,7 @@ The [build settings, file checks and Write flow](../features/builds/README.md#ch
 - A **notice** shows changed Default channels and other differing choices, including a build explicitly allowing TX over a receive-only library. Notices use info severity and never pause Write.
 - An explicit setting that agrees with the default is visible in settings without creating an event. A later change to the default leaves it in place.
 
-Zone-member scanning has a separate resolver and no build notice. These explanations describe the projected settings. Hardware limitations can still apply, including [stock KT-WP12 TX inhibit](radios/qyt/kt-wp12/capabilities.md#rx-only-channels).
+The Scan membership group uses the separate zone-member resolver. A parent skip also excludes projected children. Saved choices on inactive zone lists appear under Saved but unused. These explanations describe the projected settings. Hardware limitations can still apply, including [stock KT-WP12 TX inhibit](radios/qyt/kt-wp12/capabilities.md#rx-only-channels).
 
 ## Channels read from a radio
 

@@ -1,3 +1,4 @@
+import BuildReport from '../../../components/builds/BuildReport.tsx';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { Stack, Switch, Text, Group } from '@mantine/core';
@@ -162,6 +163,7 @@ function BuildWirePreviewListContent({
             {title}
           </Text>
         ) : null}
+        <BuildReport />
         {description ? (
           <Text size="sm" c="dimmed">
             {description}

@@ -23,7 +23,7 @@ export default function CpsCsvPreviewModal({
   profileId,
   exportOptions,
 }: CpsCsvPreviewModalProps) {
-  const { fileNames, tablesByFile, textByFile, warnings, loading, error } =
+  const { fileNames, tablesByFile, textByFile, channelSettings, warnings, loading, error } =
     useBuildCpsExportPreview({
       build,
       formatId,
@@ -35,7 +35,9 @@ export default function CpsCsvPreviewModal({
   return (
     <Modal opened={opened} onClose={onClose} title="CSV preview" size="90%" centered>
       <Stack gap="md">
-        <WarningsList warnings={warnings} mode="full" />
+        {!loading && !error && (
+          <WarningsList channelSettings={channelSettings} warnings={warnings} mode="full" />
+        )}
         <CpsCsvPreview
           fileNames={fileNames}
           tablesByFile={tablesByFile}

@@ -66,6 +66,7 @@ export interface FileExportFlowView {
   busy: boolean;
   checkStatus: 'idle' | 'checking' | 'ready' | 'error';
   channelSettings?: ChannelBehaviourSummary;
+  fileWarnings?: ExportWarning[];
   warnings: ExportWarning[];
   fileNames: string[];
   errorOutcome: WriteErrorOutcome | null;
@@ -183,6 +184,7 @@ export function useFileExportFlow(
   const [busy, setBusy] = useState(false);
   const [checkStatus, setCheckStatus] = useState<FileExportFlowView['checkStatus']>('idle');
   const [channelSettings, setChannelSettings] = useState<ChannelBehaviourSummary>();
+  const [fileWarnings, setFileWarnings] = useState<ExportWarning[]>();
   const [warnings, setWarnings] = useState<ExportWarning[]>([]);
   const [fileNames, setFileNames] = useState<string[]>([]);
   const [errorOutcome, setErrorOutcome] = useState<WriteErrorOutcome | null>(null);
@@ -279,6 +281,7 @@ export function useFileExportFlow(
     setStep(initialStep(showChooseStep));
     setBusy(false);
     setCheckStatus('idle');
+    setFileWarnings(undefined);
     setWarnings([]);
     setChannelSettings(undefined);
     setFileNames([]);
@@ -331,12 +334,20 @@ export function useFileExportFlow(
     [formatLabel, buildProfileId],
   );
 
-  const afterDownload = useCallback((fileName: string, newWarnings: ExportWarning[]) => {
-    setWarnings(newWarnings);
-    setDownloadedFileName(fileName);
-    setStep('download');
-    setErrorOutcome(null);
-  }, []);
+  const afterDownload = useCallback(
+    (
+      fileName: string,
+      result: import('../../../services/buildCpsExportService.ts').CpsDownloadResult,
+    ) => {
+      setChannelSettings(result.channelSettings);
+      setFileWarnings(result.fileWarnings);
+      setWarnings(result.warnings);
+      setDownloadedFileName(fileName);
+      setStep('download');
+      setErrorOutcome(null);
+    },
+    [],
+  );
 
   const onDownloadZip = useCallback(() => {
     setBusy(true);
@@ -349,7 +360,7 @@ export function useFileExportFlow(
       fileName: suggestedZipName,
       baseNeonplugBytes: baseBytes,
     })
-      .then((result) => afterDownload(suggestedZipName, result.warnings))
+      .then((result) => afterDownload(suggestedZipName, result))
       .catch(handleExportError)
       .finally(() => setBusy(false));
   }, [
@@ -369,7 +380,7 @@ export function useFileExportFlow(
     setErrorOutcome(null);
     const name = exportOptions.fileName ?? defaultCpsSingleFileName(formatId, chirpExportProfileId);
     void downloadCpsSingleFile(projectId, build.id, exportOptions)
-      .then((result) => afterDownload(name, result.warnings))
+      .then((result) => afterDownload(name, result))
       .catch(handleExportError)
       .finally(() => setBusy(false));
   }, [
@@ -387,7 +398,7 @@ export function useFileExportFlow(
     setBusy(true);
     setErrorOutcome(null);
     void downloadCpsZip(projectId, build.id, exportOptions)
-      .then((result) => afterDownload(imageFileName, result.warnings))
+      .then((result) => afterDownload(imageFileName, result))
       .catch(handleExportError)
       .finally(() => setBusy(false));
   }, [projectId, build.id, exportOptions, imageFileName, afterDownload, handleExportError]);
@@ -397,7 +408,7 @@ export function useFileExportFlow(
       setBusy(true);
       setErrorOutcome(null);
       void downloadCpsFile(projectId, build.id, fileName, exportOptions)
-        .then((result) => afterDownload(fileName, result.warnings))
+        .then((result) => afterDownload(fileName, result))
         .catch(handleExportError)
         .finally(() => setBusy(false));
     },
@@ -427,6 +438,7 @@ export function useFileExportFlow(
             },
           ),
         );
+        setChannelSettings(result.channelSettings);
         setWarnings(result.warnings);
         setDriveSavedPath(`${target.path}/${target.fileName}`);
         setDownloadedFileName(target.fileName);
@@ -520,6 +532,7 @@ export function useFileExportFlow(
     busy,
     checkStatus,
     channelSettings,
+    fileWarnings,
     warnings,
     fileNames,
     errorOutcome,

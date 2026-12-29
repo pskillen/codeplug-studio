@@ -3,6 +3,7 @@
  * returns to step 2 with the same ticks; Close ends the dialog.
  */
 
+import { IconCircleCheck } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Alert, Stack, Text } from '@mantine/core';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
@@ -28,8 +29,8 @@ function writtenLines(summary: WriteSummary): string[] {
   if (summary.codeplugWritten) {
     lines.push(
       summary.channelCount === 1
-        ? 'Codeplug written (1 channel).'
-        : `Codeplug written (${summary.channelCount} channels).`,
+        ? '1 channel entry written.'
+        : `${summary.channelCount} channel entries written.`,
     );
   }
   if (summary.contactsWritten) lines.push('Digital contacts written.');
@@ -70,7 +71,7 @@ function checkLine(summary: WriteSummary): string {
     case 'skipped':
       return 'Check write: skipped.';
     default:
-      return 'Check write: not run.';
+      return 'Check write was not run.';
   }
 }
 
@@ -109,6 +110,13 @@ export function DoneBody({ config, view, actions }: StepProps) {
   return (
     <div className={classes.stack}>
       <Alert
+        icon={
+          summary.checkStatus !== 'failed' && !kepsNotWritten ? (
+            <IconCircleCheck size={20} />
+          ) : undefined
+        }
+        variant={summary.checkStatus === 'failed' || kepsNotWritten ? 'light' : 'transparent'}
+        p={summary.checkStatus === 'failed' || kepsNotWritten ? 'sm' : 0}
         color={summary.checkStatus === 'failed' ? 'red' : kepsNotWritten ? 'yellow' : 'green'}
         title={
           kepsNotWritten
@@ -212,8 +220,14 @@ export function DoneBody({ config, view, actions }: StepProps) {
           ) : null}
         </div>
       ) : null}
-      {recapWarnings.length > 0 ? (
-        <WarningsList warnings={recapWarnings} mode="recap" channelLabel={view.channelLabel} />
+      {recapWarnings.length > 0 || summary.channelSettings ? (
+        <WarningsList
+          warnings={recapWarnings}
+          channelSettings={summary.channelSettings}
+          mode="recap"
+          operation="write"
+          channelLabel={view.channelLabel}
+        />
       ) : null}
     </div>
   );

@@ -55,7 +55,7 @@ Shared export dialog (`EgressShell`) for CPS file exports: optional **What to ex
 - Delivery buttons call existing `buildCpsExportService` download/upload helpers.
 - Errors use `ErrorPanel` with title “The export failed” and retry “Try again”.
 - While checks are pending, the dialog shows progress and hides the download actions. Completed checks show the active channel settings for this output. **Close and view build settings** closes the dialog and focuses Channel behaviour. It is unavailable while delivery is running.
-- The Download recap keeps the count of channels that still allow TX in view. Other details expand on request.
+- Download uses the delivered result for the receipt, including Drive copies. A single file has a separate section for its own warnings and labels checks shared with the whole build. **Full report** opens the searchable comparisons.
 - Each open starts a fresh check.
 
 ## Related

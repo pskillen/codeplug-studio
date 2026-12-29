@@ -19,6 +19,7 @@ import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import { channelDisplayLabel } from '@core/domain/channelNaming.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
+import { satelliteChoices } from '@core/services/outputReport.ts';
 import type { Satellite } from '@core/models/satellite.ts';
 import type { RadioChannelDto } from '@integrations/radio-io/radioChannelDto.ts';
 import {
@@ -270,6 +271,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   });
   const projectionRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
   const kepsRefusalsRef = useRef<readonly RadioWriteRefusal[]>([]);
+  const kepsChoices = useRef<ReturnType<typeof satelliteChoices>>([]);
   const kepsWarningsRef = useRef<readonly ExportWarning[]>([]);
   const channelSettingsRef = useRef<WriteFlowView['buildChecks']['channelSettings']>(undefined);
   const prepareWarningsRef = useRef<readonly ExportWarning[]>([]);
@@ -324,6 +326,15 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     return `${build.revision}|${p.codeplug}|${p.contacts}|${source}`;
   }
 
+  function reportForParts(selected: WriteParts) {
+    const summary = selected.codeplug ? channelSettingsRef.current : undefined;
+    if (!selected.keps || !kepsChoices.current.length) return summary;
+    return {
+      ...(summary ?? { channelCount: 0, buildDefaults: 0, overrideChannels: 0 }),
+      choices: [...(summary?.choices ?? []), ...kepsChoices.current],
+    };
+  }
+
   function publishBuildChecks(
     status: WriteFlowView['buildChecks']['status'],
     extra?: Pick<WriteFlowView['buildChecks'], 'message' | 'progress'>,
@@ -334,7 +345,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     buildWarningsRef.current = mergedWarnings;
     setBuildChecks({
       status,
-      channelSettings: channelSettingsRef.current,
+      channelSettings: reportForParts(parts),
       warnings: mergedWarnings,
       refusals: mergedRefusals,
       ...extra,
@@ -345,6 +356,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     if (!isOpen || !activeProjectId) return undefined;
     if (!parts.keps || !kepsWriteFn) {
       kepsRefusalsRef.current = [];
+      kepsChoices.current = [];
       kepsWarningsRef.current = [];
       if (!writesToRadioImage(parts)) {
         queueMicrotask(() => publishBuildChecks('idle'));
@@ -359,6 +371,14 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       const enabled = all.filter((s) => s.enabled);
       const checks = kepsWriteChecks(egress.profileId, enabled, build.satelliteOverrides);
       kepsRefusalsRef.current = checks.refusals;
+      kepsChoices.current = satelliteChoices(
+        build,
+        new Map(
+          enabled.flatMap((s) =>
+            s.transmitters.map((t) => [t.id, s.name + ' / ' + t.label] as const),
+          ),
+        ),
+      );
       kepsWarningsRef.current = checks.warnings;
       if (!writesToRadioImage(parts)) {
         publishBuildChecks('ready');
@@ -730,6 +750,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       kepsTicked: partsRef.current.keps,
       kepsError: facts.kepsError,
       warnings: facts.warnings,
+      channelSettings: reportForParts({ ...partsRef.current, codeplug: facts.codeplugWritten }),
       checkStatus: checkStatusRef.current,
       // A ref, not the render's state: check-then-keps reaches here from an older closure.
       checkResult: checkResultRef.current,
@@ -1228,6 +1249,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           },
         });
         uploadFinishedRef.current = true;
+        if (p.codeplug && result.channelSettings)
+          channelSettingsRef.current = result.channelSettings;
         factsRef.current = {
           ...factsRef.current,
           codeplugWritten: p.codeplug,

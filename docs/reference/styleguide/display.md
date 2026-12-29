@@ -128,9 +128,9 @@ For a **single long editor form** with several distinct panels (not app-level pr
 
 ## Export and write warnings
 
-Use [WarningsList](../../../src/app/components/egress/WarningsList/WarningsList.md) for file and Write checks. Show **problems** first, **notices** under **In this build** and **details** behind a count. Keep the override summary separate from event counts. A matching choice is still an override. Use a heading, consequence and affected identities, with colour as a secondary cue.
+Use [WarningsList](../../../src/app/components/egress/WarningsList/WarningsList.md) for file and Write checks. Show problems first, then losses, settings and routine facts. Give each outcome its own row, count and unit. An inspection replaces the summary in the same space. Provide labelled comparisons, search and a keyboard route back. Keep the override summary separate from event counts. A matching choice is still an override. Use a heading, consequence and affected identities, with colour as a secondary cue.
 
-Use full mode before export or Write, problems mode for build findings on Review and recap after completion. Keep transmit exceptions visible above the folded recap. Live examples are under Feedback at `/styleguide/feedback`.
+Use full mode before export or Write, problems mode for build findings on Review and recap after completion. Keep transmit exceptions visible beside the receipt and during inspection. Live examples are under Feedback at `/styleguide/feedback`.
 
 ## Neutral-default segmented controls
 
