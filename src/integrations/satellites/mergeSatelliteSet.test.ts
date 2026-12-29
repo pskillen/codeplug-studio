@@ -129,3 +129,22 @@ it('keeps a curated satellite through absence, an older fallback and a fresh ret
     epoch: fresh.epoch,
   });
 });
+
+it('never accepts library identity or choices as orbit fields, including on discovery', () => {
+  const saved = newSatellite(PROJECT_ID, 'Custom', 25544, {
+    revision: 5,
+    enabled: false,
+    tracked: true,
+  });
+  const feed = newSatellite('other', 'From feed', 25544, {
+    epoch: '2026-12-15T00:00:00Z',
+    tracked: false,
+    enabled: true,
+  });
+  const { rows } = mergeSatelliteSet([saved], [feed], 'amsat', PROJECT_ID);
+  expect(rows[0]).toMatchObject({ ...saved, epoch: feed.epoch, source: 'amsat' });
+  const [candidate] = satelliteCandidates([], [feed], 'amsat', PROJECT_ID);
+  expect(candidate).toMatchObject({ projectId: PROJECT_ID, tracked: false, enabled: false });
+  expect(candidate?.id).not.toBe(feed.id);
+  expect(() => mergeSatelliteSet([saved], [feed], 'amsat', 'other')).toThrow(/different project/);
+});

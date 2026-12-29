@@ -2,13 +2,35 @@ import type { ParsedTleEntry } from '@core/domain/tle/tleTypes.ts';
 import { newSatellite } from '@core/domain/factories.ts';
 import type { Satellite, SatelliteSource } from '@core/models/satellite.ts';
 
+// Structural typing permits a full Satellite here. Only feed fields may cross the merge
+// boundary, even when the caller supplies local IDs, preferences or transmitters.
+function orbitalData(entry: ParsedTleEntry): ParsedTleEntry {
+  return {
+    name: entry.name,
+    noradId: entry.noradId,
+    tleLine1: entry.tleLine1,
+    tleLine2: entry.tleLine2,
+    epoch: entry.epoch,
+    classification: entry.classification,
+    inclinationDeg: entry.inclinationDeg,
+    raanDeg: entry.raanDeg,
+    eccentricity: entry.eccentricity,
+    argPerigeeDeg: entry.argPerigeeDeg,
+    meanAnomalyDeg: entry.meanAnomalyDeg,
+    meanMotionRevPerDay: entry.meanMotionRevPerDay,
+    bstar: entry.bstar,
+    elementSetNumber: entry.elementSetNumber,
+    revolutionNumber: entry.revolutionNumber,
+  };
+}
+
 function latestByNorad(entries: readonly ParsedTleEntry[]) {
   const latest = new Map<number, ParsedTleEntry>();
   for (const entry of entries) {
     const current = latest.get(entry.noradId);
     const epoch = Date.parse(entry.epoch);
     if (Number.isFinite(epoch) && (!current || epoch > Date.parse(current.epoch))) {
-      latest.set(entry.noradId, entry);
+      latest.set(entry.noradId, orbitalData(entry));
     }
   }
   return latest;

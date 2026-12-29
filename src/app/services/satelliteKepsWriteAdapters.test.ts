@@ -579,13 +579,18 @@ describe('keps freshness at the write boundary', () => {
   it('retains July curation and applies the same overrides when the satellite returns', () => {
     const old = { ...july, noradId: 25544 };
     const overrides = [{ libraryEntityId: old.id, wireName: 'CUSTOM' }];
-    const missing = mergeSatelliteSet([old], [{ ...recent, noradId: 43017 }], 'celestrak', 'p');
+    const missing = mergeSatelliteSet(
+      [old],
+      [{ ...recent, noradId: 43017 }],
+      'celestrak',
+      old.projectId,
+    );
     expect(kepsWriteChecks(profile, missing.rows, overrides, now).eligible).toBe(0);
     const returned = mergeSatelliteSet(
       missing.rows,
       [{ ...recent, noradId: 25544 }],
       'celestrak',
-      'p',
+      old.projectId,
     );
     expect(
       getSatelliteKepsWritePreview(profile)!(returned.rows, { now, satelliteOverrides: overrides }),
