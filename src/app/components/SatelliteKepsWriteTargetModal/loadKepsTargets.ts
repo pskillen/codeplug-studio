@@ -26,6 +26,10 @@ export async function loadKepsTargets(projectId: string) {
     persistence.listEgressPaths(projectId),
   ]);
 
+  return kepsTargets(builds, egressPaths);
+}
+
+export function kepsTargets(builds: RadioBuild[], egressPaths: EgressPath[]) {
   const buildById = new Map(builds.map((b) => [b.id, b]));
   const rows: BuildWriteTarget[] = [];
   for (const egress of egressPaths) {
