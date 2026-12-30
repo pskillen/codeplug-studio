@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Group, Stack } from '@mantine/core';
-import {
-  isSatelliteTracked,
-  withSatelliteSelection,
-} from '@core/domain/satellite/satelliteSelection.ts';
+import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
 import { overrideByEntityId, upsertOverride } from '@core/domain/formatBuildOverrides.ts';
 import { OPENGD77_SATELLITE_SLOT_LABELS } from '@core/radios/opengd77/satelliteCapability.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { Satellite } from '@core/models/satellite.ts';
 
-import type { useSpacecraftManager } from '@app/routes/library/lists/useSpacecraftManager.tsx';
+import { useSpacecraftManager } from '@app/routes/library/lists/useSpacecraftManager.tsx';
 import KepsRefreshNotice from '@app/components/library/KepsRefreshNotice.tsx';
 import { useOrbitAge, orbitAge } from '@app/hooks/useOrbitAge.ts';
 import { useSatelliteKepsRefresh } from '@app/hooks/useSatelliteKepsRefresh.ts';
@@ -28,6 +25,7 @@ import {
   satelliteHasVisibleMode,
 } from '@app/routes/library/lists/satelliteKepsListHelpers.ts';
 import { Button, TextInput } from '../../v2/index.ts';
+import { SatelliteInclusion } from './SatelliteInclusion.tsx';
 import { SatelliteEncodedNameCell } from './SatelliteEncodedNameCell.tsx';
 import { satelliteFit } from './satelliteFit.ts';
 import styles from './SatelliteChoices.module.css';
@@ -45,7 +43,7 @@ interface Props {
   target?: SatelliteTarget;
   focus?: string | null;
   review?: (blocked: boolean) => ReactNode;
-  manager?: ReturnType<typeof useSpacecraftManager>;
+  manager: ReturnType<typeof useSpacecraftManager>;
   stale?: boolean;
   inline?: boolean;
   search?: {
@@ -54,6 +52,34 @@ interface Props {
     setNameFilter: (input: string) => void;
     nameFilterPending: boolean;
   };
+}
+
+export function BuildSatelliteChoices({
+  target,
+  rows,
+  disabled,
+  ...props
+}: Omit<Props, 'manager' | 'target'> & { target: SatelliteTarget; disabled?: boolean }) {
+  const { activeProject } = useProjects();
+  const { refreshing } = useSatelliteKepsRefresh();
+  const { build, egress } = target;
+  const manager = useSpacecraftManager(
+    {
+      projectId: build.projectId,
+      projectRevision: activeProject?.revision ?? 0,
+      rows,
+      builds: [build],
+      paths: [egress],
+      targetOnly: true,
+    },
+    activeProject?.name ?? 'this project',
+    { build, egress, key: egress.id, label: build.name },
+    !!disabled || refreshing,
+    null,
+    null,
+    target,
+  );
+  return <SatelliteChoices {...props} rows={rows} target={target} manager={manager} />;
 }
 
 export function SatelliteChoices({
@@ -145,30 +171,7 @@ export function SatelliteChoices({
       target.onBusyChange?.(false);
     }
   }
-  function choice(id: string, label: string, enabled: boolean) {
-    if (!build) return null;
-    const override = byId.get(id);
-    return (
-      <select
-        disabled={saving || refreshing}
-        aria-label={'This build · ' + label}
-        value={override?.excluded ? 'exclude' : override?.forceInclude ? 'include' : 'inherit'}
-        onChange={(event) =>
-          void save(
-            withSatelliteSelection(
-              build.satelliteOverrides,
-              id,
-              event.target.value as 'include' | 'exclude' | 'inherit',
-            ),
-          )
-        }
-      >
-        <option value="inherit">Inherit ({enabled ? 'on' : 'off'})</option>
-        <option value="include">Include</option>
-        <option value="exclude">Exclude</option>
-      </select>
-    );
-  }
+  const { staleOnly } = manager;
   const summary = rows.map((row) => {
     const entries = result?.entries.filter((e) => e.satelliteId === row.id) ?? [];
     const selected = result?.satellites.find((s) => s.id === row.id);
@@ -185,12 +188,13 @@ export function SatelliteChoices({
   });
   const visible = summary
     .filter(
-      ({ row, slots, old, omitted }) =>
+      ({ row, slots, omitted, kind }) =>
+        (!staleOnly || kind === 'stale') &&
         (row.name + ' ' + row.noradId).toLowerCase().includes(query.trim().toLowerCase()) &&
         (!mode || satelliteHasVisibleMode(row, mode)) &&
         (!filter ||
-          (filter === 'Old orbits'
-            ? old
+          (filter === 'Unknown age'
+            ? kind === 'unknown'
             : filter === 'Multiple slots'
               ? slots > 1
               : filter === 'On this radio'
@@ -209,7 +213,8 @@ export function SatelliteChoices({
             : a.row.noradId - b.row.noradId)
       );
     });
-  const oldRows = summary.filter((r) => r.old);
+  const staleRows = summary.filter((v) => v.kind === 'stale').map((v) => v.row);
+
   const current = visible.filter((v) => v.kind === 'current');
   const aged = visible.filter((v) => v.kind === 'stale');
   const unknown = visible.filter((v) => v.kind === 'unknown');
@@ -225,8 +230,10 @@ export function SatelliteChoices({
     const ids = [row.id, ...row.transmitters.map((t) => t.id)];
     const orbitOnly = slots > 0 && entries.every((e) => !e.transmitterId);
     return (
-      <div key={row.id} className={manager ? styles.managed : undefined}>
-        {manager && <div className={styles.controls}>{manager.controls(row)}</div>}
+      <div key={row.id} className={build ? styles.buildRow : styles.managed}>
+        <div className={build ? styles.buildControls : styles.controls}>
+          {manager.controls(row)}
+        </div>
         <details className={styles.row} ref={row.id === focus ? focused : undefined}>
           <summary>
             <span className={styles.line}>
@@ -242,7 +249,7 @@ export function SatelliteChoices({
                       ? 'Orbit only'
                       : slots + ' slot' + (slots === 1 ? '' : 's')
                     : 'Left out'
-                  : manager && !manager.tracking
+                  : !manager.tracking
                     ? row.enabled
                       ? 'Default on'
                       : 'Default off'
@@ -260,12 +267,6 @@ export function SatelliteChoices({
 
             {build && (
               <>
-                {!manager && (
-                  <div className={styles.choice}>
-                    <strong>This build · {build.name}</strong>
-                    {choice(row.id, row.name, row.enabled)}
-                  </div>
-                )}
                 {!selected ? (
                   <span>
                     {byId.get(row.id)?.excluded
@@ -300,7 +301,7 @@ export function SatelliteChoices({
                     </span>
                   </div>
                 )}
-                {(manager || inline) &&
+                {(!manager.buildOnly || inline) &&
                   capacity &&
                   entries.map((entry, index) => {
                     const entityId =
@@ -367,31 +368,15 @@ export function SatelliteChoices({
               </>
             )}
             {!row.transmitters.length && <span>No frequencies saved.</span>}
-            {row.transmitters.map((t) => {
-              const reason = t.dismissed
-                ? 'Hidden – restore in Edit frequencies'
-                : byId.get(t.id)?.excluded
-                  ? 'Excluded on this build'
-                  : !selected
-                    ? null
-                    : entries.some((e) => e.transmitterId === t.id)
-                      ? 'On this radio'
-                      : !t.includeInWrite && !byId.get(t.id)?.forceInclude
-                        ? 'Off by library default'
-                        : (reasons.find((r) => r.transmitterId === t.id)?.reason ??
-                          (!t.uplinkHz && !t.downlinkHz
-                            ? 'Missing frequencies'
-                            : 'Alternate or unavailable pair'));
-              return (
+            {!build &&
+              row.transmitters.map((t) => (
                 <div key={t.id} className={styles.pair}>
-                  <div className={styles.choice}>
-                    <span>{frequencyLabel(t)}</span>
-                    {!t.dismissed && choice(t.id, row.name + ' · ' + t.label, t.includeInWrite)}
-                  </div>
-                  {reason && <span className={styles.dim}>{reason}</span>}
+                  {frequencyLabel(t)}{' '}
+                  {t.dismissed && (
+                    <span className={styles.dim}>Hidden – restore in Edit frequencies</span>
+                  )}
                 </div>
-              );
-            })}
+              ))}
             {!inline && (
               <Group>
                 <Link to={'/library/satellite-keps/' + row.id}>Edit frequencies</Link>
@@ -400,6 +385,39 @@ export function SatelliteChoices({
             )}
           </div>
         </details>
+        {build &&
+          row.transmitters.map((t) => {
+            const reason = t.dismissed
+              ? 'Hidden – restore in Edit frequencies'
+              : !selected
+                ? 'Spacecraft off · pair choice saved'
+                : byId.get(t.id)?.excluded
+                  ? 'Excluded on this build'
+                  : entries.some((e) => e.transmitterId === t.id)
+                    ? 'On this radio'
+                    : !t.includeInWrite && !byId.get(t.id)?.forceInclude
+                      ? 'Off by library default'
+                      : (reasons.find((r) => r.transmitterId === t.id)?.reason ??
+                        (!t.uplinkHz && !t.downlinkHz
+                          ? 'Missing frequencies'
+                          : 'Alternate or unavailable pair'));
+            return (
+              <div className={styles.pair} key={t.id}>
+                <div className={styles.choice}>
+                  <span>{frequencyLabel(t)}</span>
+                  <SatelliteInclusion
+                    build={build}
+                    id={t.id}
+                    label={row.name + ' · ' + t.label}
+                    enabled={t.includeInWrite}
+                    disabled={!selected || t.dismissed || saving || refreshing || manager.blocked}
+                    onChange={(value) => manager.pair(t.id, row.name + ' · ' + t.label, value)}
+                  />
+                </div>
+                <span className={styles.dim}>{reason}</span>
+              </div>
+            );
+          })}
       </div>
     );
   }
@@ -417,7 +435,7 @@ export function SatelliteChoices({
             </strong>
           ) : (
             <strong>
-              {manager && !manager.tracking
+              {!manager.tracking
                 ? rows.filter((row) => row.enabled).length + ' included by default'
                 : rows.filter(isSatelliteTracked).length + ' tracked'}
             </strong>
@@ -426,7 +444,7 @@ export function SatelliteChoices({
             <Button
               size="sm"
               variant="secondary"
-              disabled={manager?.busy || saving || refreshing || !rows.length}
+              disabled={manager.busy || saving || refreshing || !rows.length}
               onClick={async () => {
                 target?.onBusyChange?.(true);
                 try {
@@ -439,10 +457,10 @@ export function SatelliteChoices({
             >
               {refreshing ? 'Updating…' : 'Update Keps'}
             </Button>
-            {review?.(saving || refreshing || !!result?.refusals.length)}
+            {review?.(!!manager.busy || saving || refreshing || !!result?.refusals.length)}
           </Group>
         </Group>
-        {manager?.notice}
+        {manager.notice}
       </div>
       {saveError && (
         <Alert color="red" role="alert">
@@ -450,16 +468,6 @@ export function SatelliteChoices({
         </Alert>
       )}
       <KepsRefreshNotice keps={keps} />
-      {!manager && oldRows.length > 0 && (
-        <div className={styles.warn}>
-          {oldRows.length} old or missing {oldRows.length === 1 ? 'orbit' : 'orbits'} ·{' '}
-          {oldRows
-            .slice(0, 3)
-            .map((r) => r.row.name)
-            .join(', ')}
-          {oldRows.length > 3 ? '…' : ''}
-        </div>
-      )}
       {result?.refusals.map((r) => (
         <div className={styles.warn} key={r.message}>
           {capacity && result.eligible > capacity.max
@@ -498,7 +506,7 @@ export function SatelliteChoices({
           </Button>
         </Group>
       )}
-      {!!rows.length && (
+      {(!!rows.length || staleOnly) && (
         <>
           <div className={styles.filters}>
             <TextInput
@@ -522,9 +530,9 @@ export function SatelliteChoices({
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="">All spacecraft</option>
+              <option value="">{staleOnly ? 'All stale' : 'All spacecraft'}</option>
               {[
-                'Old orbits',
+                ...(!staleOnly ? ['Unknown age'] : []),
                 ...(build ? ['Multiple slots', 'On this radio', 'Left out'] : []),
               ].map((m) => (
                 <option key={m}>{m}</option>
@@ -545,57 +553,71 @@ export function SatelliteChoices({
               )}
             </select>
           </div>
-          {manager?.toolbar(
-            search?.nameFilterPending ? [] : visible.map((v) => v.row),
-            summary.filter((v) => v.kind === 'stale').map((v) => v.row),
-            () => {
-              (search?.setNameFilter ?? setLocalQuery)('');
-              setMode('');
-              setFilter('');
-              setRevealStale((n) => n + 1);
-            },
-          )}
+          <Group gap="xs">
+            <Button
+              size="sm"
+              variant={staleOnly ? 'primary' : 'secondary'}
+              aria-pressed={staleOnly}
+              aria-label={staleOnly ? 'Show all' : 'Stale only'}
+              onClick={() => {
+                (search?.setNameFilter ?? setLocalQuery)('');
+                setMode('');
+                setFilter('');
+                manager.toggleStale();
+              }}
+            >
+              {staleOnly ? 'Show all' : 'Stale only (' + staleRows.length + ')'}
+            </Button>
+            {staleOnly && <strong>Stale only · {thresholdDays} days or older</strong>}
+            {manager.toolbar(
+              search?.nameFilterPending ? [] : visible.map((v) => v.row),
+              staleRows,
+              () => {
+                (search?.setNameFilter ?? setLocalQuery)('');
+                setMode('');
+                setFilter('');
+                setRevealStale((n) => n + 1);
+              },
+            )}
+          </Group>
           {!visible.length && <p>No spacecraft match these filters.</p>}
         </>
       )}
-      {!manager ? (
-        visible.map(renderRow)
-      ) : (
-        <>
-          {current.length > 0 && <strong>Current orbits · {current.length}</strong>}
-          {current.map(renderRow)}
-          {aged.length > 0 && (
-            <details
-              className={styles.aged}
-              ref={staleGroup}
-              open={
-                !!revealStale ||
-                !!query ||
-                !!filter ||
-                !!mode ||
-                aged.some((v) => v.row.id === focus)
-              }
-            >
-              <summary>
-                Stale orbits · {aged.length} · {thresholdDays} days or older
-              </summary>
-              <p>Pass timing may be inaccurate. Update Keps before relying on these predictions.</p>
-              <Stack gap="xs">{aged.map(renderRow)}</Stack>
-            </details>
-          )}
-          {unknown.length > 0 && (
-            <details
-              className={styles.aged}
-              open={!!query || !!filter || !!mode || unknown.some((v) => v.row.id === focus)}
-            >
-              <summary>Unknown orbit age · {unknown.length}</summary>
-              <p>Missing or invalid epoch. Pass timing may be unreliable.</p>
-              <Stack gap="xs">{unknown.map(renderRow)}</Stack>
-            </details>
-          )}
-          {manager.footer}
-        </>
-      )}
+      <>
+        {current.length > 0 && <strong>Current orbits · {current.length}</strong>}
+        {current.map(renderRow)}
+        {aged.length > 0 && (
+          <details
+            className={styles.aged}
+            ref={staleGroup}
+            open={
+              staleOnly ||
+              !!revealStale ||
+              !!query ||
+              !!filter ||
+              !!mode ||
+              aged.some((v) => v.row.id === focus)
+            }
+          >
+            <summary>
+              Stale orbits · {aged.length} · {thresholdDays} days or older
+            </summary>
+            <p>Pass timing may be inaccurate. Update Keps before relying on these predictions.</p>
+            <Stack gap="xs">{aged.map(renderRow)}</Stack>
+          </details>
+        )}
+        {unknown.length > 0 && (
+          <details
+            className={styles.aged}
+            open={!!query || !!filter || !!mode || unknown.some((v) => v.row.id === focus)}
+          >
+            <summary>Unknown orbit age · {unknown.length}</summary>
+            <p>Missing or invalid epoch. Pass timing may be unreliable.</p>
+            <Stack gap="xs">{unknown.map(renderRow)}</Stack>
+          </details>
+        )}
+        {manager.footer(search?.nameFilterPending ? [] : visible.map((v) => v.row))}
+      </>
     </Stack>
   );
 }

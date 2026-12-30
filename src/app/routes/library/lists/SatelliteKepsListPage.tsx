@@ -86,6 +86,8 @@ function Inventory({ rows, projectId }: { rows: Satellite[]; projectId: string }
     !data || keps.refreshing,
     params.get('focus'),
     params.get('action'),
+    undefined,
+    params.get('stale') === '1',
   );
   const serial = isRadioSerialSupported();
   useEffect(() => {

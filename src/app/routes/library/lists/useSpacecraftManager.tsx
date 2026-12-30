@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Alert, Group, Menu, Stack, Switch } from '@mantine/core';
+import { SatelliteInclusion } from '@app/components/builds/satelliteKeps/SatelliteInclusion.tsx';
+import type { SatelliteTarget } from '@app/components/builds/satelliteKeps/SatelliteChoices.tsx';
 import { IconDots } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
 import {
@@ -9,7 +11,10 @@ import {
   type SpacecraftEdit,
   type SpacecraftSnapshot,
 } from '@core/domain/satellite/spacecraftEdit.ts';
-import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
+import {
+  isSatelliteTracked,
+  withSatelliteSelection,
+} from '@core/domain/satellite/satelliteSelection.ts';
 import type { Satellite } from '@core/models/satellite.ts';
 import { Button, Checkbox, ModalShell } from '@app/components/v2/index.ts';
 import { kepsWriteChecks, kepsExcludedLabel } from '@app/services/satelliteKepsWriteAdapters.ts';
@@ -122,13 +127,16 @@ export function useSpacecraftManager(
   disabled: boolean,
   focus: string | null,
   shortcut: string | null,
+  target?: SatelliteTarget,
+  initiallyStale = false,
 ) {
+  const [staleOnly, setStaleOnly] = useState(initiallyStale);
   const [ids, setIds] = useState(new Set<string>());
   const [pending, setPending] = useState<{ review: Review; title: string }>();
   const [undo, setUndo] = useState<{ edit: SpacecraftEdit; label: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const selected = snapshot.rows.filter((row) => ids.has(row.id));
+
   const build = typeof scope === 'object' ? scope.build : null;
   const blocked = busy || disabled;
   function select(rows: Satellite[]) {
@@ -136,6 +144,7 @@ export function useSpacecraftManager(
   }
   async function apply(edit: SpacecraftEdit, label?: string) {
     if (blocked) return;
+    target?.onBusyChange?.(true);
     setBusy(true);
     setError('');
     try {
@@ -144,6 +153,8 @@ export function useSpacecraftManager(
         throw new Error(
           'The project changed. Nothing was saved. Review the latest spacecraft and builds before trying again.',
         );
+      const saved = inverse.before.builds.find((b) => b.id === target?.build.id);
+      if (saved) target?.onChanged(saved);
       setUndo(label ? { edit: inverse, label } : undefined);
       select([]);
     } catch (e) {
@@ -151,6 +162,7 @@ export function useSpacecraftManager(
       setError(e instanceof Error ? e.message : 'Could not save spacecraft.');
     } finally {
       setPending(undefined);
+      target?.onBusyChange?.(false);
       setBusy(false);
     }
   }
@@ -191,6 +203,21 @@ export function useSpacecraftManager(
   const inherit = { scope: 'build', choice: 'inherit', buildId: build?.id ?? '' } as const;
   return {
     busy,
+    blocked,
+    staleOnly,
+    toggleStale() {
+      select([]);
+      setStaleOnly(!staleOnly);
+    },
+    pair(id: string, label: string, value: ReturnType<typeof buildChoice>) {
+      if (!build) return;
+      const satelliteOverrides = withSatelliteSelection(build.satelliteOverrides, id, value);
+      void apply(
+        { before: snapshot, rows: [], builds: [{ ...build, satelliteOverrides }], remove: [] },
+        build.name + ' · ' + label,
+      );
+    },
+    buildOnly: !!target,
     tracking: scope === 'track',
     controls: (row: Satellite) => {
       const on = scope === 'track' ? isSatelliteTracked(row) : row.enabled;
@@ -209,22 +236,16 @@ export function useSpacecraftManager(
             }
           />
           {build ? (
-            <select
-              aria-label={row.name + ' on ' + build.name}
-              value={buildChoice(build, row.id)}
+            <SatelliteInclusion
+              build={build}
+              id={row.id}
+              label={row.name}
+              enabled={on}
               disabled={blocked}
-              onChange={(e) =>
-                change(
-                  [row],
-                  e.target.value === 'inherit' ? inherit : action(e.target.value === 'include'),
-                  true,
-                )
+              onChange={(value) =>
+                change([row], value === 'inherit' ? inherit : action(value === 'include'), true)
               }
-            >
-              <option value="inherit">Default {on ? 'on' : 'off'}</option>
-              <option value="include">Include</option>
-              <option value="exclude">Exclude</option>
-            </select>
+            />
           ) : (
             <Switch
               aria-label={(scope === 'track' ? 'Track ' : 'Include by default ') + row.name}
@@ -233,40 +254,47 @@ export function useSpacecraftManager(
               onChange={() => change([row], action(!on), true)}
             />
           )}
-          <Menu position="bottom-end">
-            <Menu.Target>
-              <Button variant="ghost" size="sm" aria-label={'Actions for ' + row.name}>
-                <IconDots size={18} />
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item component={Link} to={'/library/satellite-keps/' + row.id}>
-                Edit frequencies
-              </Menu.Item>
-              <Menu.Item component={Link} to={'/tracking/satellites/' + row.id + '?source=library'}>
-                View passes
-              </Menu.Item>
-              <Menu.Item color="red" disabled={blocked} onClick={() => change([row], remove)}>
-                Delete from {project} library…
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
+          {!target && (
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <Button variant="ghost" size="sm" aria-label={'Actions for ' + row.name}>
+                  <IconDots size={18} />
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item component={Link} to={'/library/satellite-keps/' + row.id}>
+                  Edit frequencies
+                </Menu.Item>
+                <Menu.Item
+                  component={Link}
+                  to={'/tracking/satellites/' + row.id + '?source=library'}
+                >
+                  View passes
+                </Menu.Item>
+                <Menu.Item color="red" disabled={blocked} onClick={() => change([row], remove)}>
+                  Delete from {project} library…
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
         </>
       );
     },
     toolbar: (visible: Satellite[], stale: Satellite[], showStale: () => void) => (
       <Group gap="xs">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!stale.length}
-          onClick={() => {
-            select(stale);
-            showStale();
-          }}
-        >
-          Select all stale ({stale.length})
-        </Button>
+        {!staleOnly && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!stale.length}
+            onClick={() => {
+              select(stale);
+              showStale();
+            }}
+          >
+            Select all stale ({stale.length})
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="sm"
@@ -277,94 +305,103 @@ export function useSpacecraftManager(
         </Button>
       </Group>
     ),
-    footer: (
-      <>
-        {!!selected.length && (
-          <div className={styles.bulk}>
-            <Group gap="xs">
-              <strong>
-                {selected.length} selected ·{' '}
-                {build?.name ?? (scope === 'track' ? 'Track' : 'Radio defaults')}
-              </strong>
-              <Button size="sm" variant="ghost" onClick={() => select([])}>
-                Clear
-              </Button>
-            </Group>
-            <Group gap="xs">
-              <Button size="sm" disabled={blocked} onClick={() => change(selected, action(false))}>
-                {scope === 'track' ? 'Stop tracking' : 'Exclude'}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={blocked}
-                onClick={() => change(selected, action(true))}
-              >
-                {scope === 'track' ? 'Track' : 'Include'}
-              </Button>
-              {build && (
+    footer: (visible: Satellite[]) => {
+      const selected = visible.filter((row) => ids.has(row.id));
+      return (
+        <>
+          {!!selected.length && (
+            <div className={styles.bulk}>
+              <Group gap="xs">
+                <strong>
+                  {selected.length} selected ·{' '}
+                  {build?.name ?? (scope === 'track' ? 'Track' : 'Radio defaults')}
+                </strong>
+                <Button size="sm" variant="ghost" onClick={() => select([])}>
+                  Clear
+                </Button>
+              </Group>
+              <Group gap="xs">
+                <Button
+                  size="sm"
+                  disabled={blocked}
+                  onClick={() => change(selected, action(false))}
+                >
+                  {scope === 'track' ? 'Stop tracking' : 'Exclude'}
+                </Button>
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={blocked}
-                  onClick={() => change(selected, inherit)}
+                  onClick={() => change(selected, action(true))}
                 >
-                  Use library default
+                  {scope === 'track' ? 'Track' : 'Include'}
                 </Button>
-              )}
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={blocked}
-                onClick={() => change(selected, remove)}
-              >
-                Delete…
-              </Button>
-            </Group>
-          </div>
-        )}
-        {pending && (
-          <ModalShell
-            open
-            dismissible={!busy}
-            title={pending.title + '?'}
-            onClose={() => setPending(undefined)}
-            footer={
-              <>
-                <Button disabled={busy} variant="secondary" onClick={() => setPending(undefined)}>
-                  Cancel
-                </Button>
-                <Button
-                  disabled={blocked || !pending.review.changed.length}
-                  variant={pending.review.action.scope === 'delete' ? 'destructive' : 'primary'}
-                  onClick={() =>
-                    void apply(
-                      pending.review.edit,
-                      pending.title + ' · ' + pending.review.changed.length,
-                    )
-                  }
-                >
-                  {pending.review.action.scope === 'delete' ? 'Delete ' : 'Apply to '}
-                  {pending.review.changed.length}
-                </Button>
-              </>
-            }
-          >
-            <p>
-              {project} ·{' '}
-              {pending.review.action.scope === 'default'
-                ? 'Only builds following the default change. Explicit choices stay in place.'
-                : pending.review.action.scope === 'build'
-                  ? 'Tracking, defaults and other builds stay unchanged.'
-                  : pending.review.action.scope === 'track'
-                    ? 'Radio choices stay unchanged.'
-                    : 'Project-wide deletion'}
-            </p>
-            {renderImpact(pending.review)}
-          </ModalShell>
-        )}
-      </>
-    ),
+                {build && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={blocked}
+                    onClick={() => change(selected, inherit)}
+                  >
+                    Use library default
+                  </Button>
+                )}
+                {!target && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={blocked}
+                    onClick={() => change(selected, remove)}
+                  >
+                    Delete…
+                  </Button>
+                )}
+              </Group>
+            </div>
+          )}
+          {pending && (
+            <ModalShell
+              open
+              dismissible={!busy}
+              title={pending.title + '?'}
+              onClose={() => setPending(undefined)}
+              footer={
+                <>
+                  <Button disabled={busy} variant="secondary" onClick={() => setPending(undefined)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    disabled={blocked || !pending.review.changed.length}
+                    variant={pending.review.action.scope === 'delete' ? 'destructive' : 'primary'}
+                    onClick={() =>
+                      void apply(
+                        pending.review.edit,
+                        pending.title + ' · ' + pending.review.changed.length,
+                      )
+                    }
+                  >
+                    {pending.review.action.scope === 'delete' ? 'Delete ' : 'Apply to '}
+                    {pending.review.changed.length}
+                  </Button>
+                </>
+              }
+            >
+              <p>
+                {project} ·{' '}
+                {pending.review.action.scope === 'default'
+                  ? 'Only builds following the default change. Explicit choices stay in place.'
+                  : pending.review.action.scope === 'build'
+                    ? 'Tracking, defaults and other builds stay unchanged.'
+                    : pending.review.action.scope === 'track'
+                      ? 'Radio choices stay unchanged.'
+                      : 'Project-wide deletion'}
+              </p>
+              {renderImpact(pending.review)}
+            </ModalShell>
+          )}
+        </>
+      );
+    },
     notice: (
       <>
         {error && (

@@ -1,3 +1,4 @@
+import { mergeTrackingDashboardPrefs } from '@integrations/listPrefs/index.ts';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -229,7 +230,7 @@ it('reviews all stale independently of the search, excluding current and invalid
   fireEvent.change(screen.getByLabelText('Search spacecraft'), { target: { value: 'Alpha' } });
   await screen.findByText('Select all matches (1)');
   fireEvent.click(screen.getByText('Select all stale (2)'));
-  fireEvent.click(screen.getByRole('button', { name: 'Stop tracking' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop tracking' }));
   expect(await screen.findByText(/1 of 2 selected will change · 1 already match/)).toBeVisible();
   expect(persistence.applySpacecraftEdit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Apply to 1' }));
@@ -254,7 +255,7 @@ it('reviews inherited off separately from explicit exclusions with real slot cou
   first.build.satelliteOverrides = [{ libraryEntityId: library.satellites[2]!.id, excluded: true }];
   show(validTle, '/library/satellite-keps?scope=track&stale=1');
   await screen.findByRole('option', { name: /Weekday/ });
-  fireEvent.click(screen.getByText('Select all stale (3)'));
+  fireEvent.click(screen.getByText('Select all matches (3)'));
   fireEvent.change(screen.getByLabelText('Apply changes to'), {
     target: { value: first.egress.id },
   });
@@ -307,4 +308,52 @@ it.each([
   expect(await screen.findByText(title)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(persistence.applySpacecraftEdit).not.toHaveBeenCalled();
+});
+
+it('shows stale only, selects all matching mixed defaults and reviews excluding only those rows', async () => {
+  const stale = newSatellite('p', 'Old', 10);
+  library.satellites = [
+    stale,
+    newSatellite('p', 'Already off', 11, { enabled: false }),
+    newSatellite('p', 'Unknown', 12, { epoch: 'invalid' }),
+    newSatellite('p', 'Current', 13, { epoch: new Date().toISOString() }),
+  ];
+  show(validTle);
+  await screen.findByText('Set up a radio');
+  fireEvent.click(screen.getByRole('button', { name: 'Stale only' }));
+  expect(screen.queryByText('Current')).toBeNull();
+  expect(screen.queryByText('Unknown')).toBeNull();
+  fireEvent.click(screen.getByText('Select all matches (2)'));
+  fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+  expect(await screen.findByText(/1 of 2 selected will change/)).toBeVisible();
+  fireEvent.click(screen.getByText('Apply to 1'));
+  await screen.findByRole('button', { name: 'Undo' });
+  expect(persistence.applySpacecraftEdit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      rows: [expect.objectContaining({ id: stale.id, enabled: false, tracked: true })],
+    }),
+  );
+});
+
+it('opens a stale-only link with no stale rows and offers Show all', async () => {
+  library.satellites = [newSatellite('p', 'New', 1, { epoch: new Date().toISOString() })];
+  show(validTle, '/library/satellite-keps?scope=track&stale=1');
+  await screen.findByText('Set up a radio');
+  expect(screen.queryByLabelText('Select New')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+  expect(screen.getByLabelText('Select New')).toBeVisible();
+});
+
+it('uses this project’s local stale threshold for the selection', async () => {
+  mergeTrackingDashboardPrefs('p', { orbitAgeDays: 3 });
+  try {
+    const epoch = new Date(Date.now() - 4 * 86400000).toISOString();
+    library.satellites = [newSatellite('p', 'Recent', 1, { epoch })];
+    show(validTle, '/library/satellite-keps?stale=1');
+    await screen.findByText('Set up a radio');
+    expect(screen.getByLabelText('Select Recent')).toBeVisible();
+    expect(screen.getByText('Select all matches (1)')).toBeVisible();
+  } finally {
+    mergeTrackingDashboardPrefs('p', { orbitAgeDays: 14 });
+  }
 });

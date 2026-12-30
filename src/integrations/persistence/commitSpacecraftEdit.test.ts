@@ -133,3 +133,28 @@ it('refuses delayed refresh or editor saves after deletion, and Undo after a con
   expect((await store.getRadioBuild(projectId, first.id))?.name).toBe('Renamed');
   store.close();
 });
+
+it('reviews just one build in a two-build project, preserves pair choices and refuses wider edits', async () => {
+  const { store, before, projectId, first, row } = await fixture();
+  const second = before.builds[1]!;
+  const scope = { ...before, builds: [first], paths: [before.paths[0]!], targetOnly: true };
+  const ids = new Set([row.id]);
+  expect(
+    await store.applySpacecraftEdit(reviewSpacecraft(scope, ids, { scope: 'delete' }).edit),
+  ).toBeNull();
+  const review = reviewSpacecraft(scope, ids, {
+    scope: 'build',
+    buildId: first.id,
+    choice: 'exclude',
+  });
+  const undo = await store.applySpacecraftEdit(review.edit);
+  expect((await store.getRadioBuild(projectId, first.id))?.satelliteOverrides).toContainEqual(
+    expect.objectContaining({ libraryEntityId: row.id, excluded: true, wireName: 'Label' }),
+  );
+  expect((await store.getRadioBuild(projectId, second.id))?.revision).toBe(1);
+  expect(await store.applySpacecraftEdit(undo!)).toBeTruthy();
+  expect((await store.getRadioBuild(projectId, first.id))?.satelliteOverrides).toEqual(
+    first.satelliteOverrides,
+  );
+  store.close();
+});

@@ -10,6 +10,8 @@ import {
 export interface SpacecraftSnapshot {
   projectId: string;
   projectRevision: number;
+  /** A dedicated build view reviews only its own connection and choices. */
+  targetOnly?: boolean;
   rows: Satellite[];
   builds: RadioBuild[];
   paths: EgressPath[];

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Satellite } from '@core/models/satellite.ts';
 import { persistence } from '@app/state/persistence.ts';
-import { SatelliteChoices, type SatelliteTarget } from './SatelliteChoices.tsx';
+import { BuildSatelliteChoices, type SatelliteTarget } from './SatelliteChoices.tsx';
 
 export function SatelliteWriteFixes(target: SatelliteTarget) {
   const [rows, setRows] = useState<Satellite[]>([]);
@@ -31,5 +31,5 @@ export function SatelliteWriteFixes(target: SatelliteTarget) {
   }, [projectId]);
   if (error)
     return <p role="alert">Could not load satellites. Reopen the write dialog to retry.</p>;
-  return <SatelliteChoices inline key={target.egress.id} rows={rows} target={target} />;
+  return <BuildSatelliteChoices inline key={target.egress.id} rows={rows} target={target} />;
 }

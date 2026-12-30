@@ -1,5 +1,7 @@
+import { mergeTrackingDashboardPrefs } from '@integrations/listPrefs/index.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { DesignSystemV2Provider } from '../../components/v2/index.ts';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import { newRadioBuildForProfile } from '@core/domain/factories.ts';
@@ -86,6 +88,7 @@ vi.mock('../../state/useProjects.ts', () => ({
     activeProjectId: 'project-1',
     activeProject: {
       name: 'Demo',
+      revision: 1,
       satelliteLibraryLastUpdated: '2026-08-10T12:00:00.000Z',
     },
   }),
@@ -135,6 +138,13 @@ const satellite: Satellite = {
 
 vi.mock('../../state/persistence.ts', () => ({
   persistence: {
+    applySpacecraftEdit: vi.fn(async (edit) => ({
+      ...edit,
+      before: {
+        ...edit.before,
+        builds: edit.builds.map((b: (typeof edit.builds)[number]) => ({ ...b, revision: 2 })),
+      },
+    })),
     listSatellites: vi.fn(async () => [satellite]),
     subscribe: vi.fn(() => () => {}),
     putRadioBuild: vi.fn(async () => ({ ok: true, revision: 2 })),
@@ -155,7 +165,9 @@ function renderPage(profileId = 'radio-io-at-d890uv') {
     <MemoryRouter>
       <BuildLayoutProvider value={layoutValue}>
         <MantineProvider>
-          <BuildSatelliteKepsPage />
+          <DesignSystemV2Provider>
+            <BuildSatelliteKepsPage />
+          </DesignSystemV2Provider>
         </MantineProvider>
       </BuildLayoutProvider>
     </MemoryRouter>,
@@ -532,11 +544,78 @@ describe('BuildSatelliteKepsPage — no keps-capable egress', () => {
       <MemoryRouter initialEntries={[`/builds/${build.id}/satellite-keps`]}>
         <BuildLayoutProvider value={layoutValue}>
           <MantineProvider>
-            <BuildSatelliteKepsPage />
+            <DesignSystemV2Provider>
+              <BuildSatelliteKepsPage />
+            </DesignSystemV2Provider>
           </MantineProvider>
         </BuildLayoutProvider>
       </MemoryRouter>,
     );
     expect(screen.queryByText('Satellite keps')).not.toBeInTheDocument();
   });
+});
+
+it('offers Stale only and reviewed exclusion on the dedicated build page', async () => {
+  vi.mocked(persistence.listSatellites).mockResolvedValueOnce([
+    satellite,
+    { ...satellite, id: 'recent', name: 'Fresh', epoch: new Date().toISOString() },
+    { ...satellite, id: 'unknown', name: 'Unknown', epoch: 'broken' },
+  ]);
+  renderPage();
+  fireEvent.click(await screen.findByLabelText('Select Fresh'));
+  fireEvent.click(screen.getByRole('button', { name: 'Stale only' }));
+  expect(screen.queryByRole('button', { name: 'Exclude' })).toBeNull();
+  expect(screen.queryByLabelText('Select Fresh')).toBeNull();
+  expect(screen.queryByLabelText('Select Unknown')).toBeNull();
+  fireEvent.click(screen.getByText('Select all matches (1)'));
+  fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+  expect(await screen.findByText(/1 of 1 selected will change/)).toBeVisible();
+  expect(screen.getByText(/3 → 2 \/ 25 slots/)).toBeVisible();
+  fireEvent.click(screen.getByText('Apply to 1'));
+  await screen.findByRole('button', { name: 'Undo' });
+  expect(persistence.applySpacecraftEdit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      rows: [],
+      builds: [
+        expect.objectContaining({
+          satelliteOverrides: [
+            expect.objectContaining({ libraryEntityId: 'sat-1', excluded: true }),
+          ],
+        }),
+      ],
+    }),
+  );
+});
+
+it('shows all three choices on each level and protects an included pair while the spacecraft is excluded', async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Stale only' }));
+  const [parent, pair] = screen.getAllByRole('radiogroup');
+  const options = (group: HTMLElement) => Array.from(group.querySelectorAll('input'));
+  expect(options(parent!).map((el) => el.value)).toEqual(['exclude', 'inherit', 'include']);
+  fireEvent.click(options(pair!)[2]!);
+  await waitFor(() => expect(options(pair!)[2]).toBeChecked());
+  fireEvent.click(options(parent!)[0]!);
+  await waitFor(() => expect(options(pair!)[2]).toBeDisabled());
+  expect(options(pair!)[2]).toBeChecked();
+  expect(screen.getByText('Spacecraft off · pair choice saved')).toBeVisible();
+  fireEvent.click(options(parent!)[1]!);
+  await waitFor(() => expect(options(pair!)[2]).toBeEnabled());
+  expect(options(pair!)[2]).toBeChecked();
+});
+
+it('uses this project’s local stale threshold for the selection', async () => {
+  mergeTrackingDashboardPrefs('project-1', { orbitAgeDays: 3 });
+  try {
+    const epoch = new Date(Date.now() - 4 * 86400000).toISOString();
+    vi.mocked(persistence.listSatellites).mockResolvedValueOnce([
+      { ...satellite, name: 'Recent', epoch },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Stale only' }));
+    expect(screen.getByLabelText('Select Recent')).toBeVisible();
+    expect(screen.getByText('Select all matches (1)')).toBeVisible();
+  } finally {
+    mergeTrackingDashboardPrefs('project-1', { orbitAgeDays: 14 });
+  }
 });

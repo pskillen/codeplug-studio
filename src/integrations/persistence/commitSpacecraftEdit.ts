@@ -36,11 +36,31 @@ export function commitSpacecraftEdit(
     tx.onabort = () => reject(tx.error ?? new Error('Could not save spacecraft.'));
     // IndexedDB dispatches request results in issue order. Queue all writes in the final callback.
     paths.onsuccess = () => {
+      const buildId = before.builds[0]?.id;
+      const path = before.paths[0];
+      if (
+        before.targetOnly &&
+        (!buildId ||
+          before.builds.length !== 1 ||
+          before.paths.length !== 1 ||
+          path?.radioBuildId !== buildId ||
+          edit.remove.length ||
+          edit.rows.length ||
+          edit.builds.some((b) => b.id !== buildId))
+      )
+        return;
+
       if (
         meta.result?.revision !== projectRevision ||
         !matches(rows.result, before.rows) ||
-        !matches(radios.result, before.builds) ||
-        !matches(paths.result, before.paths) ||
+        !matches(
+          before.targetOnly ? radios.result.filter((b) => b.id === buildId) : radios.result,
+          before.builds,
+        ) ||
+        !matches(
+          before.targetOnly ? paths.result.filter((p) => p.id === path?.id) : paths.result,
+          before.paths,
+        ) ||
         [...before.rows, ...before.builds, ...before.paths, ...edit.rows, ...edit.builds].some(
           (row) => row.projectId !== projectId,
         )

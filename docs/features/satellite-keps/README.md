@@ -10,7 +10,7 @@ Tier-1 hub for **satellite Keplerian elements (keps / TLEs)** in Codeplug Studio
 
 1. Open **Library → Satellites**. On first use, **Browse catalogue**, search by name or NORAD ID and choose a spacecraft to preview available modes and frequencies. Choose **Track**, the radio default and the pairs to include, then **Add to library**. Without a compatible build you can still track passes.
 2. Under **Apply changes to**, choose a named build and connection. The [spacecraft manager](choices.md#manage-spacecraft) remembers your choice for this project on this device. Use **Update Keps** to check saved orbits. **Review catalogue changes** separately checks the selected spacecraft against SatNOGS.
-3. Check the slot count and orbit ages. Expand a row for the reasons a pair was left out. The row menu for inclusion changes only the named build. **Edit frequencies** opens the shared library editor. **View passes** opens [Satellite Tracking](../satellite-tracking/).
+3. Check the slot count and orbit ages. Expand a row for the reasons a pair was left out. The three-way spacecraft and frequency controls change only the named build. Use **Stale only** and **Select all matches** to review a group. **Edit frequencies** opens the shared library editor. **View passes** opens [Satellite Tracking](../satellite-tracking/).
 4. Choose **Review Keps write** to open the existing radio dialog with only Keps selected. You can also start from the build’s Satellites page. For a combined write, choose Satellite keps in Export. Expand **Update Keps or change this build’s selection** to fix a problem without losing the other ticks. Review and confirm before writing.
 
 See [Satellite choices and orbit updates](choices.md) for inheritance, reset, suggestions and freshness.
