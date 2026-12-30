@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -54,6 +54,9 @@ vi.mock('../../components/SatelliteGlobe/SatelliteGlobe.tsx', () => ({
   default: () => <div data-testid="satellite-globe" />,
 }));
 
+vi.mock('../../state/useProjects.ts', () => ({
+  useProjects: () => ({ activeProjectId: 'proj-1' }),
+}));
 const mockUseLibrary = vi.fn();
 vi.mock('../../state/useLibrary.ts', () => ({
   useLibrary: () => mockUseLibrary(),
@@ -110,7 +113,7 @@ describe('SatelliteDetailPage', () => {
     expect(screen.getByText('25544')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Manage in library' })).toHaveAttribute(
       'href',
-      '/library/satellite-keps?focus=sat-1',
+      '/library/satellite-keps?scope=track&focus=sat-1',
     );
     expect(screen.queryByRole('checkbox', { name: /radio write/i })).toBeNull();
     // Static uplink/downlink/tone now render on both SatelliteDetailPanel and NextPassCard.
@@ -120,35 +123,52 @@ describe('SatelliteDetailPage', () => {
     expect(screen.getByText('Not set')).toBeInTheDocument();
   });
 
-  it('renders future and past pass lists', () => {
-    mockUseLibrary.mockReturnValue({
-      library: { ...emptyLibrary(), satellites: [SATELLITE] },
-      loading: false,
-      reload: vi.fn(),
-    });
-    mockUsePassesForSatellite.mockReturnValue({
-      passes: [],
-      loading: false,
-      error: null,
-      hasObserver: true,
-    });
-
-    renderAt('/tracking/satellites/sat-1');
-
-    expect(screen.getByText('Upcoming passes')).toBeInTheDocument();
-    expect(screen.getByText('Past passes')).toBeInTheDocument();
-    expect(mockUsePassesForSatellite).toHaveBeenCalled();
-    // The page calls the hook for both a future-facing and a past-facing window — assert
-    // both directions were requested at least once, regardless of exact render count.
-    const windows = mockUsePassesForSatellite.mock.calls.map(
-      (call) => call[1] as { fromAt: string; toAt: string },
-    );
-    expect(windows.some((w) => w.fromAt < w.toAt && new Date(w.toAt).getTime() > Date.now())).toBe(
-      true,
-    );
-    expect(windows.some((w) => w.fromAt < w.toAt && new Date(w.toAt).getTime() <= Date.now())).toBe(
-      true,
-    );
+  it('keeps the full active pass once and only completed passes in history', () => {
+    const now = Date.parse('2026-12-30T02:34:11Z');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      mockUseLibrary.mockReturnValue({
+        library: { ...emptyLibrary(), satellites: [SATELLITE] },
+        loading: false,
+      });
+      mockUsePassesForSatellite.mockClear().mockImplementation((_satellite, { fromAt, toAt }) => {
+        // Like the worker, clip any pass crossing a sweep boundary.
+        const passes = [
+          ['2026-12-30T01:10:00Z', '2026-12-30T01:15:00Z'],
+          ['2026-12-30T02:30:00Z', '2026-12-30T02:40:00Z'],
+          ['2027-01-02T02:44:00Z', '2027-01-02T02:50:00Z'],
+        ].flatMap(([rise, set]) => {
+          const start = Math.max(Date.parse(fromAt), Date.parse(rise));
+          const end = Math.min(Date.parse(toAt), Date.parse(set));
+          return start < end
+            ? [
+                {
+                  aosAt: new Date(start).toISOString(),
+                  losAt: new Date(end).toISOString(),
+                  durationSec: (end - start) / 1000,
+                  maxElevationDeg: 45,
+                  maxElevationAt: new Date((start + end) / 2).toISOString(),
+                },
+              ]
+            : [];
+        });
+        return { passes, loading: false, error: null, hasObserver: true };
+      });
+      renderAt('/tracking/satellites/sat-1');
+      const upcoming = within(screen.getByText('Upcoming passes').closest('section')!);
+      const history = within(screen.getByText('Past passes').closest('section')!);
+      expect(upcoming.getByText('02:30:00 UTC')).toBeInTheDocument();
+      expect(upcoming.getByText('02:40:00 UTC')).toBeInTheDocument();
+      expect(upcoming.getByText('10m 00s')).toBeInTheDocument();
+      expect(upcoming.queryByText('02:44:00 UTC')).toBeNull();
+      expect(history.getByText('5m 00s')).toBeInTheDocument();
+      expect(history.queryByText('02:30:00 UTC')).toBeNull();
+      const window = mockUsePassesForSatellite.mock.calls[0][1];
+      expect(window.fromAt).toBe('2026-12-27T02:04:00.000Z');
+      expect(window.toAt).toBe('2027-01-02T03:05:00.000Z');
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('highlights the next-pass card as above-horizon during an active pass with an observer set', () => {

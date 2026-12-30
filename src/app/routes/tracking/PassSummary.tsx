@@ -22,6 +22,30 @@ import { useDopplerShiftedFrequencies } from './useDopplerShiftedFrequencies.ts'
 import type { SatellitePassRow } from './useTrackingPasses.ts';
 import classes from './TrackingDashboardPage.module.css';
 
+function lookAngles(
+  row: { tleLine1: string; tleLine2: string },
+  observer: ObserverLocation,
+  now: number,
+) {
+  const date = new Date(now);
+  const state = propagate(twoline2satrec(row.tleLine1, row.tleLine2), date);
+  if (!state?.position) return null;
+  return ecfToLookAngles(
+    {
+      latitude: degreesToRadians(observer.latDeg),
+      longitude: degreesToRadians(observer.lonDeg),
+      height: observer.heightKm ?? 0,
+    },
+    eciToEcf(state.position, gstime(date)),
+  );
+}
+function bearing(row: SatellitePassRow, observer: ObserverLocation, iso: string) {
+  const angles = lookAngles(row, observer, Date.parse(iso));
+  return angles && Number.isFinite(angles.azimuth)
+    ? ' · ' + radiansToDegrees(angles.azimuth).toFixed(0) + '°'
+    : null;
+}
+
 export function Pointing({
   row,
   observer,
@@ -31,17 +55,9 @@ export function Pointing({
   observer: ObserverLocation;
   now: number;
 }) {
-  const date = new Date(now);
-  const state = propagate(twoline2satrec(row.tleLine1, row.tleLine2), date);
-  if (!state?.position) return null;
-  const angles = ecfToLookAngles(
-    {
-      latitude: degreesToRadians(observer.latDeg),
-      longitude: degreesToRadians(observer.lonDeg),
-      height: observer.heightKm ?? 0,
-    },
-    eciToEcf(state.position, gstime(date)),
-  );
+  const angles = lookAngles(row, observer, now);
+  if (!angles || !Number.isFinite(angles.azimuth) || !Number.isFinite(angles.elevation))
+    return null;
   return (
     <strong>
       Azimuth {radiansToDegrees(angles.azimuth).toFixed(1)}° · Elevation{' '}
@@ -59,11 +75,19 @@ export default function PassSummary({
   observer,
   first,
   returnTo,
+  thresholdDays = 14,
+  device = false,
+  followingBuild,
+  manageTo = '/library/satellite-keps?scope=track',
 }: {
   row: SatellitePassRow;
   observer: ObserverLocation;
   first: boolean;
   returnTo: string;
+  thresholdDays?: number;
+  device?: boolean;
+  followingBuild?: string;
+  manageTo?: string;
 }) {
   const now = useNowTick();
   const active = isPassActive(now, row.aosAt, row.losAt);
@@ -71,15 +95,44 @@ export default function PassSummary({
     (t) => !t.dismissed && (t.uplinkHz !== null || t.downlinkHz !== null),
   );
   const shifted = useDopplerShiftedFrequencies(row, transmitters, observer, active, now);
-  const warning = orbitWarning(row.epoch, now);
+  const warning = orbitWarning(row.epoch, now, thresholdDays);
+  const manageSatellite = `${manageTo}&focus=${row.satelliteId}`;
   const links = (
     <div className={classes.links}>
       <Link to={`/tracking/satellites/${row.satelliteId}`} state={{ returnTo }}>
         Details &amp; history
       </Link>
-      <Link to={`/library/satellite-keps?focus=${row.satelliteId}`} state={{ returnTo }}>
-        Manage in library
-      </Link>
+      <details key={row.satelliteId} className={classes.passActions}>
+        <summary>Manage</summary>
+        <div>
+          <Link to={manageSatellite} state={{ returnTo }}>
+            {device
+              ? 'Manage on device'
+              : followingBuild
+                ? 'Manage in ' + followingBuild
+                : 'Manage in library'}
+          </Link>
+          {!followingBuild && (
+            <Link
+              to={manageSatellite + (device ? '&action=track' : '&action=stop')}
+              state={{ returnTo }}
+            >
+              Stop tracking
+            </Link>
+          )}
+          {!device && (
+            <Link to={manageSatellite + '&action=radio'} state={{ returnTo }}>
+              Radio selections
+            </Link>
+          )}
+          <Link
+            to={manageSatellite + (device ? '&action=remove' : '&action=delete')}
+            state={{ returnTo }}
+          >
+            {device ? 'Remove from my tracking list…' : 'Delete from library…'}
+          </Link>
+        </div>
+      </details>
     </div>
   );
   const pairs = transmitters.map((t, i) => {
@@ -120,10 +173,18 @@ export default function PassSummary({
           · Local
         </span>
         <span>
-          Rise <b>{formatLocalClockTime(row.aosAt)}</b>
+          Rise{' '}
+          <b>
+            {formatLocalClockTime(row.aosAt)}
+            {bearing(row, observer, row.aosAt)}
+          </b>
         </span>
         <span>
-          Set <b>{formatLocalClockTime(row.losAt)}</b>
+          Set{' '}
+          <b>
+            {formatLocalClockTime(row.losAt)}
+            {bearing(row, observer, row.losAt)}
+          </b>
         </span>
         <span>
           Peak <b>{row.maxElevationDeg.toFixed(1)}°</b>

@@ -38,9 +38,9 @@ it('only updates newer saved orbits, preserves pairs and revisions on retry, and
   await store.putSatellite(missing, null);
   mockTextFetch(200, feed + '\nbroken');
   const result = await refreshSatelliteKeps(store, id);
-  expect(result).toContain('1 updated');
-  expect(result).toContain('1 missing (Absent)');
-  expect(result).toContain('1 invalid');
+  expect(result.groups.updated).toMatchObject([{ id: saved.id }]);
+  expect(result.groups.missing).toMatchObject([{ id: missing.id, name: 'Absent' }]);
+  expect(result.warnings).toHaveLength(1);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(await store.listSatellites(id)).toMatchObject([
     { id: missing.id, revision: missing.revision },
@@ -54,14 +54,15 @@ it('only updates newer saved orbits, preserves pairs and revisions on retry, and
     },
   ]);
   expect((await store.loadProjectMeta(id))?.satelliteLibraryLastUpdated).toBeTruthy();
-  expect(await refreshSatelliteKeps(store, id)).toContain('1 unchanged');
+  expect((await refreshSatelliteKeps(store, id)).groups.unchanged).toMatchObject([
+    { id: saved.id },
+  ]);
   expect((await store.listSatellites(id))[1]?.revision).toBe(2);
 });
 
 it.each([
   [429, '', /rate limit/i],
   [200, '', /no usable/i],
-  [200, feed.split('AO-91')[0]!, /1 older/],
 ] as const)(
   'keeps the previous check and data when both providers fail or cannot improve a newer orbit (%i)',
   async (status, body, reason) => {
@@ -79,9 +80,20 @@ it('retains a concurrent edit and reports the conflicting row', async () => {
     await store.putSatellite({ ...saved, name: 'Concurrent edit' }, saved.revision);
     return new Response(feed);
   });
-  await expect(refreshSatelliteKeps(store, id)).rejects.toThrow(/1 failed \(Custom\)/);
+  const report = await refreshSatelliteKeps(store, id);
+  expect(report.groups.failed).toMatchObject([{ id: saved.id, name: 'Custom' }]);
+  expect(report.error).toMatch(/retry/i);
   expect(await store.listSatellites(id)).toMatchObject([
     { name: 'Concurrent edit', epoch: saved.epoch },
   ]);
+  expect((await store.loadProjectMeta(id))?.satelliteLibraryLastUpdated).toBeUndefined();
+});
+
+it('keeps newer saved orbits and the previous check time', async () => {
+  await store.putSatellite({ ...saved, epoch: '2025-01-01' }, saved.revision);
+  mockTextFetch(200, feed);
+  const result = await refreshSatelliteKeps(store, id);
+  expect(result.groups.older).toMatchObject([{ id: saved.id }]);
+  expect(result.error).toMatch(/no current matches/i);
   expect((await store.loadProjectMeta(id))?.satelliteLibraryLastUpdated).toBeUndefined();
 });

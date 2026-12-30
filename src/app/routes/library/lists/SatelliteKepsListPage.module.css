@@ -16,3 +16,13 @@
   min-height: 38px;
   padding: 6px;
 }
+.bulk {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: var(--dsv2-surface);
+  border: 1px solid var(--dsv2-border);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 -3px 12px rgb(0 0 0 / 10%);
+}

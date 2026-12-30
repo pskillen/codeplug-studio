@@ -1,7 +1,10 @@
+import type { IndexedDbProjectPersistence } from '@integrations/persistence/index.ts';
 import { createContext } from 'react';
 import type { ProjectMeta } from '@core/models/project.ts';
 
 export interface ProjectContextValue {
+  /** Only set inside the standalone tracking routes. */
+  trackingStore?: IndexedDbProjectPersistence;
   projects: ProjectMeta[];
   activeProjectId: string | null;
   activeProject: ProjectMeta | null;

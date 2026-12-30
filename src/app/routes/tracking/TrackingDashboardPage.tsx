@@ -1,11 +1,14 @@
 import { useSatelliteKepsRefresh } from '@app/hooks/useSatelliteKepsRefresh.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
-import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
-import { colorForNoradId } from '@core/domain/satelliteTracking/satelliteColor.ts';
+import { useSourceRows, useTrackingSource } from './trackingSourceContext.ts';
+import { useOrbitAge } from '@app/hooks/useOrbitAge.ts';
+import KepsRefreshNotice from '@app/components/library/KepsRefreshNotice.tsx';
+import PassList from './PassList.tsx';
 import LibraryInventoryHeader from '../../components/library/LibraryInventoryHeader.tsx';
-import KepsLastUpdated from '../../components/library/KepsLastUpdated.tsx';
+
 import { Button, DesignSystemV2Provider, SegmentedControl } from '../../components/v2/index.ts';
 import SatelliteTrackMap from '../../components/SatelliteTrackMap/SatelliteTrackMap.tsx';
 import { MOBILE_MAX_WIDTH_MEDIA_QUERY } from '../../lib/breakpoints.ts';
@@ -28,12 +31,13 @@ import TrackingViewport, { SatelliteGlobe } from './TrackingViewport.tsx';
 import classes from './TrackingDashboardPage.module.css';
 import libraryPageClasses from '../../components/library/LibraryInventoryPage.module.css';
 
-// Only the summary and table need second-by-second ticks. Retire list entries at LOS.
-function useExpiryClock(rows: { losAt: string }[]) {
+// Only the summary and table need second-by-second ticks. Regroup list entries at rise and set.
+function useExpiryClock(rows: { aosAt: string; losAt: string }[]) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const next = rows.reduce((time, row) => {
-      const end = Date.parse(row.losAt);
+      const rise = Date.parse(row.aosAt);
+      const end = rise > now ? rise : Date.parse(row.losAt);
       return end > now ? Math.min(time, end) : time;
     }, Infinity);
 
@@ -55,6 +59,9 @@ export default function TrackingDashboardPage() {
 }
 
 function Dashboard() {
+  const { manageTo, device, target, picker } = useTrackingSource();
+  const { thresholdDays, setThresholdDays } = useOrbitAge();
+  const [focus, setFocus] = useState<string | null>(null);
   const keps = useSatelliteKepsRefresh();
   const { activeProject } = useProjects();
   const { library } = useLibrary();
@@ -69,10 +76,11 @@ function Dashboard() {
     globeLookAheadMin,
     minElevation,
     onlyWithFrequencies,
-    selectedSatelliteIds,
+    selectedSatelliteIds: savedIds,
     setSelectedSatelliteIds,
   } = filters;
-  const { passes: basePasses, loading, error } = useTrackingPasses(windowHours);
+  const tracked = useSourceRows(library.satellites);
+  const { passes: basePasses, loading, error } = useTrackingPasses(tracked, windowHours);
   const [params, setParams] = useSearchParams();
   const { view, toggle } = useTrackingView();
   const mobile = useMediaQuery(MOBILE_MAX_WIDTH_MEDIA_QUERY, false, {
@@ -82,24 +90,25 @@ function Dashboard() {
   const panel = display === 'view' && !mobile ? 'list' : display;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const now = useExpiryClock(basePasses);
-  const tracked = useMemo(
-    () => library.satellites.filter(isSatelliteTracked),
-    [library.satellites],
-  );
   const options = useMemo(
     () =>
       tracked.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
     [tracked],
+  );
+  const focused = tracked.find((s) => s.id === focus);
+  const selectedSatelliteIds = useMemo(
+    () => new Set(tracked.filter((s) => savedIds.has(s.id)).map((s) => s.id)),
+    [tracked, savedIds],
   );
   const interested = useMemo(
     () =>
       computeInterestedSatelliteIds(
         new Set(tracked.map((s) => s.id)),
         computeFrequencyQualifiedSatelliteIds(tracked),
-        selectedSatelliteIds,
+        focused ? new Set([focused.id]) : selectedSatelliteIds,
         onlyWithFrequencies,
       ),
-    [tracked, selectedSatelliteIds, onlyWithFrequencies],
+    [tracked, focused, selectedSatelliteIds, onlyWithFrequencies],
   );
   const rows = useMemo(() => enrichPassRowsWithFrequencies(basePasses), [basePasses]);
   const filtered = useMemo(
@@ -107,24 +116,38 @@ function Dashboard() {
     [rows, minElevation, interested],
   );
   const passes = filtered.filter((row) => Date.parse(row.losAt) > now);
-  const selected = selectUpcomingPass(passes, params.get('satellite'), params.get('rise'));
-  const focusedId = selected?.satelliteId;
+  const current: SatellitePassRow[] = [];
+  const uncertain: SatellitePassRow[] = [];
+  for (const row of passes) {
+    (orbitWarning(row.epoch, now, thresholdDays) ? uncertain : current).push(row);
+  }
+  const selected = selectUpcomingPass(
+    passes,
+    params.get('satellite'),
+    params.get('rise'),
+    current[0] ?? null,
+  );
+  const returnTo = selected ? `/tracking?${passParams(selected)}` : '/tracking';
+  const focusedId = focused?.id ?? selected?.satelliteId;
   const highlighted = focusedId ? new Set([focusedId]) : selectedSatelliteIds;
   const count = rows.filter((row) => Date.parse(row.losAt) > now).length;
   const restricted = !passes.length && count > 0;
-  const hasFilters = onlyWithFrequencies || selectedSatelliteIds.size > 0 || minElevation !== '';
+  const hasFilters =
+    !!focused || onlyWithFrequencies || selectedSatelliteIds.size > 0 || minElevation !== '';
   const showView = panel === 'view' || (!mobile && panel === 'list');
   function select(row: SatellitePassRow) {
     setParams(passParams(row), { replace: true });
     if (panel === 'table') setPanel('list');
   }
   function filterSatellite(id: string) {
-    setSelectedSatelliteIds(
-      selectedSatelliteIds.size === 1 && selectedSatelliteIds.has(id) ? new Set() : new Set([id]),
-    );
+    setFocus(focused?.id === id ? null : id);
+  }
+  function showAll() {
+    setFocus(null);
+    setSelectedSatelliteIds(new Set());
   }
   function clear() {
-    setSelectedSatelliteIds(new Set());
+    showAll();
     filters.setOnlyWithFrequencies(false);
     filters.setMinElevation('');
   }
@@ -138,14 +161,24 @@ function Dashboard() {
           title="Satellite Tracking"
           subtitle={
             <>
+              {activeProject?.name && <strong>{activeProject.name} · </strong>}
               {locationLabel} · Next {windowHours} h{minElevation && ` · Peak ≥ ${minElevation}°`}
               {onlyWithFrequencies && ' · With frequencies'}
-              {selectedSatelliteIds.size > 0 && ` · ${selectedSatelliteIds.size} selected`} ·{' '}
-              <KepsLastUpdated iso={activeProject?.satelliteLibraryLastUpdated} />
+              {' · '}
+              {activeProject?.satelliteLibraryLastUpdated
+                ? 'Feed checked ' +
+                  new Date(activeProject.satelliteLibraryLastUpdated).toLocaleString(undefined, {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })
+                : 'Feed not checked'}
             </>
           }
           actions={
             <>
+              <Link className={classes.manage} to={manageTo} state={{ returnTo }}>
+                Manage spacecraft
+              </Link>
               <Button
                 variant="secondary"
                 disabled={keps.refreshing || !library.satellites.length}
@@ -153,25 +186,67 @@ function Dashboard() {
               >
                 {keps.refreshing ? 'Updating…' : 'Update Keps'}
               </Button>
-              <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
-                {observer ? 'Settings & filters' : 'Set location'}
+              <Button
+                variant="secondary"
+                aria-label={observer ? 'Settings & filters' : 'Set location'}
+                title={observer ? 'Settings & filters' : 'Set location'}
+                onClick={() => setSettingsOpen(true)}
+              >
+                {mobile && observer ? (
+                  <IconAdjustmentsHorizontal aria-hidden size={19} />
+                ) : observer ? (
+                  'Settings & filters'
+                ) : (
+                  'Set location'
+                )}
               </Button>
             </>
           }
         />
-        {keps.error && <p role="alert">{keps.error}</p>}
-        {keps.message && <p role="status">{keps.message}</p>}
+        {picker}
+        <KepsRefreshNotice keps={keps} />
+        {(focused || selectedSatelliteIds.size > 0) && (
+          <div className={classes.restriction}>
+            <strong>
+              {focused
+                ? focused.name + ' only'
+                : selectedSatelliteIds.size + ' spacecraft selected'}
+            </strong>
+            {focused && selectedSatelliteIds.size > 0 && (
+              <Button variant="secondary" onClick={() => setFocus(null)}>
+                Back to selection
+              </Button>
+            )}
+            <Button variant="secondary" onClick={showAll}>
+              Show all spacecraft ×
+            </Button>
+          </div>
+        )}
         <TrackingSettingsSheet
+          thresholdDays={thresholdDays}
+          setThresholdDays={setThresholdDays}
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
-          filters={filters}
+          filters={{
+            ...filters,
+            selectedSatelliteIds,
+            setSelectedSatelliteIds: (ids) => {
+              setFocus(null);
+              setSelectedSatelliteIds(ids);
+            },
+          }}
           mobile={mobile}
           satelliteFilterOptions={options}
         />
         {!tracked.length ? (
           <p>
-            No tracked satellites.{' '}
-            <Link to="/library/satellite-keps">Choose satellites to track</Link>.
+            {target
+              ? 'No eligible spacecraft in this build. Review its choices in Manage spacecraft.'
+              : library.satellites.length
+                ? 'No tracked satellites. Turn on Track in Manage spacecraft.'
+                : device
+                  ? 'Choose Manage spacecraft to add your first spacecraft from the catalogue.'
+                  : 'Add a spacecraft in Manage spacecraft to start tracking. No radio is needed.'}
           </p>
         ) : !observer ? (
           <p>Set your observer location to predict passes.</p>
@@ -181,9 +256,11 @@ function Dashboard() {
           <p role="status">
             {loading
               ? 'Calculating passes…'
-              : restricted
-                ? 'No passes match these filters.'
-                : `No passes in the next ${windowHours} hours. Try a longer window.`}{' '}
+              : uncertain.length
+                ? 'Only stale or undated orbits match. Update Keps or expand the uncertain passes below.'
+                : restricted
+                  ? 'No passes match these filters.'
+                  : `No passes in the next ${windowHours} hours. Try a longer window.`}{' '}
             {restricted && hasFilters && (
               <Button variant="secondary" onClick={clear}>
                 Clear filters
@@ -192,10 +269,14 @@ function Dashboard() {
           </p>
         ) : (
           <PassSummary
+            device={device}
+            followingBuild={target?.build.name}
             row={selected}
+            manageTo={manageTo}
+            thresholdDays={thresholdDays}
             observer={{ latDeg: observer.lat, lonDeg: observer.lon }}
-            first={selected === passes[0]}
-            returnTo={`/tracking?${passParams(selected)}`}
+            first={selected === current[0]}
+            returnTo={returnTo}
           />
         )}
         {tracked.length > 0 && (
@@ -215,6 +296,7 @@ function Dashboard() {
             </div>
             {panel === 'table' ? (
               <PassGrid
+                thresholdDays={thresholdDays}
                 passes={passes}
                 allPasses={passes}
                 totalRowCount={count}
@@ -227,40 +309,16 @@ function Dashboard() {
             ) : (
               <div className={classes.workspace}>
                 {panel === 'list' && passes.length > 0 && (
-                  <div className={classes.list} role="group" aria-label="Chronological passes">
-                    {passes.map((row) => {
-                      const warning = orbitWarning(row.epoch, now);
-                      return (
-                        <button
-                          key={row.satelliteId + row.aosAt}
-                          type="button"
-                          onClick={() => select(row)}
-                          aria-pressed={selected === row}
-                          className={classes.pass}
-                        >
-                          <span
-                            aria-hidden
-                            className={classes.dot}
-                            style={{ backgroundColor: colorForNoradId(row.noradId) }}
-                          />
-                          <span>
-                            <strong>{row.satelliteName}</strong>
-                            <small>
-                              {new Date(row.aosAt).toLocaleString(undefined, {
-                                weekday: 'short',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                hour12: false,
-                              })}{' '}
-                              · {Math.round(row.durationSec / 60)} min
-                            </small>
-                            {warning && <small className={classes.warning}>{warning}</small>}
-                          </span>
-                          <b>{row.maxElevationDeg.toFixed(1)}°</b>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <PassList
+                    current={current}
+                    uncertain={uncertain}
+                    thresholdDays={thresholdDays}
+                    now={now}
+                    selected={selected}
+                    select={select}
+                    manageTo={manageTo}
+                    returnTo={returnTo}
+                  />
                 )}
                 {showView && (
                   <div className={classes.viewport}>

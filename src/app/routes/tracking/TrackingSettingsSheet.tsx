@@ -1,4 +1,5 @@
 import { Button, Checkbox, ModalShell, Panel, TextInput } from '../../components/v2/index.ts';
+import { useTrackingSource } from './trackingSourceContext.ts';
 import ObserverLocationSettings from './ObserverLocationSettings.tsx';
 import SatelliteFilter, { type SatelliteFilterOption } from './SatelliteFilter.tsx';
 import type { TrackingDashboardFilters } from './useTrackingDashboardFilters.ts';
@@ -27,17 +28,22 @@ function clampDrawMin(value: number): number {
 
 export default function TrackingSettingsSheet({
   filters,
+  thresholdDays,
+  setThresholdDays,
   open,
   onClose,
   mobile,
   satelliteFilterOptions,
 }: {
   filters: TrackingDashboardFilters;
+  thresholdDays: number;
+  setThresholdDays: (days: number) => void;
   open: boolean;
   onClose: () => void;
   mobile: boolean;
   satelliteFilterOptions: SatelliteFilterOption[];
 }) {
+  const { device } = useTrackingSource();
   const {
     windowHours,
     drawBehindMin,
@@ -96,6 +102,25 @@ export default function TrackingSettingsSheet({
         </div>
       </Panel>
 
+      <Panel
+        title="Orbit age"
+        sub={
+          device
+            ? 'Applies to passes and spacecraft in My tracking list on this device.'
+            : 'Applies to Tracking and Library for this project on this device. Radio write checks stay the same.'
+        }
+      >
+        <TextInput
+          label="Mark orbits stale after (days)"
+          type="number"
+          min={1}
+          defaultValue={thresholdDays}
+          onChange={(event) => setThresholdDays(Number(event.target.value))}
+          onBlur={(event) => {
+            event.target.value = String(thresholdDays);
+          }}
+        />
+      </Panel>
       <Panel title="Map extensions">
         <div className={classes.renderControls}>
           <TextInput

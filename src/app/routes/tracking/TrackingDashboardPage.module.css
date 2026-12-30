@@ -169,8 +169,8 @@
     --satellite-panel-height: 44vh;
   }
   .summary {
-    padding: 12px;
-    gap: 8px;
+    padding: 10px 12px;
+    gap: 5px;
     font-size: 13px;
   }
   .identity strong {
@@ -190,5 +190,122 @@
   }
   .pair span {
     flex-basis: 100%;
+  }
+}
+.manage {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--dsv2-radius-control);
+  padding: 8px 12px;
+  border: 1px solid var(--dsv2-border);
+  color: var(--dsv2-text-secondary);
+  font-size: var(--dsv2-font-body);
+  font-weight: 600;
+  text-decoration: none;
+}
+.restriction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.list h2,
+.uncertain summary {
+  background: var(--dsv2-accent-tint-10);
+  padding: 10px 14px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.uncertain summary {
+  background: var(--dsv2-surface);
+  cursor: pointer;
+}
+.uncertain small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.uncertain a {
+  display: block;
+  padding: 8px 14px;
+}
+.uncertain {
+  color: var(--dsv2-text-secondary);
+}
+.links a,
+.uncertain a {
+  color: var(--dsv2-accent);
+}
+
+@media (max-width: 48em) {
+  .toolbar > * {
+    flex: 1 1 100%;
+  }
+  .toolbar button {
+    min-height: 40px;
+  }
+  .toolbar {
+    margin: 10px 0 8px;
+  }
+  .list h2 {
+    margin: 0;
+    padding: 7px 12px;
+  }
+  .pass {
+    padding: 9px 12px;
+  }
+  .manage {
+    padding: 7px 8px;
+    font-size: 13px;
+  }
+  .links a {
+    padding: 5px 0;
+  }
+}
+
+.source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
+  margin-bottom: 10px;
+}
+.sourceControl {
+  min-width: 0;
+}
+.passActions summary {
+  color: var(--dsv2-accent);
+  cursor: pointer;
+  padding: 5px 0;
+  text-decoration: underline;
+}
+.passActions[open] {
+  flex-basis: 100%;
+}
+.passActions > div {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+@media (max-width: 48em) {
+  .summary .bar {
+    gap: 2px;
+  }
+  .summary .metrics {
+    gap: 4px 10px;
+  }
+  .summary .pair {
+    padding-top: 5px;
+  }
+  .source label {
+    font-size: 13px;
+  }
+  .source select {
+    font-size: 14px;
   }
 }

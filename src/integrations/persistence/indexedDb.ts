@@ -1,3 +1,5 @@
+import type { SpacecraftEdit } from '@core/domain/satellite/spacecraftEdit.ts';
+import { commitSpacecraftEdit } from './commitSpacecraftEdit.ts';
 import { STUDIO_SCHEMA_VERSION } from '@core/models/schemaVersion.ts';
 import { migrateLegacyDigitalContact } from '@core/domain/digitalContactModes.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
@@ -979,6 +981,12 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
   async putSatellite(row: Satellite, expectedRevision: number | null): Promise<PutResult> {
     return this.putRow('satellite', row, expectedRevision);
   }
+  async applySpacecraftEdit(edit: SpacecraftEdit) {
+    const inverse = await commitSpacecraftEdit(await this.db(), edit);
+    const { projectId } = edit.before;
+    if (inverse) this.emit({ projectId, kind: 'project', id: projectId, op: 'put' });
+    return inverse;
+  }
   async putSatellitesBatch(puts: SatellitePut[]): Promise<BatchPutResult> {
     if (puts.length === 0) return { results: [] };
 
@@ -998,7 +1006,7 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
         const getReq = os.get([row.projectId, row.id]);
         getReq.onsuccess = () => {
           const stored = getReq.result as Satellite | undefined;
-          if (stored && expectedRevision !== null && stored.revision !== expectedRevision) {
+          if (expectedRevision !== null && stored?.revision !== expectedRevision) {
             results[i] = { ok: false, reason: 'revision_conflict' };
             return;
           }
@@ -1325,6 +1333,10 @@ export class IndexedDbProjectPersistence implements ProjectPersistence {
       let outcome: PutResult = { ok: false, reason: 'not_found' };
       getReq.onsuccess = () => {
         const stored = getReq.result as T | undefined;
+        if (kind === 'satellite' && !stored && expectedRevision !== null) {
+          outcome = { ok: false, reason: 'not_found' };
+          return;
+        }
         if (stored && expectedRevision !== null && stored.revision !== expectedRevision) {
           outcome = { ok: false, reason: 'revision_conflict' };
           return; // skip write; transaction completes without change

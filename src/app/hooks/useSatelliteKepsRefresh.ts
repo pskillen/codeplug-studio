@@ -1,47 +1,68 @@
-import { useRef, useState } from 'react';
-import { refreshSatelliteKeps } from '../services/satelliteKepsRefresh.ts';
+import { useSyncExternalStore } from 'react';
+import {
+  outcomeCounts,
+  refreshSatelliteKeps,
+  type KepsReport,
+} from '../services/satelliteKepsRefresh.ts';
 import { persistence } from '../state/persistence.ts';
 import { useProjects } from '../state/useProjects.ts';
 
 interface RefreshState {
-  projectId: string;
-  message: string | null;
-  error: string | null;
-  refreshing: boolean;
+  report?: KepsReport;
+  error?: string | null;
+  dismissed?: boolean;
+  refreshing?: boolean;
+}
+
+// The last check is available across route changes for this tab's lifetime.
+const checks = new Map<string, RefreshState>();
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+function publish(id: string, state: RefreshState) {
+  checks.set(id, state);
+  for (const listener of listeners) listener();
 }
 
 export function useSatelliteKepsRefresh() {
-  const { activeProjectId, refreshProjects } = useProjects();
-  const [status, setStatus] = useState<RefreshState | null>(null);
-  const pending = useRef(new Set<string>());
-  const current = status?.projectId === activeProjectId ? status : null;
-
+  const { activeProjectId, refreshProjects, trackingStore = persistence } = useProjects();
+  const current = useSyncExternalStore(subscribe, () =>
+    activeProjectId ? checks.get(activeProjectId) : undefined,
+  );
   async function refresh() {
     const projectId = activeProjectId;
-    if (!projectId || pending.current.has(projectId)) return;
-    pending.current.add(projectId);
-    setStatus({ projectId, refreshing: true, message: null, error: null });
-    let message: string | null = null;
-    let error: string | null = null;
+    if (!projectId || checks.get(projectId)?.refreshing) return;
+    publish(projectId, { refreshing: true });
+    let report: KepsReport | undefined;
     try {
-      // useLibrary subscribers reload from the batch notification, including partial successes.
-      message = await refreshSatelliteKeps(persistence, projectId);
+      report = await refreshSatelliteKeps(trackingStore, projectId);
       await refreshProjects();
+      publish(projectId, { report, error: report.error });
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'Failed to update Keps.';
-    } finally {
-      pending.current.delete(projectId);
-      setStatus((previous) =>
-        previous?.projectId === projectId
-          ? { projectId, refreshing: false, message, error }
-          : previous,
-      );
+      publish(projectId, {
+        report,
+        error: cause instanceof Error ? cause.message : 'Failed to update Keps.',
+      });
     }
   }
+  const report = current?.report;
   return {
     refresh,
     refreshing: current?.refreshing ?? false,
-    message: current?.message ?? null,
+    report,
+    message: report
+      ? [
+          report.source,
+          ...outcomeCounts(report),
+          ...(report.warnings.length ? [`${report.warnings.length} invalid entries skipped`] : []),
+        ].join(' · ')
+      : null,
     error: current?.error ?? null,
+    dismissed: current?.dismissed,
+    dismiss: () => {
+      if (activeProjectId && current) publish(activeProjectId, { ...current, dismissed: true });
+    },
   };
 }

@@ -16,7 +16,7 @@ import { Navigate } from 'react-router-dom';
 import { Alert, Group, Select, Stack, Text } from '@mantine/core';
 import { overrideByEntityId, upsertOverride } from '@core/domain/formatBuildOverrides.ts';
 import { findEncodedNameCollisions } from '@core/domain/satellite/findEncodedNameCollisions.ts';
-import { SatelliteChoices } from '../../components/builds/satelliteKeps/SatelliteChoices.tsx';
+import { BuildSatelliteChoices } from '../../components/builds/satelliteKeps/SatelliteChoices.tsx';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { Satellite } from '@core/models/satellite.ts';
@@ -470,8 +470,9 @@ function SatelliteKepsPage() {
       </div>
       <Stack gap="md">
         {!serialOk ? <Alert color="yellow">{getRadioSerialUnsupportedMessage()}</Alert> : null}
-        <SatelliteChoices
+        <BuildSatelliteChoices
           key={egress.id}
+          disabled={writeDialog.busy}
           rows={satellites}
           target={{ build, egress, onChanged: setSavedBuild }}
           review={(blocked) =>

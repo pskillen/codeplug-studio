@@ -1,4 +1,18 @@
+import { orbitAge } from '../../hooks/useOrbitAge.ts';
 import type { PassResult } from '@core/domain/satelliteTracking/types.ts';
+
+/**
+ * The worker clips passes at sweep boundaries and samples from the start instant.
+ * Pad for low-orbit passes and align the minute grid across dashboard and details.
+ */
+export function paddedPassWindow(start: number, end: number) {
+  const minute = 60_000;
+  const margin = 30 * minute;
+  return {
+    fromAt: new Date(Math.floor(start / minute) * minute - margin).toISOString(),
+    toAt: new Date(Math.ceil(end / minute) * minute + margin).toISOString(),
+  };
+}
 
 /** Whether wall-clock `nowMs` falls inside a pass window [AOS, LOS). */
 export function isPassActive(nowMs: number, aosAt: string, losAt: string): boolean {
@@ -64,9 +78,14 @@ export function formatCountdownMmSs(durationMs: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-/**
- * Label for the next pass of a satellite: `LOS mm:ss` when active, `AOS mm:ss` before AOS.
- */
+function passCountdown(durationMs: number) {
+  const seconds = Math.ceil(durationMs / 1000);
+  if (seconds < 3600) return formatCountdownMmSs(durationMs);
+  const hours = Math.floor(seconds / 3600);
+  return `${hours}:${formatCountdownMmSs((seconds % 3600) * 1000).padStart(5, '0')}`;
+}
+
+/** Include the hour field only for long countdowns. */
 export function formatNextPassCountdown(
   nowMs: number,
   aosAt: string,
@@ -76,10 +95,10 @@ export function formatNextPassCountdown(
   const losMs = Date.parse(losAt);
   if (Number.isNaN(aosMs) || Number.isNaN(losMs)) return null;
   if (isPassActive(nowMs, aosAt, losAt)) {
-    return `LOS ${formatCountdownMmSs(losMs - nowMs)}`;
+    return `LOS ${passCountdown(losMs - nowMs)}`;
   }
   if (nowMs < aosMs) {
-    return `AOS ${formatCountdownMmSs(aosMs - nowMs)}`;
+    return `AOS ${passCountdown(aosMs - nowMs)}`;
   }
   return null;
 }
@@ -109,10 +128,10 @@ export function formatUtcClockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { ...CLOCK_TIME_FORMAT_OPTIONS, timeZone: 'UTC' });
 }
 
-export function orbitWarning(epoch: string | undefined, now: number) {
-  if (!epoch || !Number.isFinite(Date.parse(epoch))) return 'Unknown orbit age';
-  const days = Math.floor((now - Date.parse(epoch)) / 86400000);
-  return days >= 14 ? `Orbit ${days} days old` : null;
+export function orbitWarning(epoch: string | undefined, now: number, thresholdDays = 14) {
+  const age = orbitAge(epoch, now, thresholdDays);
+  if (age.kind === 'unknown') return 'Unknown orbit age';
+  return age.kind === 'stale' ? `Orbit ${age.days} days old` : null;
 }
 
 /** Reconcile a refreshed orbit by local UUID and nearest rise. Do not jump an orbit ahead. */
@@ -120,6 +139,7 @@ export function selectUpcomingPass<T extends PassWithSatelliteId>(
   passes: T[],
   satelliteId: string | null,
   rise: string | null,
+  fallback: T | null = passes[0] ?? null,
 ): T | null {
   const requested = rise ? Date.parse(rise) : NaN;
   let best: T | null = null;
@@ -132,5 +152,5 @@ export function selectUpcomingPass<T extends PassWithSatelliteId>(
       distance = delta;
     }
   }
-  return best ?? passes[0] ?? null;
+  return best ?? fallback;
 }

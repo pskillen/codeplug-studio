@@ -9,6 +9,7 @@ import {
   browseSatelliteCatalogue,
   reviewSatelliteTransmitters,
 } from '@app/services/satelliteCatalogue.ts';
+import type { ProjectPersistence } from '@integrations/persistence/index.ts';
 import { persistence } from '@app/state/persistence.ts';
 import { Button, Checkbox, Panel, TextInput } from '@app/components/v2/index.ts';
 
@@ -16,7 +17,16 @@ import { frequencyLabel, distinctVisibleModes } from './satelliteKepsListHelpers
 
 type Proposal = { original: Satellite; draft: Satellite; adding: boolean };
 
-export function SatelliteCatalogue({ projectId, rows }: { projectId: string; rows: Satellite[] }) {
+export function SatelliteCatalogue({
+  projectId,
+  rows,
+  deviceStore,
+}: {
+  projectId: string;
+  rows: Satellite[];
+  deviceStore?: ProjectPersistence;
+}) {
+  const store = deviceStore ?? persistence;
   const [list, setList] = useState<Satellite[] | null>(null);
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('');
@@ -52,7 +62,9 @@ export function SatelliteCatalogue({ projectId, rows }: { projectId: string; row
     setError('');
     if (!saved) void run(async () => setList(await browseSatelliteCatalogue(projectId, rows)));
   }
-  function preview(row: Satellite) {
+  function preview(candidate: Satellite) {
+    const row =
+      deviceStore && !reviewing ? withSatelliteDefaults(candidate, { tracked: true }) : candidate;
     setMode('');
     void run(async () => {
       try {
@@ -76,15 +88,13 @@ export function SatelliteCatalogue({ projectId, rows }: { projectId: string; row
     if (!proposal || !draft) return;
     void run(async () => {
       if (proposal.adding) {
-        const saved = await persistence.listSatellites(projectId);
+        const saved = await store.listSatellites(projectId);
         if (saved.some((s) => s.noradId === draft.noradId))
-          throw new Error('Already saved. Close and review the library entry.');
-        const result = await persistence.putSatellitesBatch([
-          { row: draft, expectedRevision: null },
-        ]);
+          throw new Error('Already saved. Close and review the saved entry.');
+        const result = await store.putSatellitesBatch([{ row: draft, expectedRevision: null }]);
         if (!result.results[0]?.ok) throw new Error('Could not save this spacecraft. Retry.');
       } else {
-        const result = await persistence.putSatellite(draft, proposal.original.revision);
+        const result = await store.putSatellite(draft, proposal.original.revision);
         if (!result.ok)
           throw new Error('This spacecraft changed. Cancel and review the latest data.');
       }
@@ -124,7 +134,11 @@ export function SatelliteCatalogue({ projectId, rows }: { projectId: string; row
       {proposal && draft ? (
         <Panel
           title={draft.name + ' · NORAD ' + draft.noradId}
-          sub="Review SatNOGS frequencies. Saving applies all listed changes to the library. Tick the pairs to use by default on radios."
+          sub={
+            deviceStore
+              ? 'Review SatNOGS frequencies for your list on this device.'
+              : 'Review SatNOGS frequencies. Saving applies all listed changes to the library. Tick the pairs to use by default on radios.'
+          }
         >
           <Stack gap="sm">
             {proposal.adding && (
@@ -138,19 +152,26 @@ export function SatelliteCatalogue({ projectId, rows }: { projectId: string; row
                   />{' '}
                   Track
                 </label>
-                <label>
-                  <Checkbox
-                    checked={draft.enabled}
-                    onCheckedChange={(enabled) =>
-                      setProposal({ ...proposal, draft: withSatelliteDefaults(draft, { enabled }) })
-                    }
-                  />{' '}
-                  Include spacecraft by default
-                </label>
+                {!deviceStore && (
+                  <label>
+                    <Checkbox
+                      checked={draft.enabled}
+                      onCheckedChange={(enabled) =>
+                        setProposal({
+                          ...proposal,
+                          draft: withSatelliteDefaults(draft, { enabled }),
+                        })
+                      }
+                    />{' '}
+                    Include spacecraft by default
+                  </label>
+                )}
               </Group>
             )}
             {!draft.transmitters.length ? (
-              <span>No frequencies available. You can edit these manually later.</span>
+              <span>
+                No frequencies available.{!deviceStore && ' You can edit these manually later.'}
+              </span>
             ) : (
               <label>
                 Preview mode{' '}
@@ -176,21 +197,23 @@ export function SatelliteCatalogue({ projectId, rows }: { projectId: string; row
                       </div>
                     )}
                     <label>
-                      <Checkbox
-                        disabled={t.dismissed}
-                        checked={t.includeInWrite}
-                        onCheckedChange={(includeInWrite) =>
-                          setProposal({
-                            ...proposal,
-                            draft: {
-                              ...draft,
-                              transmitters: draft.transmitters.map((r) =>
-                                r.id === t.id ? { ...r, includeInWrite } : r,
-                              ),
-                            },
-                          })
-                        }
-                      />{' '}
+                      {!deviceStore && (
+                        <Checkbox
+                          disabled={t.dismissed}
+                          checked={t.includeInWrite}
+                          onCheckedChange={(includeInWrite) =>
+                            setProposal({
+                              ...proposal,
+                              draft: {
+                                ...draft,
+                                transmitters: draft.transmitters.map((r) =>
+                                  r.id === t.id ? { ...r, includeInWrite } : r,
+                                ),
+                              },
+                            })
+                          }
+                        />
+                      )}{' '}
                       {!old ? 'New · ' : ''}
                       {frequencyLabel(t)} · {t.satnogsStatus}{' '}
                       {t.satnogsAlive === false ? 'inactive' : ''} {t.dismissed ? 'hidden' : ''}
@@ -200,7 +223,11 @@ export function SatelliteCatalogue({ projectId, rows }: { projectId: string; row
               })}
             <Group>
               <Button disabled={busy || !!mode} onClick={confirm}>
-                {proposal.adding ? 'Add to library' : 'Apply catalogue changes'}
+                {proposal.adding
+                  ? deviceStore
+                    ? 'Add to my tracking list'
+                    : 'Add to library'
+                  : 'Apply catalogue changes'}
               </Button>
               <Button
                 variant="secondary"

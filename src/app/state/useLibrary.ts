@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Library } from '@core/models/library.ts';
 import { emptyLibrary } from '@core/domain/factories.ts';
 import type { LibraryEntityKind } from '@integrations/persistence/index.ts';
@@ -22,9 +22,8 @@ export interface UseLibraryResult {
 }
 
 export function useLibrary(): UseLibraryResult {
-  const { activeProjectId } = useProjects();
-  const serviceRef = useRef<LibraryService | null>(null);
-  serviceRef.current ??= new LibraryService(persistence);
+  const { activeProjectId, trackingStore: store = persistence } = useProjects();
+  const service = useMemo(() => new LibraryService(store), [store]);
 
   const [library, setLibrary] = useState<Library>(emptyLibrary());
   const [loading, setLoading] = useState(true);
@@ -34,8 +33,8 @@ export function useLibrary(): UseLibraryResult {
       setLibrary(emptyLibrary());
       return;
     }
-    setLibrary(await serviceRef.current!.loadLibrary(activeProjectId));
-  }, [activeProjectId]);
+    setLibrary(await service.loadLibrary(activeProjectId));
+  }, [activeProjectId, service]);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +45,7 @@ export function useLibrary(): UseLibraryResult {
         return;
       }
       setLoading(true);
-      const lib = await serviceRef.current!.loadLibrary(activeProjectId);
+      const lib = await service.loadLibrary(activeProjectId);
       if (!cancelled) {
         setLibrary(lib);
         setLoading(false);
@@ -54,7 +53,7 @@ export function useLibrary(): UseLibraryResult {
     };
     void initialLoad();
     // Refresh when any row for the active project changes (this tab or another).
-    const unsubscribe = persistence.subscribe((change) => {
+    const unsubscribe = store.subscribe((change) => {
       if (!cancelled && change.projectId === activeProjectId) {
         void reload();
       }
@@ -63,16 +62,16 @@ export function useLibrary(): UseLibraryResult {
       cancelled = true;
       unsubscribe();
     };
-  }, [activeProjectId, reload]);
+  }, [activeProjectId, reload, service, store]);
 
   const deleteEntity = useCallback(
     async (kind: LibraryEntityKind, id: string): Promise<DeleteOutcome> => {
       if (!activeProjectId) return { ok: true };
-      const outcome = await serviceRef.current!.deleteWithIntegrity(activeProjectId, kind, id);
+      const outcome = await service.deleteWithIntegrity(activeProjectId, kind, id);
       if (outcome.ok) await reload();
       return outcome;
     },
-    [activeProjectId, reload],
+    [activeProjectId, reload, service],
   );
 
   const deleteAllDigitalContacts =
@@ -85,18 +84,18 @@ export function useLibrary(): UseLibraryResult {
           prunedBuildOverrides: 0,
         };
       }
-      const outcome = await serviceRef.current!.deleteAllDigitalContacts(activeProjectId);
+      const outcome = await service.deleteAllDigitalContacts(activeProjectId);
       await reload();
       return outcome;
-    }, [activeProjectId, reload]);
+    }, [activeProjectId, reload, service]);
 
   const setDefaultOwnDigitalId = useCallback(
     async (id: string): Promise<void> => {
       if (!activeProjectId) return;
-      await serviceRef.current!.setDefaultOwnDigitalId(activeProjectId, id);
+      await service.setDefaultOwnDigitalId(activeProjectId, id);
       await reload();
     },
-    [activeProjectId, reload],
+    [activeProjectId, reload, service],
   );
 
   return useMemo(

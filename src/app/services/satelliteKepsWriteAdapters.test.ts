@@ -633,3 +633,21 @@ describe('radio-specific slot counts', () => {
     },
   );
 });
+
+it.each(['radio-io-at-d890uv', 'radio-io-opengd77-1701'])(
+  'removes a forced-on pair when its spacecraft is excluded on %s and restores it on default',
+  (profile) => {
+    const row = makeSatellite({ transmitters: [makeTransmitter({ includeInWrite: false })] });
+    const pair = { libraryEntityId: 'tx-1', forceInclude: true };
+    const excluded = kepsWriteChecks(
+      profile,
+      [row],
+      [pair, { libraryEntityId: row.id, excluded: true }],
+    );
+    expect(excluded.eligible).toBe(0);
+    expect(excluded.entries).toEqual([]);
+    const restored = kepsWriteChecks(profile, [row], [pair]);
+    expect(restored.eligible).toBe(1);
+    expect(restored.entries.some((e) => e.transmitterId === pair.libraryEntityId)).toBe(true);
+  },
+);

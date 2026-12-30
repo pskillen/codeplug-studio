@@ -1,8 +1,8 @@
-import { isSatelliteTracked } from '@core/domain/satellite/satelliteSelection.ts';
-import { useEffect, useMemo, useState } from 'react';
+import type { Satellite } from '@core/models/satellite.ts';
+import { useEffect, useState } from 'react';
 import type { PassResult } from '@core/domain/satelliteTracking/types.ts';
 import type { SatelliteTransmitter } from '@core/models/satelliteTransmitter.ts';
-import { useLibrary } from '../../state/useLibrary.ts';
+import { paddedPassWindow } from './passTime.ts';
 import { useTrackingSettings } from '../../state/useTrackingSettings.ts';
 import { PASS_PREDICTION_DEBOUNCE_MS, requestSatellitePasses } from './usePassesForSatellite.ts';
 
@@ -34,14 +34,14 @@ export interface UseTrackingPassesResult {
 export const DEFAULT_WINDOW_HOURS = 12;
 
 /**
- * Upcoming passes for every tracked satellite in the project library, over a
+ * Upcoming passes for the spacecraft and pairs selected by the tracking source, over a
  * caller-supplied look-ahead window (hours from now). Defaults to
  * `DEFAULT_WINDOW_HOURS` (12h) when omitted.
  */
 export function useTrackingPasses(
+  trackedSatellites: Satellite[],
   windowHours: number = DEFAULT_WINDOW_HOURS,
 ): UseTrackingPassesResult {
-  const { library } = useLibrary();
   const { settings } = useTrackingSettings();
   const [passes, setPasses] = useState<SatellitePassBaseRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,10 +53,6 @@ export function useTrackingPasses(
   }, []);
   const [error, setError] = useState<string | null>(null);
 
-  const trackedSatellites = useMemo(
-    () => library.satellites.filter(isSatelliteTracked),
-    [library.satellites],
-  );
   const observerLocation = settings?.location ?? null;
 
   useEffect(() => {
@@ -75,13 +71,9 @@ export function useTrackingPasses(
 
         setLoading(true);
         setError(null);
-        // The worker clips rise/set at the sweep endpoints. Pad both so an active
-        // LEO pass and one rising just before the end still have useful durations.
         const now = Date.now();
         const end = now + windowHours * 3600_000;
-        const margin = 30 * 60_000;
-        const fromAt = new Date(now - margin).toISOString();
-        const toAt = new Date(end + margin).toISOString();
+        const window = paddedPassWindow(now, end);
         const observer = { latDeg: observerLocation.lat, lonDeg: observerLocation.lon };
 
         try {
@@ -91,7 +83,7 @@ export function useTrackingPasses(
                 satellite.tleLine1,
                 satellite.tleLine2,
                 observer,
-                { fromAt, toAt },
+                window,
               );
               return results
                 .filter(

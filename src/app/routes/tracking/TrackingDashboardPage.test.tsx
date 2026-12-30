@@ -1,3 +1,7 @@
+import {
+  loadTrackingDashboardPrefs,
+  saveTrackingDashboardPrefs,
+} from '@integrations/listPrefs/index.ts';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -26,8 +30,17 @@ vi.mock('../../components/SatelliteTrackMap/SatelliteTrackMap.tsx', () => ({
   ),
 }));
 vi.mock('../../components/SatelliteGlobe/SatelliteGlobe.tsx', () => ({
-  default: ({ highlightedSatelliteIds }: { highlightedSatelliteIds: Set<string> }) => (
-    <div>Globe focus {[...highlightedSatelliteIds]}</div>
+  default: ({
+    highlightedSatelliteIds,
+    onSelectSatellite,
+  }: {
+    highlightedSatelliteIds: Set<string>;
+    onSelectSatellite: (id: string) => void;
+  }) => (
+    <>
+      <div>Globe focus {[...highlightedSatelliteIds]}</div>
+      <button onClick={() => onSelectSatellite('one')}>Pick First</button>
+    </>
   ),
 }));
 
@@ -98,11 +111,18 @@ describe('Satellite Tracking', () => {
     expect(summary().getByText(/Azimuth/)).toBeTruthy();
     expect(summary().getByText(/Live Doppler/)).toBeTruthy();
     expect(screen.getByText('Map focus First')).toBeTruthy();
+    expect(screen.getByText(/Stale or unknown orbits/).closest('details')).not.toHaveAttribute(
+      'open',
+    );
+    fireEvent.click(screen.getByText(/Stale or unknown orbits/));
     fireEvent.click(screen.getByRole('button', { name: /Second/ }));
     expect(summary().getByText(/Orbit 18 days old/)).toBeTruthy();
+    expect(summary().getByText('Manage').closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary().getByText('Manage'));
+    expect(summary().getByText('Stop tracking')).toBeVisible();
     expect(summary().getByText('Manage in library')).toHaveAttribute(
       'href',
-      '/library/satellite-keps?focus=two',
+      '/library/satellite-keps?scope=track&focus=two',
     );
     expect(summary().getByText('Details & history')).toHaveAttribute(
       'href',
@@ -131,6 +151,10 @@ describe('Satellite Tracking', () => {
     store.settings.mockReturnValue({ settings: null });
     const page = render(ui());
     expect(screen.getByText(/Set your observer/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Manage spacecraft' })).toHaveAttribute(
+      'href',
+      '/library/satellite-keps?scope=track',
+    );
     store.settings.mockReturnValue(observer);
     store.library.mockReturnValue({
       library: { satellites: [{ ...sat, enabled: true, tracked: false }] },
@@ -143,10 +167,43 @@ describe('Satellite Tracking', () => {
     await waitFor(() => expect(store.request).toHaveBeenCalledOnce());
     expect(screen.getByText(/No passes in the next/)).toBeTruthy();
   });
+  it('keeps globe focus temporary and clears only spacecraft filters', async () => {
+    const prefs = {
+      windowHours: 24,
+      minElevation: '50',
+      onlyWithFrequencies: false,
+      selectedSatelliteIds: ['one', 'removed'],
+    };
+    saveTrackingDashboardPrefs('demo', prefs);
+    render(ui());
+    await screen.findByText('1 spacecraft selected');
+    fireEvent.click(screen.getByRole('button', { name: 'Globe' }));
+    fireEvent.click(await screen.findByText('Pick First'));
+    expect(screen.getByText('First only')).toBeTruthy();
+    expect(loadTrackingDashboardPrefs('demo')).toEqual(prefs);
+    fireEvent.click(screen.getByText('Back to selection'));
+    expect(screen.getByText('1 spacecraft selected')).toBeTruthy();
+    fireEvent.click(screen.getByText('Pick First'));
+    fireEvent.click(screen.getByText(/Show all spacecraft/));
+    expect(loadTrackingDashboardPrefs('demo')).toEqual({ ...prefs, selectedSatelliteIds: [] });
+    await screen.findByText('No passes match these filters.');
+  });
+  it('ignores orphaned IDs and collapses unknown orbits until selected', async () => {
+    saveTrackingDashboardPrefs('demo', { selectedSatelliteIds: ['removed'] });
+    store.library.mockReturnValue({ library: { satellites: [sat] } });
+    render(ui());
+    await screen.findByText(/Only stale or undated orbits/);
+    expect(screen.queryByRole('region', { name: 'Pass summary' })).toBeNull();
+    fireEvent.click(screen.getByText(/Stale or unknown orbits/));
+    fireEvent.click(screen.getByRole('button', { name: /First/ }));
+    expect(summary().getByText(/Unknown orbit age/)).toBeTruthy();
+  });
   it('offers a reset when only the frequency filter hides a prediction', async () => {
     store.library.mockReturnValue({ library: { satellites: [{ ...sat, transmitters: [] }] } });
     render(ui());
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(screen.getByText(/Stale or unknown orbits/));
+    fireEvent.click(screen.getByRole('button', { name: /First/ }));
     expect(summary().getByText('No frequencies saved')).toBeTruthy();
   });
 });

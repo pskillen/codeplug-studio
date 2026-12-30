@@ -9,15 +9,15 @@ Tier-1 hub for **satellite Keplerian elements (keps / TLEs)** in Codeplug Studio
 ## Update a radio
 
 1. Open **Library → Satellites**. On first use, **Browse catalogue**, search by name or NORAD ID and choose a spacecraft to preview available modes and frequencies. Choose **Track**, the radio default and the pairs to include, then **Add to library**. Without a compatible build you can still track passes.
-2. Choose a target radio. Studio selects the only compatible connection or remembers the last choice for this project on this device. Use **Update Keps** to check saved orbits. **Review catalogue changes** separately checks the selected spacecraft against SatNOGS.
-3. Check the slot count and orbit ages. Expand a row for the reasons a pair was left out. **This build** changes only that build. **Edit frequencies** opens the shared library editor. **View passes** opens [Satellite Tracking](../satellite-tracking/).
+2. Under **Apply changes to**, choose a named build and connection. The [spacecraft manager](choices.md#manage-spacecraft) remembers your choice for this project on this device. Use **Update Keps** to check saved orbits. **Review catalogue changes** separately checks the selected spacecraft against SatNOGS.
+3. Check the slot count and orbit ages. Expand a row for the reasons a pair was left out. The three-way spacecraft and frequency controls change only the named build. Use **Stale only** and **Select all matches** to review a group. **Edit frequencies** opens the shared library editor. **View passes** opens [Satellite Tracking](../satellite-tracking/).
 4. Choose **Review Keps write** to open the existing radio dialog with only Keps selected. You can also start from the build’s Satellites page. For a combined write, choose Satellite keps in Export. Expand **Update Keps or change this build’s selection** to fix a problem without losing the other ticks. Review and confirm before writing.
 
 See [Satellite choices and orbit updates](choices.md) for inheritance, reset, suggestions and freshness.
 
 ## Refresh and orbit age
 
-**Update Keps** tries AMSAT if CelesTrak fails or has no usable elements. If neither feed supplies a usable satellite, Studio shows an error and leaves the library and **Last updated** unchanged. A partial update reports the warning count and first parser warning.
+**Update Keps** tries AMSAT if CelesTrak fails or has no usable elements. If neither feed supplies a usable satellite, Studio shows an error and leaves the library and **Last updated** unchanged. Open **Details** to see the spacecraft grouped by outcome and any parser warnings. After dismissal, **Last Keps report** reopens the report in this tab.
 
 **Last updated** records the last successful library refresh. Sort **Epoch** in the library to check individual satellites. Studio keeps missing satellites and ignores older elements for the same NORAD ID. An equal epoch counts as a match without rewriting the row. A returning satellite keeps its identity, enabled state, transmitter choices and build overrides.
 
