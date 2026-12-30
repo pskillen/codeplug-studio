@@ -67,7 +67,7 @@ function Dashboard() {
     </>
   );
 }
-function app(id: string | null) {
+function app(id: string | null, path = '/tracking') {
   const project = id ? newProjectMeta(id, id) : null;
   return (
     <MantineProvider>
@@ -84,7 +84,7 @@ function app(id: string | null) {
           refreshProjects: vi.fn(),
         }}
       >
-        <MemoryRouter initialEntries={['/tracking']}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route element={<TrackingSourceLayout />}>
               <Route path="/tracking" element={<Dashboard />} />
@@ -237,4 +237,61 @@ it('refreshes the followed build when another tab applies a reviewed edit and un
   } finally {
     manager.close();
   }
+});
+
+async function deviceList(path: string, includeStale = true) {
+  const store = new IndexedDbProjectPersistence('codeplug-studio-tracking');
+  const id = 'device-tracking';
+  const fresh = newSatellite(id, 'Recent', 100, { epoch: new Date().toISOString(), tracked: true });
+  const unknown = newSatellite(id, 'Undated', 101, { epoch: '', tracked: true });
+  const stale = [
+    newSatellite(id, 'Old A', 102, { tracked: true }),
+    newSatellite(id, 'Old B', 103, { tracked: false }),
+  ];
+  await store.replaceProject(id, {
+    meta: newProjectMeta('My tracking list', id),
+    satellites: [fresh, unknown, ...(includeStale ? stale : [])],
+  });
+  store.close();
+  return render(app(null, path));
+}
+
+it('isolates all stale device spacecraft for reviewed Stop tracking, Undo and Show all', async () => {
+  await deviceList('/tracking/manage');
+  const button = (name: string) => screen.getByRole('button', { name });
+  await screen.findByText('Current orbits (1)');
+  expect(button('Stale orbits (2)')).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(button('Stale only (2)'));
+  expect(screen.queryByText('Current orbits (1)')).toBeNull();
+  expect(screen.queryByText('Unknown orbit age (1)')).toBeNull();
+  fireEvent.click(button('Select all matches (2)'));
+  fireEvent.click(button('Stop tracking'));
+  expect(screen.getByText(/1 will change · 1 already match/)).toBeVisible();
+  expect(screen.queryByText('Undo')).toBeNull();
+  fireEvent.click(button('Apply changes'));
+  const track = (name: string) =>
+    screen.getByRole('checkbox', { name: new RegExp('Track ' + name) });
+  await waitFor(() => expect(track('Old A')).not.toBeChecked());
+  expect(track('Old B')).not.toBeChecked();
+  fireEvent.click(button('Undo'));
+  await waitFor(() => expect(track('Old A')).toBeChecked());
+  expect(track('Old B')).not.toBeChecked();
+  fireEvent.click(button('Select all matches (2)'));
+  fireEvent.click(button('Show all'));
+  expect(track('Recent')).toBeChecked();
+  expect(track('Undated')).toBeChecked();
+  fireEvent.click(button('Stale only (2)'));
+  expect(screen.queryByText('Stop tracking')).toBeNull();
+  expect(screen.getByRole('checkbox', { name: 'Select Old A' })).not.toBeChecked();
+});
+it('opens the stale subset directly and always offers an escape when it is empty', async () => {
+  const page = await deviceList('/tracking/manage?stale=1');
+  expect(await screen.findByText('Select all matches (2)')).toBeVisible();
+  expect(screen.queryByText('Unknown orbit age (1)')).toBeNull();
+  page.unmount();
+  await deviceList('/tracking/manage?stale=1', false);
+  expect(await screen.findByText(/No stale spacecraft/)).toBeVisible();
+  expect(screen.queryByText('Current orbits (1)')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+  expect(screen.getByText('Current orbits (1)')).toBeVisible();
 });

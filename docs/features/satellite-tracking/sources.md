@@ -8,7 +8,9 @@ Start here with no project or radio. Choose **Manage spacecraft → Browse catal
 
 The list, saved orbits, last check and observer live in a separate IndexedDB database in this browser or app. Opening or deleting a project leaves them alone. Project exports and Drive saves omit them. Clearing site data removes the list. With the app available offline, saved orbits and a saved location suffice for pass prediction. Catalogue lookups, new map tiles, address searches and orbit updates need a connection.
 
-**Review stale orbits** opens the stale group at the age set in **Settings & filters**. Select all stale spacecraft or tick individual rows. Review the names and change counts before starting or stopping tracking, or removing the selection. **Undo** restores the last edit while the list is unchanged. Unknown ages are listed separately.
+To hide stale spacecraft from predictions on this device, choose **Manage spacecraft → Stale only → Select all matches → Stop tracking**. Review the names and counts, then choose **Apply changes**. This keeps the saved orbits and frequencies and leaves project and radio choices unchanged. **Remove selected** deletes the local records after confirmation. **Undo** restores the last edit while the list is unchanged.
+
+**Review stale orbits** opens the same filtered list. The age threshold comes from **Settings & filters**. **Show all** clears the selection and restores current and undated spacecraft to the list. You can return to the full list even when no orbits are stale.
 
 ## Follow active library
 

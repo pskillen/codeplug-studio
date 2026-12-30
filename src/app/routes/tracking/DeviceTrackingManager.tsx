@@ -61,7 +61,8 @@ function DeviceRows({
   store: IndexedDbProjectPersistence;
   snapshot: SpacecraftSnapshot;
 }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   const { thresholdDays } = useOrbitAge();
   const now = useNowTick(60000);
   const focus = params.get('focus');
@@ -103,6 +104,13 @@ function DeviceRows({
   const unknown = ordered.filter((row) => age(row).kind === 'unknown');
   const current = ordered.filter((row) => age(row).kind === 'current');
   const showStale = params.get('stale') === '1';
+  function toggleStale() {
+    const next = new URLSearchParams(params);
+    if (showStale) next.delete('stale');
+    else next.set('stale', '1');
+    setSelection(new Set());
+    setParams(next, { replace: true, state });
+  }
   function item(row: Satellite) {
     const { days } = age(row);
     return (
@@ -136,7 +144,16 @@ function DeviceRows({
   const removing = review?.action.scope === 'delete';
   return (
     <Stack>
-      {!review && <SatelliteCatalogue projectId={projectId} rows={rows} deviceStore={store} />}
+      {!review && (
+        <Group gap="xs">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={toggleStale}>
+            {showStale ? 'Show all' : 'Stale only (' + stale.length + ')'}
+          </Button>
+          {!showStale && (
+            <SatelliteCatalogue projectId={projectId} rows={rows} deviceStore={store} />
+          )}
+        </Group>
+      )}
       {error && <p role="alert">{error}</p>}
       {undo && !review && (
         <Group>
@@ -183,13 +200,10 @@ function DeviceRows({
           </Group>
         </Panel>
       )}
-      {!rows.length && <p>Browse the catalogue to add your first spacecraft.</p>}
-      {!!current.length && (
-        <Panel
-          title={'Current orbits (' + current.length + ')'}
-          collapsible
-          defaultCollapsed={showStale}
-        >
+      {showStale && !stale.length && <p role="status">No stale spacecraft in My tracking list.</p>}
+      {!showStale && !rows.length && <p>Browse the catalogue to add your first spacecraft.</p>}
+      {!showStale && !!current.length && (
+        <Panel title={'Current orbits (' + current.length + ')'} collapsible>
           <Stack gap="xs">{current.map(item)}</Stack>
         </Panel>
       )}
@@ -197,8 +211,8 @@ function DeviceRows({
         <Panel
           title={'Stale orbits (' + stale.length + ')'}
           sub={'At least ' + thresholdDays + ' days old. Pass times may be inaccurate.'}
-          collapsible
-          defaultCollapsed={!showStale && !stale.some((row) => row.id === focus)}
+          collapsible={!showStale}
+          defaultCollapsed={!stale.some((row) => row.id === focus)}
         >
           <Stack gap="sm">
             <Group gap="xs">
@@ -208,7 +222,7 @@ function DeviceRows({
                 disabled={busy || !!review}
                 onClick={() => setSelection(new Set(stale.map((row) => row.id)))}
               >
-                Select all stale ({stale.length})
+                {showStale ? 'Select all matches' : 'Select all stale'} ({stale.length})
               </Button>
               {!!selection.size && !review && (
                 <>
@@ -277,7 +291,7 @@ function DeviceRows({
           </Stack>
         </Panel>
       )}
-      {!!unknown.length && (
+      {!showStale && !!unknown.length && (
         <Panel
           title={'Unknown orbit age (' + unknown.length + ')'}
           sub="Pass times may be inaccurate."
