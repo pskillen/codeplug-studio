@@ -515,3 +515,13 @@ describe('parseRadioFoundryCodeplug', () => {
     });
   });
 });
+
+it('treats a cleared APRS name with a saved sender and magic as empty', () => {
+  const image = sampleImage();
+  image.fill(0xff, 0x1588, 0x15c8);
+  image[0x1590] = 7;
+  image.set([0x53, 0x41], 0x15c6);
+  const result = parse(image);
+  expect(result.warnings).toEqual([]);
+  expect(result).not.toHaveProperty('aprsConfiguration');
+});

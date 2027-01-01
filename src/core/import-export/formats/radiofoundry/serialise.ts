@@ -2090,11 +2090,9 @@ function writeAprs(
     'APRS configuration',
     warnings,
   );
-  // Sender SSID, symbol, fixed latitude, longitude, and TX frequency stay 0.
-  // The firmware parses SSID and symbol and does not apply them. It does not
-  // use the fixed position or the TX frequency. Destination, interval, and
-  // position source live in the settings ring, which the cable protocol
-  // refuses, so they are not written here.
+  // File defaults: zero sender, symbol, coordinates and frequency. Zero frequency
+  // leaves tuning alone. Cable Write merges the sender from the connected radio
+  // and projects the DMR destination separately into its settings area.
   writeAprsPath(record);
   writeAsciiField(
     record,

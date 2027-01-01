@@ -43,20 +43,23 @@ During download, block checksums (**Block checksums** progress) run before any b
 
 ## APRS
 
-The cable write owns all 8 APRS records in the [codeplug image](../../export-formats/radiofoundry/README.md) (EEPROM image 0x1588, 64 bytes each). Owning those bytes is enough: the overlay already sends every owned address. There is no separate APRS writer.
+### Destination
 
-Sent from the library configuration: the name and the comment, in record 1. Records 2–8 are 0xFF throughout, so a previous configuration cannot remain. With no library configuration, all eight records are that empty record.
+With **Codeplug** selected, Studio chooses the first private slot with a whole Target DMR ID from 1 to 16,776,415, in library order. Empty and group slots cannot supply it. Channel assignments, slot timeslots and the contact list do not select a destination. The radio sends private reports on its active DMR channel. TX on/off, interval, position source and Send via stay on the radio. Channel byte `0x2D` stays zero.
 
-Not sent, and why:
+VERSION must list both `APRS` and `DMR`. Missing support or no usable ID leaves the key alone. `APRS_CPS` describes record layout only. Older builds can ignore an unknown key, which may take effect after an upgrade. Studio sets `0x0011` as a whole four-byte little-endian scalar, including explicit 310999. Removing the key would leave the radio’s own copy in force and a non-default value could return at startup. An explicit key continues to override later firmware defaults. Studio warns about a selected 5057 because BrandMeister retired it, then writes it if the operator continues. Read does not import this key.
 
-- Digipeater path. The library does not have one. A blank path in the record would be read as None and would change the path the radio is using. Record 1's first path callsign is `X`, which is not one of the five paths this firmware applies, so the radio keeps the path it already has.
-- Destination ID, beacon interval, and position source. They live in the settings ring. The cable protocol refuses that region.
-- The per-channel report slot, and channel index byte 0x2D. This firmware does not read that byte. It stays 0.
-- Fixed latitude, longitude, and TX frequency in the record. The firmware does not use them. Sender SSID and symbol are parsed and not applied, so they stay 0.
+### Sender and comment
+
+Codeplug writes own eight [APRS records](../../export-formats/radiofoundry/README.md) at `0x1588`, each 64 bytes. Preview and upload merge record 1 from the same read of block `0x1000`. The library supplies name and comment. An X in path 1 leaves the firmware’s current path in effect. Zero frequency leaves tuning alone. Records 2–8 are erased.
+
+A live record starts with a name byte other than 00 or FF and ends in 52 41 or 53 41. Studio copies sender byte `+0x08` as the firmware decodes it, mapping values above 15 to zero. Without a library configuration Studio clears the record to FF except for that decoded sender and the original magic. The erased name keeps it empty. Repeated clears retain those bytes. A later write can recover a sender from this exact empty form when the byte is 0–15. With nothing to recover, a new configuration writes zero and the report asks the operator to check the SSID. A previous nonzero marker can make the radio apply zero.
+
+**Contacts alone** leave the destination key alone but still send the original serialised APRS records. That path can overwrite the sender with zero or erase all records. Keps alone do not write the codeplug.
 
 ## What is not written
 
-- An address the serialiser does not own. The byte read from the radio stays. That includes general settings other than the callsign and the radio DMR ID, voice prompts, factory calibration, the settings ring (including digital APRS destination, beacon interval, and position source), the sector journal, and the native codeplug area. The DMR ID database stays unowned unless that source is selected.
+- An address the serialiser does not own. The byte read from the radio stays. That includes general settings other than the callsign and the radio DMR ID, voice prompts, factory calibration, the settings ring (including the radio’s own copy of the destination, beacon interval and position source), the sector journal, and the native codeplug area. The DMR ID database stays unowned unless that source is selected.
 - The settings area as owned bytes. The cable image leaves `0xE000` blank. Studio merges the radio's own sector instead of overlaying those bytes. A source that owns any byte of the area is refused before a frame goes out. See [Settings area](#settings-area) and [settings area](../../export-formats/radiofoundry/settings-area.md).
 - Anything below the open-firmware image.
 
@@ -79,9 +82,10 @@ Hardware caps: [limits.md](limits.md).
 
 ## Settings area
 
-A write that owns the channel bitmap or a channel record merges the radio's settings sector. The read has to be from this write attempt: checksum-confirmed blank (`0xFF` with no READ) counts, and a block Studio filled in because it already owned every byte does not. Studio then:
+A write that supplies a radio-wide setting or owns the channel bitmap or a channel record merges the radio's settings sector. The read has to be from this write attempt: checksum-confirmed blank (`0xFF` with no READ) counts, and a block Studio filled in because it already owned every byte does not. Studio then:
 
-- Drops every channel-tag key and appends the tags for this codeplug. This includes conventional P25 tags. Switching a P25 channel to FM removes its old tag.
+- Merges the [APRS destination](#destination) when selected and supported, even without channel ownership.
+- When writing channels, drops every channel-tag key and appends the tags for this codeplug. This includes conventional P25 tags. Switching a P25 channel to FM removes its old tag.
 - Copies other keys, including tones, systems and keys, in their original order.
 - Updates the first 10 bytes of `0x0A06` for the default M17 callsign, the first 10 of `0x0A67` for the default YSF callsign, the first 2 bytes of `0x0A04` for the default NXDN unit ID and the first 4 bytes of `0x0A02` for the default P25 unit ID when the codeplug supplies the corresponding record. Appended bytes stay. Without a supplied record, the radio keeps its value. When the codeplug has a YSF channel and no default YSF callsign, Review warns: a radio with no YSF callsign of its own refuses to transmit YSF.
 

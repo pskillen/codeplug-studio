@@ -10,6 +10,7 @@
  */
 
 import {
+  APRS_BASE,
   CONTACT_BASE,
   CONTACT_RECORD_SIZE,
   RADIOFOUNDRY_IMAGE_SIZE,
@@ -71,6 +72,16 @@ import {
   RADIOFOUNDRY_SUMS_PAUSE_MS,
   servedBlockAddresses,
 } from './constants.ts';
+import {
+  APRS_DMR_DESTINATION_KEY,
+  encodeAprsDestination,
+} from '@core/import-export/formats/radiofoundry/aprsDestination.ts';
+import {
+  pushGeneralInfoWarning,
+  pushGeneralWarning,
+  type ExportWarning,
+} from '@core/import-export/exportWarning.ts';
+import { APRS_BLOCK, mergeAprsRecord, recoverAprsSsid } from './aprsRecord.ts';
 import type { RadioFoundryCableBoard } from './board.ts';
 import {
   encodeDebugFrame,
@@ -129,7 +140,7 @@ export const RF_STORAGE_NOT_READY =
   "RadioFoundry says its storage is not ready to save, and this firmware can't say why. Nothing was written.";
 
 export const RF_SETTINGS_STALE =
-  "Studio does not have a fresh read of this radio's settings area for this write, so it will not merge channel tags. Nothing was written.";
+  "Studio does not have a fresh read of this radio's settings area for this write, so it cannot merge settings. Nothing was written.";
 
 export const RF_SETTINGS_NEWER =
   "This radio's settings area is a newer version than Studio can merge, so the write stopped. Nothing was written.";
@@ -260,6 +271,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   private seq = 1;
   private info: FastInfo | null = null;
   private readBlocks: Map<number, Uint8Array> | null = null;
+  /** A failed download needs an explicit retry. A settings refresh cannot complete it. */
+  private readIncomplete = false;
   /** Per-block SUMS metadata from the last download; used when a write skips READ on owned blocks. */
   private blockSums: Map<number, BlockSum> | null = null;
   private armed: RadioFoundryWriteSource | null = null;
@@ -405,7 +418,6 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     this.version = null;
     this.invalidateReadCache();
     this.armed = null;
-    this.merged = null;
     this.infoReplyBody = null;
     this.connectVersionText = null;
   }
@@ -459,7 +471,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   async refreshSettingsForWrite(signal?: AbortSignal): Promise<void> {
     if (!this.settingsEdit()) return;
     if (this.settingsFresh && this.settingsSector) return;
-    if (!this.readBlocks) {
+    if (!this.readBlocks && !this.readIncomplete) {
       await this.download({ signal, progressStage: PRE_WRITE_STAGE });
       return;
     }
@@ -471,9 +483,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     if (crc32Ieee(block) !== sum.crc) {
       throw new RadioProtocolError(`Block ${hex(addr)} checksum does not match the radio.`);
     }
-    this.readBlocks.set(addr, block);
-    if (!this.blockSums) this.blockSums = new Map();
-    this.blockSums.set(addr, sum);
+    this.readBlocks?.set(addr, block);
+    this.blockSums?.set(addr, sum);
     this.rememberSettings(block);
   }
 
@@ -573,13 +584,13 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     this.requireLink();
     const stage = opts.progressStage ?? 'Codeplug';
     const preWrite = this.armed != null && stage === PRE_WRITE_STAGE;
-    this.forgetSettings();
+    this.invalidateReadCache();
+    this.readIncomplete = true;
     const addresses = this.readAddresses();
     const sums = await this.readSums(addresses, opts.signal, {
       onProgress: opts.onProgress,
       stage: BLOCK_CHECKSUMS_STAGE,
     });
-    this.blockSums = new Map(sums);
     const image = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE);
     image.fill(0xff);
     const blocks = new Map<number, Uint8Array>();
@@ -602,7 +613,6 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         if (crc32Ieee(block) !== sum.crc) {
           throw new RadioProtocolError(`Block ${hex(addr)} checksum does not match the radio.`);
         }
-        if (addr === SETTINGS_AREA_ADDRESS) this.rememberSettings(block);
       }
       blocks.set(addr, block);
       if (addr < RADIOFOUNDRY_IMAGE_SIZE) {
@@ -620,7 +630,10 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         opts.signal,
       );
     }
+    this.rememberSettings(requireBlock(blocks, SETTINGS_AREA_ADDRESS));
+    this.blockSums = sums;
     this.readBlocks = blocks;
+    this.readIncomplete = false;
     return memoryMapFromBytes(image);
   }
 
@@ -637,7 +650,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       info.eepromEnd,
       info.flashStart,
     )) {
-      const merged = mergeBlock(blocks.get(addr)!, addr, source);
+      const merged = mergeBlock(requireBlock(blocks, addr), addr, source);
       const n = Math.min(BLOCK_SIZE, RADIOFOUNDRY_IMAGE_SIZE - addr);
       image.set(merged.subarray(0, n), addr);
     }
@@ -661,7 +674,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       err.debugText = this.storageBackstopDebugText();
       throw err;
     }
-    if (!this.readBlocks) {
+    if (!this.readBlocks && !this.readIncomplete) {
       await this.download({
         ...opts,
         onProgress: (p) => opts.onProgress?.({ ...p, dataSent: false }),
@@ -808,8 +821,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const sums = this.blockSums;
     const jobs: { addr: number; data: Uint8Array }[] = [];
     for (const addr of this.readAddresses()) {
-      const radio = blocks.get(addr);
-      if (!radio) throw new RadioProtocolError(`Block ${hex(addr)} was not read.`);
+      const radio = requireBlock(blocks, addr);
       if (blockFullyOwned(addr, source)) {
         const want = mergeBlock(blankBlock(), addr, source);
         const sum = sums?.get(addr);
@@ -829,6 +841,36 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     return jobs;
   }
 
+  private supportsAprsDmr(): boolean {
+    const features = this.version?.features;
+    return !!features?.includes('APRS') && features.includes('DMR');
+  }
+
+  /** The prepared source is reusable. Only this connection knows the features and sender. */
+  aprsWriteFindings(): ExportWarning[] {
+    const source = this.requireArmed();
+    const findings: ExportWarning[] = [];
+    if (source.settings?.aprsDestination != null && !this.supportsAprsDmr()) {
+      pushGeneralWarning(
+        findings,
+        'Studio couldn’t confirm APRS and DMR support. The radio keeps its destination.',
+        'APRS over DMR',
+      );
+    }
+    if (
+      source.settings?.mergeAprsRecord &&
+      source.bytes[APRS_BASE] !== 0xff &&
+      recoverAprsSsid(requireBlock(this.requireReadBlocks(), APRS_BLOCK)) === undefined
+    ) {
+      pushGeneralInfoWarning(
+        findings,
+        'No sender SSID was available to copy. Studio writes 0. Check the SSID on the radio.',
+        'APRS settings',
+      );
+    }
+    return findings;
+  }
+
   private settingsEdit(): RadioFoundrySettingsEdit | null {
     const source = this.armed;
     if (!source) return null;
@@ -839,12 +881,16 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const nxdnUnitId = source.settings?.nxdnUnitIdRecord;
     const p25UnitId = source.settings?.p25UnitIdRecord;
     const ysfCallsign = source.settings?.ysfCallsignRecord;
-    if (!owns && !callsign && !nxdnUnitId && !p25UnitId && !ysfCallsign) return null;
+    const destination = source.settings?.aprsDestination;
     const records = new Map<number, SettingsAreaHeadWrite>();
     if (callsign) records.set(M17_RADIO_WIDE_KEY, { value: callsign, head: true });
     if (nxdnUnitId) records.set(NXDN_RADIO_WIDE_KEY, { value: nxdnUnitId, head: true });
     if (p25UnitId) records.set(P25_RADIO_WIDE_KEY, { value: p25UnitId, head: true });
     if (ysfCallsign) records.set(YSF_RADIO_WIDE_KEY, { value: ysfCallsign, head: true });
+    if (destination != null && this.supportsAprsDmr()) {
+      records.set(APRS_DMR_DESTINATION_KEY, { value: encodeAprsDestination(destination) });
+    }
+    if (!owns && !records.size) return null;
     const radioWide = records.size > 0 ? records : undefined;
     return {
       ownsChannelTable: owns,
@@ -910,6 +956,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
 
   private invalidateReadCache(): void {
     this.readBlocks = null;
+    this.readIncomplete = false;
+    this.merged = null;
     this.blockSums = null;
     this.forgetSettings();
   }
@@ -1305,6 +1353,7 @@ function codeplugOpName(op: number): string {
 }
 
 function blockFullyOwned(addr: number, source: RadioFoundryWriteSource): boolean {
+  if (addr === APRS_BLOCK && source.settings?.mergeAprsRecord) return false;
   if (addr >= DMR_ID_DATABASE_AREA2_ADDRESS) {
     const area2 = source.area2;
     const owned = source.area2Owned;
@@ -1321,6 +1370,12 @@ function blockFullyOwned(addr: number, source: RadioFoundryWriteSource): boolean
     if (at >= source.owned.length || !source.owned[at]) return false;
   }
   return true;
+}
+
+function requireBlock(blocks: ReadonlyMap<number, Uint8Array>, addr: number): Uint8Array {
+  const block = blocks.get(addr);
+  if (!block) throw new RadioProtocolError(`Block ${hex(addr)} was not read.`);
+  return block;
 }
 
 function mergeBlock(radio: Uint8Array, addr: number, source: RadioFoundryWriteSource): Uint8Array {
@@ -1340,6 +1395,7 @@ function mergeBlock(radio: Uint8Array, addr: number, source: RadioFoundryWriteSo
   for (let i = 0; i < n; i += 1) {
     if (source.owned[addr + i]) want[i] = source.bytes[addr + i]!;
   }
+  if (addr === APRS_BLOCK && source.settings?.mergeAprsRecord) mergeAprsRecord(radio, want);
   return want;
 }
 

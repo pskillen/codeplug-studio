@@ -785,6 +785,7 @@ export async function prepareRadioWriteImage(
   const radioFoundry = isRadioFoundryRadioIoProfileId(egress.profileId)
     ? radioFoundryWriteSourceFromAssembled(assembled, {
         board: radioFoundryCableBoardForProfileId(egress.profileId),
+        codeplug: opts?.dualBank?.mode !== 'digitalIdList',
         includeLibraryContacts: radioFoundryOptions?.includeLibraryContacts ?? true,
         directoryRows: radioFoundryOptions?.includeDigitalIdDirectory
           ? directorySlice.digitalContacts
@@ -1432,7 +1433,10 @@ export async function uploadPreparedRadioWrite(
           opts?.organisation?.idDatabaseFields,
         )
       : undefined;
-    const radioWarnings: ExportWarning[] = [];
+    const aprsFindings = isRadioFoundryCableRadio(session.radio)
+      ? session.radio.aprsWriteFindings()
+      : [];
+    const radioWarnings: ExportWarning[] = [...aprsFindings];
     if (hooked) radioWarnings.push(...hooked.findings);
     if (nxdnOutcome) {
       for (const w of nxdnOutcome.warnings) {
@@ -1561,7 +1565,7 @@ export async function uploadPreparedRadioWrite(
       throw uploadErr;
     }
     const captured = session.descriptor.writeVerify?.captureAfterUpload(session);
-    const warnings = openGd77WriteWarnings(session);
+    const warnings = [...openGd77WriteWarnings(session), ...aprsFindings];
     if (resetProtocolReplaced)
       pushGeneralInfoWarning(warnings, ATD890_RESET_PROTOCOL_OFF_NOTICE, 'Radio settings');
     const timings = timing?.finish({
