@@ -42,6 +42,11 @@ export function ReviewBody({ config, view }: StepProps) {
         {review.nothingToWrite
           ? NOTHING_TO_WRITE[review.nothingToWrite]
           : `Press ${writeButtonLabel(review.effectiveParts ?? view.parts)} to write, or Cancel to leave the radio as it is.`}
+        {review.warnings?.map((text) => (
+          <Text key={text} size="sm" fw={600} mt="xs" data-testid="review-contacts-warning">
+            {text}
+          </Text>
+        ))}
       </Alert>
       {review.sections.map((section, i) => (
         <Fragment key={i}>{section}</Fragment>

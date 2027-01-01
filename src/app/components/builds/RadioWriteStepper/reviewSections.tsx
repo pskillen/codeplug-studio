@@ -10,7 +10,7 @@
  */
 
 import { Fragment, type ReactNode } from 'react';
-import { Alert, Text } from '@mantine/core';
+import { Text } from '@mantine/core';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import { hasProblemWarnings } from '@core/import-export/exportWarning.ts';
 import { programHoldSafeMs } from '@integrations/radio-io/programHold.ts';
@@ -146,6 +146,16 @@ export function registerReviewSectionProvider(provider: ReviewSectionProvider): 
   };
 }
 
+/** What the user has to agree to about contacts. The Review step puts it in the notice at its top. */
+export function reviewContactWarnings(ctx: ReviewContext): string[] {
+  return [
+    ...(ctx.contactsChanged
+      ? ["The radio's contacts changed after you pressed Write, so Studio counted them again."]
+      : []),
+    ...(ctx.contacts?.warnings ?? []),
+  ];
+}
+
 /** Sections every radio gets, in order. */
 export function genericReviewSections(
   ctx: ReviewContext,
@@ -194,20 +204,9 @@ export function genericReviewSections(
     );
   }
   const contactNotes = ctx.contacts?.notes ?? [];
-  const contactWarnings = [
-    ...(ctx.contactsChanged
-      ? ["The radio's contacts changed after you pressed Write, so Studio counted them again."]
-      : []),
-    ...(ctx.contacts?.warnings ?? []),
-  ];
-  if (contactNotes.length > 0 || contactWarnings.length > 0) {
+  if (contactNotes.length > 0) {
     out.push(
       <Section key="contacts" title="Contacts">
-        {contactWarnings.map((text) => (
-          <Alert key={text} color="yellow" my="xs" data-testid="review-contacts-warning">
-            {text}
-          </Alert>
-        ))}
         {contactNotes.map((text) => (
           <Text key={text} size="sm">
             {text}

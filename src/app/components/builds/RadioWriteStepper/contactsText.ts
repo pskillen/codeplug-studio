@@ -115,10 +115,10 @@ export function contactsReview(input: {
         review.nothing && !parts.settings && !parts.keps ? 'nothing-to-write' : 'contacts-only',
       );
       if (same) {
-        const why = outcome.leftOut.length
-          ? 'No contact will be added or updated.'
-          : 'Every contact is already on the radio.';
-        notes.push(reasons.includes('nothing-to-write') ? `${why} Nothing to write.` : why);
+        if (!outcome.leftOut.length) notes.push('Every contact is already on the radio.');
+        // With nothing else to send, the notice at the top of Review says it.
+        else if (!review.reasons.includes('nothing-to-write'))
+          notes.push('No contact will be added or updated.');
       } else {
         const counts = outcome
           ? `${contacts(outcome.added)} will be added and ${outcome.updated} updated.`
@@ -145,15 +145,17 @@ export function contactsReview(input: {
   if (!outcome) return review;
   const left = outcome.leftOut.length;
   if (left > 0) {
-    warnings.push(
-      `${contacts(left)} won't fit: the radio's contact list is full. ${left === 1 ? 'It' : 'They'} will be left out.`,
-    );
     reasons.push('contacts-left-out');
+    warnings.push(
+      nothingToWrite(review)
+        ? `${contacts(left)} won't fit and will be left out.`
+        : `${contacts(left)} won't fit: the radio's contact list is full. ${left === 1 ? 'It' : 'They'} will be left out.`,
+    );
   }
   const removed = outcome.removed.length;
   if (removed > 0) {
     warnings.push(
-      `${ownContacts(removed)} will be removed: its contact list has no room for ${removed === 1 ? 'it' : 'them'} beside this codeplug's talk groups. Cancel to keep ${removed === 1 ? 'it' : 'them'}.`,
+      `${ownContacts(removed)} will be removed: its contact list has no room for ${removed === 1 ? 'it' : 'them'} beside this codeplug's talk groups.`,
     );
     reasons.push('contacts-removed');
   }

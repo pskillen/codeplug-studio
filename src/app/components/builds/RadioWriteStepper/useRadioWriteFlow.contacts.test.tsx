@@ -108,8 +108,10 @@ function dialog(
     const shown = container.textContent ?? '';
     const write = screen.queryByRole('button', { name: /^Write/ });
     const disabled = write?.hasAttribute('disabled') ?? null;
+    /** The box at the top of Review, above everything that scrolls. */
+    const notice = screen.queryByTestId('review-not-written-alert')?.textContent ?? '';
     unmount();
-    return { shown, disabled };
+    return { shown, notice, disabled };
   };
   const until = (...steps: string[]) =>
     waitFor(
@@ -180,8 +182,9 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     await act(async () => result.current.actions.onConnectAndRead());
     await until('review');
     const warning =
-      /\d+ of the radio's own contacts will be removed: its contact list has no room for them beside this codeplug's talk groups\. Cancel to keep them\./;
-    expect(text('review').shown).toMatch(warning);
+      /\d+ of the radio's own contacts will be removed: its contact list has no room for them beside this codeplug's talk groups\./;
+    expect(text('review').notice).toMatch(warning);
+    expect(text('review').shown.match(/will be removed/g)).toHaveLength(1);
     expect(snapshot(radio.memory())).toEqual(before);
 
     await act(async () => result.current.actions.onCancelReview());
@@ -208,8 +211,8 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     expect(text('what').shown).toContain(MERGE_NOTE);
     await act(async () => result.current.actions.onConnectAndRead());
     await until('review');
-    const { shown } = text('review');
-    expect(shown).toContain(
+    const { shown, notice } = text('review');
+    expect(notice).toContain(
       "2 contacts won't fit: the radio's contact list is full. They will be left out.",
     );
     expect(shown).toContain(
@@ -229,7 +232,7 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     await act(async () => result.current.actions.onConnectAndRead());
     await until('review');
     const { shown, disabled } = text('review');
-    expect(shown).toContain('Every contact is already on the radio. Nothing to write.');
+    expect(shown).toContain('Every contact is already on the radio.');
     expect(shown).toContain('The radio already has everything this Write would send.');
     expect(shown).not.toContain('to write, or Cancel');
     expect(disabled).toBe(true);
@@ -242,8 +245,10 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     const { result, text, until } = dialog(profileId, LIB_B, CONTACTS, radio.open);
     await act(async () => result.current.actions.onConnectAndRead());
     await until('review');
-    const { shown, disabled } = text('review');
-    expect(shown).toContain(
+    const { shown, notice, disabled } = text('review');
+    expect(notice).toContain("3 contacts won't fit and will be left out.");
+    expect(shown).not.toContain('No contact will be added or updated.');
+    expect(notice).toContain(
       "There is nothing this Write can send: the radio's contact list is full. Press Cancel to close.",
     );
     expect(shown).not.toContain('already has everything');
@@ -338,7 +343,7 @@ describe.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])('%s', (profil
     expect(shown).toContain(DIRECTORY);
     await act(async () => result.current.actions.onConnectAndRead());
     await until('review');
-    expect(text('review').shown).toContain('Nothing to write.');
+    expect(text('review').shown).toContain('Every contact is already on the radio.');
     expect(pipe.written).toEqual([]);
   }, 60_000);
 

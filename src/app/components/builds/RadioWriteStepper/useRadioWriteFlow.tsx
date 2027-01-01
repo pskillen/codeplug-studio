@@ -101,7 +101,7 @@ import {
 import './d890/registerAtD890Review.tsx';
 import './rt95/registerRt95Review.tsx';
 import './ktWp12Mm9pdy/registerKtWp12Mm9pdyReview.tsx';
-import { reviewPauseReasons, reviewSectionsFor } from './reviewSections.tsx';
+import { reviewContactWarnings, reviewPauseReasons, reviewSectionsFor } from './reviewSections.tsx';
 import {
   contactsReview,
   contactsSent,
@@ -1012,6 +1012,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       identityOnly: ctx.identityOnly,
       sections: descriptor ? reviewSectionsFor(descriptor, sectionsCtx) : [],
       writeDisabled: reviewDisabled(),
+      warnings: reviewContactWarnings(sectionsCtx),
       nothingToWrite: nothingToWrite(extra.contacts),
       effectiveParts: effectivePartsFor(p),
     });

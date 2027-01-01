@@ -147,6 +147,8 @@ export interface WriteReviewView {
   sections: ReactNode[];
   /** A Review that would write nothing (Radio settings alone with Keep): Write is disabled. */
   writeDisabled?: boolean;
+  /** What is lost or left out, shown in the notice at the top. */
+  warnings?: string[];
   /** Why this Write has nothing to send, whatever the user does here: Write is disabled for good. */
   nothingToWrite?: 'already-there' | 'list-full';
   /**

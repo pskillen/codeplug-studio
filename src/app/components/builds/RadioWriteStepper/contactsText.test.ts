@@ -134,13 +134,18 @@ describe('contacts on Review', () => {
 
   it('says when there is nothing to write, unless something else is ticked', () => {
     expect(merge({})).toMatchObject({
-      notes: ['Every contact is already on the radio. Nothing to write.'],
+      notes: ['Every contact is already on the radio.'],
       reasons: ['nothing-to-write'],
       nothing: true,
     });
     expect(merge({ leftOut: [1] })).toMatchObject({
-      notes: ['No contact will be added or updated. Nothing to write.'],
+      notes: [],
+      warnings: ["1 contact won't fit and will be left out."],
       reasons: ['nothing-to-write', 'contacts-left-out'],
+    });
+    expect(merge({ leftOut: [1, 2] }, { parts: { ...CONTACTS, keps: true } })).toMatchObject({
+      notes: ['No contact will be added or updated.'],
+      warnings: ["2 contacts won't fit: the radio's contact list is full. They will be left out."],
     });
     expect(merge({}, { parts: { ...CONTACTS, keps: true } })).toMatchObject({
       notes: ['Every contact is already on the radio.'],
@@ -162,7 +167,7 @@ describe('contacts on Review', () => {
   it('codeplug alone, table full: counts the radio’s own contacts that go, and stops', () => {
     const six = fit({ removed: [1, 2, 3, 4, 5, 6], kept: 0, reordered: false });
     expect(six.warnings).toEqual([
-      "6 of the radio's own contacts will be removed: its contact list has no room for them beside this codeplug's talk groups. Cancel to keep them.",
+      "6 of the radio's own contacts will be removed: its contact list has no room for them beside this codeplug's talk groups.",
     ]);
     expect(six.reasons).toEqual(['contacts-removed']);
   });
