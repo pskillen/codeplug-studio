@@ -15,6 +15,10 @@ import {
   type DigitalContactsWriteSource,
   type DualBankWriteMode,
 } from '@core/domain/digitalIdDirectoryProjection.ts';
+import {
+  sameContactListOutcome,
+  type ContactListOutcome,
+} from '@core/domain/contactListOutcome.ts';
 import type { ExportWarning } from '@core/import-export/exportWarning.ts';
 import { channelDisplayLabel } from '@core/domain/channelNaming.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
@@ -98,7 +102,12 @@ import './d890/registerAtD890Review.tsx';
 import './rt95/registerRt95Review.tsx';
 import './ktWp12Mm9pdy/registerKtWp12Mm9pdyReview.tsx';
 import { reviewPauseReasons, reviewSectionsFor } from './reviewSections.tsx';
-import { contactsAlone, contactsReviewNote, type ContactsAlone } from './contactsText.ts';
+import {
+  contactsReview,
+  contactsSent,
+  type ContactsReview,
+  type ContactsSent,
+} from './contactsText.ts';
 import {
   newTrack,
   readPlanFor,
@@ -188,7 +197,8 @@ export interface RadioWriteFlow {
 interface WrittenFacts {
   codeplugWritten: boolean;
   contactsWritten: boolean;
-  contactsAlone: ContactsAlone;
+  contactsSent: ContactsSent;
+  contactList: ContactListOutcome | null;
   /** Radio settings were applied to this radio (the count of fields that changed). */
   settingsChanged: number | null;
   channelCount: number;
@@ -204,7 +214,8 @@ interface WrittenFacts {
 const EMPTY_FACTS: WrittenFacts = {
   codeplugWritten: false,
   contactsWritten: false,
-  contactsAlone: null,
+  contactsSent: null,
+  contactList: null,
   settingsChanged: null,
   channelCount: 0,
   kepsResult: null,
@@ -598,6 +609,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
   const decisionRef = useRef<{ resolve: () => void; reject: (err: Error) => void } | null>(null);
   const reviewOpenedAtRef = useRef(0);
   const autoProceedRef = useRef(false);
+  /** What the Write the user agreed to does to the radio's contact list; undefined before that. */
+  const agreedContactsRef = useRef<ContactListOutcome | null | undefined>(undefined);
   const phaseRef = useRef<Phase>('read');
   const readStartRef = useRef(0);
   const readPlanRef = useRef<PlannedStage[]>([]);
@@ -814,6 +827,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     userCancelledRef.current = false;
     lastStageRef.current = undefined;
     autoProceedRef.current = false;
+    agreedContactsRef.current = undefined;
     confirmedGrantRef.current = null;
     setWriteConfirmed(false);
     settingsAppliedRef.current = null;
@@ -835,7 +849,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     setSummary({
       codeplugWritten: facts.codeplugWritten,
       contactsWritten: facts.contactsWritten,
-      contactsAlone: facts.contactsAlone,
+      contactsSent: facts.contactsSent,
+      contactList: facts.contactList,
       settingsChanged: facts.settingsChanged,
       settingsTicked: partsRef.current.settings,
       channelCount: facts.channelCount,
@@ -870,9 +885,10 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       atD890?: AtD890PreTransmitContext;
       rt95Settings?: Rt95PreTransmitContext;
       channels?: readonly RadioChannelDto[];
+      contactList?: ContactListOutcome;
     },
     extra: {
-      contactsNote: string | null;
+      contacts?: ContactsReview;
       kepsCount: number | null;
       rt95?: {
         modData?: { zones: number; descriptions: number; zoneKey?: { group: number; key: number } };
@@ -895,6 +911,14 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     updateWriteTrack((t) => trackWithPlan(t, writeOnly));
     // A gate's answer holds for the connection it was given on, so a reconnect asks again.
     if (gate) autoProceedRef.current = false;
+    const contactList = ctx.contactList ?? null;
+    const agreed = agreedContactsRef.current;
+    // The user agreed to what the earlier read counted, not to this.
+    const contactsChanged =
+      autoProceedRef.current &&
+      agreed !== undefined &&
+      !sameContactListOutcome(agreed, contactList);
+    if (contactsChanged || (agreed === undefined && contactList)) autoProceedRef.current = false;
     if (autoProceedRef.current) {
       autoProceedRef.current = false;
       // The user already pressed Write; the hold clock restarts with this fresh read.
@@ -938,7 +962,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       identity: ctx.identity,
       parts: p,
       channelCount: ctx.channelCount,
-      contactsNote: extra.contactsNote,
+      ...(extra.contacts ? { contacts: extra.contacts } : {}),
+      contactsChanged,
       kepsCount: extra.kepsCount,
       ...(p.keps && approvedKeps.current
         ? {
@@ -975,16 +1000,18 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     }
     const reviewDisabled = () => {
       const c = settingsControllerRef.current;
-      return Boolean((c && !c.canWrite()) || (gate && !gate.canWrite()));
+      // Contacts the radio already has, and nothing else to send.
+      const nothing = extra.contacts?.nothing && !partsRef.current.keps && !settingsWillBeWritten();
+      return Boolean(nothing || (c && !c.canWrite()) || (gate && !gate.canWrite()));
     };
     setReview({
       channelCount: ctx.channelCount,
-      contactsNote: extra.contactsNote,
       kepsCount: extra.kepsCount,
       estimateSeconds,
       identityOnly: ctx.identityOnly,
       sections: descriptor ? reviewSectionsFor(descriptor, sectionsCtx) : [],
       writeDisabled: reviewDisabled(),
+      nothingToWrite: extra.contacts?.reasons.includes('nothing-to-write') ?? false,
       effectiveParts: effectivePartsFor(p),
     });
     const controller = settingsControllerRef.current;
@@ -1078,7 +1105,6 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           atD890: atCtx,
         },
         {
-          contactsNote: null,
           kepsCount: partsRef.current.keps ? (approvedKeps.current?.spacecraftCount ?? null) : null,
         },
       );
@@ -1093,7 +1119,6 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
         rt95Settings: ctx.rt95Settings,
       },
       {
-        contactsNote: null,
         kepsCount: partsRef.current.keps ? (approvedKeps.current?.spacecraftCount ?? null) : null,
       },
     );
@@ -1319,10 +1344,6 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       readPlanRef.current = readStages;
       updateReadTrack((t) => trackWithPlan(t, readStages.length > 0 ? readStages : undefined));
 
-      const contactsNote =
-        p.contacts && prepared
-          ? contactsReviewNote(prepared.organisation, descriptor?.contactStore)
-          : null;
       const kepsCount = p.keps ? (approvedKeps.current?.spacecraftCount ?? null) : null;
 
       if (prepared && writesToRadioImage(p)) {
@@ -1344,7 +1365,13 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
                 ...(txCtx.rt95Settings ? { rt95Settings: txCtx.rt95Settings } : {}),
               },
               {
-                contactsNote,
+                contacts: contactsReview({
+                  organisation: image.organisation,
+                  store: descriptor?.contactStore,
+                  source,
+                  parts: p,
+                  outcome: txCtx.contactList,
+                }),
                 kepsCount,
                 ...(txCtx.rt95?.chipGuard.ok && image.organisation.writeRt95ModData
                   ? {
@@ -1362,6 +1389,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
                   : {}),
               },
             );
+            agreedContactsRef.current = txCtx.contactList ?? null;
             enterWriting();
             if (!txCtx.atD890 && !txCtx.rt95Settings) return undefined;
             const decision = settingsPauseResult();
@@ -1377,7 +1405,8 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           ...factsRef.current,
           codeplugWritten: p.codeplug,
           contactsWritten: p.contacts,
-          contactsAlone: contactsAlone(image.organisation, descriptor?.contactStore),
+          contactsSent: contactsSent(image.organisation, descriptor?.contactStore, source),
+          contactList: result.contactList ?? null,
           settingsChanged: settingsAppliedRef.current,
           channelCount: (result.channels ?? image.channels).length,
           warnings: [
@@ -1431,7 +1460,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           channelCount: 0,
           identityOnly: true,
         },
-        { contactsNote: null, kepsCount },
+        { kepsCount },
       );
       enterWriting();
       await writeKeps(session);

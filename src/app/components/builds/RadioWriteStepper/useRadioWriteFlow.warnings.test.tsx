@@ -268,7 +268,6 @@ describe('useRadioWriteFlow build checks', () => {
         identity: result.current.view.identity ?? { model: 'OpenGD77' },
         parts: result.current.view.parts,
         channelCount: 1,
-        contactsNote: null,
         kepsCount: null,
         estimateSeconds: null,
         identityOnly: false,

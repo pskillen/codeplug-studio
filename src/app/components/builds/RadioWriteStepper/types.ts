@@ -18,7 +18,8 @@ import type { SatelliteKepsWriteResult } from '../../../services/satelliteKepsWr
 import type { WriteErrorOutcome } from '../../../services/egress/writeErrorOutcome.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import type { RadioLinkChoiceState } from '../../radio-io/useRadioLinkChoice.ts';
-import type { ContactsAlone } from './contactsText.ts';
+import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
+import type { ContactsSent } from './contactsText.ts';
 import type { WriteParts } from './writeParts.ts';
 
 export type WriteStep =
@@ -108,8 +109,10 @@ export interface WriteSummary {
   channelSettings?: ChannelBehaviourSummary;
   codeplugWritten: boolean;
   contactsWritten: boolean;
-  /** Where they went when the codeplug was not sent. */
-  contactsAlone?: ContactsAlone;
+  /** What the Digital contacts part sent. */
+  contactsSent?: ContactsSent;
+  /** What the Write did to the radio's own contact list. */
+  contactList?: ContactListOutcome | null;
   /** Radio settings applied to this radio: how many fields changed; null when none were applied. */
   settingsChanged: number | null;
   /** Radio settings was ticked. */
@@ -136,7 +139,6 @@ export interface WriteSummary {
 
 export interface WriteReviewView {
   channelCount: number;
-  contactsNote: string | null;
   kepsCount: number | null;
   estimateSeconds: number | null;
   /** Studio reads the rest while writing (radios whose read happens inside upload). */
@@ -145,6 +147,8 @@ export interface WriteReviewView {
   sections: ReactNode[];
   /** A Review that would write nothing (Radio settings alone with Keep): Write is disabled. */
   writeDisabled?: boolean;
+  /** Everything ticked is already on the radio: Write is disabled for good. */
+  nothingToWrite?: boolean;
   /**
    * The parts the Write will actually send, when that differs from the ticked ones (the D890 with
    * Keep chosen sends no settings). The primary button's label follows it.

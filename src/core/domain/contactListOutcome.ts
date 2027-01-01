@@ -6,6 +6,10 @@ export interface ContactListOutcome {
   leftOut: number[];
   /** DMR IDs of the radio's own contacts that give up their slot. */
   removed: number[];
+  /** Codeplug without the library's contacts: how many contacts of the radio's own stay. */
+  kept?: number;
+  /** Codeplug without the library's contacts: the radio lists the talk groups in another order than the build. */
+  reordered?: boolean;
 }
 
 /** True when both writes lose and leave out the same contacts and change as many. */

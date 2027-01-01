@@ -54,7 +54,7 @@ During download, block checksums (**Block checksums** progress) run before any b
 - A channel that is in use is all 56 bytes. Unmodelled fields are zero, which means: TX timeout follows the radio-wide timeout, SFR is off, beep is on, power saving is on, the channel is not roaming or out of band, VOX and talkaround are off, the vendor power and squelch bits are clear, channel byte 0x2D is 0, talker-alias APRS bits are clear, flag 2 holds only the timeslot, STE is off, and the VFO offset and step are zero. The text bit of talker alias still follows the library. Byte 0x2D is the OpenGD77 APRS index. This firmware does not read it, so the channel report slot is not stored there.
 - An unused channel record is not written. The in-use bitmap is owned and cleared, and a clear bit means that record is empty.
 - The zone bitmap and every zone record are owned. An unused zone slot is the zeroed empty record.
-- Every contact slot is owned. Talk groups, private contacts and M17 contacts share the table. An unused slot is `0xFF` throughout, the empty record, unless it takes a contact kept from the radio. A slot after the last written contact does not keep a numeric contact that used to be there. Unticking Digital contacts releases only the private-contact and M17-contact records, as above.
+- Every contact slot is owned. Talk groups, private contacts and M17 contacts share the table. An unused slot is `0xFF` throughout, the empty record, unless it takes a contact kept from the radio. A slot after the last written contact does not keep a numeric contact that used to be there. This is the Write with library contacts; the other ticks [fit or merge](#digital-contacts) the table instead.
 - The RX-list length table is owned and zeroed. 0 means unused. The firmware does not read a list record whose length byte is 0, so that record is not written. A list with members is replaced in full.
 
 ## APRS
@@ -71,7 +71,7 @@ Codeplug writes own eight [APRS records](../../export-formats/radiofoundry/READM
 
 A live record starts with a name byte other than 00 or FF and ends in 52 41 or 53 41. Studio copies sender byte `+0x08` as the firmware decodes it, mapping values above 15 to zero. Without a library configuration Studio clears the record to FF except for that decoded sender and the original magic. The erased name keeps it empty. Repeated clears retain those bytes. A later write can recover a sender from this exact empty form when the byte is 0–15. With nothing to recover, a new configuration writes zero and the report asks the operator to check the SSID. A previous nonzero marker can make the radio apply zero.
 
-**ID directory alone** owns only the DMR ID database, so the APRS records, channels and settings area stay as read. **Contacts** or **Both** alone leave the destination key alone but still send the original serialised APRS records. That path can overwrite the sender with zero or erase all records. Keps alone do not write the codeplug.
+**Digital contacts** without **Codeplug** sends no APRS records, channels or settings, whichever source is chosen, so the sender SSID and the destination stay as the radio had them. Keps alone do not write the codeplug.
 
 ## What is not written
 

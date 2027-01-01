@@ -9,16 +9,21 @@ import {
   satelliteKepsSameSessionAfterUpload,
   type SatelliteKepsWriteFn,
 } from '../satelliteKepsWriteAdapters.ts';
+import { radioContactListKind } from '../radioIoWriteProjection.ts';
 import type { WritePartSupport } from '../../components/builds/RadioWriteStepper/writeParts.ts';
 
 export type ContactStoreKind =
   'shared-contact-bank' | 'shared-address-book' | 'separate-lookup-database' | 'generic';
+
+export type ContactListKind = NonNullable<ReturnType<typeof radioContactListKind>>;
 
 export interface WriteShellOptions {
   radioLabel: string;
   parts: WritePartSupport;
   contactStore: ContactStoreKind;
   contactBankSlots?: number;
+  /** Where the radio keeps the contacts its channels call, when a Write can add to them. */
+  contactList?: ContactListKind;
   readPlan: boolean;
   programHoldSafeMs: number;
   /** 0 = the radio does not restart after END. */
@@ -53,6 +58,7 @@ export function resolveWriteShellOptions(
     },
     contactStore: descriptor?.contactStore ?? 'generic',
     contactBankSlots: descriptor?.contactBankSlots,
+    contactList: contacts ? radioContactListKind(profileId) : undefined,
     readPlan: typeof descriptor?.planStages === 'function',
     programHoldSafeMs: programHoldSafeMs(descriptor ?? {}),
     restartAfterEndSeconds: descriptor?.restartAfterEnd?.seconds ?? 0,

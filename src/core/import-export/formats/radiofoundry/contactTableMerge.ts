@@ -237,11 +237,27 @@ export function planCodeplugContacts(input: {
   }
 
   const tables = writeRxLists(radio, build, keptLists, rxListSlots, contactSlots, contacts);
+  let own = 0;
+  for (let slot = 1; slot <= CONTACTS; slot += 1) {
+    const record = contactRecord(radio.contacts, slot);
+    if (!isEmpty(record) && !isGroupCall(record)) own += 1;
+  }
+  const groupSlots = [...contactSlots]
+    .filter(([slot]) => isGroupCall(contactRecord(build.contacts, slot)))
+    .sort(([a], [b]) => a - b)
+    .map(([, to]) => to);
   return {
     tables,
     contactSlots,
     rxListSlots,
-    outcome: { added: 0, updated: 0, leftOut: [], removed },
+    outcome: {
+      added: 0,
+      updated: 0,
+      leftOut: [],
+      removed,
+      kept: own - removed.length,
+      reordered: groupSlots.some((slot, i) => i > 0 && slot < groupSlots[i - 1]!),
+    },
   };
 }
 

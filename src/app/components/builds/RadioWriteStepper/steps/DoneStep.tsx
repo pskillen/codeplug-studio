@@ -18,7 +18,7 @@ import type {
   WriteStepperConfig,
   WriteSummary,
 } from '../types.ts';
-import { contactsWrittenLine } from '../contactsText.ts';
+import { contactsWrittenLines } from '../contactsText.ts';
 
 interface StepProps {
   config: WriteStepperConfig;
@@ -35,9 +35,13 @@ function writtenLines(summary: WriteSummary): string[] {
         : `Codeplug written (${summary.channelCount} channel entries).`,
     );
   }
-  if (summary.contactsWritten) {
-    lines.push(contactsWrittenLine(summary.contactsAlone ?? null));
-  }
+  lines.push(
+    ...contactsWrittenLines(
+      summary.contactsWritten,
+      summary.contactsSent ?? null,
+      summary.contactList,
+    ),
+  );
   if (summary.settingsChanged !== null) {
     lines.push(
       summary.settingsChanged === 0

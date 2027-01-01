@@ -2,6 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EgressPath } from '@core/models/egressPath.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
+import { OPENGD77_DM1701_DESCRIPTOR } from '@integrations/radio-io/radios/opengd77/dm1701/descriptor.ts';
+import type { RadioDescriptor } from '@integrations/radio-io/types.ts';
 import {
   RadioInterlockError,
   RadioProtocolError,
@@ -14,7 +16,7 @@ import {
   prepareRadioWriteImage,
   uploadPreparedRadioWrite,
 } from '../../../services/radioIoSession.ts';
-import { useRadioWriteFlow } from './useRadioWriteFlow.tsx';
+import { ReconnectRequiredError, useRadioWriteFlow } from './useRadioWriteFlow.tsx';
 
 vi.mock('../../../state/persistence.ts', () => ({
   persistence: { listSatellites: vi.fn(async () => []) },
@@ -44,12 +46,12 @@ vi.mock('../../../services/radioIoSession.ts', () => ({
   verifyRadioWrite: vi.fn(),
 }));
 
-function mount() {
+function mount(descriptor?: RadioDescriptor) {
   return renderHook(() =>
     useRadioWriteFlow({
       build: { id: 'b1' } as RadioBuild,
       egress: { id: 'e1', profileId: 'opengd77-1701' } as EgressPath,
-      descriptor: undefined,
+      descriptor,
       activeProjectId: 'p1',
     }),
   );
@@ -236,6 +238,47 @@ describe('useRadioWriteFlow reconnect after write errors', () => {
       refuseNext();
       await act(async () => result.current.actions.onConnectAndRead());
       expect(result.current.view.errorOutcome?.message).toBe('No answer. Nothing was written.');
+    });
+  });
+
+  describe('after a long Review', () => {
+    const CODEPLUG = { codeplug: true, contacts: false, settings: false, keps: false };
+    const outcome = (removed: number[]) => ({ added: 0, updated: 0, leftOut: [], removed });
+    /** One pass: ask Review, then `sent`, or the reconnect a held session needs. */
+    const pass = (removed: number[], sent: () => void) =>
+      vi.mocked(uploadPreparedRadioWrite).mockImplementationOnce(async (_s, _e, _i, opts) => {
+        await opts?.beforeTransmit?.({
+          identity: { model: 'Test' },
+          channelCount: 1,
+          contactList: outcome(removed),
+        } as never);
+        sent();
+        return { contactList: outcome(removed) } as never;
+      });
+    const reconnect = () => {
+      throw new ReconnectRequiredError();
+    };
+
+    it.each([
+      ['the same contacts go: writes what was agreed', [1, 2], false],
+      ['another contact would go: asks again', [1, 3], true],
+      ['one more contact would go: asks again', [1, 2, 3], true],
+    ])('%s', async (_name, second, asks) => {
+      const sent = vi.fn();
+      pass([1, 2], reconnect);
+      pass(second, sent);
+      const { result } = mount(OPENGD77_DM1701_DESCRIPTOR);
+      act(() => result.current.open(CODEPLUG));
+      await act(async () => void result.current.actions.onConnectAndRead());
+      expect(result.current.view.step).toBe('review');
+      await act(async () => result.current.actions.onWrite());
+      await act(async () => undefined);
+      expect(uploadPreparedRadioWrite).toHaveBeenCalledTimes(2);
+      expect(sent).toHaveBeenCalledTimes(asks ? 0 : 1);
+      if (!asks) return;
+      expect(result.current.view.step).toBe('review');
+      await act(async () => result.current.actions.onWrite());
+      expect(sent).toHaveBeenCalledTimes(1);
     });
   });
 });

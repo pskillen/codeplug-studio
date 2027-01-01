@@ -31,7 +31,6 @@ const ctx: ReviewContext = {
   identity: { model: 'AT-D890UV', serial: 'SN123456789' },
   parts: { codeplug: true, contacts: false, settings: false, keps: false },
   channelCount: 412,
-  contactsNote: null,
   kepsCount: null,
   estimateSeconds: 100,
   identityOnly: false,

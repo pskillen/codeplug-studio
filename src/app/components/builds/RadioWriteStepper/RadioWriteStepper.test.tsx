@@ -166,7 +166,6 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
       parts,
       review: {
         channelCount: 12,
-        contactsNote: null,
         kepsCount: null,
         estimateSeconds: 100,
         identityOnly: false,
@@ -184,7 +183,6 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
         step: 'review',
         review: {
           channelCount: 0,
-          contactsNote: null,
           kepsCount: null,
           estimateSeconds: null,
           identityOnly: false,
@@ -199,7 +197,6 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
         step: 'review',
         review: {
           channelCount: 0,
-          contactsNote: null,
           kepsCount: null,
           estimateSeconds: null,
           identityOnly: false,
@@ -219,7 +216,6 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
         step: 'review',
         review: {
           channelCount: 3,
-          contactsNote: null,
           kepsCount: null,
           estimateSeconds: null,
           identityOnly: false,
@@ -241,7 +237,6 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
         step: 'review',
         review: {
           channelCount: 3,
-          contactsNote: null,
           kepsCount: null,
           estimateSeconds: null,
           identityOnly: false,
@@ -262,7 +257,6 @@ describe('RadioWriteStepper — steps 2 and 3', () => {
       step: 'review',
       review: {
         channelCount: 1,
-        contactsNote: null,
         kepsCount: null,
         estimateSeconds: null,
         identityOnly: false,

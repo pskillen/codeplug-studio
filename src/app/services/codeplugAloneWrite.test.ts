@@ -73,7 +73,14 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
     ]);
     // A library contact that nothing calls isn't sent: Digital contacts wasn't ticked.
     expect(contactTable(memory()).some((c) => c.id === 6000001)).toBe(false);
-    expect(run.review?.contactList).toEqual({ added: 0, updated: 0, leftOut: [], removed: [] });
+    expect(run.review?.contactList).toEqual({
+      added: 0,
+      updated: 0,
+      leftOut: [],
+      removed: [],
+      kept: 2,
+      reordered: false,
+    });
   });
 
   it('counts the contacts a full radio must give up, and Cancel sends nothing', async () => {

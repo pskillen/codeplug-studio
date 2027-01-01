@@ -1975,6 +1975,18 @@ export function assembledHasM17Channels(assembled: AssembledBuild): boolean {
 }
 
 /**
+ * Where a radio keeps the contacts its channels call: in one table with its talk groups, or in a
+ * list beside a separate ID directory. Undefined when a Write can't add to that list.
+ */
+export function radioContactListKind(
+  profileId: string,
+): 'with-talk-groups' | 'with-id-directory' | undefined {
+  if (isOpenGd77RadioIoEgress(profileId) || isRadioFoundryRadioIoProfileId(profileId))
+    return 'with-talk-groups';
+  return isAtD890RadioIoProfileId(profileId) ? 'with-id-directory' : undefined;
+}
+
+/**
  * What a Write does to the contact list a radio keeps with its channels
  * ({@link RadioWriteOrganisation.contactTable}). The DM-32UV has none: its contacts are an address
  * book apart. The AT-D890UV needs no `fit`: its codeplug always brought the contacts it calls.
@@ -1985,9 +1997,9 @@ export function contactTableWrite(
 ): 'fit' | 'merge' | undefined {
   const withCodeplug = dualBank?.mode !== 'digitalIdList';
   const library = dualBank?.options.includeLibraryContacts ?? true;
-  const shared = isOpenGd77RadioIoEgress(profileId) || isRadioFoundryRadioIoProfileId(profileId);
-  if (withCodeplug) return shared && !library ? 'fit' : undefined;
-  return library && (shared || isAtD890RadioIoProfileId(profileId)) ? 'merge' : undefined;
+  const list = radioContactListKind(profileId);
+  if (withCodeplug) return list === 'with-talk-groups' && !library ? 'fit' : undefined;
+  return library && list ? 'merge' : undefined;
 }
 
 export function buildRadioWriteProjection(

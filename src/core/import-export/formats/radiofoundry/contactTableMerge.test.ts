@@ -167,7 +167,26 @@ describe('planCodeplugContacts', () => {
     const plan = planCodeplugContacts({ radio, build, channels: [], vfos: [channel(1024)] });
     // Slot 1024 is a VFO's, so the six below it go.
     expect(plan.outcome.removed).toEqual([2998, 2997, 2996, 2995, 2994, 2993]);
+    expect(plan.outcome.kept).toBe(994);
     expect(nameOf(plan.tables.contacts, 1024)).toBe('P 2999');
+  });
+
+  it('counts the contacts that stay, and says when the talk groups change order', () => {
+    const radio = tables({
+      1: tg(9),
+      2: tg(91),
+      3: person(1),
+      4: { ...person(2), type: 0x86 },
+      5: tg(9, 'All', 2),
+    });
+    const plan = (...groups: Contact[]) =>
+      planCodeplugContacts({ radio, build: tables(inOrder(groups)), channels: [], vfos: [] })
+        .outcome;
+    expect(plan(tg(9), tg(91))).toMatchObject({ kept: 2, reordered: false });
+    expect(plan(tg(91), tg(9))).toMatchObject({ kept: 2, reordered: true });
+    // A talk group the radio lacks goes after those it has.
+    expect(plan(tg(3), tg(91))).toMatchObject({ kept: 2, reordered: true });
+    expect(plan(tg(91), tg(3))).toMatchObject({ kept: 2, reordered: false });
   });
 
   it('refuses when VFOs and contacts of other kinds leave too little room', () => {

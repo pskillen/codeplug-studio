@@ -212,14 +212,20 @@ function viewFor(
         ],
       };
     case 'review': {
-      const contactsNote = parts.contacts ? '1200 digital contacts will be written.' : null;
+      const contacts = parts.contacts
+        ? {
+            notes: ['1200 digital contacts will be written.'],
+            warnings: [],
+            reasons: [],
+            nothing: false,
+          }
+        : undefined;
       const kepsCount = parts.keps ? 24 : null;
       return {
         ...base,
         reviewDecision: 'paused',
         review: {
           channelCount: 412,
-          contactsNote,
           kepsCount,
           estimateSeconds: 100,
           identityOnly: false,
@@ -231,7 +237,7 @@ function viewFor(
             identity: IDENTITY,
             parts,
             channelCount: 412,
-            contactsNote,
+            ...(contacts ? { contacts } : {}),
             kepsCount,
             estimateSeconds: 100,
             identityOnly: false,

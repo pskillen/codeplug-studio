@@ -33,8 +33,9 @@ export function ReviewBody({ config, view }: StepProps) {
         {view.earlierTryStopped
           ? nothingSentYetText('write')
           : 'Nothing has been written to the radio.'}{' '}
-        Press {writeButtonLabel(review.effectiveParts ?? view.parts)} to write, or Cancel to leave
-        the radio as it is.
+        {review.nothingToWrite
+          ? 'The radio already has everything this Write would send. Press Cancel to close.'
+          : `Press ${writeButtonLabel(review.effectiveParts ?? view.parts)} to write, or Cancel to leave the radio as it is.`}
       </Alert>
       {review.sections.map((section, i) => (
         <Fragment key={i}>{section}</Fragment>
