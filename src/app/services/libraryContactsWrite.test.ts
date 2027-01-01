@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { radios } from './__fixtures__/openFirmwareRadios.ts';
-import { channelViews, contactRecord, contactTable } from './__fixtures__/openFirmwareTables.ts';
+import {
+  channelView,
+  channelViews,
+  contactRecord,
+  contactTable,
+  VFO_A,
+} from './__fixtures__/openFirmwareTables.ts';
 import {
   changedRegions,
   LIB_A,
@@ -59,6 +65,24 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     }
     expect(run.progress.map((p) => p.stage)).toContain('Contacts');
     expect(sent().length).toBeGreaterThan(0);
+  });
+
+  it('a new contact goes past the empty slots a VFO, a channel and an RX list name', async () => {
+    const { open, memory, poke } = await holding(LIB_A);
+    poke(VFO_A + 0x2e, [7, 0]);
+    // The first channel's contact, and the first member of its RX list.
+    poke(0x3790 + 0x2e, [8, 0]);
+    poke(0xad6a0 + 16, [9, 0]);
+    const calls = () => [channelView(memory(), VFO_A), ...channelViews(memory())];
+    const before = calls();
+    expect(before.slice(0, 2).join()).toMatch(/calls EMPTY SLOT.*calls EMPTY SLOT, hears \[EMPTY/);
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    expect(calls()).toEqual(before);
+    expect(
+      contactTable(memory())
+        .slice(6)
+        .map((c) => c.slot),
+    ).toEqual([10, 11, 12]);
   });
 
   it('a second Write of the same library sends nothing', async () => {

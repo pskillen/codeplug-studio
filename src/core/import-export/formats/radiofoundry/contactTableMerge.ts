@@ -373,6 +373,38 @@ export function remapChannelContacts(
 /** Reads stored bytes by radio address. */
 export type ReadStored = (address: number, length: number) => Uint8Array;
 
+const storedTables = (read: ReadStored): ContactTables => ({
+  contacts: read(CONTACT_BASE, CONTACTS * CONTACT_RECORD_SIZE),
+  rxLengths: read(RX_LIST_LENGTH, RX_LIST_LENGTH_SIZE),
+  rxLists: read(RX_LIST_BASE, RX_LISTS * RX_LIST_RECORD_SIZE),
+});
+
+/** Copies of the channel records in use. */
+function storedChannels(read: ReadStored): { address: number; record: Uint8Array }[] {
+  const channels: { address: number; record: Uint8Array }[] = [];
+  for (let number = 1; number <= RADIOFOUNDRY_LIMITS.CHANNEL_MAX; number += 1) {
+    const { bitmap, bitIndex, record } = channelSlotAddress(number);
+    const inUse = (read(bitmap + (bitIndex >> 3), 1)[0]! >> (bitIndex & 7)) & 1;
+    if (inUse)
+      channels.push({ address: record, record: read(record, CHANNEL_RECORD_SIZE).slice() });
+  }
+  return channels;
+}
+
+/** The contact slots the radio's channels, RX lists and VFOs name. Some may be empty. */
+export function namedContactSlots(radio: ReadStored): Set<number> {
+  const named = new Set<number>();
+  for (const vfo of [VFO_A, VFO_B]) {
+    named.add(u16(radio(vfo, CHANNEL_RECORD_SIZE), CHANNEL_CONTACT_AT));
+  }
+  for (const { record } of storedChannels(radio)) named.add(u16(record, CHANNEL_CONTACT_AT));
+  const tables = storedTables(radio);
+  for (let list = 1; list <= RX_LISTS; list += 1) {
+    for (const slot of rxMembers(tables, list)) named.add(slot);
+  }
+  return named;
+}
+
 /**
  * {@link planCodeplugContacts} on two whole images: what the radio holds, and the build encoded as
  * a Write with the library's contacts would send it. `library` is every contact it has, as records. Returns the bytes to change in the build's
@@ -383,21 +415,10 @@ export function fitCodeplugContacts(
   build: ReadStored,
   library: readonly Uint8Array[],
 ): { writes: { address: number; bytes: Uint8Array }[]; outcome: ContactListOutcome } {
-  const tables = (read: ReadStored): ContactTables => ({
-    contacts: read(CONTACT_BASE, CONTACTS * CONTACT_RECORD_SIZE),
-    rxLengths: read(RX_LIST_LENGTH, RX_LIST_LENGTH_SIZE),
-    rxLists: read(RX_LIST_BASE, RX_LISTS * RX_LIST_RECORD_SIZE),
-  });
-  const channels: { address: number; record: Uint8Array }[] = [];
-  for (let number = 1; number <= RADIOFOUNDRY_LIMITS.CHANNEL_MAX; number += 1) {
-    const { bitmap, bitIndex, record } = channelSlotAddress(number);
-    const inUse = (build(bitmap + (bitIndex >> 3), 1)[0]! >> (bitIndex & 7)) & 1;
-    if (inUse)
-      channels.push({ address: record, record: build(record, CHANNEL_RECORD_SIZE).slice() });
-  }
+  const channels = storedChannels(build);
   const plan = planCodeplugContacts({
-    radio: tables(radio),
-    build: tables(build),
+    radio: storedTables(radio),
+    build: storedTables(build),
     channels: channels.map((channel) => channel.record),
     vfos: [radio(VFO_A, CHANNEL_RECORD_SIZE), radio(VFO_B, CHANNEL_RECORD_SIZE)],
     library,
@@ -425,19 +446,23 @@ export function fitCodeplugContacts(
 
 /**
  * Add the library's contacts to the radio's table, and give those already there the library's name.
- * No record moves and none is removed. `library` holds contact records in library order.
+ * No record moves and none is removed. `library` holds contact records in library order. A channel
+ * or VFO may still name an empty slot, and would then call whoever is put there, so the slots in
+ * `named` are filled last.
  */
 export function mergeLibraryContacts(
   radioContacts: Uint8Array,
   library: readonly Uint8Array[],
+  named: ReadonlySet<number> = new Set(),
 ): { contacts: Uint8Array; outcome: ContactListOutcome } {
   const contacts = radioContacts.slice();
   const onRadio = new Map<string, number[]>();
   const empty: number[] = [];
+  const emptyButNamed: number[] = [];
   for (let slot = 1; slot <= CONTACTS; slot += 1) {
     const record = contactRecord(contacts, slot);
     if (isEmpty(record)) {
-      empty.push(slot);
+      (named.has(slot) ? emptyButNamed : empty).push(slot);
     } else if (!isGroupCall(record)) {
       const key = personKey(record);
       addTo(onRadio, key, slot);
@@ -462,7 +487,7 @@ export function mergeLibraryContacts(
       if (changed) outcome.updated += 1;
       continue;
     }
-    const slot = empty.shift();
+    const slot = empty.shift() ?? emptyButNamed.shift();
     if (slot == null) {
       outcome.leftOut.push(digitalId(wanted));
       continue;

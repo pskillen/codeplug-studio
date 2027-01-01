@@ -24,6 +24,7 @@ import {
 import {
   fitCodeplugContacts,
   mergeLibraryContacts,
+  namedContactSlots,
   type ReadStored,
 } from '@core/import-export/formats/radiofoundry/contactTableMerge.ts';
 import type { CpsExportOptions } from '@core/import-export/types.ts';
@@ -462,6 +463,7 @@ export function fitContactTable(
     const { contacts, outcome } = mergeLibraryContacts(
       radio(CONTACT_BASE, CONTACT_TABLE_BYTES),
       how.records,
+      namedContactSlots(radio),
     );
     own(CONTACT_BASE, contacts);
     return { source: { ...source, bytes, owned }, outcome };

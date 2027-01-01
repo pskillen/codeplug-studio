@@ -11,6 +11,7 @@ import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import {
   fitCodeplugContacts,
   mergeLibraryContacts,
+  namedContactSlots,
 } from '@core/import-export/formats/radiofoundry/contactTableMerge.ts';
 import type { MemoryMap } from '../../types.ts';
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
@@ -137,6 +138,7 @@ export function planOpenGd77WriteFromPrior(
     const { contacts, outcome } = mergeLibraryContacts(
       radio(OPENUV380_OFFSET.contacts, OPENGD77_CONTACT_COUNT * OPENGD77_CONTACT_SIZE),
       (organisation.digitalContacts ?? []).map(encodePrivateContactRecord),
+      namedContactSlots(radio),
     );
     writeAbs(image, OPENUV380_OFFSET.contacts, contacts);
     return { image, contacts: outcome };

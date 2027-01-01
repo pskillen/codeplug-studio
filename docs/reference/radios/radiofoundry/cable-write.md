@@ -28,7 +28,7 @@ Studio reads the contact table, the RX lists and the VFOs, then places the build
 
 ### Contacts without the codeplug
 
-A library contact whose ID is on the radio gets its name updated in place; the rest of its record stays. A new one takes the lowest empty slot. Nothing is removed. Contacts that do not fit are left out. Review always shows the counts and waits for **Write**. Talk groups, all-calls, channels, zones, RX lists, settings, channel tags and APRS are not sent. The [firmware gate](#contacts-made-on-the-radio) for M17 contacts applies here too.
+A library contact whose ID is on the radio gets its name updated in place; the rest of its record stays. A new one takes the lowest empty slot that no channel, RX list or VFO on the radio names, because whatever names a slot calls the contact in it. Slots that are named are used last. Nothing is removed. Contacts that do not fit are left out. Review always shows the counts and waits for **Write**. Talk groups, all-calls, channels, zones, RX lists, settings, channel tags and APRS are not sent. The [firmware gate](#contacts-made-on-the-radio) for M17 contacts applies here too.
 
 ## Contacts made on the radio
 

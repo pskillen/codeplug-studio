@@ -315,6 +315,20 @@ describe('mergeLibraryContacts', () => {
     expect(twice.outcome).toEqual({ added: 0, updated: 0, leftOut: [], removed: [] });
   });
 
+  it('fills an empty slot that something names only when no other is left', () => {
+    const radio = tables({ 1: tg(91) });
+    const merge = (people: number) =>
+      mergeLibraryContacts(
+        radio.contacts,
+        Array.from({ length: people }, (_, i) => contactBytes(person(i + 1))),
+        new Set([2, 4]),
+      );
+    expect(show(merge(2).contacts, 5)).toEqual(['TG 91', '-', 'P 1', '-', 'P 2']);
+    const full = merge(1023);
+    expect(full.outcome).toMatchObject({ added: 1023, leftOut: [] });
+    expect([nameOf(full.contacts, 2), nameOf(full.contacts, 4)]).toEqual(['P 1022', 'P 1023']);
+  });
+
   it('leaves out and counts what doesn’t fit', () => {
     const radio = tables(inOrder(Array.from({ length: 1023 }, (_, i) => tg(i + 1))));
     const { outcome } = mergeLibraryContacts(
