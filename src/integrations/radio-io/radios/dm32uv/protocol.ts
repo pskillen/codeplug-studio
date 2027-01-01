@@ -92,6 +92,8 @@ export interface Dm32DownloadCache {
   maxContacts?: number;
   /** Address-book 4KB blocks allocated for this Write (not in metadata discovery). */
   contactWriteAddresses?: number[];
+  /** Set by the Write encoder: send {@link contactWriteAddresses} and no codeplug block. */
+  addressBookOnly?: boolean;
   /**
    * Free pages claimed for a missing zone tag (`0x5C`–`0x64`). Not inserted into
    * `blocks` before remap — upload unions these addresses after a live free-page check.
@@ -544,9 +546,14 @@ export class Dm32uvProtocol implements CloneImageRadio {
       const meta = remappedBlocks.get(addr)?.[DM32_BLOCK_SIZE - 1];
       return meta === undefined || !isDm32ChannelLocationTag(meta);
     });
+    // Contacts alone: only the address book goes out. The codeplug blocks stay in the cache.
+    const addressBookOnly = this.cache.addressBookOnly === true;
+    if (addressBookOnly && contactWriteAddresses.length === 0) {
+      throw new RadioProtocolError('DM-32UV address book write has no blocks');
+    }
     const addresses = [
       ...new Set([
-        ...configAddresses,
+        ...(addressBookOnly ? [] : configAddresses),
         ...contactWriteAddresses,
         ...zoneWriteAddresses,
         ...locationAddresses,
@@ -624,7 +631,9 @@ export class Dm32uvProtocol implements CloneImageRadio {
       if (known && known.metadata === metadata && known.type === type) return known;
       return { address, metadata, type };
     });
-    const groups = groupDm32BlocksForProgress(discoveredForProgress);
+    const groups = addressBookOnly
+      ? [{ stage: 'Digital contacts', blocks: discoveredForProgress }]
+      : groupDm32BlocksForProgress(discoveredForProgress);
     const scale = settle.settleScale ?? 1;
     const interBlockMs = scale <= 0 ? 0 : DM32_CONNECTION.BLOCK_READ_DELAY_MS * scale;
     const stagingChunks: { address: number; data: Uint8Array }[] = [];
