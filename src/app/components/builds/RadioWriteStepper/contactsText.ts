@@ -46,6 +46,9 @@ export function contactsSent(
 const KEPT = 'Channels, zones and talk groups stay as they are on the radio.';
 const LIST_REPLACED =
   "Replaces the radio's contact list with this build's talk groups and contacts.";
+/** The AT-D890UV sends no contact list when the build has nothing to put in it. */
+const LIST_STAYS =
+  "This build has no talk groups or contacts, so the radio's contact list stays as it is.";
 const NOT_REMOVED = 'Contacts already on the radio are not removed.';
 const DIRECTORY_KEPT =
   "The ID directory on the radio stays as it is. For an ID in both, the radio shows the directory's name.";
@@ -109,7 +112,8 @@ export function contactsReview(input: {
   const review: ContactsReview = { notes: [], warnings: [], reasons: [], nothing: false };
   if (skipped.length > 0) review.skipped = true;
   const { notes, warnings, reasons } = review;
-  if (store === 'separate-lookup-database' && parts.codeplug) notes.push(LIST_REPLACED);
+  if (store === 'separate-lookup-database' && parts.codeplug)
+    notes.push(organisation.talkGroups?.length === 0 ? LIST_STAYS : LIST_REPLACED);
 
   switch (sent) {
     case 'address-book': {
@@ -204,6 +208,9 @@ export function contactsReview(input: {
   return review;
 }
 
+/** Whether a codeplug Write has anything for the radio's contact list. */
+export type CodeplugContacts = 'some' | 'none';
+
 /** What step 1 says under Codeplug and under Digital contacts, before Studio has read the radio. */
 export interface ContactsStepNotes {
   codeplug: string | null;
@@ -216,12 +223,16 @@ export interface ContactsStepNotes {
  * What a Write does to the radio's contacts, said before the user starts it. Review adds the counts
  * only a read can give; it doesn't open for what a codeplug alone does to them unless the user has to
  * agree to something.
+ *
+ * `codeplugContacts` is undefined until the build has been looked at: nothing is then said about
+ * replacing the list, as it may not happen.
  */
 export function contactsStepNotes(
   store: ContactStoreKind,
   list: ContactListKind | undefined,
   parts: Pick<WriteParts, 'codeplug' | 'contacts'>,
   source: Exclude<DigitalContactsWriteSource, 'none'>,
+  codeplugContacts: CodeplugContacts | undefined,
 ): ContactsStepNotes {
   const library = source !== 'directory';
   const fits = list === 'with-talk-groups' && parts.codeplug && !(parts.contacts && library);
@@ -229,8 +240,10 @@ export function contactsStepNotes(
   return {
     codeplug: fits
       ? "Contacts your channels and RX lists use are sent with the codeplug. The radio keeps its own contacts, with the names they have on the radio. Talk groups already on the radio keep their place, so the radio's list may be in a different order than your library."
-      : list === 'with-id-directory' && parts.codeplug
-        ? LIST_REPLACED
+      : list === 'with-id-directory' && parts.codeplug && codeplugContacts
+        ? codeplugContacts === 'none'
+          ? LIST_STAYS
+          : LIST_REPLACED
         : null,
     contacts: merges
       ? [

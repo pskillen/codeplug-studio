@@ -19,7 +19,7 @@ import type { WriteErrorOutcome } from '../../../services/egress/writeErrorOutco
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import type { RadioLinkChoiceState } from '../../radio-io/useRadioLinkChoice.ts';
 import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
-import type { ContactsSent } from './contactsText.ts';
+import type { CodeplugContacts, ContactsSent } from './contactsText.ts';
 import type { WriteParts } from './writeParts.ts';
 
 export type WriteStep =
@@ -75,6 +75,8 @@ export interface WriteStepperConfig {
   kepsFixes?: ReactNode;
   kepsLastUpdatedIso?: string | null;
   channelLocationNote?: string | null;
+  /** Whether the codeplug has talk groups or contacts for the radio. Absent until Studio knows. */
+  codeplugContacts?: CodeplugContacts;
   /** MM9PDY step-key switch (DM-32 only; the AT-D890 has the Review nudge instead). */
   stepKeys?: {
     checked: boolean;

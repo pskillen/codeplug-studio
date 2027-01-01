@@ -44,6 +44,7 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
     config.options.contactList,
     parts,
     view.contactSource,
+    config.codeplugContacts,
   );
   const set = (patch: Partial<typeof parts>) => actions.onPartsChange({ ...parts, ...patch });
 

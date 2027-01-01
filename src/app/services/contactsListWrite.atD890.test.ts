@@ -8,6 +8,7 @@ import {
   changedRegions,
   LIB_A,
   LIB_B,
+  LIB_NO_CONTACTS,
   snapshot,
   write,
   type Lib,
@@ -101,6 +102,29 @@ const readsAfterFirstWrite = (pipe: StatefulD890) => {
   const first = pipe.frames.findIndex((f) => f.kind === 'W');
   return first < 0 ? [] : pipe.frames.slice(first).filter((f) => f.kind === 'R');
 };
+
+describe.each(PROFILES)('%s: a codeplug with no talk groups and no contacts', (profileId) => {
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    'leaves every byte of the Contacts list (erases %s, contacts ticked %s)',
+    async (erases, contacts) => {
+      const { pipe, open } = await radioHolding(profileId, LIB_A);
+      pipe.erases = erases;
+      const before = snapshot(pipe.cells);
+      const source = contacts ? 'library' : 'none';
+      await write(await open(), profileId, LIB_NO_CONTACTS, { codeplug: true, contacts }, source);
+      const changed = changedRegions(before, pipe.cells, REGIONS);
+      expect(changed).toContain('channels');
+      expect(changed.filter((name) => name.startsWith('Contacts list'))).toEqual([]);
+      expect(pipe.written.filter((a) => a >= 0x3900000 && a < 0x4000000)).toEqual([]);
+    },
+    SLOW,
+  );
+});
 
 describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
   it.each(['library', 'both'] as const)('%s: adds and updates contacts only', async (source) => {

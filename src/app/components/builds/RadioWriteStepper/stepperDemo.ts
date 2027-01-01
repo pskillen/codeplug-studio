@@ -34,6 +34,7 @@ export function demoStepperConfig(overrides: Partial<WriteStepperConfig> = {}): 
     linkOk: true,
     writeHidden: false,
     options: demoShellOptions(),
+    codeplugContacts: 'some',
     ...overrides,
   };
 }

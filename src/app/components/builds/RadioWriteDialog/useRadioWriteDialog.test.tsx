@@ -9,11 +9,14 @@ import { useRadioWriteDialog } from './useRadioWriteDialog.tsx';
 
 const openMock = vi.fn();
 const flowArgs = vi.fn();
+const codeplugNotes = vi.fn();
+const d890 = { writeSettingsRequested: false };
 const refresh = '2024-02-14T00:00:00Z';
 vi.mock('../RadioWriteStepper/RadioWriteStepper.tsx', () => ({
   default: ({ config }: { config: WriteStepperConfig }) => (
     <span>
       {config.kepsSummary} {config.kepsLastUpdatedIso}
+      {` contacts:${config.codeplugContacts ?? 'unknown'}`}
     </span>
   ),
 }));
@@ -43,11 +46,15 @@ vi.mock('../../../state/useProjects.ts', () => ({
 }));
 
 vi.mock('../../../state/atD890RadioSettingsSession.ts', () => ({
-  useAtD890RadioSettingsSession: () => ({ overrides: {}, applyToEveryRadio: false }),
+  useAtD890RadioSettingsSession: () => ({
+    overrides: {},
+    applyToEveryRadio: false,
+    writeSettingsRequested: d890.writeSettingsRequested,
+  }),
   atD890OverrideCount: () => 0,
   overridesForWrite: () => [],
   setApplyToEveryRadio: vi.fn(),
-  setWriteSettingsRequested: vi.fn(),
+  setWriteSettingsRequested: () => (d890.writeSettingsRequested = false),
 }));
 
 vi.mock('../../../state/rt95RadioSettingsSession.ts', () => ({
@@ -65,6 +72,7 @@ vi.mock('../../../services/radioIoSession.ts', () => ({
       writeVerify: undefined,
     },
   ],
+  codeplugNotesForWrite: () => codeplugNotes(),
   isRadioSerialSupported: () => true,
   isRadioBleSupported: () => false,
   getRadioSerialUnsupportedMessage: () => 'no serial',
@@ -125,6 +133,27 @@ describe('useRadioWriteDialog', () => {
       keps: true,
     });
   });
+});
+
+it('tells step 1 whether the build has contacts once it has looked', async () => {
+  const { result } = renderHook(() => useRadioWriteDialog({ build, egress }));
+  const shown = () =>
+    render(<MantineProvider>{result.current.element}</MantineProvider>).container.textContent;
+  codeplugNotes.mockReturnValueOnce({ channelLocation: null, contacts: 'none' });
+  act(() => result.current.open());
+  expect(shown()).toContain('contacts:unknown');
+  await act(async () => undefined);
+  expect(shown()).toContain('contacts:none');
+});
+
+it('looks at the build too when the settings page opened the dialog', async () => {
+  d890.writeSettingsRequested = true;
+  codeplugNotes.mockReturnValueOnce({ channelLocation: null, contacts: 'some' });
+  const { result } = renderHook(() => useRadioWriteDialog({ build, egress }));
+  await act(async () => undefined);
+  const { container } = render(<MantineProvider>{result.current.element}</MantineProvider>);
+  expect(openMock).toHaveBeenLastCalledWith(expect.objectContaining({ settings: true }));
+  expect(container).toHaveTextContent('contacts:some');
 });
 
 it('shares the opening time, eligible count and library refresh with the dialog', async () => {

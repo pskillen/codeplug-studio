@@ -18,11 +18,18 @@ import {
   descriptorFor,
   LIB_A,
   LIB_B,
+  LIB_NO_CONTACTS,
   snapshot,
   type Lib,
 } from '../../../services/__fixtures__/singlePartWrite.ts';
-import { radioHoldingA } from '../../../services/__fixtures__/statefulD890.ts';
+import {
+  contactList,
+  orderTable,
+  radioHoldingA,
+  shownSlots,
+} from '../../../services/__fixtures__/statefulD890.ts';
 import { radioHoldingA as dm32HoldingA } from '../../../services/__fixtures__/statefulDm32.ts';
+import { codeplugNotesForWrite } from '../../../services/radioIoSession.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { DoneBody } from './steps/DoneStep.tsx';
 import { ReviewBody, ReviewFooter } from './steps/ReviewStep.tsx';
@@ -87,6 +94,7 @@ function dialog(
   const config = {
     ...demoStepperConfig({ radioLabel: 'Test radio' }),
     options: resolveWriteShellOptions(egress, descriptor),
+    codeplugContacts: codeplugNotesForWrite(build, egress, library)?.contacts,
   };
   /** The text of a step, as the user sees it now. */
   const text = (step: 'what' | 'review' | 'done') => {
@@ -350,6 +358,40 @@ describe.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])('%s', (profil
     expect(result.current.view.step).toBe('review');
     expect(text('review').shown).toContain(REPLACED);
   }, 60_000);
+
+  it.each([
+    ['codeplug alone', CODEPLUG],
+    ['codeplug and contacts', { ...CODEPLUG, contacts: true }],
+  ])(
+    'no talk groups or contacts, %s: step 1 and Review say the list stays, and it does',
+    async (_, parts) => {
+      const STAYS =
+        "This build has no talk groups or contacts, so the radio's contact list stays as it is.";
+      const REPLACED = "Replaces the radio's contact list";
+      const { pipe, open } = await radioHoldingA(profileId);
+      pipe.erases = true;
+      const list = () => [contactList(pipe), orderTable(pipe), shownSlots(pipe)];
+      const before = list();
+      expect(before[0]).toHaveLength(LIB_A.tgs.length + LIB_A.contacts.length);
+      const { result, text, until, finish } = dialog(profileId, LIB_NO_CONTACTS, parts, open);
+      expect(text('what').shown).toContain(STAYS);
+      expect(text('what').shown).not.toContain(REPLACED);
+      await act(async () => result.current.actions.onConnectAndRead());
+      await until('review', 'restartCheck', 'done');
+      // A list that stays is no reason to stop: only the MM9PDY radio has another one here.
+      const stops = profileId.endsWith('mm9pdy');
+      expect(result.current.view.step === 'review').toBe(stops);
+      if (stops) {
+        expect(text('review').shown).toContain(STAYS);
+        expect(text('review').shown).not.toContain(REPLACED);
+        await act(async () => result.current.actions.onWrite());
+      }
+      await finish();
+      expect(pipe.written.length).toBeGreaterThan(0);
+      expect(list()).toEqual(before);
+    },
+    60_000,
+  );
 
   it('library contacts alone: step 1 and Review say what stays', async () => {
     const { pipe, open } = await radioHoldingA(profileId);

@@ -28,7 +28,10 @@ import {
 
 const P = 'p1';
 
-/** `tgs`/`contacts` are [name, id]; each DMR channel calls `call`, which names a talk group or a contact. */
+/**
+ * `tgs`/`contacts` are [name, id]; each DMR channel calls `call`, which names a talk group or a
+ * contact, or '' for no one.
+ */
 export interface Lib {
   tag: string;
   baseHz: number;
@@ -73,6 +76,8 @@ export const LIB_B: Lib = {
   rx: ['TG-B1'],
   ownId: [['OWN-B', 2360001]],
 };
+/** A codeplug with no talk groups and no contacts. */
+export const LIB_NO_CONTACTS: Lib = { ...LIB_B, tgs: [], contacts: [], calls: [''], rx: [] };
 
 export function buildFor(profileId: string, lib: Lib) {
   const tgs = lib.tgs.map(([n, id]) => ({ ...newTalkGroup(P, n, id), id: `id-${n}` }));
@@ -102,7 +107,7 @@ export function buildFor(profileId: string, lib: Lib) {
         colourCode: 1,
         timeslot: 2 as const,
         ownDigitalIdId: null,
-        contactRef: ref(call),
+        contactRef: call ? ref(call) : null,
         rxGroupListId: rx.id,
       },
     ],

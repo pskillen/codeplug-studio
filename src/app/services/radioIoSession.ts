@@ -1113,14 +1113,15 @@ export function openGd77WriteWarnings(session: RadioSession): ExportWarning[] {
 }
 
 /**
- * Write radio popup note about MM9PDY channel positions (#1383), or `null`.
+ * What the Write dialog says about a codeplug before anything is read: the note about MM9PDY channel
+ * positions (#1383), and whether the build has talk groups or contacts. `null` for other radios.
  * Runs the same assemble + Write projection as Write, without contacts or a session.
  */
-export function channelLocationNoteForWrite(
+export function codeplugNotesForWrite(
   build: RadioBuild,
   egress: EgressPath,
   library: LibrarySlice,
-): string | null {
+): { channelLocation: string | null; contacts: 'some' | 'none' } | null {
   if (!isAtD890RadioIoProfileId(egress.profileId) && !isDm32RadioIoProfileId(egress.profileId)) {
     return null;
   }
@@ -1129,7 +1130,14 @@ export function channelLocationNoteForWrite(
     profileId: egress.profileId,
   });
   const projection = buildRadioWriteProjection(assembled, build, library, egress);
-  return channelLocationWriteRadioNote(build.radioTargetId, projection.channelLocations);
+  return {
+    channelLocation: channelLocationWriteRadioNote(
+      build.radioTargetId,
+      projection.channelLocations,
+    ),
+    // On the AT-D890UV `talkGroups` is the whole Contacts list, the library's contacts included.
+    contacts: projection.organisation.talkGroups?.length ? 'some' : 'none',
+  };
 }
 
 /**
