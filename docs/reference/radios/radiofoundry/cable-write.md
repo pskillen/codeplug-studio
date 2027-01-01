@@ -55,7 +55,7 @@ Codeplug writes own eight [APRS records](../../export-formats/radiofoundry/READM
 
 A live record starts with a name byte other than 00 or FF and ends in 52 41 or 53 41. Studio copies sender byte `+0x08` as the firmware decodes it, mapping values above 15 to zero. Without a library configuration Studio clears the record to FF except for that decoded sender and the original magic. The erased name keeps it empty. Repeated clears retain those bytes. A later write can recover a sender from this exact empty form when the byte is 0–15. With nothing to recover, a new configuration writes zero and the report asks the operator to check the SSID. A previous nonzero marker can make the radio apply zero.
 
-**Contacts alone** leave the destination key alone but still send the original serialised APRS records. That path can overwrite the sender with zero or erase all records. Keps alone do not write the codeplug.
+**ID directory alone** owns only the DMR ID database, so the APRS records, channels and settings area stay as read. **Contacts** or **Both** alone leave the destination key alone but still send the original serialised APRS records. That path can overwrite the sender with zero or erase all records. Keps alone do not write the codeplug.
 
 ## What is not written
 

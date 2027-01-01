@@ -847,7 +847,11 @@ export async function prepareRadioWriteImage(
     ...reconcileNameWarnings(projection.warnings, radioFoundry?.warnings ?? []),
     ...droppedNotes,
   ];
-  const organisation: RadioWriteOrganisation = { ...projection.organisation };
+  const contactStoreOnly = writesOnlyContactStore(egress.profileId, opts?.dualBank);
+  const organisation: RadioWriteOrganisation = {
+    ...projection.organisation,
+    ...(contactStoreOnly ? { contactStoreOnly } : {}),
+  };
   if (radioFoundry && radioFoundryOptions) {
     const reviewed = radioFoundryReviewContacts(
       assembled,
@@ -864,6 +868,7 @@ export async function prepareRadioWriteImage(
   let nxdn: AtD890NxdnWriteVariant | undefined;
   // A default NXDN Digital ID alone is NXDN output too: the radio's NXDN ID is written from it.
   if (
+    !contactStoreOnly &&
     isMm9pdyAtD890RadioIoProfileId(egress.profileId) &&
     (assembledHasNxdnContent(assembled) ||
       defaultOwnDigitalId(assembled.ownDigitalIds ?? [], 'nxdn') !== null)
@@ -882,7 +887,10 @@ export async function prepareRadioWriteImage(
   return {
     warnings,
     channelSettings: choicesFor(projection),
-    contactWarnings: projectionWarnings,
+    // The ID database encoder can leave rows out; on its own that is the whole Write.
+    contactWarnings: radioFoundry?.idDatabaseOnly
+      ? [...projectionWarnings, ...radioFoundry.warnings]
+      : projectionWarnings,
     organisation,
     channels: projection.channels,
     includesM17: assembledHasM17Channels(assembled),
@@ -906,6 +914,7 @@ export async function prepareRadioWriteImage(
             bytes: radioFoundry.bytes,
             owned: radioFoundry.owned,
             ...(radioFoundry.settings ? { settings: radioFoundry.settings } : {}),
+            ...(radioFoundry.idDatabaseOnly ? { idDatabaseOnly: true } : {}),
             ...(radioFoundry.area2
               ? { area2: radioFoundry.area2, area2Owned: radioFoundry.area2Owned }
               : {}),
@@ -913,6 +922,21 @@ export async function prepareRadioWriteImage(
         }
       : {}),
   };
+}
+
+/**
+ * Digital contacts ticked without Codeplug, from a source the radio keeps apart from its channels:
+ * the DM-32UV address book (either source), or the ID directory anywhere. Library contacts on the
+ * other radios share a table that channels and RX lists point into.
+ */
+function writesOnlyContactStore(
+  profileId: string,
+  dualBank: DualBankRadioWritePrepareOptions | undefined,
+): boolean {
+  if (dualBank?.mode !== 'digitalIdList') return false;
+  const { includeLibraryContacts, includeDigitalIdDirectory } = dualBank.options;
+  if (isDm32RadioIoProfileId(profileId)) return includeLibraryContacts || includeDigitalIdDirectory;
+  return includeDigitalIdDirectory && !includeLibraryContacts;
 }
 
 /** A radio with the generic hook reads and encodes itself; radio errors keep their advice, encode errors refuse. */
@@ -1069,7 +1093,10 @@ async function resolveRadioWriteImageForUpload(
 export function openGd77WriteWarnings(session: RadioSession): ExportWarning[] {
   if (!(session.radio instanceof OpenGd77Protocol)) return [];
   const warnings: ExportWarning[] = [];
-  if (session.radio.getLastDirtySectorCount() === 0) {
+  if (
+    session.radio.getLastDirtySectorCount() === 0 &&
+    !session.radio.wasLastUploadContactStoreOnly()
+  ) {
     pushGeneralInfoWarning(warnings, OPENGD77_ZERO_DIRTY_SECTORS_MESSAGE, 'Radio settings');
   }
   for (const userDb of session.radio.getLastUserDatabaseWarnings()) {
@@ -1334,6 +1361,7 @@ export async function uploadPreparedRadioWrite(
     let resetProtocolReplaced = false;
     if (
       session.radio instanceof AtD890uvProtocol &&
+      !opts?.organisation?.contactStoreOnly &&
       (opts?.nxdn || isMm9pdyAtD890RadioIoProfileId(egress.profileId))
     ) {
       let cache = session.radio.getDownloadCache();

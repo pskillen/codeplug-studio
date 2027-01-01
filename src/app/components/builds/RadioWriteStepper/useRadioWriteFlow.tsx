@@ -98,6 +98,7 @@ import './d890/registerAtD890Review.tsx';
 import './rt95/registerRt95Review.tsx';
 import './ktWp12Mm9pdy/registerKtWp12Mm9pdyReview.tsx';
 import { reviewPauseReasons, reviewSectionsFor } from './reviewSections.tsx';
+import { contactsAlone, contactsReviewNote, type ContactsAlone } from './contactsText.ts';
 import {
   newTrack,
   readPlanFor,
@@ -187,6 +188,7 @@ export interface RadioWriteFlow {
 interface WrittenFacts {
   codeplugWritten: boolean;
   contactsWritten: boolean;
+  contactsAlone: ContactsAlone;
   /** Radio settings were applied to this radio (the count of fields that changed). */
   settingsChanged: number | null;
   channelCount: number;
@@ -202,6 +204,7 @@ interface WrittenFacts {
 const EMPTY_FACTS: WrittenFacts = {
   codeplugWritten: false,
   contactsWritten: false,
+  contactsAlone: null,
   settingsChanged: null,
   channelCount: 0,
   kepsResult: null,
@@ -832,6 +835,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
     setSummary({
       codeplugWritten: facts.codeplugWritten,
       contactsWritten: facts.contactsWritten,
+      contactsAlone: facts.contactsAlone,
       settingsChanged: facts.settingsChanged,
       settingsTicked: partsRef.current.settings,
       channelCount: facts.channelCount,
@@ -1317,9 +1321,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
 
       const contactsNote =
         p.contacts && prepared
-          ? prepared.organisation.digitalContacts
-            ? `${prepared.organisation.digitalContacts.length} digital contacts will be written.`
-            : 'Digital contacts will be written from the chosen source.'
+          ? contactsReviewNote(prepared.organisation, descriptor?.contactStore)
           : null;
       const kepsCount = p.keps ? (approvedKeps.current?.spacecraftCount ?? null) : null;
 
@@ -1375,6 +1377,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
           ...factsRef.current,
           codeplugWritten: p.codeplug,
           contactsWritten: p.contacts,
+          contactsAlone: contactsAlone(image.organisation, descriptor?.contactStore),
           settingsChanged: settingsAppliedRef.current,
           channelCount: (result.channels ?? image.channels).length,
           warnings: [

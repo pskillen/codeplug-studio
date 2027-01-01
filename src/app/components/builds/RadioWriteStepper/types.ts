@@ -18,6 +18,7 @@ import type { SatelliteKepsWriteResult } from '../../../services/satelliteKepsWr
 import type { WriteErrorOutcome } from '../../../services/egress/writeErrorOutcome.ts';
 import type { WriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import type { RadioLinkChoiceState } from '../../radio-io/useRadioLinkChoice.ts';
+import type { ContactsAlone } from './contactsText.ts';
 import type { WriteParts } from './writeParts.ts';
 
 export type WriteStep =
@@ -107,6 +108,8 @@ export interface WriteSummary {
   channelSettings?: ChannelBehaviourSummary;
   codeplugWritten: boolean;
   contactsWritten: boolean;
+  /** Where they went when the codeplug was not sent. */
+  contactsAlone?: ContactsAlone;
   /** Radio settings applied to this radio: how many fields changed; null when none were applied. */
   settingsChanged: number | null;
   /** Radio settings was ticked. */
