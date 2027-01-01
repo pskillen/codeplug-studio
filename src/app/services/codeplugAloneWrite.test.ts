@@ -158,32 +158,33 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
     expect(contactAt(memory(), 6)?.id).toBe(5000001);
   });
 
-  // RadioFoundry reads once, before Review, and writes from that read.
-  it.runIf(kind === 'opengd77')('stops when a contact Review did not count would go', async () => {
-    const { open, memory, poke } = await withVfos();
-    for (let slot = 7; slot <= 1022; slot += 1) {
-      poke(contactAddress(slot), contactRecord(`OWN ${slot}`, 1_000_000 + slot));
-    }
-    let changed = snapshot(memory());
-    const lib: Lib = {
-      ...LIB_B,
-      tgs: [
-        ['TG-B1', 7001],
-        ['TG-B2', 7002],
-      ],
-    };
-    await expect(
-      write(await open(), profileId, lib, ALONE, 'none', {
-        beforeTransmit: async (ctx) => {
-          expect(ctx.contactList?.removed).toEqual([]);
-          poke(contactAddress(1024), contactRecord('LATE 1', 1_999_999));
-          poke(contactAddress(1), contactRecord('LATE 2', 1_999_998));
-          changed = snapshot(memory());
-        },
-      }),
-    ).rejects.toMatchObject({ sent: 'nothing-sent' });
-    expect(same(changed, memory())).toBe(true);
-  });
+  // RadioFoundry reads once, before Review, and writes from that read: there is nothing to test there.
+  if (kind === 'opengd77')
+    it('stops when a contact Review did not count would go', async () => {
+      const { open, memory, poke } = await withVfos();
+      for (let slot = 7; slot <= 1022; slot += 1) {
+        poke(contactAddress(slot), contactRecord(`OWN ${slot}`, 1_000_000 + slot));
+      }
+      let changed = snapshot(memory());
+      const lib: Lib = {
+        ...LIB_B,
+        tgs: [
+          ['TG-B1', 7001],
+          ['TG-B2', 7002],
+        ],
+      };
+      await expect(
+        write(await open(), profileId, lib, ALONE, 'none', {
+          beforeTransmit: async (ctx) => {
+            expect(ctx.contactList?.removed).toEqual([]);
+            poke(contactAddress(1024), contactRecord('LATE 1', 1_999_999));
+            poke(contactAddress(1), contactRecord('LATE 2', 1_999_998));
+            changed = snapshot(memory());
+          },
+        }),
+      ).rejects.toMatchObject({ sent: 'nothing-sent' });
+      expect(same(changed, memory())).toBe(true);
+    });
 
   it.each(WITHOUT_LIBRARY_CONTACTS)(
     '%s: channels call what the build says',

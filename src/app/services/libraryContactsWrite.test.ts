@@ -103,10 +103,9 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
     expect(changedRegions(before, memory(), REGIONS)).toEqual([]);
   });
 
-  // RadioFoundry reads once, before Review, and writes from that read.
-  it.runIf(kind === 'opengd77')(
-    'stops when the radio no longer matches what Review counted',
-    async () => {
+  // RadioFoundry reads once, before Review, and writes from that read: there is nothing to test there.
+  if (kind === 'opengd77')
+    it('stops when the radio no longer matches what Review counted', async () => {
       const { open, memory, poke } = await holding(LIB_A);
       let changed = snapshot(memory());
       await expect(
@@ -121,6 +120,5 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
         message: expect.stringContaining('contacts changed after Studio read them'),
       });
       expect(changedRegions(changed, memory(), REGIONS)).toEqual([]);
-    },
-  );
+    });
 });
