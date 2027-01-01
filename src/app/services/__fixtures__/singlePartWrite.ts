@@ -43,7 +43,7 @@ export interface Lib {
   /** Add an M17 channel, which carries channel tags on RadioFoundry. */
   m17?: boolean;
   /** Add NXDN talk groups and contacts, and an NXDN channel that calls the first talk group. */
-  nxdn?: { tgs: [string, number][]; contacts: [string, number][] };
+  nxdn?: { tgs: [string, number][]; contacts: [string, number][]; ownId?: number };
   aprs?: LibrarySlice['aprsConfiguration'];
 }
 
@@ -154,6 +154,17 @@ export function buildFor(profileId: string, lib: Lib) {
         },
       ],
     });
+  const ownDigitalIds = lib.ownId.map(([n, id], i) => ({
+    ...newOwnDigitalId(P, 'dmr', n, id),
+    id: `own-${lib.tag}-${i}`,
+    isDefault: i === 0,
+  }));
+  if (lib.nxdn?.ownId)
+    ownDigitalIds.push({
+      ...newOwnDigitalId(P, 'nxdn', 'OWN-NX', lib.nxdn.ownId),
+      id: `own-${lib.tag}-nxdn`,
+      isDefault: true,
+    });
   const zone = {
     ...newZone(P, `ZONE-${lib.tag}`),
     id: `zone-${lib.tag}`,
@@ -167,11 +178,7 @@ export function buildFor(profileId: string, lib: Lib) {
     digitalContacts: contacts,
     analogContacts: [],
     rxGroupLists: [rx],
-    ownDigitalIds: lib.ownId.map(([n, id], i) => ({
-      ...newOwnDigitalId(P, 'dmr', n, id),
-      id: `own-${lib.tag}-${i}`,
-      isDefault: i === 0,
-    })),
+    ownDigitalIds,
     aprsConfiguration: lib.aprs ?? null,
   };
   const { build, egress } = newRadioBuildForProfile(P, profileId);

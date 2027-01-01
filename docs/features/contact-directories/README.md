@@ -136,7 +136,7 @@ Review opens, and nothing is sent until you press **Write**, when:
 - talk groups would be listed in a different order than in your library;
 - the radio keeps contacts that your library has under another name.
 
-Kept contacts alone don't stop a Write. **Cancel** leaves the radio as it is. Just before sending, Studio checks the radio again. A contact changed on the radio while Review was open stays changed. If that makes Review's counts wrong, the Write stops with nothing sent and the next try counts again.
+Kept contacts alone don't stop a Write. **Cancel** leaves the radio as it is. Just before sending, Studio checks the radio again. The radio's own contacts added or renamed in the meantime stay that way, and so do moved VFOs. What you ticked still replaces what is there. If that makes Review's counts wrong, the Write stops with nothing sent and the next try counts again.
 
 DM-32 maps directory rows to the **address book** (`0x0F`) on Web Serial Write (RadioID/Both **replace** that bank; library wins on duplicate `digitalId`). Operator radio IDs (`0x67`) stay channel `dmrId` values. **CPS export** warns and does **not** write directory into `DigitalContacts.csv` or `DMR-ID.csv`. OpenGD77 maps directory to User Database on Web Serial only ([user-database.md](../../reference/radios/opengd77/user-database.md)). Large directory writes stream from IndexedDB — see `collectDualBankDirectorySlice` ([#991](https://github.com/pskillen/codeplug-studio/issues/991), [#1211](https://github.com/pskillen/codeplug-studio/issues/1211), [#1220](https://github.com/pskillen/codeplug-studio/issues/1220)) and CPS `enrichCpsExportOptionsWithDirectory` ([#993](https://github.com/pskillen/codeplug-studio/issues/993)).
 

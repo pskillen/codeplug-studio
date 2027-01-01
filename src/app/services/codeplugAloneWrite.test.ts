@@ -3,8 +3,13 @@
  * contacts from the ID directory. Every channel and RX list must still reach what the build says.
  */
 import { describe, expect, it } from 'vitest';
+import {
+  settingsIn,
+  settingsSectorWith,
+} from '@integrations/radio-io/radios/radiofoundry/__fixtures__/settingsSector.ts';
 import { radios } from './__fixtures__/openFirmwareRadios.ts';
 import {
+  byteReader,
   channelView,
   channelViews,
   contactAddress,
@@ -17,6 +22,7 @@ import {
 import {
   LIB_A,
   LIB_B,
+  LIB_NXDN_ONLY,
   snapshot,
   write,
   type Chunks,
@@ -257,6 +263,25 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     expect(channelView(memory(), VFO_A)).toBe('VFO-A calls TG 9001, hears [TG 9002, TG 9003]');
   });
 
+  it('a channel renamed on the radio while Review is open is replaced by the build', async () => {
+    const { open, memory, poke } = await holding(LIB_A);
+    // Into a third bank of 128 channels: channel 199's block is then the build's from end to end, and
+    // RadioFoundry only compares its checksum.
+    const lib: Lib = { ...LIB_B, calls: Array.from({ length: 300 }, () => 'TG-B1') };
+    await write(await open(), profileId, lib, ALONE, 'none');
+    const channel199 = 0x9b1b0 + 16 + 70 * 56;
+    const built = channelView(memory(), channel199);
+    expect(built).toBe('CH-B199 calls TG 7001, hears [TG 7001]');
+    await write(await open(), profileId, lib, ALONE, 'none', {
+      beforeTransmit: async () =>
+        poke(
+          channel199,
+          [...'RENAMED'].map((c) => c.charCodeAt(0)),
+        ),
+    });
+    expect(channelView(memory(), channel199)).toBe(built);
+  });
+
   it.each(WITHOUT_LIBRARY_CONTACTS)(
     '%s: channels call what the build says',
     async (_, contacts) => {
@@ -269,3 +294,27 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     },
   );
 });
+
+describe.each(radios.filter((radio) => radio.kind === 'radiofoundry'))(
+  '$profileId settings',
+  ({ profileId, holding }) => {
+    it('a setting changed on the radio while Review is open stays, beside the ID the Write stores', async () => {
+      const { open, memory, poke } = await holding(LIB_A);
+      // A key Studio doesn't know, and keeps.
+      const KEY = 0x77;
+      const set = (value: number) => {
+        const { address, sector } = settingsSectorWith(KEY, value);
+        poke(address, sector);
+      };
+      set(1);
+      const lib: Lib = { ...LIB_NXDN_ONLY, nxdn: { ...LIB_NXDN_ONLY.nxdn!, ownId: 77 } };
+      await write(await open(), profileId, lib, ALONE, 'none', {
+        beforeTransmit: async () => set(2),
+      });
+      const settings = settingsIn(byteReader(memory()));
+      expect(settings.filter(([key]) => key === KEY)).toEqual([[KEY, [2]]]);
+      // The NXDN ID: this Write did send the settings.
+      expect(settings.length).toBeGreaterThan(1);
+    });
+  },
+);
