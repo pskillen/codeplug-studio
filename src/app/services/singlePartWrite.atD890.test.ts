@@ -168,7 +168,6 @@ describe.each([
     // A reconnect is a new pipe: the pending check runs once per pipe.
     const pipe = new StatefulD890();
     for (const [address, cell] of first.cells) pipe.cells.set(address, cell);
-    scriptAtD890Connect(pipe);
     const radio = new AtD890uvProtocol();
     await radio.connect(pipe);
     recordAtD890PendingUnits('SN-TEST-0001', [0x1000000]);
