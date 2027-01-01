@@ -271,6 +271,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   private seq = 1;
   private info: FastInfo | null = null;
   private readBlocks: Map<number, Uint8Array> | null = null;
+  /** A failed download needs an explicit retry. A settings refresh cannot complete it. */
+  private readIncomplete = false;
   /** Per-block SUMS metadata from the last download; used when a write skips READ on owned blocks. */
   private blockSums: Map<number, BlockSum> | null = null;
   private armed: RadioFoundryWriteSource | null = null;
@@ -416,7 +418,6 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     this.version = null;
     this.invalidateReadCache();
     this.armed = null;
-    this.merged = null;
     this.infoReplyBody = null;
     this.connectVersionText = null;
   }
@@ -470,7 +471,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   async refreshSettingsForWrite(signal?: AbortSignal): Promise<void> {
     if (!this.settingsEdit()) return;
     if (this.settingsFresh && this.settingsSector) return;
-    if (!this.readBlocks) {
+    if (!this.readBlocks && !this.readIncomplete) {
       await this.download({ signal, progressStage: PRE_WRITE_STAGE });
       return;
     }
@@ -482,9 +483,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     if (crc32Ieee(block) !== sum.crc) {
       throw new RadioProtocolError(`Block ${hex(addr)} checksum does not match the radio.`);
     }
-    this.readBlocks.set(addr, block);
-    if (!this.blockSums) this.blockSums = new Map();
-    this.blockSums.set(addr, sum);
+    this.readBlocks?.set(addr, block);
+    this.blockSums?.set(addr, sum);
     this.rememberSettings(block);
   }
 
@@ -584,13 +584,13 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     this.requireLink();
     const stage = opts.progressStage ?? 'Codeplug';
     const preWrite = this.armed != null && stage === PRE_WRITE_STAGE;
-    this.forgetSettings();
+    this.invalidateReadCache();
+    this.readIncomplete = true;
     const addresses = this.readAddresses();
     const sums = await this.readSums(addresses, opts.signal, {
       onProgress: opts.onProgress,
       stage: BLOCK_CHECKSUMS_STAGE,
     });
-    this.blockSums = new Map(sums);
     const image = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE);
     image.fill(0xff);
     const blocks = new Map<number, Uint8Array>();
@@ -613,7 +613,6 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         if (crc32Ieee(block) !== sum.crc) {
           throw new RadioProtocolError(`Block ${hex(addr)} checksum does not match the radio.`);
         }
-        if (addr === SETTINGS_AREA_ADDRESS) this.rememberSettings(block);
       }
       blocks.set(addr, block);
       if (addr < RADIOFOUNDRY_IMAGE_SIZE) {
@@ -631,7 +630,10 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         opts.signal,
       );
     }
+    this.rememberSettings(requireBlock(blocks, SETTINGS_AREA_ADDRESS));
+    this.blockSums = sums;
     this.readBlocks = blocks;
+    this.readIncomplete = false;
     return memoryMapFromBytes(image);
   }
 
@@ -648,7 +650,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       info.eepromEnd,
       info.flashStart,
     )) {
-      const merged = mergeBlock(blocks.get(addr)!, addr, source);
+      const merged = mergeBlock(requireBlock(blocks, addr), addr, source);
       const n = Math.min(BLOCK_SIZE, RADIOFOUNDRY_IMAGE_SIZE - addr);
       image.set(merged.subarray(0, n), addr);
     }
@@ -672,7 +674,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       err.debugText = this.storageBackstopDebugText();
       throw err;
     }
-    if (!this.readBlocks) {
+    if (!this.readBlocks && !this.readIncomplete) {
       await this.download({
         ...opts,
         onProgress: (p) => opts.onProgress?.({ ...p, dataSent: false }),
@@ -819,8 +821,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const sums = this.blockSums;
     const jobs: { addr: number; data: Uint8Array }[] = [];
     for (const addr of this.readAddresses()) {
-      const radio = blocks.get(addr);
-      if (!radio) throw new RadioProtocolError(`Block ${hex(addr)} was not read.`);
+      const radio = requireBlock(blocks, addr);
       if (blockFullyOwned(addr, source)) {
         const want = mergeBlock(blankBlock(), addr, source);
         const sum = sums?.get(addr);
@@ -859,7 +860,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     if (
       source.settings?.mergeAprsRecord &&
       source.bytes[APRS_BASE] !== 0xff &&
-      recoverAprsSsid(this.requireReadBlocks().get(APRS_BLOCK)!) === undefined
+      recoverAprsSsid(requireBlock(this.requireReadBlocks(), APRS_BLOCK)) === undefined
     ) {
       pushGeneralInfoWarning(
         findings,
@@ -955,6 +956,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
 
   private invalidateReadCache(): void {
     this.readBlocks = null;
+    this.readIncomplete = false;
+    this.merged = null;
     this.blockSums = null;
     this.forgetSettings();
   }
@@ -1367,6 +1370,12 @@ function blockFullyOwned(addr: number, source: RadioFoundryWriteSource): boolean
     if (at >= source.owned.length || !source.owned[at]) return false;
   }
   return true;
+}
+
+function requireBlock(blocks: ReadonlyMap<number, Uint8Array>, addr: number): Uint8Array {
+  const block = blocks.get(addr);
+  if (!block) throw new RadioProtocolError(`Block ${hex(addr)} was not read.`);
+  return block;
 }
 
 function mergeBlock(radio: Uint8Array, addr: number, source: RadioFoundryWriteSource): Uint8Array {

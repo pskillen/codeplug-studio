@@ -25,6 +25,22 @@ describe('RadioFoundry private APRS destination', () => {
     expect(result.message).not.toContain('5057');
   });
 
+  it('uses the private slot without a disagreement when a group has the same ID', () => {
+    const result = radioFoundryAprsDestination([slot(5057, 'group'), slot(5057)]);
+    expect(result.id).toBe(5057);
+    expect(result.message).toContain('slot 2');
+    expect(result.message).not.toContain('different IDs');
+    expect(result.problem).toBe(false);
+  });
+
+  it('reports a different group ID while selecting the private slot', () => {
+    const result = radioFoundryAprsDestination([slot(1, 'group'), slot(5057)]);
+    expect(result.id).toBe(5057);
+    expect(result.message).toContain('slot 2');
+    expect(result.message).toContain('different IDs');
+    expect(result.problem).toBe(true);
+  });
+
   it.each([1, 16_776_415])('accepts %i and ignores null and duplicate IDs', (id) => {
     const result = radioFoundryAprsDestination([slot(id), slot(null), slot(id)]);
     expect(result.id).toBe(id);
