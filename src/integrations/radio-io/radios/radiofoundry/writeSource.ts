@@ -14,7 +14,7 @@ import {
   pushGeneralWarning,
   type ExportWarning,
 } from '@core/import-export/exportWarning.ts';
-import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
+import { skipContacts, type ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
 import {
   M17_CONTACT_TYPE,
@@ -124,7 +124,12 @@ export interface RadioFoundryWriteSource {
    * follow; `records` are only compared with what is kept. `merge`: `records` are added to the
    * radio's table and nothing else of the codeplug is sent. `records` are all the library's contacts.
    */
-  contactTable?: { kind: 'fit' | 'merge'; records: readonly Uint8Array[] };
+  contactTable?: {
+    kind: 'fit' | 'merge';
+    records: readonly Uint8Array[];
+    /** M17 contacts taken out because the firmware stores none. */
+    m17LeftOut?: number;
+  };
 }
 
 export interface RadioFoundryCableWriteOptions {
@@ -406,8 +411,10 @@ export function gateRadioFoundryM17Contacts(
 ): RadioFoundryWriteSource {
   if (features?.includes(RADIOFOUNDRY_M17_CONTACTS_FEATURE)) return source;
   if (source.contactTable?.kind === 'merge') {
-    const records = source.contactTable.records.filter((record) => !isM17Record(record));
-    return { ...source, contactTable: { kind: 'merge', records }, m17ContactCount: 0 };
+    const all = source.contactTable.records;
+    const records = all.filter((record) => !isM17Record(record));
+    const m17LeftOut = all.length - records.length;
+    return { ...source, contactTable: { kind: 'merge', records, m17LeftOut }, m17ContactCount: 0 };
   }
   const slots = ownedM17ContactSlots(source);
   if (slots.length === 0) return source;
@@ -465,6 +472,7 @@ export function fitContactTable(
       how.records,
       namedContactSlots(radio),
     );
+    skipContacts(outcome, 'no-m17-contacts', how.m17LeftOut ?? 0);
     own(CONTACT_BASE, contacts);
     return { source: { ...source, bytes, owned }, outcome };
   }

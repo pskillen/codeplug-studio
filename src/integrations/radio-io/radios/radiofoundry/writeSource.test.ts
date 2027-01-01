@@ -16,6 +16,8 @@ import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.t
 import { SETTINGS_AREA_ADDRESS } from '@core/import-export/formats/radiofoundry/layout.ts';
 import { DMR_ID_DATABASE_ADDRESS } from './idDatabase.ts';
 import {
+  fitContactTable,
+  gateRadioFoundryM17Contacts,
   RADIOFOUNDRY_CABLE_SETTINGS_MERGE_NOTE,
   radioFoundryReviewContacts,
   radioFoundryWriteSourceFromAssembled,
@@ -174,6 +176,37 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
       ['NX Bob', 1234, ''],
       ['P25 Carol', 0xfffffe, ''],
     ]);
+  });
+
+  it('contacts alone: counts the library contacts that get no record of their own', () => {
+    const build = assembled();
+    build.digitalContacts.push(
+      {
+        entity: { ...newDigitalContact('p', 'Paddy', 0, 'm17'), callsign: 'MM9PDY' },
+        wireName: 'Paddy',
+      },
+      // The table has no mode: one record with this number serves DMR, NXDN and P25.
+      { entity: newDigitalContact('p', 'Alice', 1001, 'nxdn'), wireName: 'Alice' },
+      { entity: newDigitalContact('p', 'P25 Carol', 1001, 'p25'), wireName: 'P25 Carol' },
+      { entity: newDigitalContact('p', 'All', 16777215, 'dmr'), wireName: 'All' },
+    );
+    const source = radioFoundryWriteSourceFromAssembled(build, {
+      codeplug: false,
+      includeLibraryContacts: true,
+    });
+    const counted = (features: string[]) =>
+      fitContactTable(gateRadioFoundryM17Contacts(source, features), (_, length) =>
+        new Uint8Array(length).fill(0xff),
+      ).outcome;
+    const skipped = { 'same-number': 1, 'all-call': 1 };
+    expect(counted(['M17_CONTACTS'])).toEqual({
+      added: 2,
+      updated: 0,
+      leftOut: [],
+      removed: [],
+      skipped,
+    });
+    expect(counted([])).toMatchObject({ added: 1, skipped: { ...skipped, 'no-m17-contacts': 1 } });
   });
 
   it('owns the channel table for a cable merge and does not own the settings sector', () => {

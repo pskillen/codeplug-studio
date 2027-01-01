@@ -24,7 +24,7 @@ import {
   VFO_B,
   channelSlotAddress,
 } from './layout.ts';
-import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
+import { skipContacts, type ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
 
 const CONTACTS = RADIOFOUNDRY_LIMITS.CONTACTS_MAX;
@@ -469,12 +469,22 @@ export function mergeLibraryContacts(
     }
   }
   const outcome: ContactListOutcome = { added: 0, updated: 0, leftOut: [], removed: [] };
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   for (const wanted of library) {
-    if (isEmpty(wanted) || isGroupCall(wanted)) continue;
+    if (isEmpty(wanted)) continue;
+    if (isGroupCall(wanted)) {
+      skipContacts(outcome, 'all-call');
+      continue;
+    }
     const key = personKey(wanted);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const name = nameKey(wanted);
+    const first = seen.get(key);
+    if (first != null) {
+      // One record serves DMR, NXDN and P25. The radio shows the first one with the number.
+      if (first !== name) skipContacts(outcome, 'same-number');
+      continue;
+    }
+    seen.set(key, name);
     const slots = onRadio.get(key);
     if (slots) {
       let changed = false;

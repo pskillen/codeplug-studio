@@ -8,7 +8,7 @@
  */
 
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
-import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
+import { skipContacts, type ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import type { RadioDigitalContactDto } from '../../radioWriteProjection.ts';
 import { decodeBcdAsHexU32 } from './bcd.ts';
@@ -223,12 +223,17 @@ export function mergeAtD890ContactList(
   const outcome: ContactListOutcome = { added: 0, updated: 0, leftOut: [], removed: [] };
   const records = new Map<number, Uint8Array>();
   const addedSlots: number[] = [];
-  const seen = new Set<number>();
+  const seen = new Map<number, string>();
   let next = 0;
   for (const contact of contacts) {
     const id = contact.digitalId;
-    if (id <= 0 || seen.has(id)) continue;
-    seen.add(id);
+    if (id <= 0) continue;
+    const first = seen.get(id);
+    if (first != null) {
+      if (first !== contact.wireName) skipContacts(outcome, 'same-number');
+      continue;
+    }
+    seen.set(id, contact.wireName);
     const slots = people.get(id);
     if (slots) {
       let changed = false;

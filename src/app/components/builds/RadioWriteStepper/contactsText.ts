@@ -1,4 +1,8 @@
-import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
+import {
+  skippedContacts,
+  type ContactListOutcome,
+  type ContactSkipReason,
+} from '@core/domain/contactListOutcome.ts';
 import {
   writeSourceIncludesDirectory,
   type DigitalContactsWriteSource,
@@ -49,6 +53,14 @@ const DIRECTORY_KEPT =
 const contacts = (n: number) => `${n} ${n === 1 ? 'contact' : 'contacts'}`;
 const ownContacts = (n: number) =>
   n === 1 ? "1 of the radio's own contacts" : `${n} of the radio's own contacts`;
+const SKIPPED_BECAUSE: Record<ContactSkipReason, (n: number) => string> = {
+  'same-number': (n) =>
+    n === 1
+      ? 'another contact in your library has the same number'
+      : 'other contacts in your library have the same numbers',
+  'all-call': (n) => (n === 1 ? 'its number calls everyone' : 'their number calls everyone'),
+  'no-m17-contacts': () => "this radio's firmware does not store M17 contacts",
+};
 const directoryEntries = (organisation: RadioWriteOrganisation) => {
   const n = (organisation.userDatabaseContacts ?? organisation.digitalContacts)?.length ?? 0;
   return `${n} ID directory ${n === 1 ? 'entry' : 'entries'} will be written.`;
@@ -68,6 +80,8 @@ export interface ContactsReview {
     | 'talk-groups-reordered'
     | 'nothing-to-write'
   )[];
+  /** Some library contacts are left out for a reason other than room. */
+  skipped?: true;
   /** The contacts part would send nothing. */
   nothing: boolean;
 }
@@ -75,9 +89,10 @@ export interface ContactsReview {
 /** Why a Write of contacts alone has nothing to send; undefined when it has something. */
 export function nothingToWrite(
   review: ContactsReview | undefined,
-): 'already-there' | 'list-full' | undefined {
+): 'already-there' | 'list-full' | 'left-out' | undefined {
   if (!review?.reasons.includes('nothing-to-write')) return undefined;
-  return review.reasons.includes('contacts-left-out') ? 'list-full' : 'already-there';
+  if (review.reasons.includes('contacts-left-out')) return 'list-full';
+  return review.skipped ? 'left-out' : 'already-there';
 }
 
 export function contactsReview(input: {
@@ -90,7 +105,9 @@ export function contactsReview(input: {
 }): ContactsReview {
   const { organisation, store, source, parts, outcome } = input;
   const sent = contactsSent(organisation, store, source);
+  const skipped = outcome ? skippedContacts(outcome) : [];
   const review: ContactsReview = { notes: [], warnings: [], reasons: [], nothing: false };
+  if (skipped.length > 0) review.skipped = true;
   const { notes, warnings, reasons } = review;
   if (store === 'separate-lookup-database' && parts.codeplug) notes.push(LIST_REPLACED);
 
@@ -115,7 +132,8 @@ export function contactsReview(input: {
         review.nothing && !parts.settings && !parts.keps ? 'nothing-to-write' : 'contacts-only',
       );
       if (same) {
-        if (!outcome.leftOut.length) notes.push('Every contact is already on the radio.');
+        if (!outcome.leftOut.length && !review.skipped)
+          notes.push('Every contact is already on the radio.');
         // With nothing else to send, the notice at the top of Review says it.
         else if (!review.reasons.includes('nothing-to-write'))
           notes.push('No contact will be added or updated.');
@@ -151,6 +169,9 @@ export function contactsReview(input: {
         ? `${contacts(left)} won't fit and will be left out.`
         : `${contacts(left)} won't fit: the radio's contact list is full. ${left === 1 ? 'It' : 'They'} will be left out.`,
     );
+  }
+  for (const [reason, n] of skipped) {
+    warnings.push(`${contacts(n)} will be left out: ${SKIPPED_BECAUSE[reason](n)}.`);
   }
   const removed = outcome.removed.length;
   if (removed > 0) {
@@ -277,6 +298,11 @@ export function contactsWrittenLines(
   const left = outcome?.leftOut.length ?? 0;
   if (left > 0) {
     lines.push(`${contacts(left)} did not fit and ${left === 1 ? 'was' : 'were'} left out.`);
+  }
+  for (const [reason, n] of outcome ? skippedContacts(outcome) : []) {
+    lines.push(
+      `${contacts(n)} ${n === 1 ? 'was' : 'were'} left out: ${SKIPPED_BECAUSE[reason](n)}.`,
+    );
   }
   const removed = outcome?.removed.length ?? 0;
   if (removed > 0) {

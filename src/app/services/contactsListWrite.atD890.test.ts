@@ -167,6 +167,21 @@ describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
     expect(pipe.written).toEqual([]);
   });
 
+  it('counts the contact that shares its number with another one', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    const contacts: Lib['contacts'] = [...LIBRARY.contacts, ['PRIV-B2 OLD', 6000002]];
+    const lib = { ...LIBRARY, contacts };
+    const run = await write(await open(), profileId, lib, CONTACTS_ONLY, 'library');
+    expect(run.result.contactList).toEqual({
+      added: 3,
+      updated: 1,
+      leftOut: [],
+      removed: [],
+      skipped: { 'same-number': 1 },
+    });
+    expect(contactList(pipe).filter(([, , , id]) => id === 6000002)).toHaveLength(1);
+  });
+
   it('keeps every other byte of a contact it renames, and updates both records of one ID', async () => {
     const { pipe, open } = await radioHoldingA(profileId);
     plantContact(pipe, 7, 'TWIN', 5000002);

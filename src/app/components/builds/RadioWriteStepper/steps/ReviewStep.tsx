@@ -25,6 +25,7 @@ const NOTHING_TO_WRITE = {
   'already-there': 'The radio already has everything this Write would send. Press Cancel to close.',
   'list-full':
     "There is nothing this Write can send: the radio's contact list is full. Press Cancel to close.",
+  'left-out': 'There is nothing this Write can send. Press Cancel to close.',
 };
 
 export function ReviewBody({ config, view }: StepProps) {

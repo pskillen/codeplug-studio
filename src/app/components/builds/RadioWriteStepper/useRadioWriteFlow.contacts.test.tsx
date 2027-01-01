@@ -256,6 +256,22 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     expect(radio.sent()).toEqual([]);
   }, 60_000);
 
+  it('only a contact with the number of another one is left: Review says why', async () => {
+    const radio = await holding(LIB_A);
+    const contacts: Lib['contacts'] = [...LIB_A.contacts, ['PRIV-A1 OLD', 5000001]];
+    const { result, text, until } = dialog(profileId, { ...LIB_A, contacts }, CONTACTS, radio.open);
+    await act(async () => result.current.actions.onConnectAndRead());
+    await until('review');
+    const { shown, notice, disabled } = text('review');
+    expect(notice).toContain(
+      '1 contact will be left out: another contact in your library has the same number.',
+    );
+    expect(notice).toContain('There is nothing this Write can send. Press Cancel to close.');
+    expect(shown).not.toMatch(/already has everything|already on the radio/);
+    expect(disabled).toBe(true);
+    expect(radio.sent()).toEqual([]);
+  }, 60_000);
+
   it.each(['library', 'both'] as const)(
     'library contacts that all fit (%s): Review stops with the counts',
     async (source) => {

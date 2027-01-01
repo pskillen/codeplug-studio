@@ -85,6 +85,30 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     ).toEqual([10, 11, 12]);
   });
 
+  it('counts the contact that shares its number with another one', async () => {
+    const { open, memory } = await holding(LIB_A);
+    const contacts: Lib['contacts'] = [...LIBRARY.contacts, ['PRIV-B2 OLD', 6000002]];
+    const run = await write(
+      await open(),
+      profileId,
+      { ...LIBRARY, contacts },
+      CONTACTS_ONLY,
+      'library',
+    );
+    expect(run.result.contactList).toEqual({
+      added: 3,
+      updated: 1,
+      leftOut: [],
+      removed: [],
+      skipped: { 'same-number': 1 },
+    });
+    expect(
+      contactTable(memory())
+        .filter((c) => c.id === 6000002)
+        .map((c) => c.name),
+    ).toEqual(['PRIV-B2']);
+  });
+
   it('a second Write of the same library sends nothing', async () => {
     const { open, sent } = await holding(LIB_A);
     await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');

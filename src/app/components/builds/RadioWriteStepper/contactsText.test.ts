@@ -9,6 +9,7 @@ import {
   contactsSent,
   contactsStepNotes,
   contactsWrittenLines,
+  nothingToWrite,
 } from './contactsText.ts';
 
 const rows = (n: number) =>
@@ -278,6 +279,32 @@ describe('contacts on step 1', () => {
     expect(contactsStepNotes(store, list, { codeplug, contacts: true }, source).summary).toBe(
       summary,
     );
+  });
+});
+
+describe('library contacts that no room would help', () => {
+  it.each([
+    ['same-number', 1, '1 contact', 'another contact in your library has the same number'],
+    ['same-number', 2, '2 contacts', 'other contacts in your library have the same numbers'],
+    ['all-call', 1, '1 contact', 'its number calls everyone'],
+    ['all-call', 2, '2 contacts', 'their number calls everyone'],
+    ['no-m17-contacts', 1, '1 contact', "this radio's firmware does not store M17 contacts"],
+    ['no-m17-contacts', 3, '3 contacts', "this radio's firmware does not store M17 contacts"],
+  ] as const)('%s, %i: Review and Done say why', (reason, n, count, why) => {
+    const skipped = { [reason]: n };
+    expect(merge({ added: 4, skipped }).warnings).toEqual([`${count} will be left out: ${why}.`]);
+    expect(contactsWrittenLines(true, 'contact-list', outcome({ added: 4, skipped }))).toEqual([
+      'Contacts written: 4 added, 0 updated.',
+      `${count} ${n === 1 ? 'was' : 'were'} left out: ${why}.`,
+    ]);
+  });
+
+  it('with nothing else to send, Review does not say that every contact is there or the list is full', () => {
+    const review = merge({ skipped: { 'same-number': 1 } });
+    expect(review.notes.join()).not.toContain('already on the radio');
+    expect(nothingToWrite(review)).toBe('left-out');
+    const full = merge({ leftOut: [1], skipped: { 'same-number': 1 } });
+    expect(nothingToWrite(full)).toBe('list-full');
   });
 });
 

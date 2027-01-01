@@ -298,7 +298,23 @@ describe('mergeLibraryContacts', () => {
       contactBytes(person(2342222, 'Bob again')),
     ]);
     expect(show(contacts, 5)).toEqual(['TG 91', 'Ann M', 'Bob', 'Old', '-']);
-    expect(outcome).toEqual({ added: 1, updated: 1, leftOut: [], removed: [] });
+    expect(outcome).toEqual({
+      added: 1,
+      updated: 1,
+      leftOut: [],
+      removed: [],
+      skipped: { 'same-number': 1 },
+    });
+  });
+
+  it('counts an all-call contact, and not a second one with the same number and name', () => {
+    const { contacts, outcome } = mergeLibraryContacts(tables({}).contacts, [
+      contactBytes(person(7, 'Ann')),
+      contactBytes(person(7, 'Ann')),
+      contactBytes({ ...tg(16777215, 'Everyone'), type: 2 }),
+    ]);
+    expect(show(contacts, 2)).toEqual(['Ann', '-']);
+    expect(outcome).toMatchObject({ added: 1, leftOut: [], skipped: { 'all-call': 1 } });
   });
 
   it('never takes a talk group or all call with the same number for the contact', () => {
