@@ -845,6 +845,23 @@ export class AtD890uvProtocol implements CloneImageRadio {
       await atD890EnterProgram(this.pipe, opts.signal);
       this.programming = true;
     }
+    if (this.uploadBankIntent.contactStoreOnly) {
+      // The ID database follows in the same session. This runs every guard a Write has (sentinel
+      // regions, LocalInfo, pending units) and sends only the session's settings changes, if any.
+      if (this.cache.blocks.size === 0) {
+        throw new RadioProtocolError(AT_D890_EMPTY_WRITE_CACHE_MESSAGE);
+      }
+      await this.rmwStageAndTransmit({
+        updateDownloadCache: true,
+        modelledChunks: [],
+        touchedUnits: [],
+        settingsPatches: this.uploadBankIntent.settingsPatches ?? [],
+        nxdnOwnIdPatches: [],
+        ownedUnits: [],
+        opts,
+      });
+      return;
+    }
     const freshScanListSet = await atD890ReadMemory(
       this.pipe,
       D890_MAP.ScanListSet,
@@ -1174,16 +1191,18 @@ export class AtD890uvProtocol implements CloneImageRadio {
         downloadCache: preUploadCache,
       });
 
-      reportProgress(
-        opts.onProgress,
-        {
-          cur: 0,
-          max: transmittedChunks.length || 1,
-          msg: 'Writing sparse regions…',
-          stage: 'Upload',
-        },
-        opts.signal,
-      );
+      if (transmittedChunks.length > 0) {
+        reportProgress(
+          opts.onProgress,
+          {
+            cur: 0,
+            max: transmittedChunks.length,
+            msg: 'Writing sparse regions…',
+            stage: 'Upload',
+          },
+          opts.signal,
+        );
+      }
 
       for (let i = 0; i < transmittedChunks.length; i++) {
         throwIfAborted(opts.signal);

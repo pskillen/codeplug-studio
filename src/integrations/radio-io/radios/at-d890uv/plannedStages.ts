@@ -256,6 +256,10 @@ function writePlan(ctx: RadioPlanContext): PlannedStage[] {
   const stages: PlannedStage[] = [];
   // The download stages appear only when the Write has to read first (no in-session cache).
   if (!cache) stages.push(...d890DownloadStages(counts));
+  if (ctx.prepared?.organisation.contactStoreOnly) {
+    // The ID directory alone: no codeplug unit, and the settings unit only when settings are ticked.
+    return [...stages, ...(ctx.parts?.settings ? settingsOnlyPlan() : []), ...contactStages(ctx)];
+  }
 
   const exact = cache ? writeWeightsFromCache(cache, ctx) : undefined;
   const units = exact?.units ?? NOMINAL_TOUCHED_UNITS;

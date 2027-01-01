@@ -153,6 +153,8 @@ export function encodeAtD890WriteImageFromDownloadCache(
   if (!cache || cache.blocks.size === 0) {
     throw new RadioProtocolError(AT_D890_EMPTY_WRITE_CACHE_MESSAGE);
   }
+  // The ID database is written beside the image, which is then the radio as read.
+  if (organisation?.contactStoreOnly) return cacheToMemoryMap(cache);
   const image = encodeAtD890ProjectionOntoImage(cacheToMemoryMap(cache), channels, organisation);
   assertAtD890HasVisibleZones(image);
   return image;

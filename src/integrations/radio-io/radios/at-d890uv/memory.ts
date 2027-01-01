@@ -322,6 +322,8 @@ export function mergeImageRegionIntoCache(
 
 /** Upload intent for banks that hydration encodes but Read may not have cached. */
 export type AtD890UploadBankIntent = {
+  /** Only the ID database is written: no codeplug unit is touched, only settings patches if any. */
+  contactStoreOnly?: boolean;
   /** When true, stage AmAir/AmZone from the write image (both keys were projected). */
   replaceAmAirBank: boolean;
   /** When true, stage TalkgroupOrder rebuilt in the write image. */
@@ -372,6 +374,7 @@ export function atD890UploadBankIntentFromOrganisation(
     settingsPatches.push(atD890ResetDigitalProtocolOffPatch());
   }
   return {
+    ...(organisation?.contactStoreOnly ? { contactStoreOnly: true } : {}),
     replaceAmAirBank:
       organisation?.amAirChannels !== undefined && organisation?.amZones !== undefined,
     replaceTalkgroupOrder: organisation?.talkGroups !== undefined,
