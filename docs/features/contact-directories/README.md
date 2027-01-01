@@ -139,7 +139,7 @@ DM-32 maps directory rows to the **address book** (`0x0F`) on Web Serial Write (
 
 ### AT-D890UV dual-bank contacts
 
-The AT-D890UV has two contact stores ([#1433](https://github.com/pskillen/codeplug-studio/issues/1433)). The **Contacts list** (talk-group list) is what the radio shows under Contacts and what channels and RX group lists point at. The **ID database** only names incoming calls, and the radio looks there first.
+The AT-D890UV has two contact stores ([#1433](https://github.com/pskillen/codeplug-studio/issues/1433)). The **Contacts list** (talk-group list) is what the radio shows under Contacts and what channels and RX group lists point at. The **ID database** only names incoming calls, and the radio looks there first; the Write dialog calls it the radio's **ID directory**.
 
 - **With the codeplug,** every Write puts the build's talk groups (group calls) and then its contacts (private calls) in the Contacts list, within the shared 10,000. Talk groups go first; contacts past the cap are left out with a warning, and a channel that calls one is written with no TX contact (also warned).
 - **DMR only.** Both stores, and RX group list members, take only DMR talk groups and contacts ([#1438](https://github.com/pskillen/codeplug-studio/issues/1438)). Talk groups and contacts with no DMR mode (NXDN, TETRA, …) are left out with one warning, and a channel that calls one is written with no TX contact. A [contact with several modes](../library/README.md#contacts-with-several-modes) is written with its DMR ID. A row with no mode counts as DMR. The same applies to the Anytone, DM-32 and OpenGD77 CSV exports, the NeonPlug export, and the DM-32 and OpenGD77 cable writes.

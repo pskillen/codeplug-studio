@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DesignSystemV2Provider } from '../../v2/index.ts';
 import RadioWriteStepper from './RadioWriteStepper.tsx';
@@ -455,15 +455,22 @@ describe('RadioWriteStepper — Bluetooth', () => {
 });
 
 describe('RadioWriteStepper — AT-D890 contacts hint (#1433)', () => {
-  it('says contacts ride with the codeplug and the part writes the ID database', () => {
+  it('says what the choice does with the codeplug, and without it', () => {
     renderStepper(
       { parts: { codeplug: true, contacts: true, settings: false, keps: false } },
       { options: demoShellOptions({ contactStore: 'separate-lookup-database' }) },
     );
+    const withCodeplug = /Your contacts go to the radio's contact list with the codeplug/;
+    expect(screen.getByText(withCodeplug)).toBeInTheDocument();
+    cleanup();
+    renderStepper(
+      { parts: { codeplug: false, contacts: true, settings: false, keps: false } },
+      { options: demoShellOptions({ contactStore: 'separate-lookup-database' }) },
+    );
+    expect(screen.queryByText(withCodeplug)).toBeNull();
     expect(
-      screen.getByText(/Contacts always go to the radio's Contacts list with the codeplug/),
+      screen.getByText(/Contacts adds to and updates the radio's contact list/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/This part writes the radio's ID database/)).toBeInTheDocument();
   });
 });
 

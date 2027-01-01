@@ -14,7 +14,7 @@ import type { WriteParts } from './writeParts.ts';
 export type ContactsSent =
   | 'address-book'
   | 'id-directory'
-  /** The ID directory, sent with a codeplug that keeps the radio's own contacts. */
+  /** The ID directory, sent with a codeplug that has the contacts itself or keeps the radio's own. */
   | 'id-directory-with-codeplug'
   | 'contact-list'
   | 'contact-list-and-directory'
@@ -32,6 +32,9 @@ export function contactsSent(
   if (organisation.contactTable === 'fit') return 'id-directory-with-codeplug';
   if (organisation.contactTable === 'merge') {
     return source === 'both' ? 'contact-list-and-directory' : 'contact-list';
+  }
+  if (store === 'separate-lookup-database' && organisation.digitalContacts) {
+    return 'id-directory-with-codeplug';
   }
   return null;
 }

@@ -132,7 +132,11 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
             ) : null}
             <FormField
               label="Contact source"
-              hint={contactSourceHint(config.options.contactStore, config.options.contactBankSlots)}
+              hint={contactSourceHint(
+                config.options.contactStore,
+                config.options.contactBankSlots,
+                parts.codeplug,
+              )}
             >
               <SegmentedControl
                 size="sm"

@@ -87,6 +87,18 @@ describe('contacts on Review', () => {
     ]);
   });
 
+  it('a separate ID directory beside the codeplug is called that', () => {
+    const organisation = { digitalContacts: rows(3) };
+    const store = 'separate-lookup-database';
+    const parts = { ...CONTACTS, codeplug: true };
+    expect(contactsReview({ organisation, store, source: 'library', parts }).notes).toContain(
+      '3 ID directory entries will be written.',
+    );
+    expect(contactsWrittenLines(true, contactsSent(organisation, store, 'library'))).toEqual([
+      'ID directory written.',
+    ]);
+  });
+
   it('library contacts alone: counts them and says old ones are not removed', () => {
     expect(merge({ added: 12, updated: 5 })).toEqual({
       notes: [
