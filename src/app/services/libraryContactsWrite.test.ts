@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { radios } from './__fixtures__/openFirmwareRadios.ts';
 import {
+  byteReader,
   channelView,
   channelViews,
   contactRecord,
@@ -138,6 +139,28 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
       }),
     ).rejects.toThrow('cancelled at Review');
     expect(changedRegions(before, memory(), REGIONS)).toEqual([]);
+  });
+
+  it('after a cancelled Write of everything, contacts alone go by the channels really on the radio', async () => {
+    const { open, memory, poke } = await holding(LIB_A);
+    // Channel 60 names an empty slot.
+    const byteAt = byteReader(memory());
+    poke(
+      0x4478,
+      Array.from({ length: 56 }, (_, i) => byteAt(0x3790 + i)),
+    );
+    poke(0x4478 + 0x2e, [7, 0]);
+    poke(0x3780 + 7, [0x08]);
+    // So many channels that a Write of everything doesn't have to read channel 60's block.
+    const many: Lib = { ...LIB_B, calls: Array.from({ length: 120 }, () => 'TG-B1') };
+    const session = await open();
+    await expect(
+      write(session, profileId, many, { codeplug: true, contacts: true }, 'library', {
+        beforeTransmit: () => Promise.reject(new Error('cancelled')),
+      }),
+    ).rejects.toThrow('cancelled');
+    await write(session, profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    expect(contactTable(memory()).map((c) => c.slot)).toEqual([1, 2, 3, 4, 5, 6, 8, 9, 10]);
   });
 
   it('a failed read sends nothing', async () => {

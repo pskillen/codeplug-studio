@@ -1782,6 +1782,21 @@ describe('RadioFoundry APRS read cache', () => {
     expect(pipe.beginModes).toEqual([]);
   });
 
+  it('counts no contacts when a contact block is missing from the read', async () => {
+    const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'), {
+      codeplug: false,
+      includeLibraryContacts: true,
+    });
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(new ScriptedPipe(0xff));
+    proto.armWriteSource(source);
+    await proto.download({});
+    const block = CONTACT_BASE & ~(BLOCK_SIZE - 1);
+    // Simulate an incomplete map that a normal successful download cannot produce.
+    proto['readBlocks']!.delete(block);
+    expect(() => proto.contactOutcome()).toThrow(`Block 0x${block.toString(16)} was not read.`);
+  });
+
   it('accepts a checksum-confirmed blank sender block without a READ', async () => {
     const { pipe, proto } = await armedSession();
     await proto.download({ progressStage: PRE_WRITE_STAGE });

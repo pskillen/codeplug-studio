@@ -38,8 +38,6 @@ import {
   RX_LIST_BASE,
   RX_LIST_LENGTH,
   RX_LIST_RECORD_SIZE,
-  VFO_A,
-  VFO_B,
   channelSlotAddress,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
 import {
@@ -495,10 +493,8 @@ export function needsRadioContactBytes(source: RadioFoundryWriteSource, addr: nu
   if (isRadioFoundryContactTableBlock(addr)) return true;
   if (source.contactTable?.kind !== 'fit') return false;
   const overlaps = (start: number, end: number) => addr < end && addr + BLOCK_SIZE > start;
-  return (
-    overlaps(RX_LIST_LENGTH, RX_LIST_BASE + RX_LISTS_BYTES) ||
-    overlaps(VFO_A, VFO_B + CHANNEL_RECORD_SIZE)
-  );
+  // The VFOs' block also holds settings no write owns, so it is always read.
+  return overlaps(RX_LIST_LENGTH, RX_LIST_BASE + RX_LISTS_BYTES);
 }
 
 function writeIdDatabase(
