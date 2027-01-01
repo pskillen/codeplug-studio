@@ -1100,6 +1100,20 @@ describe('RadioFoundry cable write: contacts made on the radio', () => {
 });
 
 describe('DM-32 RadioFoundry APRS', () => {
+  it('keeps the sender SSID when replacing a marked APRS record', async () => {
+    const pipe = new ScriptedPipe(0xff);
+    const prior = pipe.block(0x1000);
+    prior[0x588] = 65;
+    prior[0x590] = 7;
+    prior.set([0x53, 0x41], 0x5c6);
+    const source = radioFoundryWriteSourceFromAssembled({
+      ...cableAssembled(),
+      aprsConfiguration: newAprsConfiguration('p', 'Home'),
+    });
+    await uploadSource(pipe, source);
+    expect(pipe.block(0x1000)[0x590]).toBe(7);
+  });
+
   it('replaces a previous APRS record and does not keep a WIDE1-1 path', async () => {
     const source = radioFoundryWriteSourceFromAssembled({
       ...cableAssembled(),
@@ -1923,4 +1937,41 @@ describe('RadioFoundry read helpers', () => {
     await proto.disconnect();
     expect(proto.connectReplies()).toBeNull();
   });
+});
+
+describe('RadioFoundry APRS sender across cable writes', () => {
+  it('clears twice without creating a live record and recovers the old sender on recreation', async () => {
+    const pipe = new ScriptedPipe(0xff);
+    const prior = pipe.block(0x1000);
+    prior[0x588] = 65;
+    prior[0x590] = 15;
+    prior.set([0x52, 0x41], 0x5c6);
+    const clear = radioFoundryWriteSourceFromAssembled(cableAssembled());
+    await uploadSource(pipe, clear);
+    const empty = new Uint8Array(64).fill(0xff);
+    empty[8] = 15;
+    empty.set([0x52, 0x41], 62);
+    expect(pipe.block(0x1000).slice(0x588, 0x5c8)).toEqual(empty);
+    await uploadSource(pipe, clear);
+    expect(pipe.block(0x1000).slice(0x588, 0x5c8)).toEqual(empty);
+    const source = radioFoundryWriteSourceFromAssembled({
+      ...cableAssembled(),
+      aprsConfiguration: newAprsConfiguration('p', 'Home'),
+    });
+    // Exercise the full ownership shortcut as well as the ordinary partial block.
+    source.owned.fill(1, 0x1000, 0x2000);
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    proto.armWriteSource(source);
+    pipe.writes.length = 0;
+    await proto.download({ progressStage: PRE_WRITE_STAGE });
+    expect(readWireAddresses(pipe)).toContain(0x1000);
+    const preview = proto.overlayWriteImage();
+    expect(preview.get(0x1590, 1)[0]).toBe(15);
+    expect(proto.aprsWriteFindings()).toEqual([]);
+    await proto.upload(preview, {});
+    expect(pipe.block(0x1000)).toEqual(preview.get(0x1000, BLOCK_SIZE));
+    expect(pipe.block(0x1000)[0x588]).toBe(72);
+    expect(pipe.block(0x1000).slice(0x5bf, 0x5c3)).toEqual(new Uint8Array(4));
+  }, 15000);
 });

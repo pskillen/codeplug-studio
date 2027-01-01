@@ -4,7 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { newChannel, newOwnDigitalId, newRadioBuildForProfile } from '@core/domain/factories.ts';
+import {
+  newAprsConfiguration,
+  newChannel,
+  newOwnDigitalId,
+  newRadioBuildForProfile,
+} from '@core/domain/factories.ts';
 import type { Channel, ChannelModeProfileM17 } from '@core/models/library.ts';
 import type { AssembledBuild, AssembledChannel } from '@core/services/assemble.ts';
 import { decodeDebugFrame } from '@integrations/radio-io/kit/codecs/radioFoundryDebugLink.ts';
@@ -142,4 +147,41 @@ describe('RadioFoundry M17 cable write session', () => {
       containsBytes(written, [0x41, 0x42, 0x31, 0x43, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00]),
     ).toBe(true);
   }, 60_000);
+});
+
+it('reports an unavailable sender once at Review and in the receipt, and writes the chosen 5057', async () => {
+  const config = newAprsConfiguration('p1', 'Home');
+  config.channelSlots = [
+    { targetDmrId: 5057, callType: 'private', timeslot: null, channelRef: null },
+  ];
+  const source = radioFoundryWriteSourceFromAssembled({
+    ...m17Assembled(),
+    aprsConfiguration: config,
+  });
+  const pipe = new ScriptedPipe(0xff);
+  pipe.versionText = 'board=DM-32UV\nfeatures=M17,DMR,APRS\n';
+  const radio = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+  await radio.connect(pipe);
+  const session = createRadioSession({ descriptor: DM32_RADIOFOUNDRY_DESCRIPTOR, pipe, radio });
+  const { egress } = newRadioBuildForProfile('p1', 'radio-io-dm32uv-radiofoundry');
+  const expected = [
+    expect.objectContaining({
+      severity: 'info',
+      message: expect.stringContaining('Check the SSID'),
+    }),
+  ];
+  let reviewed = false;
+  const result = await uploadPreparedRadioWrite(session, egress, undefined, {
+    radioFoundryWrite: source,
+    beforeTransmit: async ({ radioWarnings }) => {
+      expect(radioWarnings).toEqual(expected);
+      reviewed = true;
+    },
+  });
+  expect(reviewed).toBe(true);
+  expect(result.warnings).toEqual(expected);
+  expect(containsBytes(pipe.block(SETTINGS_AREA_ADDRESS), [0x11, 0, 4, 0, 0xc1, 0x13, 0, 0])).toBe(
+    true,
+  );
+  expect(pipe.block(0x1000)[0x590]).toBe(0);
 });

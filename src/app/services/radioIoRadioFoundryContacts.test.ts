@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  newAprsConfiguration,
   newDigitalContact,
   newOwnDigitalId,
   newRadioBuildForProfile,
@@ -150,4 +151,42 @@ describe('prepareRadioWriteImage RadioFoundry contacts (#1495)', () => {
       (b[DMR_ID_DATABASE_ADDRESS + 11]! << 24);
     expect(count).toBe(rowCount);
   });
+});
+
+describe('RadioFoundry APRS follows the Codeplug part', () => {
+  it.each(['codeplug', 'digitalIdList'] as const)(
+    'prepares %s with a shared private slot',
+    async (mode) => {
+      const { build, egress } = newRadioBuildForProfile('p1', 'radio-io-dm32uv-radiofoundry');
+      const config = newAprsConfiguration('p1', 'Home');
+      config.channelSlots = [
+        { targetDmrId: null, channelRef: null, timeslot: null, callType: 'private' },
+        { targetDmrId: 5057, channelRef: null, timeslot: 2, callType: 'private' },
+      ];
+      const prepared = await prepareRadioWriteImage(
+        build,
+        egress,
+        { ...library(), aprsConfiguration: config },
+        {
+          dualBank: {
+            mode,
+            options: { includeLibraryContacts: true, includeDigitalIdDirectory: false },
+          },
+        },
+      );
+      const source = prepared.radioFoundryWrite!;
+      expect(source.settings?.aprsDestination).toBe(mode === 'codeplug' ? 5057 : undefined);
+      expect(source.settings?.mergeAprsRecord).toBe(mode === 'codeplug');
+      expect(source.owned[0x1590]).toBe(1);
+      expect(source.bytes[0x1590]).toBe(0);
+      const notes = prepared.warnings.flatMap((w) =>
+        w.kind === 'general' && w.topic === 'APRS over DMR' ? [w] : [],
+      );
+      if (mode === 'codeplug') {
+        expect(notes.map((w) => w.severity)).toEqual(['info', 'problem']);
+        expect(notes[0]!.message).toContain('5057 from slot 2');
+        expect(notes[1]!.message).toContain('BrandMeister retired 5057');
+      } else expect(notes).toEqual([]);
+    },
+  );
 });

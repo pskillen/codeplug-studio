@@ -10,6 +10,7 @@
  */
 
 import {
+  APRS_BASE,
   CONTACT_BASE,
   CONTACT_RECORD_SIZE,
   RADIOFOUNDRY_IMAGE_SIZE,
@@ -71,6 +72,16 @@ import {
   RADIOFOUNDRY_SUMS_PAUSE_MS,
   servedBlockAddresses,
 } from './constants.ts';
+import {
+  APRS_DMR_DESTINATION_KEY,
+  encodeAprsDestination,
+} from '@core/import-export/formats/radiofoundry/aprsDestination.ts';
+import {
+  pushGeneralInfoWarning,
+  pushGeneralWarning,
+  type ExportWarning,
+} from '@core/import-export/exportWarning.ts';
+import { APRS_BLOCK, mergeAprsRecord, recoverAprsSsid } from './aprsRecord.ts';
 import type { RadioFoundryCableBoard } from './board.ts';
 import {
   encodeDebugFrame,
@@ -129,7 +140,7 @@ export const RF_STORAGE_NOT_READY =
   "RadioFoundry says its storage is not ready to save, and this firmware can't say why. Nothing was written.";
 
 export const RF_SETTINGS_STALE =
-  "Studio does not have a fresh read of this radio's settings area for this write, so it will not merge channel tags. Nothing was written.";
+  "Studio does not have a fresh read of this radio's settings area for this write, so it cannot merge settings. Nothing was written.";
 
 export const RF_SETTINGS_NEWER =
   "This radio's settings area is a newer version than Studio can merge, so the write stopped. Nothing was written.";
@@ -829,6 +840,36 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     return jobs;
   }
 
+  private supportsAprsDmr(): boolean {
+    const features = this.version?.features;
+    return !!features?.includes('APRS') && features.includes('DMR');
+  }
+
+  /** The prepared source is reusable. Only this connection knows the features and sender. */
+  aprsWriteFindings(): ExportWarning[] {
+    const source = this.requireArmed();
+    const findings: ExportWarning[] = [];
+    if (source.settings?.aprsDestination != null && !this.supportsAprsDmr()) {
+      pushGeneralWarning(
+        findings,
+        'Studio couldn’t confirm APRS and DMR support. The radio keeps its destination.',
+        'APRS over DMR',
+      );
+    }
+    if (
+      source.settings?.mergeAprsRecord &&
+      source.bytes[APRS_BASE] !== 0xff &&
+      recoverAprsSsid(this.requireReadBlocks().get(APRS_BLOCK)!) === undefined
+    ) {
+      pushGeneralInfoWarning(
+        findings,
+        'No sender SSID was available to copy. Studio writes 0. Check the SSID on the radio.',
+        'APRS settings',
+      );
+    }
+    return findings;
+  }
+
   private settingsEdit(): RadioFoundrySettingsEdit | null {
     const source = this.armed;
     if (!source) return null;
@@ -839,12 +880,16 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const nxdnUnitId = source.settings?.nxdnUnitIdRecord;
     const p25UnitId = source.settings?.p25UnitIdRecord;
     const ysfCallsign = source.settings?.ysfCallsignRecord;
-    if (!owns && !callsign && !nxdnUnitId && !p25UnitId && !ysfCallsign) return null;
+    const destination = source.settings?.aprsDestination;
     const records = new Map<number, SettingsAreaHeadWrite>();
     if (callsign) records.set(M17_RADIO_WIDE_KEY, { value: callsign, head: true });
     if (nxdnUnitId) records.set(NXDN_RADIO_WIDE_KEY, { value: nxdnUnitId, head: true });
     if (p25UnitId) records.set(P25_RADIO_WIDE_KEY, { value: p25UnitId, head: true });
     if (ysfCallsign) records.set(YSF_RADIO_WIDE_KEY, { value: ysfCallsign, head: true });
+    if (destination != null && this.supportsAprsDmr()) {
+      records.set(APRS_DMR_DESTINATION_KEY, { value: encodeAprsDestination(destination) });
+    }
+    if (!owns && !records.size) return null;
     const radioWide = records.size > 0 ? records : undefined;
     return {
       ownsChannelTable: owns,
@@ -1305,6 +1350,7 @@ function codeplugOpName(op: number): string {
 }
 
 function blockFullyOwned(addr: number, source: RadioFoundryWriteSource): boolean {
+  if (addr === APRS_BLOCK && source.settings?.mergeAprsRecord) return false;
   if (addr >= DMR_ID_DATABASE_AREA2_ADDRESS) {
     const area2 = source.area2;
     const owned = source.area2Owned;
@@ -1340,6 +1386,7 @@ function mergeBlock(radio: Uint8Array, addr: number, source: RadioFoundryWriteSo
   for (let i = 0; i < n; i += 1) {
     if (source.owned[addr + i]) want[i] = source.bytes[addr + i]!;
   }
+  if (addr === APRS_BLOCK && source.settings?.mergeAprsRecord) mergeAprsRecord(radio, want);
   return want;
 }
 

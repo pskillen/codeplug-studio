@@ -6,6 +6,12 @@ Tier-1 hub for **digital APRS** in Codeplug Studio — vendor-neutral library en
 
 **Components:** [AprsChannelSlotsEditor](../../../src/app/components/library/AprsChannelSlotsEditor.md) · [ChannelAprsBindingSection](../../../src/app/components/library/ChannelAprsBindingSection.md) · [AprsChannelAssignmentPanel](../../../src/app/components/library/AprsChannelAssignmentPanel.md)
 
+## RadioFoundry cable Write
+
+In **Library → APRS configuration**, set **Call type** to **Private** and enter the **Target DMR ID**. Studio uses the first valid private slot in library order, even if no channel uses it. Check the slot number and ID in Build checks. If other slots use different IDs, Review pauses before writing.
+
+The radio sends private position reports on the active DMR channel. Set TX, interval and Send via on the radio. Reading the radio leaves library slots unchanged. See [RadioFoundry cable Write](../../reference/radios/radiofoundry/cable-write.md#aprs) for firmware support and sender SSID handling.
+
 ---
 
 ## Scope

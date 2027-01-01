@@ -538,3 +538,69 @@ function fmAssembled(): AssembledBuild {
     ownDigitalIds: [{ ...newOwnDigitalId('p', 'dmr', 'MM9PDY', 2_351_234), isDefault: true }],
   };
 }
+
+describe('RadioFoundry APRS destination without channel ownership', () => {
+  it.each([
+    ['APRS,DMR', true],
+    ['APRS_CPS,APRS,DMR', true],
+    ['APRS_CPS,DMR', false],
+    ['APRS,DMR_GPS', false],
+    [null, false],
+  ] as const)('checks VERSION %s before replacing a whole scalar', async (features, allowed) => {
+    const pipe = new ScriptedPipe(0xff);
+    pipe.versionText = features == null ? null : 'board=DM-32UV\nfeatures=' + features + '\n';
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    const previous = Uint8Array.of(0xc1, 0x13, 0, 0, 0, 0, 0, 0);
+    pipe.block(SETTINGS_AREA_ADDRESS).set(
+      sector([
+        { key: 0x0400, value: TAG },
+        { key: 0x0011, value: previous },
+        { key: 0x0300, value: Uint8Array.of(77) },
+      ]),
+    );
+    proto.armWriteSource({
+      ...blankImage(),
+      warnings: [],
+      settings: { ownsChannelTable: false, channelTags: new Map(), aprsDestination: 310999 },
+    });
+    await proto.download({ progressStage: 'Pre-write read' });
+    const preview = proto.overlayWriteImage();
+    expect(proto.aprsWriteFindings().map((w) => w.severity)).toEqual(allowed ? [] : ['problem']);
+    await proto.upload(preview, {});
+    expect(writtenBlocks(pipe)).toEqual(allowed ? [SETTINGS_AREA_ADDRESS] : []);
+    const written = pipe.block(SETTINGS_AREA_ADDRESS);
+    expect(preview.get(SETTINGS_AREA_ADDRESS, BLOCK_SIZE)).toEqual(written);
+    expect(
+      readRadioFoundrySettingsArea(written).entries.map(({ key, value }) => [key, ...value]),
+    ).toEqual([
+      [0x0400, ...TAG],
+      [0x0011, ...(allowed ? [0xd7, 0xbe, 4, 0] : previous)],
+      [0x0300, 77],
+    ]);
+  });
+});
+
+it('keeps the radio destination without a selection and omits a repeated identical set', async () => {
+  const pipe = new ScriptedPipe(0xff);
+  pipe.versionText = 'board=DM-32UV\nfeatures=APRS,DMR\n';
+  const original = sector([{ key: 0x0011, value: Uint8Array.of(0xc1, 0x13, 0, 0) }]);
+  pipe.block(SETTINGS_AREA_ADDRESS).set(original);
+  for (const selected of [false, true]) {
+    const proto = new RadioFoundryCableProtocol(DM32UV_RADIOFOUNDRY_CABLE_BOARD);
+    await proto.connect(pipe);
+    proto.armWriteSource({
+      ...blankImage(),
+      warnings: [],
+      settings: {
+        ownsChannelTable: true,
+        channelTags: new Map(),
+        ...(selected ? { aprsDestination: 5057 } : {}),
+      },
+    });
+    await proto.download({ progressStage: 'Pre-write read' });
+    await proto.upload(proto.overlayWriteImage(), {});
+    expect(writtenBlocks(pipe)).toEqual([]);
+    expect(pipe.block(SETTINGS_AREA_ADDRESS)).toEqual(original);
+  }
+});

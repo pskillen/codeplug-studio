@@ -8,7 +8,12 @@
  */
 
 import { contactIdForMode, contactModes } from '@core/domain/digitalContactModes.ts';
-import { pushGeneralInfoWarning, type ExportWarning } from '@core/import-export/exportWarning.ts';
+import { radioFoundryAprsDestination } from '@core/import-export/formats/radiofoundry/aprsDestination.ts';
+import {
+  pushGeneralInfoWarning,
+  pushGeneralWarning,
+  type ExportWarning,
+} from '@core/import-export/exportWarning.ts';
 import { normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
 import {
   M17_CONTACT_TYPE,
@@ -63,6 +68,10 @@ export function radioFoundryM17ContactsLeftOutNote(count: number): string {
 export interface RadioFoundryCableSettingsIntent {
   /** True when this write owns a channel bitmap or channel record (D24). */
   ownsChannelTable: boolean;
+  /** Merge the sender from the radio only for a codeplug write. */
+  mergeAprsRecord?: boolean;
+  /** Omission preserves the connected radio's destination. */
+  aprsDestination?: number;
   /** Channel number → full tag. Empty when the codeplug has no tagged channels. */
   channelTags: ReadonlyMap<number, Uint8Array>;
   /** 10-byte 0x0A06. Absent leaves the radio's record, including bytes past 10. */
@@ -96,6 +105,8 @@ export interface RadioFoundryWriteSource {
 }
 
 export interface RadioFoundryCableWriteOptions {
+  /** Contacts alone retain the existing serialised record behaviour. */
+  codeplug?: boolean;
   /**
    * Private contacts from the assembled build. Default keeps them.
    * False releases ownership of those records so the radio's bytes stay.
@@ -138,12 +149,37 @@ export function radioFoundryWriteSourceFromAssembled(
         )
       : undefined;
   const modeSettings = image.modeSettings;
+  const aprs =
+    options?.codeplug === false
+      ? undefined
+      : radioFoundryAprsDestination(assembled.aprsConfiguration?.channelSlots ?? []);
+  if (aprs) {
+    const note = aprs.problem ? pushGeneralWarning : pushGeneralInfoWarning;
+    note(
+      image.warnings,
+      aprs.message +
+        (assembled.aprsConfiguration
+          ? ' Write the APRS name and comment.'
+          : ' Clear all eight APRS records.') +
+        ' The radio uses the active DMR channel. Set TX on/off, interval and Send via on the radio.',
+      'APRS over DMR',
+    );
+    if (aprs.id === 5057) {
+      pushGeneralWarning(
+        image.warnings,
+        'BrandMeister retired 5057. Use your master’s MCC followed by 999, for example 310999.',
+        'APRS over DMR',
+      );
+    }
+  }
   return {
     bytes: image.bytes,
     owned: image.owned,
     warnings: cableSettingsWarnings(image.warnings, modeSettings),
     settings: {
       ownsChannelTable: radioFoundryWriteOwnsChannelTable(image.owned),
+      mergeAprsRecord: options?.codeplug !== false,
+      ...(aprs?.id != null ? { aprsDestination: aprs.id } : {}),
       channelTags: modeSettings?.channelTags ?? new Map(),
       ...(modeSettings?.callsignRecord ? { callsignRecord: modeSettings.callsignRecord } : {}),
       ...(modeSettings?.nxdnUnitIdRecord
