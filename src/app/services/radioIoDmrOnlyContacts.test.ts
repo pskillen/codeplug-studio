@@ -8,11 +8,15 @@ import { describe, expect, it } from 'vitest';
 import {
   emptyLibrary,
   newDigitalContact,
+  newOwnDigitalId,
   newRadioBuildForProfile,
 } from '@core/domain/factories.ts';
+import { dualBankOptionsFromWriteSource } from '@core/domain/digitalIdDirectoryProjection.ts';
 import { formatExportWarning } from '@core/import-export/exportWarning.ts';
 import type { DigitalChannelMode } from '@core/models/libraryTypes.ts';
 import { assemble, type LibrarySlice } from '@core/services/assemble.ts';
+import { RADIOFOUNDRY_CABLE_BOARDS } from '@integrations/radio-io/radios/radiofoundry/board.ts';
+import { prepareRadioWriteImage } from './radioIoSession.ts';
 import { buildRadioWriteProjection } from './radioIoWriteProjection.ts';
 
 const P = 'p1';
@@ -62,4 +66,21 @@ describe('cable write: DMR-only contact lists', () => {
       projection.warnings.map(formatExportWarning).some((line) => line.includes('are not DMR')),
     ).toBe(true);
   });
+
+  it.each(RADIOFOUNDRY_CABLE_BOARDS.map((board) => board.radioIoProfileId))(
+    '%s stores NXDN and P25 contacts, and no note says they were left out',
+    async (id) => {
+      const { build, egress } = newRadioBuildForProfile(P, id);
+      const withOwnId = {
+        ...library,
+        ownDigitalIds: [{ ...newOwnDigitalId(P, 'dmr', 'Me', 2_340_009), isDefault: true }],
+      };
+      const prepared = await prepareRadioWriteImage(build, egress, withOwnId, {
+        dualBank: { mode: 'codeplug', options: dualBankOptionsFromWriteSource('library') },
+      });
+      const names = prepared.organisation.digitalContacts?.map((c) => c.wireName);
+      expect(names).toEqual(expect.arrayContaining(['Nora NXDN', 'Pete P25']));
+      expect(prepared.warnings.map(formatExportWarning).join()).not.toMatch(/not DMR|left out/);
+    },
+  );
 });

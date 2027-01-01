@@ -163,7 +163,6 @@ import {
   isDigitalEntityOfMode,
   isDmrDigitalEntity,
   keepDigitalModeTalkGroupsAndContacts,
-  keepDmrTalkGroupsAndContacts,
   leaveOutM17Contacts,
   hasDmrOnlyContactBanks,
 } from '@core/import-export/dmrContactBanks.ts';
@@ -1947,7 +1946,7 @@ function pushAtD890UnlistedContactChannelWarning(
     const ref = dmr?.contactRef;
     if (ref?.kind !== 'digitalContact') continue;
     if (contactIdByEntityId?.has(ref.id)) continue;
-    // Non-DMR contacts have their own warning (keepDmrTalkGroupsAndContacts).
+    // Non-DMR contacts have their own warning (keepDigitalModeTalkGroupsAndContacts).
     if (nonDmrContactIds.has(ref.id)) continue;
     n++;
   }
@@ -2022,8 +2021,11 @@ export function buildRadioWriteProjection(
   const withoutM17 = isRadioFoundryRadioIoProfileId(egress.profileId)
     ? sourceAssembled
     : leaveOutM17Contacts(sourceAssembled, warnings);
+  // RadioFoundry stores NXDN and P25 contacts too, through its own encoder, which has its own notes.
   const assembled = hasDmrOnlyContactBanks(egress.formatId, egress.profileId)
-    ? keepDmrTalkGroupsAndContacts(withoutM17, warnings)
+    ? keepDigitalModeTalkGroupsAndContacts(withoutM17, 'dmr', warnings, {
+        quiet: isRadioFoundryRadioIoProfileId(egress.profileId),
+      })
     : withoutM17;
   const dualBank = context?.dualBank;
   const includeLibraryContacts = dualBank?.options.includeLibraryContacts ?? true;
