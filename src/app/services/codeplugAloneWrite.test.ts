@@ -41,7 +41,7 @@ const VFOS: [number, string, number, number][] = [
 const same = (a: Chunks, b: Chunks) =>
   [...b].every(([at, data]) => data.every((v, i) => v === (a.get(at)?.[i] ?? 0xff)));
 
-describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
+describe.each(radios)('$profileId', ({ profileId, holding }) => {
   /** A radio with library A on it, whose VFOs call two of its contacts. */
   async function withVfos() {
     const radio = await holding(LIB_A);
@@ -158,33 +158,68 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
     expect(contactAt(memory(), 6)?.id).toBe(5000001);
   });
 
-  // RadioFoundry reads once, before Review, and writes from that read: there is nothing to test there.
-  if (kind === 'opengd77')
-    it('stops when a contact Review did not count would go', async () => {
-      const { open, memory, poke } = await withVfos();
-      for (let slot = 7; slot <= 1022; slot += 1) {
-        poke(contactAddress(slot), contactRecord(`OWN ${slot}`, 1_000_000 + slot));
-      }
-      let changed = snapshot(memory());
-      const lib: Lib = {
-        ...LIB_B,
-        tgs: [
-          ['TG-B1', 7001],
-          ['TG-B2', 7002],
-        ],
-      };
-      await expect(
-        write(await open(), profileId, lib, ALONE, 'none', {
-          beforeTransmit: async (ctx) => {
-            expect(ctx.contactList?.removed).toEqual([]);
-            poke(contactAddress(1024), contactRecord('LATE 1', 1_999_999));
-            poke(contactAddress(1), contactRecord('LATE 2', 1_999_998));
-            changed = snapshot(memory());
-          },
-        }),
-      ).rejects.toMatchObject({ sent: 'nothing-sent' });
-      expect(same(changed, memory())).toBe(true);
+  it('stops when a contact Review did not count would go', async () => {
+    const { open, memory, poke } = await withVfos();
+    for (let slot = 7; slot <= 1022; slot += 1) {
+      poke(contactAddress(slot), contactRecord(`OWN ${slot}`, 1_000_000 + slot));
+    }
+    let changed = snapshot(memory());
+    const lib: Lib = {
+      ...LIB_B,
+      tgs: [
+        ['TG-B1', 7001],
+        ['TG-B2', 7002],
+      ],
+    };
+    await expect(
+      write(await open(), profileId, lib, ALONE, 'none', {
+        beforeTransmit: async (ctx) => {
+          expect(ctx.contactList?.removed).toEqual([]);
+          poke(contactAddress(1024), contactRecord('LATE 1', 1_999_999));
+          poke(contactAddress(1), contactRecord('LATE 2', 1_999_998));
+          changed = snapshot(memory());
+        },
+      }),
+    ).rejects.toMatchObject({ sent: 'nothing-sent' });
+    expect(same(changed, memory())).toBe(true);
+  });
+
+  it('a contact added on the radio while Review is open stays', async () => {
+    const { open, memory, poke } = await withVfos();
+    let changed = snapshot(memory());
+    // The radio keeps one contact more than Review said.
+    await expect(
+      write(await open(), profileId, LIB_B, ALONE, 'none', {
+        beforeTransmit: async () => {
+          poke(contactAddress(20), contactRecord('LATE', 1_999_999));
+          changed = snapshot(memory());
+        },
+      }),
+    ).rejects.toMatchObject({
+      sent: 'nothing-sent',
+      message: expect.stringContaining('contacts changed after Studio read them'),
     });
+    expect(same(changed, memory())).toBe(true);
+    expect(contactAt(memory(), 20)).toMatchObject({ name: 'LATE', id: 1_999_999 });
+  });
+
+  it('a contact renamed on the radio while Review is open keeps its new name', async () => {
+    const { open, memory, poke } = await withVfos();
+    await write(await open(), profileId, LIB_B, ALONE, 'none', {
+      beforeTransmit: async () => poke(contactAddress(5), contactRecord('NEW NAME', 5000002)),
+    });
+    expect(contactAt(memory(), 5)).toMatchObject({ name: 'NEW NAME', id: 5000002 });
+    expect(channelViews(memory())[0]).toBe('CH-B1 calls TG 7001, hears [TG 7001]');
+  });
+
+  it('a VFO moved to another talk group while Review is open calls that one', async () => {
+    const { open, memory, poke } = await withVfos();
+    await write(await open(), profileId, LIB_B, ALONE, 'none', {
+      // Slot 1, which the plan made before Review gives up.
+      beforeTransmit: async () => poke(VFO_A + 0x2e, [1, 0]),
+    });
+    expect(channelView(memory(), VFO_A)).toBe('VFO-A calls TG 9001, hears [TG 9002, TG 9003]');
+  });
 
   it.each(WITHOUT_LIBRARY_CONTACTS)(
     '%s: channels call what the build says',

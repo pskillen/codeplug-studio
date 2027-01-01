@@ -24,7 +24,7 @@ const REGIONS: readonly Region[] = [
 const LIBRARY: Lib = { ...LIB_B, contacts: [['PRIV-A2 NEW', 5000002], ...LIB_B.contacts] };
 const CONTACTS_ONLY = { codeplug: false, contacts: true };
 
-describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
+describe.each(radios)('$profileId', ({ profileId, holding }) => {
   it.each(['library', 'both'] as const)('%s: adds and updates contacts only', async (source) => {
     const { open, memory, sent } = await holding(LIB_A);
     const before = snapshot(memory());
@@ -103,22 +103,48 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
     expect(changedRegions(before, memory(), REGIONS)).toEqual([]);
   });
 
-  // RadioFoundry reads once, before Review, and writes from that read: there is nothing to test there.
-  if (kind === 'opengd77')
-    it('stops when the radio no longer matches what Review counted', async () => {
-      const { open, memory, poke } = await holding(LIB_A);
-      let changed = snapshot(memory());
-      await expect(
-        write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
-          beforeTransmit: async () => {
-            poke(0xa7620 + 6 * 24, contactRecord('ADDED', 6_000_001));
-            changed = snapshot(memory());
-          },
-        }),
-      ).rejects.toMatchObject({
-        sent: 'nothing-sent',
-        message: expect.stringContaining('contacts changed after Studio read them'),
-      });
-      expect(changedRegions(changed, memory(), REGIONS)).toEqual([]);
+  it('stops when the radio no longer matches what Review counted', async () => {
+    const { open, memory, poke } = await holding(LIB_A);
+    let changed = snapshot(memory());
+    await expect(
+      write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+        beforeTransmit: async () => {
+          poke(0xa7620 + 6 * 24, contactRecord('ADDED', 6_000_001));
+          changed = snapshot(memory());
+        },
+      }),
+    ).rejects.toMatchObject({
+      sent: 'nothing-sent',
+      message: expect.stringContaining('contacts changed after Studio read them'),
     });
+    expect(changedRegions(changed, memory(), REGIONS)).toEqual([]);
+  });
+
+  it('a contact added on the radio while Review is open stays, and the new ones go elsewhere', async () => {
+    const { open, memory, poke } = await holding(LIB_A);
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+      beforeTransmit: async () => poke(0xa7620 + 6 * 24, contactRecord('LATE', 1_999_999)),
+    });
+    expect(
+      contactTable(memory())
+        .slice(6)
+        .map((c) => [c.slot, c.name]),
+    ).toEqual([
+      [7, 'LATE'],
+      [8, 'PRIV-B3'],
+      [9, 'PRIV-B1'],
+      [10, 'PRIV-B2'],
+    ]);
+  });
+
+  it('a contact renamed on the radio while Review is open keeps its new name', async () => {
+    const { open, memory, poke } = await holding(LIB_A);
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+      // Library B does not have this one.
+      beforeTransmit: async () => poke(0xa7620 + 5 * 24, contactRecord('NEW NAME', 5000001)),
+    });
+    const names = contactTable(memory()).map((c) => c.name);
+    expect(names).toContain('NEW NAME');
+    expect(names).toContain('PRIV-B3');
+  });
 });

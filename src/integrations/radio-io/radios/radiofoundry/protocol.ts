@@ -702,6 +702,20 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         onProgress: (p) => opts.onProgress?.({ ...p, dataSent: false }),
         progressStage: PRE_WRITE_STAGE,
       });
+    } else if (this.readBlocks) {
+      // The user may have taken any time at Review, and the radio works while they do.
+      reportProgress(
+        opts.onProgress,
+        {
+          cur: 0,
+          max: 1,
+          stage: this.blocksStage(),
+          msg: 'Checking that the radio has not changed',
+          dataSent: false,
+        },
+        opts.signal,
+      );
+      await this.refreshChangedBlocks(this.readBlocks, opts.signal);
     }
     this.assertSettingsWritable();
     const jobs = this.changedBlocks();
@@ -809,6 +823,32 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     this.invalidateReadCache();
   }
 
+  /**
+   * Bring the read this write was planned from up to date: a checksum of every codeplug block, and
+   * a new read of the blocks that differ. What was planned on a changed block is planned again.
+   * The ID database past the codeplug is left out: a write owns it, whatever the radio has there.
+   */
+  private async refreshChangedBlocks(
+    blocks: Map<number, Uint8Array>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const addresses = [...blocks.keys()].filter((addr) => addr < RADIOFOUNDRY_IMAGE_SIZE);
+    const now = await this.readSums(addresses, signal);
+    for (const addr of addresses) {
+      const sum = now.get(addr);
+      if (!sum) throw new RadioProtocolError(`No checksum for block ${hex(addr)}.`);
+      const before = this.blockSums?.get(addr);
+      if (before && before.crc === sum.crc && before.blank === sum.blank) continue;
+      // A block this write owns in full was never read, and only its checksum is used.
+      if (!this.filledIn.has(addr)) {
+        blocks.set(addr, sum.blank ? blankBlock() : await this.readBlock(addr, sum.crc, signal));
+        this.merged = null;
+      }
+      this.blockSums?.set(addr, sum);
+      if (addr === SETTINGS_AREA_ADDRESS) this.rememberSettings(requireBlock(blocks, addr));
+    }
+  }
+
   /** The stage the changed blocks are written under: what this write sends. */
   blocksStage(): string {
     if (this.armed?.contactTable?.kind === 'merge') return CONTACTS_STAGE;
@@ -817,7 +857,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
 
   /**
    * What the armed write does to the radio's own contacts, from the pre-write read; null when it
-   * replaces the table. The upload stops if this has changed by the time it sends.
+   * replaces the table. The upload compares the radio with that read again and stops if this no
+   * longer holds.
    */
   contactOutcome(): ContactListOutcome | null {
     this.writeSource();
