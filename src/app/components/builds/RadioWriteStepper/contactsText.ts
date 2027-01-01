@@ -72,6 +72,14 @@ export interface ContactsReview {
   nothing: boolean;
 }
 
+/** Why a Write of contacts alone has nothing to send; undefined when it has something. */
+export function nothingToWrite(
+  review: ContactsReview | undefined,
+): 'already-there' | 'list-full' | undefined {
+  if (!review?.reasons.includes('nothing-to-write')) return undefined;
+  return review.reasons.includes('contacts-left-out') ? 'list-full' : 'already-there';
+}
+
 export function contactsReview(input: {
   organisation: RadioWriteOrganisation;
   store: ContactStoreKind | undefined;

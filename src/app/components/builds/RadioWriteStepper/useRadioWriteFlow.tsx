@@ -105,6 +105,7 @@ import { reviewPauseReasons, reviewSectionsFor } from './reviewSections.tsx';
 import {
   contactsReview,
   contactsSent,
+  nothingToWrite,
   type ContactsReview,
   type ContactsSent,
 } from './contactsText.ts';
@@ -1011,7 +1012,7 @@ export function useRadioWriteFlow(args: UseRadioWriteFlowArgs): RadioWriteFlow {
       identityOnly: ctx.identityOnly,
       sections: descriptor ? reviewSectionsFor(descriptor, sectionsCtx) : [],
       writeDisabled: reviewDisabled(),
-      nothingToWrite: extra.contacts?.reasons.includes('nothing-to-write') ?? false,
+      nothingToWrite: nothingToWrite(extra.contacts),
       effectiveParts: effectivePartsFor(p),
     });
     const controller = settingsControllerRef.current;

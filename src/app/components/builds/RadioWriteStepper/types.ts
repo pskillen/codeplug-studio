@@ -147,8 +147,8 @@ export interface WriteReviewView {
   sections: ReactNode[];
   /** A Review that would write nothing (Radio settings alone with Keep): Write is disabled. */
   writeDisabled?: boolean;
-  /** Everything ticked is already on the radio: Write is disabled for good. */
-  nothingToWrite?: boolean;
+  /** Why this Write has nothing to send, whatever the user does here: Write is disabled for good. */
+  nothingToWrite?: 'already-there' | 'list-full';
   /**
    * The parts the Write will actually send, when that differs from the ticked ones (the D890 with
    * Keep chosen sends no settings). The primary button's label follows it.

@@ -230,7 +230,23 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     await until('review');
     const { shown, disabled } = text('review');
     expect(shown).toContain('Every contact is already on the radio. Nothing to write.');
+    expect(shown).toContain('The radio already has everything this Write would send.');
     expect(shown).not.toContain('to write, or Cancel');
+    expect(disabled).toBe(true);
+    expect(radio.sent()).toEqual([]);
+  }, 60_000);
+
+  it('a full list and only new contacts: Review says that is why nothing can be sent', async () => {
+    const radio = await holding(LIB_A);
+    fill(radio.poke, 0);
+    const { result, text, until } = dialog(profileId, LIB_B, CONTACTS, radio.open);
+    await act(async () => result.current.actions.onConnectAndRead());
+    await until('review');
+    const { shown, disabled } = text('review');
+    expect(shown).toContain(
+      "There is nothing this Write can send: the radio's contact list is full. Press Cancel to close.",
+    );
+    expect(shown).not.toContain('already has everything');
     expect(disabled).toBe(true);
     expect(radio.sent()).toEqual([]);
   }, 60_000);
