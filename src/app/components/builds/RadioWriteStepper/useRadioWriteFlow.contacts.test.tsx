@@ -302,6 +302,18 @@ describe.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])('%s', (profil
   const DIRECTORY =
     "The ID directory on the radio stays as it is. For an ID in both, the radio shows the directory's name.";
 
+  it('the codeplug replaces the contact list: step 1 and Review say so', async () => {
+    const REPLACED =
+      "Replaces the radio's contact list with this build's talk groups and contacts.";
+    const { open } = await radioHoldingA(profileId);
+    const { result, text, until } = dialog(profileId, LIB_B, CODEPLUG, open);
+    expect(text('what').shown).toContain(REPLACED);
+    await act(async () => result.current.actions.onConnectAndRead());
+    await until('review', 'restartCheck', 'done');
+    expect(result.current.view.step).toBe('review');
+    expect(text('review').shown).toContain(REPLACED);
+  }, 60_000);
+
   it('library contacts alone: step 1 and Review say what stays', async () => {
     const { pipe, open } = await radioHoldingA(profileId);
     const { result, text, until } = dialog(profileId, LIB_A, CONTACTS, open);

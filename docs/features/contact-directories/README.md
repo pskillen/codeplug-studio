@@ -124,7 +124,8 @@ OpenGD77 and RadioFoundry radios keep talk groups and contacts in one table; the
 | **Digital contacts** (Contacts or Both), no **Codeplug**   | Library contacts are added, and those whose ID is on the radio are updated. Old contacts are not removed. Channels, zones and talk groups stay.                                                                        |
 | The same, list full                                        | Review stops and says how many contacts won't fit; they are left out.                                                                                                                                                  |
 | **Codeplug**, no library contacts (OpenGD77, RadioFoundry) | The radio's own contacts stay, with the names they have on the radio. Contacts that channels and RX lists use are sent. Talk groups already on the radio keep their place, so the order can differ from the library's. |
-| The same, table full                                       | Review stops and says how many of the radio's own contacts will be removed to make room.                                                                                                                               |
+| **Codeplug** (AT-D890UV)                                   | The build's talk groups and contacts replace the radio's contact list. Step 1 says so, and so does Review when it opens.                                                                                               |
+| **Codeplug** alone, table full (OpenGD77, RadioFoundry)    | Review stops and says how many of the radio's own contacts will be removed to make room.                                                                                                                               |
 
 Review opens, and nothing is sent until you press **Write**, when:
 

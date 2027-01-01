@@ -19,6 +19,8 @@ const CODEPLUG = { codeplug: true, contacts: false, settings: false, keps: false
 const MERGE: RadioWriteOrganisation = { contactTable: 'merge' };
 const FIT: RadioWriteOrganisation = { contactTable: 'fit' };
 const KEPT = 'Channels, zones and talk groups stay as they are on the radio.';
+const LIST_REPLACED =
+  "Replaces the radio's contact list with this build's talk groups and contacts.";
 const DIRECTORY_KEPT =
   "The ID directory on the radio stays as it is. For an ID in both, the radio shows the directory's name.";
 
@@ -85,6 +87,15 @@ describe('contacts on Review', () => {
     expect(contactsWrittenLines(true, contactsSent(organisation, store, 'library'))).toEqual([
       'Digital contacts written.',
     ]);
+  });
+
+  it('the codeplug replaces the list of a radio with a separate ID directory', () => {
+    const store = 'separate-lookup-database';
+    const review = contactsReview({ organisation: {}, store, source: 'none', parts: CODEPLUG });
+    expect(review.notes).toEqual([LIST_REPLACED]);
+    expect(review.reasons).toEqual([]);
+    expect(merge({ added: 1 }, { store }).notes).not.toContain(LIST_REPLACED);
+    expect(fit({}).notes).not.toContain(LIST_REPLACED);
   });
 
   it('a separate ID directory beside the codeplug is called that', () => {
@@ -235,7 +246,12 @@ describe('contacts on step 1', () => {
       contactsStepNotes(lookup, 'with-id-directory', parts, source);
     expect(notes(CONTACTS, 'library').contacts).toBe(`${MERGE_NOTE} ${DIRECTORY_KEPT}`);
     expect(notes(CONTACTS, 'both').contacts).toBe(MERGE_NOTE);
-    expect(notes(CODEPLUG, 'library')).toMatchObject({ codeplug: null, contacts: null });
+    expect(notes(CODEPLUG, 'library')).toMatchObject({ codeplug: LIST_REPLACED, contacts: null });
+    expect(notes({ ...CODEPLUG, contacts: true }, 'both')).toMatchObject({
+      codeplug: LIST_REPLACED,
+      contacts: null,
+    });
+    expect(notes(CONTACTS, 'library').codeplug).toBeNull();
   });
 
   it.each([

@@ -40,6 +40,8 @@ export function contactsSent(
 }
 
 const KEPT = 'Channels, zones and talk groups stay as they are on the radio.';
+const LIST_REPLACED =
+  "Replaces the radio's contact list with this build's talk groups and contacts.";
 const NOT_REMOVED = 'Contacts already on the radio are not removed.';
 const DIRECTORY_KEPT =
   "The ID directory on the radio stays as it is. For an ID in both, the radio shows the directory's name.";
@@ -82,6 +84,7 @@ export function contactsReview(input: {
   const sent = contactsSent(organisation, store, source);
   const review: ContactsReview = { notes: [], warnings: [], reasons: [], nothing: false };
   const { notes, warnings, reasons } = review;
+  if (store === 'separate-lookup-database' && parts.codeplug) notes.push(LIST_REPLACED);
 
   switch (sent) {
     case 'address-book': {
@@ -180,7 +183,8 @@ export interface ContactsStepNotes {
 
 /**
  * What a Write does to the radio's contacts, said before the user starts it. Review adds the counts
- * only a read can give; it doesn't open when a codeplug leaves the radio's contacts as they are.
+ * only a read can give; it doesn't open for what a codeplug alone does to them unless the user has to
+ * agree to something.
  */
 export function contactsStepNotes(
   store: ContactStoreKind,
@@ -194,7 +198,9 @@ export function contactsStepNotes(
   return {
     codeplug: fits
       ? "Contacts your channels and RX lists use are sent with the codeplug. The radio keeps its own contacts, with the names they have on the radio. Talk groups already on the radio keep their place, so the radio's list may be in a different order than your library."
-      : null,
+      : list === 'with-id-directory' && parts.codeplug
+        ? LIST_REPLACED
+        : null,
     contacts: merges
       ? [
           `Contacts are added and updated. ${NOT_REMOVED} ${KEPT}`,
