@@ -106,7 +106,8 @@ With Digital contacts ticked (source Contacts or Both) and Codeplug not, Studio 
 
 - Talk groups, all-calls and records of an unknown call type stay byte for byte. No record moves and none is removed, so every channel, VFO and RX group still points at the same one.
 - A private record with the DMR ID of a library contact gets its name, city, callsign, state, country and remark. Every record with that ID is updated. A field the library leaves empty stays as it is on the radio, and so do the other bytes of the record.
-- A new contact takes the lowest empty slot, in library order. Of two library contacts with one ID the first is used. Contacts that find no empty slot are left out. Review shows the counts and waits for **Write** before anything is sent.
+- New contacts go after the last used slot, in library order. They fill the gaps before it, lowest first, only when there is no room after it. Studio does not look at what names a slot, so a channel or RX group that still names a deleted contact calls the new one in its slot. That can happen for a contact deleted at the very end of the list, and for any deleted contact once gaps are filled.
+- Of two library contacts with one ID the first is used. Contacts that find no empty slot are left out. Review shows the counts and waits for **Write** before anything is sent.
 - When a record is added, the occupied bitmap and order table are rebuilt from every record then on the radio. The position table keeps [the radio's own order](#talkgroup-position-table-0x3900000), with the new contacts last.
 
 The upload reads the whole list again, and every erase unit it will change, before its first `W`. If the list no longer gives the counts Review showed, nothing is sent. Only blocks in those erase units are sent. The ID database is left alone with **Contacts** as the source, and written after the list with **Both**.

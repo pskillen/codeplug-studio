@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { allowLeakedD890MarkersInThisFile } from '../../test/leakedD890Marker.ts';
 import { D890_MAP } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
 import { closeRadioSession } from './radioIoSession.ts';
-import { talkgroupAddress } from '@integrations/radio-io/radios/at-d890uv/memory.ts';
+import {
+  channelPrimaryAddress,
+  talkgroupAddress,
+} from '@integrations/radio-io/radios/at-d890uv/memory.ts';
 import { encodeAtD890PrivateContactRecord } from '@integrations/radio-io/radios/at-d890uv/talkGroupCodec.ts';
 import {
   changedRegions,
@@ -228,8 +231,56 @@ describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
     ]);
     expect(pipe.peek(talkgroupAddress(7) + 1, 1)[0]).toBe(1);
     expect(list).toContainEqual([20, 'OWN', PRIVATE, 1234567]);
-    // Empty slots are filled lowest first.
-    expect(list.map(([slot]) => slot)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 20]);
+    expect(list.map(([slot]) => slot)).toEqual([0, 1, 2, 3, 4, 7, 20, 21, 22, 23]);
+  });
+
+  it('a channel that names a deleted contact does not get a new one', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    const channelCalls = () =>
+      [0, 1, 2, 3].map((i) =>
+        new DataView(pipe.peek(channelPrimaryAddress(i) + 0x14, 4).slice().buffer).getUint32(
+          0,
+          true,
+        ),
+      );
+    const calls = channelCalls();
+    expect(calls).toContain(0);
+    freeSlots(pipe, [0]);
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    expect(channelCalls()).toEqual(calls);
+    expect(contactList(pipe).map(([slot]) => slot)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it.each([
+    ['the end is full', [9999], [1, 5, 6]],
+    ['the end has room for one', [9998], [1, 5, 9999]],
+  ])('new contacts fill gaps, lowest first, when %s', async (_, own, added) => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    for (const slot of own) plantContact(pipe, slot, 'OWN', 1_000_000 + slot);
+    freeSlots(pipe, [1]);
+    setPositionTable(pipe, [0, 2, 3, 4, ...own]);
+    const old = contactList(pipe).map(([slot]) => slot);
+    pipe.erases = true;
+    const run = await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    const inSlotOrder = [...old, ...added].sort((a, b) => a - b);
+    const list = contactList(pipe);
+    expect(list.map(([slot]) => slot)).toEqual(inSlotOrder);
+    expect(
+      list
+        .filter(([slot]) => added.includes(slot))
+        .map(([, , , id]) => id)
+        .sort(),
+    ).toEqual([6000001, 6000002, 6000003]);
+    expect(
+      orderTable(pipe)
+        .map(([, slot]) => slot)
+        .sort((a, b) => a - b),
+    ).toEqual(inSlotOrder);
+    const shown = shownSlots(pipe);
+    expect(shown.slice(0, old.length)).toEqual(old);
+    expect(shown.slice(old.length).sort((a, b) => a - b)).toEqual(added);
+    expect(run.result.contactList).toEqual({ added: 3, updated: 1, leftOut: [], removed: [] });
+    expect(readsAfterFirstWrite(pipe)).toEqual([]);
   });
 
   const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -237,7 +288,7 @@ describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
     // The radio's list order, its rows compact after the deletes.
     ['in its own order', [9, 3, 0, 1, 8, 2, 4, 3000], [9, 3, 0, 1, 8, 2, 4, 3000]],
     // Rows for deleted records, a row twice, and one of a slot that gets a new contact.
-    ['with rows that show nothing', [4, 5, 3, 3, 6, 9999, 0], [4, 3, 0, 1, 2, 8, 9, 3000]],
+    ['with rows that show nothing', [4, 5, 3, 3, 3001, 9999, 0], [4, 3, 0, 1, 2, 8, 9, 3000]],
     // One row per slot up to the highest, longer than the list itself.
     ['with a row for every gap', upTo(3001), [0, 1, 2, 3, 4, 8, 9, 3000]],
     ['with a blank table', [], [0, 1, 2, 3, 4, 8, 9, 3000]],
@@ -248,12 +299,12 @@ describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
     setPositionTable(pipe, before);
     pipe.erases = true;
     await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
-    expect(shownSlots(pipe)).toEqual([...kept, 5, 6, 7]);
+    expect(shownSlots(pipe)).toEqual([...kept, 3001, 3002, 3003]);
     const list = contactList(pipe);
     expect([...shownSlots(pipe)].sort((a, b) => a - b)).toEqual(list.map(([slot]) => slot));
     expect(
       list
-        .slice(5, 8)
+        .slice(-3)
         .map(([, , , id]) => id)
         .sort(),
     ).toEqual([6000001, 6000002, 6000003]);

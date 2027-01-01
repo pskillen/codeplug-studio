@@ -2,9 +2,11 @@
  * Adding the library's contacts to the Contacts list an AT-D890UV already has.
  *
  * Talk groups and private contacts share the list, and channels and RX groups name a record by its
- * slot. So no record moves and none is removed: a contact already there gets the library's text, a
- * new one takes the lowest empty slot. The order table is rebuilt from every record the radio then
- * holds; the position table keeps the radio's own list order, with the new ones after it. See docs/reference/radios/anytone/at-d890uv/talkgroup-record.md.
+ * slot. So no record moves and none is removed: a contact already there gets the library's text, and
+ * new ones go after the last used slot. They fill gaps only when there is no room after it, since a
+ * channel that still names a deleted contact would call the new one in its slot. The order table is
+ * rebuilt from every record the radio then holds; the position table keeps the radio's own list
+ * order, with the new ones after it. See docs/reference/radios/anytone/at-d890uv/talkgroup-record.md.
  */
 
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
@@ -60,6 +62,14 @@ function readBytes(cache: AtD890DownloadCache, address: number, length: number):
     }
   }
   return getCacheBytes(cache, address, length);
+}
+
+/** Empty slots in the order new contacts take them: after the last used one, then the gaps. */
+function* slotsForNewContacts(occupied: readonly number[]): Generator<number> {
+  const end = (occupied.at(-1) ?? -1) + 1;
+  for (let slot = end; slot < SLOTS; slot += 1) yield slot;
+  const used = new Set(occupied);
+  for (let slot = 0; slot < end; slot += 1) if (!used.has(slot)) yield slot;
 }
 
 /** Occupied Contacts list slots, lowest first. */
@@ -224,7 +234,7 @@ export function mergeAtD890ContactList(
   const records = new Map<number, Uint8Array>();
   const addedSlots: number[] = [];
   const seen = new Map<number, string>();
-  let next = 0;
+  const freeSlots = slotsForNewContacts(occupied);
   for (const contact of contacts) {
     const id = contact.digitalId;
     if (id <= 0) continue;
@@ -246,15 +256,15 @@ export function mergeAtD890ContactList(
       if (changed) outcome.updated += 1;
       continue;
     }
-    while (next < SLOTS && list.has(next)) next += 1;
-    if (next >= SLOTS) {
+    const free = freeSlots.next();
+    if (free.done) {
       outcome.leftOut.push(id);
       continue;
     }
     const record = encodeAtD890PrivateContactRecord(contact);
-    records.set(next, record);
-    list.set(next, record);
-    addedSlots.push(next);
+    records.set(free.value, record);
+    list.set(free.value, record);
+    addedSlots.push(free.value);
     outcome.added += 1;
   }
   if (addedSlots.length === 0) return { outcome, addedSlots, records, tables: null };
