@@ -176,4 +176,26 @@ describe.each([
       expect(memoryCrc(pipe.mem)).toBe(crc[source]);
     },
   );
+
+  it.each([
+    ['none', false],
+    ['directory', true],
+  ] as const)(
+    'codeplug without library contacts (%s) differs from a full Write only in the address book',
+    async (_, contacts) => {
+      const full = await radioHoldingA(profileId);
+      await write(
+        await full.open(),
+        profileId,
+        LIB_B,
+        { codeplug: true, contacts: true },
+        'library',
+      );
+      const { pipe, open } = await radioHoldingA(profileId);
+      await write(await open(), profileId, LIB_B, { codeplug: true, contacts }, 'directory');
+      expect(
+        changedRegions(full.pipe.mem, pipe.mem, REGIONS).filter((r) => r !== 'address book'),
+      ).toEqual([]);
+    },
+  );
 });

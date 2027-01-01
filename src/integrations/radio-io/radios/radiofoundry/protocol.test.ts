@@ -542,17 +542,15 @@ describe('DM-32 RadioFoundry contacts and DMR ID database', () => {
     const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'), {
       includeLibraryContacts: false,
     });
+    expect(source.contactTable).toEqual({ kind: 'fit' });
     const next = CONTACT_BASE + CONTACT_RECORD_SIZE;
-    expect(source.owned[CONTACT_BASE]).toBe(0);
-    expect(source.owned[next]).toBe(1);
-    expect(source.bytes[next]).toBe(0xff);
     const pipe = new ScriptedPipe(0x5a);
     await uploadSource(pipe, source);
     const block = CONTACT_BASE & ~(BLOCK_SIZE - 1);
     const written = pipe.block(block);
     for (let i = 0; i < CONTACT_RECORD_SIZE; i += 1) {
       expect(written[CONTACT_BASE - block + i]).toBe(0x5a);
-      expect(written[next - block + i]).toBe(0xff);
+      expect(written[next - block + i]).toBe(0x5a);
     }
   });
 
@@ -775,13 +773,13 @@ describe('RadioFoundry cable write: M17 contacts', () => {
     expect(source.bytes[CONTACT_BASE + CONTACT_RECORD_SIZE + 0x14]).toBe(0x86);
   });
 
-  it('releases M17 contact slots with library contacts off', () => {
+  it('sends no M17 contact with library contacts off', () => {
     const source = radioFoundryWriteSourceFromAssembled(m17Assembled(), {
       includeLibraryContacts: false,
     });
-    expect(source.owned[CONTACT_BASE]).toBe(0);
-    expect(source.owned[CONTACT_BASE + CONTACT_RECORD_SIZE]).toBe(0);
-    expect(source.owned[CONTACT_BASE + 2 * CONTACT_RECORD_SIZE]).toBe(1);
+    for (let slot = 0; slot < 3; slot += 1) {
+      expect(source.bytes[CONTACT_BASE + slot * CONTACT_RECORD_SIZE]).toBe(0xff);
+    }
     expect(source.m17ContactCount).toBe(0);
   });
 });

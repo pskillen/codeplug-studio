@@ -4,19 +4,35 @@ What a cable write sends and refuses, for every board running RadioFoundry. Each
 
 ## Digital contacts
 
-Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it unticked releases the private-contact (DMR, NXDN and P25) and M17-contact slots this write would have filled, so those slots stay as the radio had them. It does not change channels, zones, talk groups, or RX lists. Every other contact slot is still written. An unused slot is the empty record.
+The **Digital contacts** tick chooses Contacts, ID directory, or Both. What happens to the radio's contact table depends on both ticks, because channels, RX lists and the VFOs point into it by slot number:
 
-| Source       | What is sent                                                                                                                                                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contacts     | Private DMR contacts already stored in the codeplug contact table. If those bytes match the radio, progress says no contact blocks changed.                                                                                                 |
-| ID directory | DMR ID database. Header `Id`, format `N`, 27-byte records sorted by DMR ID, at image `0x50000` (256 KB). Rows past that continue at image `0xD8000` and stop at the board's image end. Studio sends image offsets, never the physical base. |
-| Both         | The contact table and the DMR ID database.                                                                                                                                                                                                  |
+| Ticked                                   | Contact table                                                                                                                   | Everything else                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Codeplug, with Contacts or Both          | Replaced by the build's talk groups and contacts                                                                                | Codeplug written; Both also writes the DMR ID database         |
+| Codeplug alone, or with ID directory     | [Fitted](#codeplug-without-library-contacts): the build's talk groups and the contacts it uses, beside the radio's own contacts | Codeplug written; ID directory also writes the DMR ID database |
+| Digital contacts alone, Contacts or Both | [Merged](#contacts-without-the-codeplug): contacts are added and updated                                                        | Nothing else is sent, except the DMR ID database for Both      |
+| Digital contacts alone, ID directory     | Not sent                                                                                                                        | Only the DMR ID database is sent                               |
+
+The DMR ID database has header `Id`, format `N` and 27-byte records sorted by DMR ID, at image `0x50000` (256 KB). Rows past that continue at image `0xD8000` and stop at the board's image end. Studio sends image offsets, never the physical base.
 
 Rows that do not fit before the board's image end are dropped with a warning. The voice-prompt area, and the gap between the codeplug image and `0xD8000`, are not written. A codeplug-only write leaves `0x50000` and `0xD8000` unowned. An empty chosen source does not claim that contacts will be written.
 
+### Codeplug without library contacts
+
+Studio reads the contact table, the RX lists and the VFOs, then places the build beside what is there:
+
+- Library contacts that no channel or RX list uses are not sent.
+- A record the radio already has keeps its slot (a private contact keeps the name it has on the radio too), and each channel and RX list is written with the slots its contacts really have. Talk groups can therefore be in another order than after a Write with Contacts ticked.
+- The radio's private contacts stay, and so does every record a VFO calls or hears through its RX list. Its other talk groups are replaced, as before.
+- When the table is too full, the radio's own private contacts are removed from the highest slot down, never one a VFO uses. Review counts them and waits for **Write**. If there is still no room, the Write stops before anything is sent.
+
+### Contacts without the codeplug
+
+A library contact whose ID is on the radio gets its name updated in place; the rest of its record stays. A new one takes the lowest empty slot. Nothing is removed. Contacts that do not fit are left out, counted in Review, and Review waits for **Write**. Talk groups, all-calls, channels, zones, RX lists, settings, channel tags and APRS are not sent. The [firmware gate](#contacts-made-on-the-radio) for M17 contacts applies here too.
+
 ## Contacts made on the radio
 
-The contact table is always read before a write, and the write keeps what it does not hold or understand:
+The contact table is always read before a write. This is what a Write with **Codeplug** and **Contacts** (or Both) ticked keeps; the other choices are [above](#digital-contacts).
 
 | On the radio                                                               | After a cable write                                                                                                                                 |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

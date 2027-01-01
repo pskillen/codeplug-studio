@@ -208,6 +208,14 @@ export interface RadioWriteOrganisation {
    * encoder must leave all of them as the radio holds them.
    */
   contactStoreOnly?: boolean;
+  /**
+   * What happens to the contact list a radio keeps with its channels. Absent: the lists here
+   * replace it. `fit`: the radio keeps its own contacts, the talk groups and contacts here (only
+   * those a channel or RX list calls) are placed around them, and channels and RX lists follow.
+   * `merge`: `digitalContacts` are added to the radio's list or update it, and nothing else of the
+   * codeplug is sent; every other field then only describes the build.
+   */
+  contactTable?: 'fit' | 'merge';
   zones?: readonly RadioZoneDto[];
   scanLists?: readonly RadioScanListDto[];
   talkGroups?: readonly RadioTalkGroupDto[];

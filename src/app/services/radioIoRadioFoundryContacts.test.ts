@@ -69,7 +69,7 @@ describe('prepareRadioWriteImage RadioFoundry contacts (#1495)', () => {
     );
   });
 
-  it('leaves the contact table and the ID database unowned when Digital contacts is off', async () => {
+  it('fits the build to the contacts on the radio when Digital contacts is off', async () => {
     const { build, egress } = newRadioBuildForProfile('p1', 'radio-io-dm32uv-radiofoundry');
     const contact = { ...newDigitalContact('p1', 'Alice', 1001, 'dmr'), id: 'dc-1' };
     const prepared = await prepareRadioWriteImage(build, egress, library([contact]), {
@@ -79,8 +79,9 @@ describe('prepareRadioWriteImage RadioFoundry contacts (#1495)', () => {
       },
     });
     expect(prepared.organisation.digitalContacts).toBeUndefined();
-    expect(prepared.radioFoundryWrite?.owned[CONTACT_BASE]).toBe(0);
-    expect(prepared.radioFoundryWrite?.bytes[CONTACT_BASE]).toBe('A'.charCodeAt(0));
+    expect(prepared.radioFoundryWrite?.contactTable).toEqual({ kind: 'fit' });
+    // No channel calls Alice, so she is not in what is sent.
+    expect(prepared.radioFoundryWrite?.bytes[CONTACT_BASE]).toBe(0xff);
     expect(prepared.radioFoundryWrite?.owned[DMR_ID_DATABASE_ADDRESS]).toBe(0);
   });
 
@@ -177,8 +178,8 @@ describe('RadioFoundry APRS follows the Codeplug part', () => {
       const source = prepared.radioFoundryWrite!;
       expect(source.settings?.aprsDestination).toBe(mode === 'codeplug' ? 5057 : undefined);
       expect(source.settings?.mergeAprsRecord).toBe(mode === 'codeplug');
-      expect(source.owned[0x1590]).toBe(1);
-      expect(source.bytes[0x1590]).toBe(0);
+      expect(source.owned[0x1590]).toBe(mode === 'codeplug' ? 1 : 0);
+      if (mode === 'codeplug') expect(source.bytes[0x1590]).toBe(0);
       const notes = prepared.warnings.flatMap((w) =>
         w.kind === 'general' && w.topic === 'APRS over DMR' ? [w] : [],
       );

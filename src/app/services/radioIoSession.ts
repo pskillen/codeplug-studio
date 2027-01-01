@@ -6,6 +6,7 @@
 import { reconcileNameWarnings } from '@core/import-export/dedupeWarnings.ts';
 import { outputReport, recordExpansion } from '@core/services/outputReport.ts';
 import { type ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { losesContacts, type ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -69,6 +70,7 @@ import {
   assembledHasM17Channels,
   assembledHasNxdnContent,
   buildRadioWriteProjection,
+  contactTableWrite,
   channelsInCableWrite,
   type BuildRadioWriteProjectionContext,
 } from './radioIoWriteProjection.ts';
@@ -848,9 +850,11 @@ export async function prepareRadioWriteImage(
     ...droppedNotes,
   ];
   const contactStoreOnly = writesOnlyContactStore(egress.profileId, opts?.dualBank);
+  const contactTable = contactTableWrite(egress.profileId, opts?.dualBank);
   const organisation: RadioWriteOrganisation = {
     ...projection.organisation,
     ...(contactStoreOnly ? { contactStoreOnly } : {}),
+    ...(contactTable ? { contactTable } : {}),
   };
   if (radioFoundry && radioFoundryOptions) {
     const reviewed = radioFoundryReviewContacts(
@@ -887,10 +891,11 @@ export async function prepareRadioWriteImage(
   return {
     warnings,
     channelSettings: choicesFor(projection),
-    // The ID database encoder can leave rows out; on its own that is the whole Write.
-    contactWarnings: radioFoundry?.idDatabaseOnly
-      ? [...projectionWarnings, ...radioFoundry.warnings]
-      : projectionWarnings,
+    // The contact encoders can leave rows out; without the codeplug that is the whole Write.
+    contactWarnings:
+      radioFoundry && opts?.dualBank?.mode === 'digitalIdList'
+        ? [...projectionWarnings, ...radioFoundry.warnings]
+        : projectionWarnings,
     organisation,
     channels: projection.channels,
     includesM17: assembledHasM17Channels(assembled),
@@ -915,6 +920,7 @@ export async function prepareRadioWriteImage(
             owned: radioFoundry.owned,
             ...(radioFoundry.settings ? { settings: radioFoundry.settings } : {}),
             ...(radioFoundry.idDatabaseOnly ? { idDatabaseOnly: true } : {}),
+            ...(radioFoundry.contactTable ? { contactTable: radioFoundry.contactTable } : {}),
             ...(radioFoundry.area2
               ? { area2: radioFoundry.area2, area2Owned: radioFoundry.area2Owned }
               : {}),
@@ -1191,6 +1197,8 @@ export interface BeforeTransmitContext {
   rt95?: { chipGuard: Rt95ChipGuardResult };
   /** RT95: settings snapshot and overrides for Review and the fleet choice. */
   rt95Settings?: Rt95PreTransmitContext;
+  /** What the Write does to the radio's own contact list, when it keeps that list. */
+  contactList?: ContactListOutcome;
   /** Radio-derived warnings known at the pause (NXDN gate, reset protocol, …). */
   radioWarnings?: ExportWarning[];
 }
@@ -1319,6 +1327,8 @@ export async function uploadPreparedRadioWrite(
   },
 ): Promise<{
   writeVerifyPending?: WriteVerifyCaptureResult;
+  /** What was done to the radio's own contact list, when the Write kept it. */
+  contactList?: ContactListOutcome;
   warnings?: ExportWarning[];
   /** The projection warnings that apply to what was sent; set only when `opts.nxdn` was given. */
   projectionWarnings?: ExportWarning[];
@@ -1476,6 +1486,14 @@ export async function uploadPreparedRadioWrite(
     if (resetProtocolReplaced) {
       pushGeneralInfoWarning(radioWarnings, ATD890_RESET_PROTOCOL_OFF_NOTICE, 'Radio settings');
     }
+    const contactList = session.radio.contactOutcome?.() ?? undefined;
+    if (!opts?.beforeTransmit && contactList && losesContacts(contactList)) {
+      throw new RadioWriteBlockedError(
+        'This Write would remove contacts from the radio or leave some out, and nobody was asked. Nothing was sent.',
+        undefined,
+        { retry: 'none', sent: 'nothing-sent' },
+      );
+    }
     if (opts?.beforeTransmit) {
       timing?.timeline.markPauseStart();
       const result = await opts.beforeTransmit({
@@ -1505,6 +1523,7 @@ export async function uploadPreparedRadioWrite(
               rt95Settings: buildRt95PreTransmitContext(resolved, rt95Overrides, egress.profileId),
             }
           : {}),
+        ...(contactList ? { contactList } : {}),
         ...(radioWarnings.length > 0 ? { radioWarnings } : {}),
       });
       timing?.timeline.markPauseEnd();
@@ -1602,6 +1621,7 @@ export async function uploadPreparedRadioWrite(
     });
     return {
       ...(captured ? { writeVerifyPending: captured } : {}),
+      ...(contactList ? { contactList } : {}),
       ...(warnings.length ? { warnings } : {}),
       ...(nxdnOutcome
         ? {

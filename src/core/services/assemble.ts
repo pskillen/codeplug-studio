@@ -156,6 +156,28 @@ export interface AssembledBuild {
   ownDigitalIds?: OwnDigitalId[];
 }
 
+/**
+ * The build without the digital contacts that none of its channels and RX lists call. For a Write
+ * that leaves the library's contacts out but must still reach everyone its channels do.
+ */
+export function withOnlyCalledContacts(assembled: AssembledBuild): AssembledBuild {
+  const called = new Set<string>();
+  const add = (ref: { kind: string; id: string } | null | undefined) => {
+    if (ref?.kind === 'digitalContact') called.add(ref.id);
+  };
+  for (const channel of assembled.channels) {
+    for (const profile of channel.entity.modeProfiles) {
+      if ('contactRef' in profile) add(profile.contactRef);
+      if ('destinationRef' in profile) add(profile.destinationRef);
+    }
+  }
+  for (const list of assembled.rxGroupLists) for (const m of list.entity.members) add(m.ref);
+  return {
+    ...assembled,
+    digitalContacts: assembled.digitalContacts.filter((row) => called.has(row.entity.id)),
+  };
+}
+
 export interface AssembleOptions {
   /** Egress format id — defaults to the radio target's default compatible egress. */
   formatId?: string;

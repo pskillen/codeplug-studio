@@ -18,8 +18,15 @@ import {
   ownDigitalIdOptionLabel,
 } from '@core/domain/ownDigitalIds.ts';
 import { DEFAULT_ID_DATABASE_FIELDS, type RadioBuild } from '@core/models/radioBuild.ts';
-import type { AssembledBuild, LibrarySlice } from '@core/services/assemble.ts';
-import type { DualBankDirectorySlice } from './dualBankRadioWrite.ts';
+import {
+  withOnlyCalledContacts,
+  type AssembledBuild,
+  type LibrarySlice,
+} from '@core/services/assemble.ts';
+import type {
+  DualBankDirectorySlice,
+  DualBankRadioWritePrepareOptions,
+} from './dualBankRadioWrite.ts';
 import {
   expandAllMxNChannels,
   expandMxNZoneMemberNumbers,
@@ -1341,6 +1348,8 @@ function buildOpenGd77ContactsAndRx(
   egress: RadioWireEgressIds,
   warnings: ExportWarning[],
   includeLibraryContacts = true,
+  /** Contacts go into the radio's own list: its free slots are the limit, not the build's. */
+  everyContact = false,
 ): {
   talkGroups: RadioTalkGroupDto[];
   rxGroups: RadioRxGroupDto[];
@@ -1422,7 +1431,7 @@ function buildOpenGd77ContactsAndRx(
   let nextContactIndex = talkGroups.length + 1;
   if (includeLibraryContacts) {
     for (const row of assembled.digitalContacts) {
-      if (nextContactIndex > maxContacts) break;
+      if (!everyContact && nextContactIndex > maxContacts) break;
       const wireName = resolvedWireName(
         warnings,
         'Contact',
@@ -1963,6 +1972,22 @@ export function assembledHasM17Channels(assembled: AssembledBuild): boolean {
   );
 }
 
+/**
+ * What a Write does to the contact list a radio keeps with its channels
+ * ({@link RadioWriteOrganisation.contactTable}). The DM-32UV has none: its contacts are an address
+ * book apart. The AT-D890UV needs no `fit`: its codeplug always brought the contacts it calls.
+ */
+export function contactTableWrite(
+  profileId: string,
+  dualBank: Pick<DualBankRadioWritePrepareOptions, 'mode' | 'options'> | undefined,
+): 'fit' | 'merge' | undefined {
+  const withCodeplug = dualBank?.mode !== 'digitalIdList';
+  const library = dualBank?.options.includeLibraryContacts ?? true;
+  const shared = isOpenGd77RadioIoEgress(profileId) || isRadioFoundryRadioIoProfileId(profileId);
+  if (withCodeplug) return shared && !library ? 'fit' : undefined;
+  return library && (shared || isAtD890RadioIoProfileId(profileId)) ? 'merge' : undefined;
+}
+
 export function buildRadioWriteProjection(
   sourceAssembled: AssembledBuild,
   build: RadioBuild,
@@ -1986,6 +2011,7 @@ export function buildRadioWriteProjection(
   const includeDigitalIdDirectory = dualBank?.options.includeDigitalIdDirectory ?? false;
   const dualBankMode = dualBank?.mode ?? 'codeplug';
   const directorySlice = dualBank?.directorySlice;
+  const contactTable = contactTableWrite(egress.profileId, dualBank);
   let fkMaps: RadioChannelFkMaps | undefined;
   let talkGroups: RadioTalkGroupDto[] = [];
   let rxGroups: RadioRxGroupDto[] = [];
@@ -2091,12 +2117,13 @@ export function buildRadioWriteProjection(
     }
   } else if (isOpenGd77RadioIoEgress(egress.profileId)) {
     const tgRx = buildOpenGd77ContactsAndRx(
-      assembled,
+      contactTable === 'fit' ? withOnlyCalledContacts(assembled) : assembled,
       build,
       library,
       egress,
       warnings,
-      includeLibraryContacts,
+      includeLibraryContacts || contactTable === 'fit',
+      contactTable === 'merge',
     );
     talkGroups = tgRx.talkGroups;
     rxGroups = tgRx.rxGroups;
@@ -2245,7 +2272,10 @@ export function buildRadioWriteProjection(
         numbersBySourceChannelId,
         warnings,
       ),
-      ...(includeLibraryContacts ? { talkGroups, rxGroups, digitalContacts } : {}),
+      ...(includeLibraryContacts || contactTable === 'fit'
+        ? { talkGroups, rxGroups, digitalContacts }
+        : {}),
+      ...(contactTable ? { contactTable } : {}),
       ...(dualBank?.options.includeDigitalIdDirectory
         ? { userDatabaseContacts: directorySlice?.digitalContacts ?? [] }
         : {}),

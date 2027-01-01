@@ -1,0 +1,126 @@
+/**
+ * Digital contacts from the library with Codeplug not ticked, on the radios whose contacts share a
+ * table with talk groups: contacts are added and updated, and nothing else of the codeplug moves.
+ */
+import { describe, expect, it } from 'vitest';
+import { radios } from './__fixtures__/openFirmwareRadios.ts';
+import { channelViews, contactRecord, contactTable } from './__fixtures__/openFirmwareTables.ts';
+import {
+  changedRegions,
+  LIB_A,
+  LIB_B,
+  snapshot,
+  write,
+  type Lib,
+  type Region,
+} from './__fixtures__/singlePartWrite.ts';
+
+const REGIONS: readonly Region[] = [
+  ['contacts', 0xa7620, 0xa7620 + 1024 * 24],
+  ['ID directory', 0x50000, 0x58000],
+  ['ID directory', 0xd8000, 0x1000000],
+];
+/** B's library, with one of A's contacts renamed in it. */
+const LIBRARY: Lib = { ...LIB_B, contacts: [['PRIV-A2 NEW', 5000002], ...LIB_B.contacts] };
+const CONTACTS_ONLY = { codeplug: false, contacts: true };
+
+describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
+  it.each(['library', 'both'] as const)('%s: adds and updates contacts only', async (source) => {
+    const { open, memory, sent } = await holding(LIB_A);
+    const before = snapshot(memory());
+    const channels = channelViews(before);
+    const run = await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, source);
+
+    expect(changedRegions(before, memory(), REGIONS)).toEqual(
+      source === 'both' ? ['ID directory', 'contacts'] : ['contacts'],
+    );
+    expect(channelViews(memory())).toEqual(channels);
+    expect(contactTable(memory()).map((c) => [c.slot, c.name, c.type, c.id])).toEqual([
+      [1, 'TG-A1 TS2', 0, 9001],
+      [2, 'TG-A3 TS1', 0, 9003],
+      [3, 'TG-A3 TS2', 0, 9003],
+      [4, 'TG-A2 TS1', 0, 9002],
+      [5, 'PRIV-A2 NEW', 1, 5000002],
+      [6, 'PRIV-A1', 1, 5000001],
+      // The build lists the contacts its channels call first.
+      [7, 'PRIV-B3', 1, 6000003],
+      [8, 'PRIV-B1', 1, 6000001],
+      [9, 'PRIV-B2', 1, 6000002],
+    ]);
+    const counted = { added: 3, updated: 1, leftOut: [], removed: [] };
+    expect(run.review?.contactList).toEqual(counted);
+    expect(run.result.contactList).toEqual(counted);
+
+    const planned = run.review?.plan?.map((s) => s.label);
+    expect(planned).toContain('Contacts');
+    for (const name of ['FLASH sectors', 'Codeplug blocks']) {
+      expect(planned).not.toContain(name);
+      expect(run.progress.map((p) => p.stage)).not.toContain(name);
+    }
+    expect(run.progress.map((p) => p.stage)).toContain('Contacts');
+    expect(sent().length).toBeGreaterThan(0);
+  });
+
+  it('a second Write of the same library sends nothing', async () => {
+    const { open, sent } = await holding(LIB_A);
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    const again = await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    expect(again.review?.contactList).toEqual({ added: 0, updated: 0, leftOut: [], removed: [] });
+    expect(sent()).toEqual([]);
+  });
+
+  it('a full list leaves the rest out, says so before sending, and Cancel sends nothing', async () => {
+    const { open, memory, poke, sent } = await holding(LIB_A);
+    for (let slot = 7; slot <= 1023; slot += 1) {
+      poke(0xa7620 + (slot - 1) * 24, contactRecord(`OWN ${slot}`, 1_000_000 + slot));
+    }
+    const before = snapshot(memory());
+    await expect(
+      write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+        beforeTransmit: async (ctx) => {
+          expect(ctx.contactList).toEqual({
+            added: 1,
+            updated: 1,
+            leftOut: [6000001, 6000002],
+            removed: [],
+          });
+          expect(sent()).toEqual([]);
+          throw new Error('cancelled at Review');
+        },
+      }),
+    ).rejects.toThrow('cancelled at Review');
+    expect(changedRegions(before, memory(), REGIONS)).toEqual([]);
+  });
+
+  it('a failed read sends nothing', async () => {
+    const { open, memory } = await holding(LIB_A);
+    const before = snapshot(memory());
+    const session = await open();
+    session.radio.download = () => Promise.reject(new Error('read failed'));
+    await expect(write(session, profileId, LIBRARY, CONTACTS_ONLY, 'library')).rejects.toThrow(
+      'read failed',
+    );
+    expect(changedRegions(before, memory(), REGIONS)).toEqual([]);
+  });
+
+  // RadioFoundry reads once, before Review, and writes from that read.
+  it.runIf(kind === 'opengd77')(
+    'stops when the radio no longer matches what Review counted',
+    async () => {
+      const { open, memory, poke } = await holding(LIB_A);
+      let changed = snapshot(memory());
+      await expect(
+        write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+          beforeTransmit: async () => {
+            poke(0xa7620 + 6 * 24, contactRecord('ADDED', 6_000_001));
+            changed = snapshot(memory());
+          },
+        }),
+      ).rejects.toMatchObject({
+        sent: 'nothing-sent',
+        message: expect.stringContaining('contacts changed after Studio read them'),
+      });
+      expect(changedRegions(changed, memory(), REGIONS)).toEqual([]);
+    },
+  );
+});

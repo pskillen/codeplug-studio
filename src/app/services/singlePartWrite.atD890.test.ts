@@ -201,4 +201,28 @@ describe.each([
       expect(memoryCrc(pipe.cells)).toBe(crc[source]);
     },
   );
+
+  it.each([
+    ['none', false],
+    ['directory', true],
+  ] as const)(
+    'codeplug without library contacts (%s) still sends the contacts its channels call',
+    async (_, contacts) => {
+      const full = await radioHoldingA(profileId);
+      await write(
+        await full.open(),
+        profileId,
+        LIB_B,
+        { codeplug: true, contacts: true },
+        'library',
+      );
+      const { pipe, open } = await radioHoldingA(profileId);
+      await write(await open(), profileId, LIB_B, { codeplug: true, contacts }, 'directory');
+      // Channels, RX groups and the Contacts list are the same as with the library ticked.
+      expect(
+        changedRegions(full.pipe.cells, pipe.cells, REGIONS).filter((r) => r !== 'ID database'),
+      ).toEqual([]);
+    },
+    30_000,
+  );
 });

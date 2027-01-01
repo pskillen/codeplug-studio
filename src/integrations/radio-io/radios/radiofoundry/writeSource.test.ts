@@ -62,8 +62,8 @@ describe('radioFoundryWriteSourceFromAssembled contacts', () => {
     expect(on.owned[CONTACT_BASE]).toBe(1);
     expect(off.owned[CONTACT_BASE]).toBe(1);
     expect(on.owned[privateAt]).toBe(1);
-    expect(off.owned[privateAt]).toBe(0);
-    expect(off.bytes[privateAt]).toBe('A'.charCodeAt(0));
+    expect(off.contactTable).toEqual({ kind: 'fit' });
+    expect(off.bytes[privateAt]).toBe(0xff);
     let mismatch = -1;
     for (let i = 0; i < on.owned.length; i += 1) {
       if (i >= privateAt && i < privateAt + CONTACT_RECORD_SIZE) continue;

@@ -12,7 +12,19 @@
  * docs/reference/radios/radiofoundry/cable-write.md.
  */
 
-import { CHANNEL_RECORD_SIZE, CONTACT_RECORD_SIZE, RX_LIST_RECORD_SIZE } from './layout.ts';
+import {
+  CHANNEL_RECORD_SIZE,
+  CONTACT_BASE,
+  CONTACT_RECORD_SIZE,
+  RX_LIST_BASE,
+  RX_LIST_LENGTH,
+  RX_LIST_LENGTH_SIZE,
+  RX_LIST_RECORD_SIZE,
+  VFO_A,
+  VFO_B,
+  channelSlotAddress,
+} from './layout.ts';
+import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
 
 const CONTACTS = RADIOFOUNDRY_LIMITS.CONTACTS_MAX;
@@ -38,16 +50,6 @@ export interface ContactTables {
   rxLengths: Uint8Array;
   /** 76 RX list records: a name, then 32 contact slots. */
   rxLists: Uint8Array;
-}
-
-/** What a Write does to the radio's contact list, for Review and the summary. */
-export interface ContactTableOutcome {
-  added: number;
-  updated: number;
-  /** DMR IDs of the library's contacts that have no room and are left out. */
-  leftOut: number[];
-  /** DMR IDs of the radio's own contacts that give up their slot. */
-  removed: number[];
 }
 
 /** The build cannot be written beside what the radio must keep. Nothing may be sent. */
@@ -126,7 +128,7 @@ export interface CodeplugContactPlan {
   /** Build slot to radio slot, for every contact and RX list a channel can name. */
   contactSlots: ReadonlyMap<number, number>;
   rxListSlots: ReadonlyMap<number, number>;
-  outcome: ContactTableOutcome;
+  outcome: ContactListOutcome;
 }
 
 /**
@@ -331,6 +333,57 @@ export function remapChannelContacts(
   record[CHANNEL_RX_LIST_AT] = mapped(plan.rxListSlots, record[CHANNEL_RX_LIST_AT]!);
 }
 
+/** Reads stored bytes by radio address. */
+export type ReadStored = (address: number, length: number) => Uint8Array;
+
+/**
+ * {@link planCodeplugContacts} on two whole images: what the radio holds, and the build encoded as
+ * a Write with the library's contacts would send it. Returns the bytes to change in the build's
+ * image, RX lists in use only.
+ */
+export function fitCodeplugContacts(
+  radio: ReadStored,
+  build: ReadStored,
+): { writes: { address: number; bytes: Uint8Array }[]; outcome: ContactListOutcome } {
+  const tables = (read: ReadStored): ContactTables => ({
+    contacts: read(CONTACT_BASE, CONTACTS * CONTACT_RECORD_SIZE),
+    rxLengths: read(RX_LIST_LENGTH, RX_LIST_LENGTH_SIZE),
+    rxLists: read(RX_LIST_BASE, RX_LISTS * RX_LIST_RECORD_SIZE),
+  });
+  const channels: { address: number; record: Uint8Array }[] = [];
+  for (let number = 1; number <= RADIOFOUNDRY_LIMITS.CHANNEL_MAX; number += 1) {
+    const { bitmap, bitIndex, record } = channelSlotAddress(number);
+    const inUse = (build(bitmap + (bitIndex >> 3), 1)[0]! >> (bitIndex & 7)) & 1;
+    if (inUse)
+      channels.push({ address: record, record: build(record, CHANNEL_RECORD_SIZE).slice() });
+  }
+  const plan = planCodeplugContacts({
+    radio: tables(radio),
+    build: tables(build),
+    channels: channels.map((channel) => channel.record),
+    vfos: [radio(VFO_A, CHANNEL_RECORD_SIZE), radio(VFO_B, CHANNEL_RECORD_SIZE)],
+  });
+  const writes = [
+    { address: CONTACT_BASE, bytes: plan.tables.contacts },
+    { address: RX_LIST_LENGTH, bytes: plan.tables.rxLengths },
+  ];
+  for (let list = 1; list <= RX_LISTS; list += 1) {
+    if (plan.tables.rxLengths[list - 1] === 0) continue;
+    const address = RX_LIST_BASE + (list - 1) * RX_LIST_RECORD_SIZE;
+    writes.push({ address, bytes: rxRecord(plan.tables.rxLists, list) });
+  }
+  for (const { address, record } of channels) {
+    remapChannelContacts(record, plan);
+    for (const [at, length] of [
+      [CHANNEL_RX_LIST_AT, 1],
+      [CHANNEL_CONTACT_AT, 2],
+    ] as const) {
+      writes.push({ address: address + at, bytes: record.subarray(at, at + length) });
+    }
+  }
+  return { writes, outcome: plan.outcome };
+}
+
 /**
  * Add the library's contacts to the radio's table, and give those already there the library's name.
  * No record moves and none is removed. `library` holds contact records in library order.
@@ -338,7 +391,7 @@ export function remapChannelContacts(
 export function mergeLibraryContacts(
   radioContacts: Uint8Array,
   library: readonly Uint8Array[],
-): { contacts: Uint8Array; outcome: ContactTableOutcome } {
+): { contacts: Uint8Array; outcome: ContactListOutcome } {
   const contacts = radioContacts.slice();
   /** A private contact is its number: one with a forced timeslot is still that person. */
   const personKey = (record: Uint8Array) =>
@@ -354,7 +407,7 @@ export function mergeLibraryContacts(
       addTo(onRadio, key, slot);
     }
   }
-  const outcome: ContactTableOutcome = { added: 0, updated: 0, leftOut: [], removed: [] };
+  const outcome: ContactListOutcome = { added: 0, updated: 0, leftOut: [], removed: [] };
   const seen = new Set<string>();
   for (const wanted of library) {
     if (isEmpty(wanted) || isGroupCall(wanted)) continue;

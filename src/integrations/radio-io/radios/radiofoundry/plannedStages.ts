@@ -23,7 +23,9 @@ export function planRadioFoundryStages(op: RadioOperation, ctx: RadioPlanContext
       ? radio.blocksStage()
       : ctx.prepared?.organisation.contactStoreOnly
         ? 'ID database'
-        : 'Codeplug blocks';
+        : ctx.prepared?.organisation.contactTable === 'merge'
+          ? 'Contacts'
+          : 'Codeplug blocks';
   if (!counts) {
     const servedBlocks = READ_BYTES / BLOCK_SIZE;
     return [
