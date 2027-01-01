@@ -2297,6 +2297,20 @@ export function buildRadioWriteProjection(
         ? { talkGroups, rxGroups, digitalContacts }
         : {}),
       ...(contactTable ? { contactTable } : {}),
+      ...(contactTable === 'fit'
+        ? {
+            // Compared, not sent: a warning about one of these would be about nothing in the Write.
+            libraryContacts: buildOpenGd77ContactsAndRx(
+              assembled,
+              build,
+              library,
+              egress,
+              [],
+              true,
+              true,
+            ).digitalContacts,
+          }
+        : {}),
       ...(dualBank?.options.includeDigitalIdDirectory
         ? { userDatabaseContacts: directorySlice?.digitalContacts ?? [] }
         : {}),

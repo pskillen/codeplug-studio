@@ -127,6 +127,30 @@ describe('planCodeplugContacts', () => {
     expect(plan.outcome.removed).toEqual([]);
   });
 
+  it('counts kept contacts the library names differently, not the ones that must go', () => {
+    const library = [
+      contactBytes(person(2341111, 'Ann M')),
+      contactBytes(person(2342222, 'Bob')),
+      contactBytes(person(2341111, 'Ann')),
+      contactBytes(tg(9, 'Local')),
+    ];
+    const plan = (contacts: Record<number, Contact>, groups: number) =>
+      planCodeplugContacts({
+        radio: tables(contacts),
+        build: tables(inOrder(Array.from({ length: groups }, (_, i) => tg(7000 + i)))),
+        channels: [],
+        vfos: [],
+        library,
+      }).outcome;
+    const two = { 1: person(2341111, 'Ann'), 2: person(2342222, 'Bob'), 3: tg(9) };
+    expect(plan(two, 1)).toMatchObject({ kept: 2, keptOtherNames: 1, removed: [] });
+    expect(plan(two, SLOTS)).toMatchObject({
+      kept: 0,
+      keptOtherNames: 0,
+      removed: [2342222, 2341111],
+    });
+  });
+
   it('adds only the library contacts in use, and leaves the radio’s name on one it has', () => {
     const build = tables(
       inOrder([tg(2350), person(2341111, 'Ann M'), person(2342222, 'Bob'), person(2343333, 'Cat')]),

@@ -94,6 +94,11 @@ function callKey(record: Uint8Array): string {
   return `${type}:${[...record.subarray(ID_AT, TYPE_AT)].join('.')}:${forced}`;
 }
 
+/** A private contact is its number: one with a forced timeslot is still that person. */
+function personKey(record: Uint8Array): string {
+  return record[TYPE_AT] === PRIVATE ? `id:${digitalId(record)}` : callKey(record);
+}
+
 function nameKey(record: Uint8Array): string {
   let name = '';
   for (let i = 0; i < NAME_BYTES; i += 1) {
@@ -145,8 +150,10 @@ export function planCodeplugContacts(input: {
   channels: readonly Uint8Array[];
   /** The radio's VFO A and B, stored as channel records. */
   vfos: readonly Uint8Array[];
+  /** Every contact of the library, as records: only their names are compared, for the outcome. */
+  library?: readonly Uint8Array[];
 }): CodeplugContactPlan {
-  const { radio, build, channels, vfos } = input;
+  const { radio, build, channels, vfos, library = [] } = input;
   const contacts = radio.contacts.slice();
   /** Slots that keep what they hold, an empty one included. */
   const pinned = new Set<number>();
@@ -225,22 +232,35 @@ export function planCodeplugContacts(input: {
 
   const room = [...empty, ...freed];
   const removed: number[] = [];
+  const removedSlots = new Set<number>();
   for (const slot of [...groupsToPlace, ...othersToPlace]) {
     let target = room.shift();
     if (target == null) {
       target = evictable.shift();
       if (target == null) throw new ContactTableRefusal(NO_CONTACT_SLOTS_MESSAGE);
       removed.push(digitalId(contactRecord(radio.contacts, target)));
+      removedSlots.add(target);
     }
     contactSlots.set(slot, target);
     contacts.set(contactRecord(build.contacts, slot), (target - 1) * CONTACT_RECORD_SIZE);
   }
 
   const tables = writeRxLists(radio, build, keptLists, rxListSlots, contactSlots, contacts);
-  let own = 0;
+  const libraryNames = new Map<string, string>();
+  for (const record of library) {
+    if (isEmpty(record) || isGroupCall(record)) continue;
+    const key = personKey(record);
+    // The first of two contacts with one ID is the one a merge would name.
+    if (!libraryNames.has(key)) libraryNames.set(key, nameKey(record));
+  }
+  let kept = 0;
+  let keptOtherNames = 0;
   for (let slot = 1; slot <= CONTACTS; slot += 1) {
     const record = contactRecord(radio.contacts, slot);
-    if (!isEmpty(record) && !isGroupCall(record)) own += 1;
+    if (isEmpty(record) || isGroupCall(record) || removedSlots.has(slot)) continue;
+    kept += 1;
+    const name = libraryNames.get(personKey(record));
+    if (name != null && name !== nameKey(record)) keptOtherNames += 1;
   }
   const groupSlots = [...contactSlots]
     .filter(([slot]) => isGroupCall(contactRecord(build.contacts, slot)))
@@ -255,7 +275,8 @@ export function planCodeplugContacts(input: {
       updated: 0,
       leftOut: [],
       removed,
-      kept: own - removed.length,
+      kept,
+      keptOtherNames,
       reordered: groupSlots.some((slot, i) => i > 0 && slot < groupSlots[i - 1]!),
     },
   };
@@ -354,12 +375,13 @@ export type ReadStored = (address: number, length: number) => Uint8Array;
 
 /**
  * {@link planCodeplugContacts} on two whole images: what the radio holds, and the build encoded as
- * a Write with the library's contacts would send it. Returns the bytes to change in the build's
+ * a Write with the library's contacts would send it. `library` is every contact it has, as records. Returns the bytes to change in the build's
  * image, RX lists in use only.
  */
 export function fitCodeplugContacts(
   radio: ReadStored,
   build: ReadStored,
+  library: readonly Uint8Array[],
 ): { writes: { address: number; bytes: Uint8Array }[]; outcome: ContactListOutcome } {
   const tables = (read: ReadStored): ContactTables => ({
     contacts: read(CONTACT_BASE, CONTACTS * CONTACT_RECORD_SIZE),
@@ -378,6 +400,7 @@ export function fitCodeplugContacts(
     build: tables(build),
     channels: channels.map((channel) => channel.record),
     vfos: [radio(VFO_A, CHANNEL_RECORD_SIZE), radio(VFO_B, CHANNEL_RECORD_SIZE)],
+    library,
   });
   const writes = [
     { address: CONTACT_BASE, bytes: plan.tables.contacts },
@@ -409,9 +432,6 @@ export function mergeLibraryContacts(
   library: readonly Uint8Array[],
 ): { contacts: Uint8Array; outcome: ContactListOutcome } {
   const contacts = radioContacts.slice();
-  /** A private contact is its number: one with a forced timeslot is still that person. */
-  const personKey = (record: Uint8Array) =>
-    record[TYPE_AT] === PRIVATE ? `id:${digitalId(record)}` : callKey(record);
   const onRadio = new Map<string, number[]>();
   const empty: number[] = [];
   for (let slot = 1; slot <= CONTACTS; slot += 1) {

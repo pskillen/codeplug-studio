@@ -217,6 +217,11 @@ export interface RadioWriteOrganisation {
    */
   contactTable?: 'fit' | 'merge';
   /**
+   * `fit`: all the library's contacts, in library order, to compare with those the radio keeps.
+   * They are not sent; `digitalContacts` holds the ones that are.
+   */
+  libraryContacts?: readonly RadioDigitalContactDto[];
+  /**
    * AT-D890UV `merge`: the library's contacts for the radio's Contacts list, in library order.
    * `digitalContacts` is that radio's ID database.
    */

@@ -120,10 +120,10 @@ export interface RadioFoundryWriteSource {
   /**
    * How the contact table goes in. Absent: this source's table replaces the radio's.
    * `fit`: the build is placed around the contacts the radio keeps, and its channels and RX lists
-   * follow. `merge`: `records` are added to the radio's table and nothing else of the codeplug
-   * is sent.
+   * follow; `records` are only compared with what is kept. `merge`: `records` are added to the
+   * radio's table and nothing else of the codeplug is sent. `records` are all the library's contacts.
    */
-  contactTable?: { kind: 'fit' } | { kind: 'merge'; records: readonly Uint8Array[] };
+  contactTable?: { kind: 'fit' | 'merge'; records: readonly Uint8Array[] };
 }
 
 export interface RadioFoundryCableWriteOptions {
@@ -209,10 +209,29 @@ export function radioFoundryWriteSourceFromAssembled(
         : {}),
     },
     m17ContactCount,
-    ...(keepsRadioContacts ? { contactTable: { kind: 'fit' as const } } : {}),
+    ...(keepsRadioContacts
+      ? {
+          contactTable: {
+            kind: 'fit' as const,
+            // Nothing is sent from these, so what can't be encoded needs no warning.
+            records: libraryContactRecords(sourceAssembled, options, []),
+          },
+        }
+      : {}),
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),
   };
 }
+
+const libraryContactRecords = (
+  assembled: AssembledBuild,
+  options: RadioFoundryCableWriteOptions,
+  warnings: ExportWarning[],
+) =>
+  radioFoundryLibraryContactRecords(
+    assembled,
+    options.exportOptions?.profileId ?? assembled.profileId,
+    warnings,
+  );
 
 /**
  * Contacts without the codeplug: the ID directory, the library's contacts for the radio's own
@@ -235,11 +254,7 @@ function contactsWriteSource(
   const records =
     options.includeLibraryContacts === false
       ? null
-      : radioFoundryLibraryContactRecords(
-          assembled,
-          options.exportOptions?.profileId ?? assembled.profileId,
-          warnings,
-        );
+      : libraryContactRecords(assembled, options, warnings);
   return {
     bytes,
     owned,
@@ -451,8 +466,10 @@ export function fitContactTable(
     own(CONTACT_BASE, contacts);
     return { source: { ...source, bytes, owned }, outcome };
   }
-  const { writes, outcome } = fitCodeplugContacts(radio, (address, length) =>
-    source.bytes.subarray(address, address + length),
+  const { writes, outcome } = fitCodeplugContacts(
+    radio,
+    (address, length) => source.bytes.subarray(address, address + length),
+    how.records,
   );
   // The record of an unused list stays as the radio has it, as in any other write.
   owned.fill(0, RX_LIST_BASE, RX_LIST_BASE + RX_LISTS_BYTES);

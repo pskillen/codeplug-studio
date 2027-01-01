@@ -79,7 +79,10 @@ describe('prepareRadioWriteImage RadioFoundry contacts (#1495)', () => {
       },
     });
     expect(prepared.organisation.digitalContacts).toBeUndefined();
-    expect(prepared.radioFoundryWrite?.contactTable).toEqual({ kind: 'fit' });
+    expect(prepared.radioFoundryWrite?.contactTable).toEqual({
+      kind: 'fit',
+      records: [expect.any(Uint8Array)],
+    });
     // No channel calls Alice, so she is not in what is sent.
     expect(prepared.radioFoundryWrite?.bytes[CONTACT_BASE]).toBe(0xff);
     expect(prepared.radioFoundryWrite?.owned[DMR_ID_DATABASE_ADDRESS]).toBe(0);

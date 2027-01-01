@@ -93,7 +93,7 @@ describe('contacts on Review', () => {
         `12 contacts will be added and 5 updated. Contacts already on the radio are not removed. ${KEPT}`,
       ],
       warnings: [],
-      reasons: [],
+      reasons: ['contacts-only'],
       nothing: false,
     });
   });
@@ -103,7 +103,7 @@ describe('contacts on Review', () => {
     expect(many.warnings).toEqual([
       "40 contacts won't fit: the radio's contact list is full. They will be left out.",
     ]);
-    expect(many.reasons).toEqual(['contacts-left-out']);
+    expect(many.reasons).toEqual(['contacts-only', 'contacts-left-out']);
     expect(merge({ added: 1, leftOut: [1] }).warnings).toEqual([
       "1 contact won't fit: the radio's contact list is full. It will be left out.",
     ]);
@@ -121,9 +121,12 @@ describe('contacts on Review', () => {
     });
     expect(merge({}, { parts: { ...CONTACTS, keps: true } })).toMatchObject({
       notes: ['Every contact is already on the radio.'],
-      reasons: [],
+      reasons: ['contacts-only'],
     });
-    expect(merge({}, { source: 'both' })).toMatchObject({ reasons: [], nothing: false });
+    expect(merge({}, { source: 'both' })).toMatchObject({
+      reasons: ['contacts-only'],
+      nothing: false,
+    });
   });
 
   it('a radio with a separate ID directory: says it stays and whose name shows', () => {
@@ -148,11 +151,34 @@ describe('contacts on Review', () => {
         'The radio keeps 12 contacts of its own, with the names they have on the radio.',
         'Talk groups will be listed in a different order on the radio than in your library. Those already on the radio keep their place.',
       ],
-      reasons: [],
+      reasons: ['talk-groups-reordered'],
     });
+    expect(fit({ kept: 12, keptOtherNames: 0, reordered: false }).reasons).toEqual([]);
     expect(fit({ kept: 1 }).notes).toEqual([
       'The radio keeps 1 contact of its own, with the name it has on the radio.',
     ]);
+  });
+
+  it('codeplug alone: kept contacts with another name in the library are counted, and stop', () => {
+    expect(fit({ kept: 12, keptOtherNames: 3 })).toMatchObject({
+      notes: [
+        'The radio keeps 12 contacts of its own, with the names they have on the radio. Your library has another name for 3 of them.',
+      ],
+      warnings: [],
+      reasons: ['contacts-other-names'],
+    });
+    expect(fit({ kept: 1, keptOtherNames: 1 }).notes).toEqual([
+      'The radio keeps 1 contact of its own, with the name it has on the radio. Your library has another name for it.',
+    ]);
+  });
+
+  it('the address book alone stops for the library’s contacts, not for the ID directory’s', () => {
+    const organisation = { contactStoreOnly: true, digitalContacts: rows(2) };
+    const reasons = (source: 'library' | 'both' | 'directory', parts = CONTACTS) =>
+      contactsReview({ organisation, store: 'shared-address-book', source, parts }).reasons;
+    expect(reasons('library')).toEqual(['contacts-only']);
+    expect(reasons('both')).toEqual(['contacts-only']);
+    expect(reasons('directory')).toEqual([]);
   });
 
   it('codeplug with the ID directory: the directory rows and what the radio keeps', () => {

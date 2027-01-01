@@ -28,8 +28,11 @@ registerReviewSectionProvider({
   | Reason                        | Radio                             | When                                                                                             |
   | ----------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------ |
   | `nothing-to-write`            | Any with a contact list           | Library contacts alone, all already on the radio, and nothing else to send: Write stays disabled |
+  | `contacts-only`               | Any with library contacts         | Library contacts are written without the codeplug, whatever the counts                           |
   | `contacts-removed`            | OpenGD77, RadioFoundry            | The contact list is full: some of the radio's own contacts would be removed                      |
   | `contacts-left-out`           | OpenGD77, RadioFoundry, AT-D890UV | The contact list is full: some library contacts would not be sent                                |
+  | `contacts-other-names`        | OpenGD77, RadioFoundry            | The radio keeps contacts that the library has under another name                                 |
+  | `talk-groups-reordered`       | OpenGD77, RadioFoundry            | Talk groups would be in another order than in the library                                        |
   | `contacts-changed`            | OpenGD77, RadioFoundry, AT-D890UV | After a reconnect the radio's contacts are not as the user agreed to them                        |
   | `nothing-to-write`            | AT-D890UV, RT95                   | The controller's `canWrite()` is false (settings alone with Keep, or no override left)           |
   | `receive-only-channels`       | AT-D890UV                         | Channels outside this radio's transmit range                                                     |

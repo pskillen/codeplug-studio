@@ -22,6 +22,7 @@ import {
   type Lib,
 } from '../../../services/__fixtures__/singlePartWrite.ts';
 import { radioHoldingA } from '../../../services/__fixtures__/statefulD890.ts';
+import { radioHoldingA as dm32HoldingA } from '../../../services/__fixtures__/statefulDm32.ts';
 import { resolveWriteShellOptions } from '../../../services/egress/writeShellOptions.ts';
 import { DoneBody } from './steps/DoneStep.tsx';
 import { ReviewBody, ReviewFooter } from './steps/ReviewStep.tsx';
@@ -33,13 +34,24 @@ const held = vi.hoisted(() => ({
   library: null as unknown,
   open: null as null | (() => Promise<unknown>),
 }));
-vi.mock('../../../state/persistence.ts', () => ({
-  persistence: {
-    getRadioBuild: vi.fn(async () => ({})),
-    listSatellites: vi.fn(async () => []),
-    listDigitalIdDirectoryEntries: vi.fn(async () => []),
-  },
-}));
+vi.mock('../../../state/persistence.ts', async () => {
+  const { InMemoryProjectPersistence } = await import('@integrations/persistence/inMemory.ts');
+  const persistence = new InMemoryProjectPersistence();
+  await persistence.putDigitalIdDirectoryEntriesBatch([
+    {
+      projectId: 'p1',
+      mode: 'dmr',
+      digitalId: 3100001,
+      name: 'Dir One',
+      callsign: 'D1R',
+      city: '',
+      state: '',
+      country: '',
+    },
+  ]);
+  persistence.getRadioBuild = async () => ({}) as never;
+  return { persistence };
+});
 vi.mock('../../../lib/loadLibrarySlice.ts', () => ({
   loadLibrarySlice: vi.fn(async () => held.library),
 }));
@@ -115,6 +127,35 @@ function dialog(
     await until('done');
   };
   return { result, text, until, finish };
+}
+
+/** Review must show `says` with nothing sent; Cancel then sends nothing, and only Write sends. */
+async function stopsForReview(
+  { result, text, until, finish }: ReturnType<typeof dialog>,
+  parts: typeof CODEPLUG,
+  sent: () => readonly number[],
+  says: string,
+  source: 'library' | 'both' = 'library',
+) {
+  const read = async () => {
+    act(() => result.current.actions.onContactSourceChange(source));
+    await act(async () => result.current.actions.onConnectAndRead());
+    await until('review', 'restartCheck', 'done');
+    expect(result.current.view.step).toBe('review');
+    expect(text('review').shown).toContain(says);
+    expect(text('review').disabled).toBe(false);
+    expect(sent()).toEqual([]);
+  };
+  await read();
+  await act(async () => result.current.actions.onCancelReview());
+  await waitFor(() => expect(result.current.view.open).toBe(false));
+  expect(sent()).toEqual([]);
+
+  act(() => result.current.open(parts));
+  await read();
+  await act(async () => result.current.actions.onWrite());
+  await finish();
+  expect(sent().length).toBeGreaterThan(0);
 }
 
 const MERGE_NOTE =
@@ -194,6 +235,56 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     expect(radio.sent()).toEqual([]);
   }, 60_000);
 
+  it.each(['library', 'both'] as const)(
+    'library contacts that all fit (%s): Review stops with the counts',
+    async (source) => {
+      const radio = await holding(LIB_A);
+      await stopsForReview(
+        dialog(profileId, LIB_B, CONTACTS, radio.open),
+        CONTACTS,
+        radio.sent,
+        '3 contacts will be added and 0 updated.',
+        source,
+      );
+    },
+    60_000,
+  );
+
+  it('codeplug alone, talk groups in another order: Review stops', async () => {
+    const radio = await holding(LIB_A);
+    const lib: Lib = { ...LIB_A, tgs: [...LIB_A.tgs].reverse(), calls: [...LIB_A.calls].reverse() };
+    await stopsForReview(
+      dialog(profileId, lib, CODEPLUG, radio.open),
+      CODEPLUG,
+      radio.sent,
+      'Talk groups will be listed in a different order on the radio than in your library.',
+    );
+  }, 60_000);
+
+  it('codeplug alone, a kept contact with another name in the library: Review stops', async () => {
+    const radio = await holding(LIB_A);
+    const contacts: Lib['contacts'] = [
+      ['PRIV-A1 NEW', 5000001],
+      ['PRIV-A2', 5000002],
+    ];
+    await stopsForReview(
+      dialog(profileId, { ...LIB_A, baseHz: LIB_B.baseHz, contacts }, CODEPLUG, radio.open),
+      CODEPLUG,
+      radio.sent,
+      'The radio keeps 2 contacts of its own, with the names they have on the radio. Your library has another name for 1 of them.',
+    );
+  }, 60_000);
+
+  it('codeplug alone, kept contacts and nothing different: no stop', async () => {
+    const radio = await holding(LIB_A);
+    const lib = { ...LIB_A, baseHz: LIB_B.baseHz };
+    const { result, until } = dialog(profileId, lib, CODEPLUG, radio.open);
+    await act(async () => result.current.actions.onConnectAndRead());
+    await until('review', 'restartCheck', 'done');
+    expect(result.current.view.step).not.toBe('review');
+    expect(radio.sent().length).toBeGreaterThan(0);
+  }, 60_000);
+
   it('codeplug alone with room: step 1 says what the radio keeps', async () => {
     const radio = await holding(LIB_A);
     const { text } = dialog(profileId, LIB_B, CODEPLUG, radio.open);
@@ -223,17 +314,32 @@ describe.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])('%s', (profil
     expect(pipe.written).toEqual([]);
   }, 60_000);
 
-  it('added contacts reach the radio, and Done counts them', async () => {
-    const { pipe, open } = await radioHoldingA(profileId);
-    const { result, text, until, finish } = dialog(profileId, LIB_B, CONTACTS, open);
-    await act(async () => result.current.actions.onConnectAndRead());
-    await until('review', 'restartCheck', 'done');
-    if (result.current.view.step === 'review') {
-      expect(pipe.written).toEqual([]);
-      expect(text('review').shown).toContain(DIRECTORY);
-      await act(async () => result.current.actions.onWrite());
-    }
-    await finish();
-    expect(text('done').shown).toContain('Contacts written: 3 added, 0 updated.');
+  it.each(['library', 'both'] as const)(
+    'added contacts (%s): Review stops with the counts, and Done repeats them',
+    async (source) => {
+      const { pipe, open } = await radioHoldingA(profileId);
+      const shown = dialog(profileId, LIB_B, CONTACTS, open);
+      await stopsForReview(
+        shown,
+        CONTACTS,
+        () => pipe.written,
+        `3 contacts will be added and 0 updated. Contacts already on the radio are not removed. Channels, zones and talk groups stay as they are on the radio.${source === 'library' ? DIRECTORY : "The radio's ID directory will be replaced."}`,
+        source,
+      );
+      expect(shown.text('done').shown).toContain('Contacts written: 3 added, 0 updated.');
+    },
+    60_000,
+  );
+});
+
+describe.each(['radio-io-dm32uv', 'radio-io-dm32uv-mm9pdy'])('%s', (profileId) => {
+  it('the address book alone: Review stops with the count', async () => {
+    const { pipe, open } = await dm32HoldingA(profileId);
+    await stopsForReview(
+      dialog(profileId, LIB_B, CONTACTS, open),
+      CONTACTS,
+      () => pipe.written,
+      "3 contacts will replace the radio's address book.",
+    );
   }, 60_000);
 });

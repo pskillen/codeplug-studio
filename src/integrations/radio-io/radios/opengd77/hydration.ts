@@ -149,8 +149,10 @@ export function planOpenGd77WriteFromPrior(
   const image = encodeOpenGd77ProjectionOntoImage(prior, channels, organisation, opts);
   if (organisation?.contactTable !== 'fit') return { image, contacts: null };
   const built = openUv380ImageFromBytes(image.bytes);
-  const { writes, outcome } = fitCodeplugContacts(radio, (address, length) =>
-    readAbs(built, address, length),
+  const { writes, outcome } = fitCodeplugContacts(
+    radio,
+    (address, length) => readAbs(built, address, length),
+    (organisation.libraryContacts ?? []).map(encodePrivateContactRecord),
   );
   // Unused RX lists are cleared, as in any other Write.
   encodeRxGroupsIntoImage(image, [], new Map());

@@ -22,13 +22,13 @@ Rows that do not fit before the board's image end are dropped with a warning. Th
 Studio reads the contact table, the RX lists and the VFOs, then places the build beside what is there:
 
 - Library contacts that no channel or RX list uses are not sent.
-- A record the radio already has keeps its slot (a private contact keeps the name it has on the radio too), and each channel and RX list is written with the slots its contacts really have. Talk groups can therefore be in another order than after a Write with Contacts ticked.
+- A record the radio already has keeps its slot (a private contact keeps the name it has on the radio too), and each channel and RX list is written with the slots its contacts really have. Talk groups can therefore be in another order than after a Write with Contacts ticked; Review then says so and waits for **Write**. It also waits when a kept contact has another name in the library.
 - The radio's private contacts stay, and so does every record a VFO calls or hears through its RX list. Its other talk groups are replaced, as before.
 - When the table is too full, the radio's own private contacts are removed from the highest slot down, never one a VFO uses. Review counts them and waits for **Write**. If there is still no room, the Write stops before anything is sent.
 
 ### Contacts without the codeplug
 
-A library contact whose ID is on the radio gets its name updated in place; the rest of its record stays. A new one takes the lowest empty slot. Nothing is removed. Contacts that do not fit are left out, counted in Review, and Review waits for **Write**. Talk groups, all-calls, channels, zones, RX lists, settings, channel tags and APRS are not sent. The [firmware gate](#contacts-made-on-the-radio) for M17 contacts applies here too.
+A library contact whose ID is on the radio gets its name updated in place; the rest of its record stays. A new one takes the lowest empty slot. Nothing is removed. Contacts that do not fit are left out. Review always shows the counts and waits for **Write**. Talk groups, all-calls, channels, zones, RX lists, settings, channel tags and APRS are not sent. The [firmware gate](#contacts-made-on-the-radio) for M17 contacts applies here too.
 
 ## Contacts made on the radio
 

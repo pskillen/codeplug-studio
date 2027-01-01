@@ -117,7 +117,7 @@ A RadioFoundry radio has one contact table for every mode. Studio merges the bui
 
 #### Contacts and the codeplug on separate ticks
 
-OpenGD77 and RadioFoundry radios keep talk groups and contacts in one table; the AT-D890UV keeps them in one list. The Write dialog says what applies before anything is sent: a general line on step 1, and the counts on Review when it opens.
+OpenGD77 and RadioFoundry radios keep talk groups and contacts in one table; the AT-D890UV keeps them in one list. The Write dialog says what applies before anything is sent: a general line on step 1, then the counts on Review.
 
 | Ticked                                                     | What happens to the radio's contacts                                                                                                                                                                                   |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,7 +126,14 @@ OpenGD77 and RadioFoundry radios keep talk groups and contacts in one table; the
 | **Codeplug**, no library contacts (OpenGD77, RadioFoundry) | The radio's own contacts stay, with the names they have on the radio. Contacts that channels and RX lists use are sent. Talk groups already on the radio keep their place, so the order can differ from the library's. |
 | The same, table full                                       | Review stops and says how many of the radio's own contacts will be removed to make room.                                                                                                                               |
 
-If a contact would be removed or left out, nothing is sent until you press **Write**; **Cancel** leaves the radio as it is. If the radio's contacts change after Review, Studio stops or asks again.
+Review opens, and nothing is sent until you press **Write**, when:
+
+- library contacts are written without **Codeplug**, whatever the counts (the DM-32UV address book too);
+- a contact would be removed or left out;
+- talk groups would be listed in a different order than in your library;
+- the radio keeps contacts that your library has under another name.
+
+Kept contacts alone don't stop a Write. **Cancel** leaves the radio as it is. If the radio's contacts change after Review, Studio stops or asks again.
 
 DM-32 maps directory rows to the **address book** (`0x0F`) on Web Serial Write (RadioID/Both **replace** that bank; library wins on duplicate `digitalId`). Operator radio IDs (`0x67`) stay channel `dmrId` values. **CPS export** warns and does **not** write directory into `DigitalContacts.csv` or `DMR-ID.csv`. OpenGD77 maps directory to User Database on Web Serial only ([user-database.md](../../reference/radios/opengd77/user-database.md)). Large directory writes stream from IndexedDB — see `collectDualBankDirectorySlice` ([#991](https://github.com/pskillen/codeplug-studio/issues/991), [#1211](https://github.com/pskillen/codeplug-studio/issues/1211), [#1220](https://github.com/pskillen/codeplug-studio/issues/1220)) and CPS `enrichCpsExportOptionsWithDirectory` ([#993](https://github.com/pskillen/codeplug-studio/issues/993)).
 

@@ -79,8 +79,23 @@ describe.each(radios)('$profileId', ({ profileId, kind, holding }) => {
       leftOut: [],
       removed: [],
       kept: 2,
+      keptOtherNames: 0,
       reordered: false,
     });
+  });
+
+  it('counts the kept contacts that the library has under another name, called or not', async () => {
+    const { open, memory } = await withVfos();
+    const lib: Lib = {
+      ...LIB_A,
+      contacts: [
+        ['PRIV-A1 NEW', 5000001],
+        ['PRIV-A2', 5000002],
+      ],
+    };
+    const run = await write(await open(), profileId, lib, ALONE, 'none');
+    expect(run.review?.contactList).toMatchObject({ kept: 2, keptOtherNames: 1, removed: [] });
+    expect(contactAt(memory(), 6)?.name).toBe('PRIV-A1');
   });
 
   it('counts the contacts a full radio must give up, and Cancel sends nothing', async () => {

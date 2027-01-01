@@ -8,6 +8,8 @@ export interface ContactListOutcome {
   removed: number[];
   /** Codeplug without the library's contacts: how many contacts of the radio's own stay. */
   kept?: number;
+  /** Of those kept, how many the library has under another name. */
+  keptOtherNames?: number;
   /** Codeplug without the library's contacts: the radio lists the talk groups in another order than the build. */
   reordered?: boolean;
 }

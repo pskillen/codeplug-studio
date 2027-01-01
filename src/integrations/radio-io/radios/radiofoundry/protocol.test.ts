@@ -542,7 +542,7 @@ describe('DM-32 RadioFoundry contacts and DMR ID database', () => {
     const source = radioFoundryWriteSourceFromAssembled(cableAssembled('Alice'), {
       includeLibraryContacts: false,
     });
-    expect(source.contactTable).toEqual({ kind: 'fit' });
+    expect(source.contactTable).toEqual({ kind: 'fit', records: [expect.any(Uint8Array)] });
     const next = CONTACT_BASE + CONTACT_RECORD_SIZE;
     const pipe = new ScriptedPipe(0x5a);
     await uploadSource(pipe, source);

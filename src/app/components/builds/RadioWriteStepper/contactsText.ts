@@ -52,9 +52,17 @@ const directoryEntries = (organisation: RadioWriteOrganisation) => {
 /** Review's Contacts section: what happens to contacts, and what the user has to agree to. */
 export interface ContactsReview {
   notes: string[];
-  /** Something is lost or left behind: Review stops for each. */
+  /** Something is lost or left behind. */
   warnings: string[];
-  reasons: ('contacts-removed' | 'contacts-left-out' | 'nothing-to-write')[];
+  /** Why the user has to see the counts before anything is sent. */
+  reasons: (
+    | 'contacts-removed'
+    | 'contacts-left-out'
+    | 'contacts-only'
+    | 'contacts-other-names'
+    | 'talk-groups-reordered'
+    | 'nothing-to-write'
+  )[];
   /** The contacts part would send nothing. */
   nothing: boolean;
 }
@@ -76,6 +84,7 @@ export function contactsReview(input: {
     case 'address-book': {
       const n = organisation.digitalContacts?.length ?? 0;
       notes.push(`${contacts(n)} will replace the radio's address book. ${KEPT}`);
+      if (source !== 'directory') reasons.push('contacts-only');
       break;
     }
     case 'id-directory':
@@ -88,7 +97,9 @@ export function contactsReview(input: {
     case 'contact-list-and-directory': {
       const same = outcome && outcome.added + outcome.updated === 0;
       review.nothing = Boolean(same) && sent === 'contact-list';
-      if (review.nothing && !parts.settings && !parts.keps) reasons.push('nothing-to-write');
+      reasons.push(
+        review.nothing && !parts.settings && !parts.keps ? 'nothing-to-write' : 'contacts-only',
+      );
       if (same) {
         const why = outcome.leftOut.length
           ? 'No contact will be added or updated.'
@@ -133,13 +144,22 @@ export function contactsReview(input: {
     reasons.push('contacts-removed');
   }
   if (outcome.kept) {
+    const other = outcome.keptOtherNames ?? 0;
+    const inLibrary =
+      other === 0
+        ? ''
+        : outcome.kept === 1
+          ? ' Your library has another name for it.'
+          : ` Your library has another name for ${other} of them.`;
     notes.push(
       outcome.kept === 1
-        ? 'The radio keeps 1 contact of its own, with the name it has on the radio.'
-        : `The radio keeps ${outcome.kept} contacts of its own, with the names they have on the radio.`,
+        ? `The radio keeps 1 contact of its own, with the name it has on the radio.${inLibrary}`
+        : `The radio keeps ${outcome.kept} contacts of its own, with the names they have on the radio.${inLibrary}`,
     );
+    if (other > 0) reasons.push('contacts-other-names');
   }
   if (outcome.reordered) {
+    reasons.push('talk-groups-reordered');
     notes.push(
       'Talk groups will be listed in a different order on the radio than in your library. Those already on the radio keep their place.',
     );
@@ -156,8 +176,8 @@ export interface ContactsStepNotes {
 }
 
 /**
- * A Write with nothing to ask goes straight past Review, so what it does to the radio's contacts is
- * said here as well, without the counts only a read can give.
+ * What a Write does to the radio's contacts, said before the user starts it. Review adds the counts
+ * only a read can give; it doesn't open when a codeplug leaves the radio's contacts as they are.
  */
 export function contactsStepNotes(
   store: ContactStoreKind,

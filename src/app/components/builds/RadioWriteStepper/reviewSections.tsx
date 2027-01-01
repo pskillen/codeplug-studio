@@ -96,6 +96,12 @@ export type ReviewPauseReason =
   | 'contacts-removed'
   /** The radio's contact list is full: some library contacts would not be sent. */
   | 'contacts-left-out'
+  /** Library contacts without the codeplug: the user sees the counts first. */
+  | 'contacts-only'
+  /** The radio keeps contacts of its own under other names than the library's. */
+  | 'contacts-other-names'
+  /** The radio will list the talk groups in another order than the library. */
+  | 'talk-groups-reordered'
   /** The radio's contacts changed after the user agreed to what an earlier Review counted. */
   | 'contacts-changed'
   /** AT-D890UV: channels the radio's range makes receive-only. */
