@@ -221,6 +221,8 @@ export function encodeTalkgroupsIntoAtD890Image(
     writtenSlots.push(idx);
   }
   image.set(D890_MAP.TalkgroupSet, set);
+  // A shorter list than the one before it must not leave old entries behind its end.
+  image.fill(D890_MAP.TalkgroupOrder, D890_MAP.TalkgroupOrderLength, 0xff);
   image.set(D890_MAP.TalkgroupOrder, encodeAtD890TalkgroupOrder(talkGroups));
   image.set(D890_MAP.TalkgroupPosition, encodeAtD890TalkgroupPositionTable(writtenSlots));
   return image;

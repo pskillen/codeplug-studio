@@ -249,7 +249,7 @@ export function clearTalkgroupDataBlocksFromCache(cache: AtD890DownloadCache): v
 /** Drop cached TalkgroupOrder blocks before rewriting the order table on upload. */
 export function clearTalkgroupOrderBlocksFromCache(cache: AtD890DownloadCache): void {
   const base = D890_MAP.TalkgroupOrder;
-  const end = base + 0x1000;
+  const end = base + D890_MAP.TalkgroupOrderLength;
   for (const addr of [...cache.blocks.keys()]) {
     if (addr >= base && addr < end) cache.blocks.delete(addr);
   }
@@ -608,7 +608,7 @@ export function applyAtD890WriteImageToCache(
 
   if (intent.replaceTalkgroupOrder) {
     clearTalkgroupOrderBlocksFromCache(cache);
-    mergeImageRegionIntoCache(cache, image, D890_MAP.TalkgroupOrder, 0x1000);
+    mergeImageRegionIntoCache(cache, image, D890_MAP.TalkgroupOrder, D890_MAP.TalkgroupOrderLength);
     clearTalkgroupPositionBlocksFromCache(cache);
     mergeImageRegionIntoCache(
       cache,

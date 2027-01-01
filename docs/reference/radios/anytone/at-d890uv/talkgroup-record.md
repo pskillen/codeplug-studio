@@ -109,10 +109,12 @@ The key is the four BCD ID bytes read as one big-endian integer, times 2, plus 1
 | Fact         | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
 | Base         | `0x3f00000`                                                                  |
+| Size         | 80,000 bytes (`0x13880`): 10,000 entries, one per slot, in one erase unit    |
 | Record shape | Sorted 8-byte pairs: **key** (u32 LE) + **index** (u32 LE, 0-based TG index) |
 | Key          | BCD bytes as a big-endian integer, times 2, plus 1 for a group call          |
 | Collision    | Private and all-call share a key; the later duplicate is dropped             |
 | Padding      | Odd entry count: one `FF×8`. Even count: none                                |
+| After that   | `FF` to the end of the table, so nothing of a longer older list stays        |
 
 DMR ID `9` group at index 0 is `13 00 00 00  00 00 00 00` (key `0x13`). DMR ID `99` group at index 0 is `33 01 00 00  00 00 00 00` (key `0x133`). DMR ID `2351234` group at index 0 is `69 24 6A 04  00 00 00 00` (key `0x046A2469`). Private or all-call ID `9` is key `0x12`.
 

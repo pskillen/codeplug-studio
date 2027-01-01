@@ -128,6 +128,8 @@ export const D890_MAP = {
   /** List-count position table. One u32 LE per slot; entry count is `TALK_GROUPS_MAX`. */
   TalkgroupPosition: 0x390_0000,
   TalkgroupOrder: 0x3f0_0000,
+  /** One 8-byte entry per slot of the Contacts list (10,000). Ends inside one erase unit. */
+  TalkgroupOrderLength: 10_000 * 8,
   ReceiveGroupSet: 0x370_1510,
   ReceiveGroupData: 0x378_0000,
   ReceiveGroupStride: 0x200,
