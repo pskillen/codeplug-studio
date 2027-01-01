@@ -206,7 +206,7 @@ describe.each(PROFILES)('%s: the Contacts list through backup and restore', (pro
   );
 
   it(
-    'the read-back check passes, and reports an order table that does not match the list',
+    'the read-back check passes, and names the table that does not match the list',
     async () => {
       const radio = await holding(profileId, LIB_A, 600, 4_000_000);
       const archive = olderBackup(await backupOf(radio), OLD_ORDER_BYTES);
@@ -223,6 +223,11 @@ describe.each(PROFILES)('%s: the Contacts list through backup and restore', (pro
         new Uint8Array(16).fill(0xff),
       );
       expect(await check()).toEqual([
+        { regionId: 'talkgroup-order', label: 'Talk group order', blocks: 1 },
+      ]);
+      setPositionTable(radio.pipe, shownSlots(radio.pipe).slice(0, -1));
+      expect(await check()).toEqual([
+        { regionId: 'talkgroup-position', label: 'Talk group count', blocks: 1 },
         { regionId: 'talkgroup-order', label: 'Talk group order', blocks: 1 },
       ]);
     },

@@ -9,6 +9,7 @@
 import type { RadioBackupManifestV1 } from '@integrations/radio-io/backup/index.ts';
 import { throwIfAborted } from '@integrations/radio-io/kit/progress.ts';
 import { atD890ReadMemory } from '@integrations/radio-io/radios/at-d890uv/connection.ts';
+import { atD890BackupSpanForAddress } from '@integrations/radio-io/radios/at-d890uv/backupRestoreRoles.ts';
 import { AT_D890_BLOCK_SIZE } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
 import { atD890ContactListTables } from '@integrations/radio-io/radios/at-d890uv/contactListMerge.ts';
 import {
@@ -95,19 +96,20 @@ export async function checkAtD890RestoredRegions(
   if (restoresAtD890ContactList(regions)) {
     const read = (address: number, length: number) =>
       atD890ReadMemory(pipe, address, length, opts.signal, opts.readBlockSize);
-    let blocks = 0;
     for (const { address, bytes } of await atD890ContactListTables(
       read,
       archivedAtD890Positions(archive),
     )) {
       const live = await read(address, bytes.length);
+      let blocks = 0;
       for (let off = 0; off < bytes.length; off += AT_D890_BLOCK_SIZE) {
         const end = off + AT_D890_BLOCK_SIZE;
         if (bytes.subarray(off, end).some((byte, i) => live[off + i] !== byte)) blocks += 1;
       }
-    }
-    if (blocks > 0) {
-      differences.push({ regionId: 'talkgroup-order', label: 'Talk group order', blocks });
+      const table = atD890BackupSpanForAddress(address);
+      if (blocks > 0 && table) {
+        differences.push({ regionId: table.id, label: table.label, blocks });
+      }
     }
   }
   return {
