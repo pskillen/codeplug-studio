@@ -12,6 +12,7 @@
  * `channel-data`; the shortest span wins for their addresses.
  */
 
+import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import type { RadioBackupRegionRole } from '../../backup/types.ts';
 import {
   AT_D890_LIMITS,
@@ -255,7 +256,14 @@ export const AT_D890_BACKUP_REGION_SPANS: readonly AtD890BackupRegionSpan[] = [
     id: 'talkgroup-order',
     label: 'Talk group order',
     start: D890_MAP.TalkgroupOrder,
-    length: 0x1000,
+    length: D890_MAP.TalkgroupOrderLength,
+    restoreRole: 'restorable',
+  },
+  {
+    id: 'talkgroup-position',
+    label: 'Talk group count',
+    start: D890_MAP.TalkgroupPosition,
+    length: AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4,
     restoreRole: 'restorable',
   },
   {

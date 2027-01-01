@@ -5,7 +5,8 @@ import {
   scriptAtD890Connect,
   scriptAtD890MinimalDownload,
 } from '@integrations/radio-io/radios/at-d890uv/__fixtures__/scriptedPipe.ts';
-import { D890_MAP } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
+import { AT_D890_LIMITS, D890_MAP } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
+import { talkgroupAddress } from '@integrations/radio-io/radios/at-d890uv/memory.ts';
 import { AtD890uvProtocol } from '@integrations/radio-io/radios/at-d890uv/protocol.ts';
 import { AT_D890_SENTINEL_EXTENTS } from '@integrations/radio-io/radios/at-d890uv/writableExtents.ts';
 import { closeRadioSession } from '../radioIoSession.ts';
@@ -116,4 +117,30 @@ export async function radioHolding(profileId: string, lib: Lib) {
     return connect();
   };
   return { pipe, open };
+}
+
+const u32 = (b: Uint8Array, at: number) =>
+  (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
+
+/** The whole order table up to its first empty entry, as [key, slot]. */
+export function orderTable(pipe: StatefulD890): [number, number][] {
+  const bytes = pipe.peek(D890_MAP.TalkgroupOrder, 0x40000);
+  const out: [number, number][] = [];
+  for (let at = 0; u32(bytes, at) !== 0xffffffff; at += 8)
+    out.push([u32(bytes, at), u32(bytes, at + 4)]);
+  return out;
+}
+
+/** [slot, name, call type, ID] of every record the bitmap marks as used. */
+export function contactList(pipe: StatefulD890): [number, string, number, number][] {
+  const set = pipe.peek(D890_MAP.TalkgroupSet, 0x4f0);
+  const out: [number, string, number, number][] = [];
+  for (let slot = 0; slot < 10_000; slot += 1) {
+    if ((set[slot >> 3]! >> (slot & 7)) & 1) continue;
+    const r = pipe.peek(talkgroupAddress(slot), AT_D890_LIMITS.TALKGROUP_RECORD_SIZE);
+    const name = new TextDecoder('utf-16le').decode(r.slice(6, 0x26)).split('\0')[0]!;
+    const id = [...r.slice(2, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    out.push([slot, name, r[0]!, Number(id)]);
+  }
+  return out;
 }

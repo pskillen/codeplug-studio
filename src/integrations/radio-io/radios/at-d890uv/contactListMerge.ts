@@ -14,9 +14,11 @@ import type { RadioDigitalContactDto } from '../../radioWriteProjection.ts';
 import { decodeBcdAsHexU32 } from './bcd.ts';
 import { listSetBits, setBitmapBit } from './bitmap.ts';
 import { AT_D890_BLOCK_SIZE, AT_D890_LIMITS, D890_MAP } from './constants.ts';
+import { AT_D890_ERASE_UNIT_BYTES } from './eraseUnits.ts';
 import {
   alignedSpanForAtD890Region,
   getCacheBytes,
+  putCacheBytes,
   talkgroupAddress,
   type AtD890DownloadCache,
 } from './memory.ts';
@@ -79,6 +81,61 @@ export function atD890ContactSlotSpans(
   return spans;
 }
 
+/** The used part of the order and position tables of a list of `count` records, with its end marker. */
+export function atD890ContactTableSpans(count: number): { start: number; length: number }[] {
+  return [
+    { start: D890_MAP.TalkgroupPosition, entry: 4 },
+    { start: D890_MAP.TalkgroupOrder, entry: 8 },
+  ].map(({ start, entry }) =>
+    alignedSpanForAtD890Region(start, Math.min(count + 1, SLOTS) * entry),
+  );
+}
+
+/** Order and position tables, at full length, for the records in `list` (by slot). */
+function tablesFor(list: ReadonlyMap<number, Uint8Array>) {
+  const slots = [...list.keys()].sort((a, b) => a - b);
+  const order = new Uint8Array(D890_MAP.TalkgroupOrderLength).fill(0xff);
+  order.set(
+    encodeAtD890TalkgroupOrderEntries(
+      slots
+        .map((slotId) => ({ key: talkgroupOrderKeyFromRecord(list.get(slotId)!), slotId }))
+        // The codeplug encode gives ID 0 no entry either.
+        .filter((entry) => entry.key > 1),
+    ),
+  );
+  return { order, position: encodeAtD890TalkgroupPositionTable(slots) };
+}
+
+/**
+ * The order and position tables that belong to the Contacts list `read` gives: what Restore writes
+ * and its check expects, since an older backup holds no table or only the start of one. No call of `read`
+ * crosses an erase unit.
+ */
+export async function atD890ContactListTables(
+  read: (address: number, length: number) => Promise<Uint8Array>,
+): Promise<{ address: number; bytes: Uint8Array }[]> {
+  const cache: AtD890DownloadCache = { blocks: new Map() };
+  const load = async (start: number, length: number) => {
+    for (let at = start; at < start + length;) {
+      const unitEnd = (Math.floor(at / AT_D890_ERASE_UNIT_BYTES) + 1) * AT_D890_ERASE_UNIT_BYTES;
+      const end = Math.min(start + length, unitEnd);
+      putCacheBytes(cache, at, await read(at, end - at));
+      at = end;
+    }
+  };
+  const set = alignedSpanForAtD890Region(D890_MAP.TalkgroupSet, AT_D890_LIMITS.TALKGROUP_SET_BYTES);
+  await load(set.start, set.length);
+  const occupied = occupiedAtD890ContactSlots(cache);
+  for (const { start, length } of atD890ContactSlotSpans(occupied)) await load(start, length);
+  const { order, position } = tablesFor(
+    new Map(occupied.map((slot) => [slot, readBytes(cache, talkgroupAddress(slot), RECORD)])),
+  );
+  return [
+    { address: D890_MAP.TalkgroupPosition, bytes: position },
+    { address: D890_MAP.TalkgroupOrder, bytes: order },
+  ];
+}
+
 /** `cache` holds the bitmap and every occupied record; `contacts` are in library order. */
 export function mergeAtD890ContactList(
   cache: AtD890DownloadCache,
@@ -133,22 +190,7 @@ export function mergeAtD890ContactList(
 
   const set = readBytes(cache, D890_MAP.TalkgroupSet, AT_D890_LIMITS.TALKGROUP_SET_BYTES);
   for (const slot of addedSlots) setBitmapBit(set, slot, true, true);
-  const slots = [...list.keys()].sort((a, b) => a - b);
-  const order = new Uint8Array(D890_MAP.TalkgroupOrderLength).fill(0xff);
-  order.set(
-    encodeAtD890TalkgroupOrderEntries(
-      slots
-        .map((slotId) => ({ key: talkgroupOrderKeyFromRecord(list.get(slotId)!), slotId }))
-        // The codeplug encode gives ID 0 no entry either.
-        .filter((entry) => entry.key > 1),
-    ),
-  );
-  return {
-    outcome,
-    addedSlots,
-    records,
-    tables: { set, order, position: encodeAtD890TalkgroupPositionTable(slots) },
-  };
+  return { outcome, addedSlots, records, tables: { set, ...tablesFor(list) } };
 }
 
 /**

@@ -4,13 +4,20 @@
  * Write-codeplug cache overlay (`applyAtD890WriteImageToCache` / listWriteChunks).
  */
 
+import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import type { BytePipe, MemoryMap, ProgressFn } from '../../types.ts';
 import type { RadioBackupManifestV1, RadioBackupRegionV1 } from '../../backup/types.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import { atD890ReadMemory, atD890WriteMemory } from './connection.ts';
 import { gateAtD890Write } from './programSession.ts';
-import { AT_D890_BLOCK_SIZE, AT_D890_SAFE_SKIP_WRITE_ADDR, D890_MAP } from './constants.ts';
+import { atD890ContactListTables } from './contactListMerge.ts';
+import {
+  AT_D890_BLOCK_SIZE,
+  AT_D890_LIMITS,
+  AT_D890_SAFE_SKIP_WRITE_ADDR,
+  D890_MAP,
+} from './constants.ts';
 import {
   isAtD890ChannelDataAddress,
   isAtD890ChannelDataRealAddress,
@@ -43,6 +50,29 @@ function canReadArchive(image: MemoryMap, address: number, length: number): bool
   return address >= 0 && length > 0 && address + length <= image.size;
 }
 
+const CONTACT_TABLES = [
+  { start: D890_MAP.TalkgroupPosition, length: AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4 },
+  { start: D890_MAP.TalkgroupOrder, length: D890_MAP.TalkgroupOrderLength },
+];
+const CONTACT_LIST = [
+  ...CONTACT_TABLES,
+  { start: D890_MAP.TalkgroupSet, length: AT_D890_LIMITS.TALKGROUP_SET_BYTES },
+  { start: D890_MAP.TalkgroupData, length: D890_MAP.TalkgroupOrder - D890_MAP.TalkgroupData },
+];
+
+/**
+ * True when Restore touches the Contacts list (bitmap, records or tables). It then rebuilds the order
+ * and position tables from the restored list: an older backup holds neither, or the first 512 order
+ * entries, and either would leave the radio with tables of another list.
+ */
+export function restoresAtD890ContactList(regions: readonly RadioBackupRegionV1[]): boolean {
+  return regions.some(
+    ({ restoreRole, address, byteLength }) =>
+      restoreRole === 'restorable' &&
+      CONTACT_LIST.some((r) => address < r.start + r.length && address + byteLength > r.start),
+  );
+}
+
 /** True when Restore writes this block's archive bytes (the read-back check compares the same blocks). */
 export function shouldOverlayArchiveAddress(address: number): boolean {
   if (address === AT_D890_SAFE_SKIP_WRITE_ADDR) return false;
@@ -50,6 +80,8 @@ export function shouldOverlayArchiveAddress(address: number): boolean {
   if (isAtD890ChannelDataAddress(address) && !isAtD890ChannelDataRealAddress(address)) {
     return false;
   }
+  // Rebuilt from the restored list, never copied.
+  if (CONTACT_TABLES.some((r) => address >= r.start && address < r.start + r.length)) return false;
   return !isAtD890RestoreNeverWriteAddress(address);
 }
 
@@ -103,12 +135,17 @@ export async function restoreAtD890FromBackup(
   },
 ): Promise<void> {
   const modelledChunks = listAtD890RestoreModelledChunks(archive, opts.regionIds);
-  if (modelledChunks.length === 0) {
+  const rebuildTables = restoresAtD890ContactList(
+    archive.manifest.regions.filter((r) => opts.regionIds.includes(r.id)),
+  );
+  if (modelledChunks.length === 0 && !rebuildTables) {
     throw new RadioProtocolError('D890 restore has no restorable archive chunks to write');
   }
 
-  const modelledAddresses = modelledAddressSetFromChunks(modelledChunks);
-  const touchedUnits = listTouchedEraseUnits(modelledChunks.map((c) => c.address));
+  const touchedUnits = listTouchedEraseUnits([
+    ...modelledChunks.map((c) => c.address),
+    ...(rebuildTables ? [D890_MAP.TalkgroupPosition, D890_MAP.TalkgroupOrder] : []),
+  ]);
   const touchedUnitSet = new Set(touchedUnits);
   const readBlockSize = opts.readBlockSize ?? AT_D890_BLOCK_SIZE;
 
@@ -147,10 +184,33 @@ export async function restoreAtD890FromBackup(
   for (const [base, data] of freshUnits) {
     mergedUnits.set(base, data.slice());
   }
-  for (const unitBase of touchedUnits) {
-    const unitChunks = modelledChunks.filter((c) => eraseUnitBaseFor(c.address) === unitBase);
-    overlayModelledChunksOntoUnit(unitBase, mergedUnits.get(unitBase)!, unitChunks);
+  const overlay = (chunks: readonly AtD890StagingChunk[]) => {
+    for (const unitBase of touchedUnits) {
+      const unitChunks = chunks.filter((c) => eraseUnitBaseFor(c.address) === unitBase);
+      overlayModelledChunksOntoUnit(unitBase, mergedUnits.get(unitBase)!, unitChunks);
+    }
+  };
+  overlay(modelledChunks);
+
+  if (rebuildTables) {
+    // Still before the first `W`: a record outside the restored units is read from the radio.
+    const tables = await atD890ContactListTables(async (address, length) => {
+      const unitBase = eraseUnitBaseFor(address);
+      const unit = mergedUnits.get(unitBase);
+      return unit
+        ? unit.slice(address - unitBase, address - unitBase + length)
+        : atD890ReadMemory(pipe, address, length, opts.signal, readBlockSize);
+    });
+    const tableChunks = tables.flatMap(({ address, bytes }) =>
+      Array.from({ length: bytes.length / AT_D890_BLOCK_SIZE }, (_, i) => ({
+        address: address + i * AT_D890_BLOCK_SIZE,
+        data: bytes.slice(i * AT_D890_BLOCK_SIZE, (i + 1) * AT_D890_BLOCK_SIZE),
+      })),
+    );
+    overlay(tableChunks);
+    modelledChunks.push(...tableChunks);
   }
+  const modelledAddresses = modelledAddressSetFromChunks(modelledChunks);
 
   const stagingChunks = listSparseStagingChunks(mergedUnits, modelledAddresses);
   assertPreservedBytesMatchFreshRead(stagingChunks, freshUnits, modelledAddresses);
@@ -165,11 +225,18 @@ export async function restoreAtD890FromBackup(
     if (isAtD890EraseUnitBookkeepingAddress(c.address)) return false;
     return !inLocalInfo(c.address);
   });
+  // Blocks that are all 0xFF are not sent, so an empty list sends nothing into the units of its
+  // bitmap and tables. They still have to be erased, or the radio keeps the list it had.
+  const listUnits = rebuildTables
+    ? [D890_MAP.TalkgroupSet, D890_MAP.TalkgroupPosition, D890_MAP.TalkgroupOrder].map(
+        eraseUnitBaseFor,
+      )
+    : [];
   // A pending unit with nothing to send into it still has to be erased (see Write).
   const transmittedChunks = [
     ...sendable,
     ...listEraseOnlyChunks(
-      mustRewrite.filter((u) => touchedUnitSet.has(u)),
+      [...new Set([...mustRewrite, ...listUnits])].filter((u) => touchedUnitSet.has(u)),
       sendable,
       eraseAnchorsFromModelled(
         modelledChunks,

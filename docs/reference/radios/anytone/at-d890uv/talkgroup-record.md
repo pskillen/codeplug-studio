@@ -113,7 +113,7 @@ The upload reads the whole list again, and every erase unit it will change, befo
 
 ## TalkgroupOrder (`0x3f00000`)
 
-Companion write rebuilt whenever the talkgroup bank is encoded (anytone-cps `writeTalkgroupData`). Studio mirrors this on Write.
+Companion write rebuilt whenever the talkgroup bank is encoded (anytone-cps `writeTalkgroupData`). Studio mirrors this on Write. [Restore](backup-restore.md#restore-path) rebuilds it, and the position table, from the restored list.
 
 Each entry is two little-endian u32s: the key, then the 0-based talkgroup index (`tg.index - 1`). Entries sort by unsigned key. After that sort, a later entry whose key equals the previous one is dropped. An odd entry count is followed by one `FF×8` pad. An even count has no pad.
 

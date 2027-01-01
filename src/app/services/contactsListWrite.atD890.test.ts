@@ -13,6 +13,8 @@ import {
   type Lib,
 } from './__fixtures__/singlePartWrite.ts';
 import {
+  contactList,
+  orderTable,
   radioHolding,
   radioHoldingA,
   REGIONS,
@@ -23,18 +25,6 @@ allowLeakedD890MarkersInThisFile();
 
 const PROFILES = ['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'] as const;
 const SLOW = 60_000;
-
-const u32 = (b: Uint8Array, at: number) =>
-  (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
-
-/** The whole order table up to its first empty entry, as [key, slot]. */
-function orderTable(pipe: StatefulD890): [number, number][] {
-  const bytes = pipe.peek(D890_MAP.TalkgroupOrder, 0x40000);
-  const out: [number, number][] = [];
-  for (let at = 0; u32(bytes, at) !== 0xffffffff; at += 8)
-    out.push([u32(bytes, at), u32(bytes, at + 4)]);
-  return out;
-}
 
 const people = (count: number, firstId = 4_000_000): [string, number][] =>
   Array.from({ length: count }, (_, i) => [`P${i}`, firstId + i]);
@@ -86,22 +76,7 @@ const LIST_REGIONS = [
   'Contacts list order',
   'Contacts list position',
 ];
-const RECORD = 200;
 const PRIVATE = 0;
-
-/** [slot, name, call type, ID] of every record the bitmap marks as used. */
-function contactList(pipe: StatefulD890): [number, string, number, number][] {
-  const set = pipe.peek(D890_MAP.TalkgroupSet, 0x4f0);
-  const out: [number, string, number, number][] = [];
-  for (let slot = 0; slot < 10_000; slot += 1) {
-    if ((set[slot >> 3]! >> (slot & 7)) & 1) continue;
-    const r = pipe.peek(talkgroupAddress(slot), RECORD);
-    const name = new TextDecoder('utf-16le').decode(r.slice(6, 0x26)).split('\0')[0]!;
-    const id = [...r.slice(2, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    out.push([slot, name, r[0]!, Number(id)]);
-  }
-  return out;
-}
 
 /** Change bytes on the radio behind the app's back. */
 function poke(pipe: StatefulD890, address: number, bytes: Uint8Array) {

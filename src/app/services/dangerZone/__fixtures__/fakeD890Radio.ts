@@ -126,6 +126,7 @@ export class FakeD890Radio {
   open(): BytePipe & { session: number } {
     const session = ++this.sessions;
     const queue: number[] = [];
+    const erased = new Set<number>();
     return {
       session,
       write: async (data: Uint8Array) => {
@@ -174,6 +175,10 @@ export class FakeD890Radio {
             // An overlay on the RAM image: committed at END.
             this.pendingLocalInfo.set(session, payload);
           } else {
+            // Flash: the first `W` into a unit erases all of it.
+            const unit = address - (address % UNIT);
+            if (!erased.has(unit)) this.setBytes(unit, new Uint8Array(UNIT).fill(0xff));
+            erased.add(unit);
             this.setBytes(address, payload);
           }
           queue.push(ANYTONE_DMR_ACK);

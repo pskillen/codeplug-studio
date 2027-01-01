@@ -40,6 +40,7 @@ import { listSetBits } from './bitmap.ts';
 import {
   atD890ContactListChunks,
   atD890ContactSlotSpans,
+  atD890ContactTableSpans,
   mergeAtD890ContactList,
   occupiedAtD890ContactSlots,
 } from './contactListMerge.ts';
@@ -412,6 +413,13 @@ export async function downloadAtD890SparseRegions(
       slot,
       AT_D890_LIMITS.TALKGROUP_RECORD_SIZE,
     );
+    await readRegion(pipe, cache, start, length, signal, readBlockSize);
+  }
+  // The list's two tables, as far as they are used, so a backup holds the units Restore rebuilds.
+  for (const { start, length } of atD890ContactTableSpans(
+    occupiedAtD890ContactSlots(cache).length,
+  )) {
+    throwIfAborted(signal);
     await readRegion(pipe, cache, start, length, signal, readBlockSize);
   }
 
