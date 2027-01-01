@@ -92,9 +92,11 @@ export interface RadioRxGroupDto {
    * RX member payload (up to 32).
    * - `radio-io-dm32uv`: DMR IDs (24-bit LE on wire).
    * - `radio-io-at-d890uv`: 0-based talkgroup bank slot indices (u32 LE on wire).
-   * - `radio-io-opengd77-*`: 1-based DMR contact bank indices when timeslot clones apply.
+   * - `radio-io-opengd77-*`: 1-based DMR contact bank indices with `membersAreContactSlots`.
    */
   memberDigitalIds: readonly number[];
+  /** OpenGD77: `memberDigitalIds` holds contact bank indices. Otherwise they are DMR IDs to look up. */
+  membersAreContactSlots?: boolean;
   /**
    * Parallel to `memberDigitalIds` on the MM9PDY targets.
    * AT-D890UV: `1` / `2` write `0x01` / `0x02` at RX-group stride `+0x120 + index`;

@@ -162,8 +162,8 @@ import {
 import {
   isDigitalEntityOfMode,
   isDmrDigitalEntity,
-  keepDmrTalkGroupsAndContacts,
   keepDigitalModeTalkGroupsAndContacts,
+  keepDmrTalkGroupsAndContacts,
   leaveOutM17Contacts,
   hasDmrOnlyContactBanks,
 } from '@core/import-export/dmrContactBanks.ts';
@@ -1490,7 +1490,12 @@ function buildOpenGd77ContactsAndRx(
       }
     }
     const index = rxGroups.length + 1;
-    rxGroups.push({ index, wireName, memberDigitalIds });
+    rxGroups.push({
+      index,
+      wireName,
+      memberDigitalIds,
+      ...(cloneIndex ? { membersAreContactSlots: true } : {}),
+    });
     rxGroupIndexById.set(row.entity.id, index - 1);
   }
 

@@ -104,12 +104,7 @@ export function encodeOpenGd77ProjectionOntoImage(
     );
     encodeContactsIntoImage(next, contacts);
     const byDigitalId = contactIndexByDigitalId(contacts);
-    const useContactIndices = (organisation?.talkGroups ?? []).some(
-      (tg) => tg.timeSlotOverride != null,
-    );
-    encodeRxGroupsIntoImage(next, organisation?.rxGroups ?? [], byDigitalId, {
-      memberIdsAreContactIndices: useContactIndices,
-    });
+    encodeRxGroupsIntoImage(next, organisation?.rxGroups ?? [], byDigitalId);
   }
   encodeChannelsIntoImage(next, channels, {
     clearUnlisted: true,

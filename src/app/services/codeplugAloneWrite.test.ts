@@ -184,6 +184,42 @@ describe.each(radios)('$profileId', ({ profileId, holding }) => {
     expect(same(changed, memory())).toBe(true);
   });
 
+  it.each([
+    ['Codeplug alone', ALONE, 'none'],
+    ['Codeplug and Contacts', { codeplug: true, contacts: true }, 'library'],
+  ] as const)(
+    '%s: RX lists of private contacts only hear those people',
+    async (_, parts, source) => {
+      const { open, memory } = await withVfos();
+      // Numbered like contact slots, so a slot taken for a number finds the wrong person.
+      const lib: Lib = {
+        ...LIB_B,
+        tgs: [],
+        contacts: [
+          ['P1', 1],
+          ['P2', 2],
+          ['P3', 3],
+        ],
+        calls: ['P1'],
+        rx: ['P3', 'P2'],
+      };
+      await write(await open(), profileId, lib, parts, source);
+      expect(channelViews(memory())).toEqual([
+        'CH-B1 calls private 1, hears [private 3, private 2]',
+      ]);
+      const far: Lib = {
+        ...lib,
+        contacts: LIB_B.contacts,
+        calls: ['PRIV-B1'],
+        rx: ['PRIV-B2', 'PRIV-B3'],
+      };
+      await write(await open(), profileId, far, parts, source);
+      expect(channelViews(memory())).toEqual([
+        'CH-B1 calls private 6000001, hears [private 6000002, private 6000003]',
+      ]);
+    },
+  );
+
   it('a contact added on the radio while Review is open stays', async () => {
     const { open, memory, poke } = await withVfos();
     let changed = snapshot(memory());
