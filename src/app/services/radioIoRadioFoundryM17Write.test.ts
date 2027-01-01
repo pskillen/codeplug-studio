@@ -21,7 +21,7 @@ import {
 } from '@integrations/radio-io/radios/radiofoundry/constants.ts';
 import { DM32_RADIOFOUNDRY_DESCRIPTOR } from '@integrations/radio-io/radios/radiofoundry/descriptor.ts';
 import { RadioFoundryCableProtocol } from '@integrations/radio-io/radios/radiofoundry/protocol.ts';
-import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/protocol.test.ts';
+import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/__fixtures__/scriptedPipe.ts';
 import {
   RADIOFOUNDRY_M17_PARKED_NOTE,
   radioFoundryWritePreflight,

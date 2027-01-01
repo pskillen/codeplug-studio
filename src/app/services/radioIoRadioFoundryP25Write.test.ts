@@ -12,7 +12,7 @@ import { readScriptedP25Settings } from '@integrations/radio-io/radios/radiofoun
 import { DM32UV_RADIOFOUNDRY_CABLE_BOARD } from '@integrations/radio-io/radios/radiofoundry/board.ts';
 import { DM32_RADIOFOUNDRY_DESCRIPTOR } from '@integrations/radio-io/radios/radiofoundry/descriptor.ts';
 import { RadioFoundryCableProtocol } from '@integrations/radio-io/radios/radiofoundry/protocol.ts';
-import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/protocol.test.ts';
+import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/__fixtures__/scriptedPipe.ts';
 import { radioFoundryWritePreflight } from '@integrations/radio-io/radios/radiofoundry/writePreflight.ts';
 import { prepareRadioWriteImage, uploadPreparedRadioWrite } from './radioIoSession.ts';
 

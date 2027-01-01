@@ -23,7 +23,7 @@ import {
   radioFoundryWritePreflight,
 } from './writePreflight.ts';
 import { radioFoundryM17ContactsLeftOutNote } from './writeSource.ts';
-import { ScriptedPipe } from './protocol.test.ts';
+import { ScriptedPipe } from './__fixtures__/scriptedPipe.ts';
 
 describe('RadioFoundry write pre-flight', () => {
   it('pre-flight sends only INFO, VERSION and STORAGE op 0 before refusing', async () => {
