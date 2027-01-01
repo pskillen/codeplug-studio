@@ -11,7 +11,7 @@ import { RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import { atD890ReadMemory, atD890WriteMemory } from './connection.ts';
 import { gateAtD890Write } from './programSession.ts';
-import { atD890ContactListTables } from './contactListMerge.ts';
+import { atD890ContactListTables, atD890ContactRecordStart } from './contactListMerge.ts';
 import {
   AT_D890_BLOCK_SIZE,
   AT_D890_LIMITS,
@@ -100,6 +100,23 @@ export function archivedAtD890Positions(archive: AtD890RestoreArchive): Uint8Arr
     table.set(archive.image.get(from, to - from), from - start);
   }
   return table;
+}
+
+/**
+ * True for a byte of a contact record that `region` holds only in part. A backup reads whole 16-byte
+ * blocks, so it can hold the start or end of a record next to those it saved. Restore leaves those
+ * bytes as they are on the radio, where that record may be in use.
+ */
+export function isPartOfUnsavedAtD890Contact(
+  region: RadioBackupRegionV1,
+  address: number,
+): boolean {
+  const start = atD890ContactRecordStart(address);
+  if (start === null) return false;
+  return (
+    start < region.address ||
+    start + AT_D890_LIMITS.TALKGROUP_RECORD_SIZE > region.address + region.byteLength
+  );
 }
 
 /** True when Restore writes this block's archive bytes (the read-back check compares the same blocks). */
@@ -218,6 +235,14 @@ export async function restoreAtD890FromBackup(
       overlayModelledChunksOntoUnit(unitBase, mergedUnits.get(unitBase)!, unitChunks);
     }
   };
+  for (const { address, data } of modelledChunks) {
+    const region = selected.find((r) => address >= r.address && address < r.address + r.byteLength);
+    const unitBase = eraseUnitBaseFor(address);
+    for (let i = 0; region && i < data.length; i++) {
+      if (!isPartOfUnsavedAtD890Contact(region, address + i)) continue;
+      data[i] = freshUnits.get(unitBase)![address + i - unitBase]!;
+    }
+  }
   overlay(modelledChunks);
 
   if (rebuildTables) {

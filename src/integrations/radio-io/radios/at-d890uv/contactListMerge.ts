@@ -68,6 +68,14 @@ export function occupiedAtD890ContactSlots(cache: AtD890DownloadCache): number[]
   return listSetBits(set, true).filter((slot) => slot < SLOTS);
 }
 
+/** Where the Contacts list record that holds `address` starts; null outside the records. */
+export function atD890ContactRecordStart(address: number): number | null {
+  if (address < D890_MAP.TalkgroupData || address >= D890_MAP.TalkgroupOrder) return null;
+  const inBank = (address - D890_MAP.TalkgroupData) % D890_MAP.TalkgroupBankPitch;
+  if (inBank >= D890_MAP.TalkgroupBankSize * D890_MAP.TalkgroupStride) return null;
+  return address - (inBank % D890_MAP.TalkgroupStride);
+}
+
 /** Aligned spans covering `slots`, with neighbours joined, to read them in few passes. */
 export function atD890ContactSlotSpans(
   slots: readonly number[],

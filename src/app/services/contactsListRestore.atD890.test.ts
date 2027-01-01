@@ -153,6 +153,35 @@ describe.each(PROFILES)('%s: the Contacts list through backup and restore', (pro
   );
 
   it(
+    'the records alone leave the contact after the last one as it is on the radio',
+    async () => {
+      const source = await holding(profileId, LIB_A, 600, 4_000_000);
+      const archive = await backupOf(source);
+      const count = contactList(source.pipe).length;
+      // Its record ends inside a 16-byte block, which the backup holds to its end.
+      expect((count * 200) % 16).not.toBe(0);
+      const { pipe, open } = await holding(profileId, LIB_B, 900, 4_500_000);
+      pipe.erases = true;
+      const before = contactList(pipe);
+      const session = (await open()) as RadioSession;
+      await restoreRadioBackup(session, archive, { regionIds: ['talkgroup-data'] });
+      await closeRadioSession(session);
+      const again = (await open()) as RadioSession;
+      const check = await checkAtD890RestoredRegions(again.pipe, {
+        ...archive,
+        manifest: {
+          ...archive.manifest,
+          regions: archive.manifest.regions.filter((r) => r.id === 'talkgroup-data'),
+        },
+      });
+      await closeRadioSession(again);
+      expect(contactList(pipe)).toEqual([...contactList(source.pipe), ...before.slice(count)]);
+      expect(check.differences).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
     'an empty list replaces the one on the radio, tables included',
     async () => {
       const source = await holding(profileId, LIB_A, 0, 0);

@@ -13,6 +13,7 @@ import { AT_D890_BLOCK_SIZE } from '@integrations/radio-io/radios/at-d890uv/cons
 import { atD890ContactListTables } from '@integrations/radio-io/radios/at-d890uv/contactListMerge.ts';
 import {
   archivedAtD890Positions,
+  isPartOfUnsavedAtD890Contact,
   restoresAtD890ContactList,
   shouldOverlayArchiveAddress,
 } from '@integrations/radio-io/radios/at-d890uv/restoreFromBackup.ts';
@@ -80,6 +81,7 @@ export async function checkAtD890RestoredRegions(
         let real = false;
         for (let b = 0; b < AT_D890_BLOCK_SIZE; b++) {
           if (live[off + b] === expected[b]) continue;
+          if (isPartOfUnsavedAtD890Contact(region, address + b)) continue;
           const span = usageVolatileSpanAt(address + b);
           if (span) usage.add(span.label);
           else real = true;
