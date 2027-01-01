@@ -111,6 +111,8 @@ export function encodeOpenGd77WriteImageFromPrior(
   if (!prior || prior.size !== OPENUV380_IMAGE_SIZE) {
     throw new RadioProtocolError(OPENGD77_EMPTY_WRITE_PRIOR_MESSAGE);
   }
+  // The User Database is written beside the image, which then goes back as it was read.
+  if (organisation?.contactStoreOnly) return openUv380ImageFromBytes(prior.bytes);
   return encodeOpenGd77ProjectionOntoImage(prior, channels, organisation, opts);
 }
 

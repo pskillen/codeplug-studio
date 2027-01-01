@@ -281,6 +281,7 @@ export class OpenGd77Protocol implements CloneImageRadio {
     organisation?: RadioWriteOrganisation;
   } | null = null;
   private lastDirtySectorCount = 0;
+  private lastUploadContactStoreOnly = false;
   private lastUploadStaging: WriteVerifyStagingSnapshot | undefined;
   private lastUploadKept: Map<string, Uint8Array> | undefined;
   private lastUploadUserDatabase: OpenGd77UserDatabaseVerifySnapshot | undefined;
@@ -320,6 +321,11 @@ export class OpenGd77Protocol implements CloneImageRadio {
 
   getPowerSteps(): readonly OpenGd77PowerStep[] {
     return this.powerSteps;
+  }
+
+  /** True when the last upload was asked to write the User Database and nothing else. */
+  wasLastUploadContactStoreOnly(): boolean {
+    return this.lastUploadContactStoreOnly;
   }
 
   getLastDirtySectorCount(): number {
@@ -759,10 +765,12 @@ export class OpenGd77Protocol implements CloneImageRadio {
 
     let intended = image;
     let userDatabaseContacts: readonly RadioDigitalContactDto[] | undefined;
+    this.lastUploadContactStoreOnly = false;
     if (this.pendingWriteProjection) {
       const pending = this.pendingWriteProjection;
       this.pendingWriteProjection = null;
       userDatabaseContacts = pending.organisation?.userDatabaseContacts;
+      this.lastUploadContactStoreOnly = pending.organisation?.contactStoreOnly === true;
       intended = encodeOpenGd77WriteImageFromPrior(prior, pending.channels, pending.organisation, {
         powerSteps: this.powerSteps,
       });
@@ -786,7 +794,7 @@ export class OpenGd77Protocol implements CloneImageRadio {
     }
     this.lastUploadKept = kept;
 
-    if (sectors.length === 0) {
+    if (sectors.length === 0 && !this.lastUploadContactStoreOnly) {
       reportProgress(opts.onProgress, {
         cur: 1,
         max: 1,

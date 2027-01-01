@@ -202,6 +202,12 @@ export interface RadioAprsDto {
  * UV-5R Mini ignores this; DM-32UV encodes replaced regions.
  */
 export interface RadioWriteOrganisation {
+  /**
+   * Write only the radio's separate contact store: the ID / callsign lookup database, or the
+   * DM-32UV address book. The channels and every other field here then only describe the build: an
+   * encoder must leave all of them as the radio holds them.
+   */
+  contactStoreOnly?: boolean;
   zones?: readonly RadioZoneDto[];
   scanLists?: readonly RadioScanListDto[];
   talkGroups?: readonly RadioTalkGroupDto[];
