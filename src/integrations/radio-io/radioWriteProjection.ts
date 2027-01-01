@@ -216,6 +216,11 @@ export interface RadioWriteOrganisation {
    * codeplug is sent; every other field then only describes the build.
    */
   contactTable?: 'fit' | 'merge';
+  /**
+   * AT-D890UV `merge`: the library's contacts for the radio's Contacts list, in library order.
+   * `digitalContacts` is that radio's ID database.
+   */
+  contactListAdditions?: readonly RadioDigitalContactDto[];
   zones?: readonly RadioZoneDto[];
   scanLists?: readonly RadioScanListDto[];
   talkGroups?: readonly RadioTalkGroupDto[];

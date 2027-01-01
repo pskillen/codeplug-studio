@@ -518,6 +518,8 @@ function buildTalkGroupsAndRx(
   egress: RadioWireEgressIds,
   warnings: ExportWarning[],
   includeLibraryContacts = true,
+  /** The contacts go into the list the radio has, so the build's own list takes none. */
+  mergesContacts = false,
 ): {
   talkGroups: RadioTalkGroupDto[];
   rxGroups: RadioRxGroupDto[];
@@ -625,7 +627,7 @@ function buildTalkGroupsAndRx(
     }
   }
 
-  if (isAtD890) {
+  if (isAtD890 && !mergesContacts) {
     // Contacts list (talk-group list) is shared: talk groups first, then private contacts.
     let dropped = 0;
     for (const row of assembled.digitalContacts) {
@@ -2030,6 +2032,7 @@ export function buildRadioWriteProjection(
       egress,
       warnings,
       includeLibraryContacts,
+      contactTable === 'merge',
     );
     talkGroups = tgRx.talkGroups;
     rxGroups = tgRx.rxGroups;
@@ -2099,8 +2102,13 @@ export function buildRadioWriteProjection(
         nxdnRxGroupIndexById: nxdnLists.nxdnRxGroupIndexById,
       };
     }
-    if (isAtD890RadioIoProfileId(egress.profileId) && dualBank) {
+    if (
+      isAtD890RadioIoProfileId(egress.profileId) &&
+      dualBank &&
+      (contactTable !== 'merge' || includeDigitalIdDirectory)
+    ) {
       // AT-D890 ID database: written only when the Contacts part supplies a dual-bank context.
+      // Library contacts alone leave it: they would replace every directory entry on the radio.
       atD890Db = mergeLookupStoreContacts(
         tgRx.digitalContacts,
         directorySlice?.digitalContacts ?? [],
@@ -2245,6 +2253,7 @@ export function buildRadioWriteProjection(
       ...(nxdnLists?.lists ? { nxdnLists: nxdnLists.lists } : {}),
       ...(ownId ?? {}),
       radioIds: atD890RadioIds,
+      ...(contactTable === 'merge' ? { contactListAdditions: digitalContacts } : {}),
       ...(atD890Db !== undefined
         ? {
             digitalContacts: atD890Db,

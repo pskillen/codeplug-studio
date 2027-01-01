@@ -870,9 +870,10 @@ export async function prepareRadioWriteImage(
     ).deciseconds;
   }
   let nxdn: AtD890NxdnWriteVariant | undefined;
+  const contactsOnly = contactStoreOnly || contactTable === 'merge';
   // A default NXDN Digital ID alone is NXDN output too: the radio's NXDN ID is written from it.
   if (
-    !contactStoreOnly &&
+    !contactsOnly &&
     isMm9pdyAtD890RadioIoProfileId(egress.profileId) &&
     (assembledHasNxdnContent(assembled) ||
       defaultOwnDigitalId(assembled.ownDigitalIds ?? [], 'nxdn') !== null)
@@ -1372,6 +1373,7 @@ export async function uploadPreparedRadioWrite(
     if (
       session.radio instanceof AtD890uvProtocol &&
       !opts?.organisation?.contactStoreOnly &&
+      opts?.organisation?.contactTable !== 'merge' &&
       (opts?.nxdn || isMm9pdyAtD890RadioIoProfileId(egress.profileId))
     ) {
       let cache = session.radio.getDownloadCache();

@@ -3,7 +3,7 @@
  */
 
 import type { MemoryMap } from '../../types.ts';
-import type { RadioTalkGroupDto } from '../../radioWriteProjection.ts';
+import type { RadioDigitalContactDto, RadioTalkGroupDto } from '../../radioWriteProjection.ts';
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { clearBitmap, setBitmapBit } from './bitmap.ts';
 import { AT_D890_LIMITS, D890_MAP } from './constants.ts';
@@ -17,7 +17,7 @@ import {
   type AtD890DownloadCache,
 } from './memory.ts';
 import { encodeBcdAsHexU32 } from './bcd.ts';
-import { encodeWideCharName } from './wideChar.ts';
+import { decodeTerminatedWideCharName, encodeWideCharName } from './wideChar.ts';
 import {
   CALLSIGN_MAX_CHARS,
   CITY_MAX_CHARS,
@@ -67,7 +67,7 @@ function talkgroupPositionPrefixLength(slots: readonly number[]): number {
 }
 
 /** Identity prefix, then `0xFFFFFFFF` through the end of the search window. */
-function encodeAtD890TalkgroupPositionTable(slots: readonly number[]): Uint8Array {
+export function encodeAtD890TalkgroupPositionTable(slots: readonly number[]): Uint8Array {
   const table = new Uint8Array(AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4);
   table.fill(0xff);
   const n = talkgroupPositionPrefixLength(slots);
@@ -104,10 +104,17 @@ const NEONPLUG_CALL_TYPE_ALL = 0x05;
  * Private (`0`) and all-call (`2`) share a key for the same ID.
  */
 function talkgroupOrderKey(digitalId: number, callType: number | undefined): number {
-  const wireCallType = encodeAtD890TalkgroupCallType(callType);
-  const bcd = encodeBcdAsHexU32(digitalId);
+  return wireOrderKey(encodeBcdAsHexU32(digitalId), encodeAtD890TalkgroupCallType(callType));
+}
+
+function wireOrderKey(bcd: Uint8Array, wireCallType: number): number {
   const bcdHex = ((bcd[0]! << 24) | (bcd[1]! << 16) | (bcd[2]! << 8) | bcd[3]!) >>> 0;
   return (bcdHex * 2 + (wireCallType & 1)) >>> 0;
+}
+
+/** The order key of a stored record, whatever its call type. */
+export function talkgroupOrderKeyFromRecord(record: Uint8Array): number {
+  return wireOrderKey(record.subarray(0x2, 0x6), record[0]!);
 }
 
 /** Odd entry counts get one `0xFF`×8 pad. Even counts, including empty, get none. */
@@ -133,7 +140,14 @@ export function encodeAtD890TalkgroupOrder(talkGroups: readonly RadioTalkGroupDt
       slotId: tg.index - 1,
     });
   }
-  entries.sort((a, b) => {
+  return encodeAtD890TalkgroupOrderEntries(entries);
+}
+
+/** Sort by key, drop later entries of a key already there, and pad. */
+export function encodeAtD890TalkgroupOrderEntries(
+  unsorted: readonly { key: number; slotId: number }[],
+): Uint8Array {
+  const entries = [...unsorted].sort((a, b) => {
     if (a.key < b.key) return -1;
     if (a.key > b.key) return 1;
     return 0;
@@ -198,6 +212,48 @@ export function encodeAtD890TalkgroupRecord(tg: RadioTalkGroupDto): Uint8Array {
   writeTalkgroupTextField(data, tg.country, COUNTRY_MAX_CHARS, TG_COUNTRY_OFFSET, TG_COUNTRY_BYTES);
   writeTalkgroupTextField(data, tg.remark, REMARK_MAX_CHARS, TG_REMARK_OFFSET, TG_REMARK_BYTES);
   return data;
+}
+
+/** A library contact as a private record of the Contacts list. */
+export function encodeAtD890PrivateContactRecord(contact: RadioDigitalContactDto): Uint8Array {
+  return encodeAtD890TalkgroupRecord({
+    ...contact,
+    index: 0,
+    callType: NEONPLUG_CALL_TYPE_PRIVATE,
+  });
+}
+
+/** Text fields of a record, by offset and width. */
+const TG_TEXT_FIELDS = [
+  [0x6, 0x20],
+  [TG_CITY_OFFSET, TG_CITY_BYTES],
+  [TG_CALLSIGN_OFFSET, TG_CALLSIGN_BYTES],
+  [TG_STATE_OFFSET, TG_STATE_BYTES],
+  [TG_COUNTRY_OFFSET, TG_COUNTRY_BYTES],
+  [TG_REMARK_OFFSET, TG_REMARK_BYTES],
+] as const;
+
+/**
+ * `record` with the contact's text, or null when it already has it. Everything else in the record
+ * stays, and so does a field the library leaves empty.
+ */
+export function updateAtD890ContactText(
+  record: Uint8Array,
+  contact: RadioDigitalContactDto,
+): Uint8Array | null {
+  const wanted = encodeAtD890PrivateContactRecord(contact);
+  const out = record.slice();
+  let changed = false;
+  for (const [offset, bytes] of TG_TEXT_FIELDS) {
+    const field = wanted.subarray(offset, offset + bytes);
+    const text = decodeTerminatedWideCharName(field);
+    if (!text || text === decodeTerminatedWideCharName(record.subarray(offset, offset + bytes))) {
+      continue;
+    }
+    out.set(field, offset);
+    changed = true;
+  }
+  return changed ? out : null;
 }
 
 export function encodeTalkgroupsIntoAtD890Image(

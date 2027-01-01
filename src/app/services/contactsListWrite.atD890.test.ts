@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { allowLeakedD890MarkersInThisFile } from '../../test/leakedD890Marker.ts';
 import { D890_MAP } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
-import { LIB_A, LIB_B, write, type Lib } from './__fixtures__/singlePartWrite.ts';
-import { radioHolding, type StatefulD890 } from './__fixtures__/statefulD890.ts';
+import { closeRadioSession } from './radioIoSession.ts';
+import { talkgroupAddress } from '@integrations/radio-io/radios/at-d890uv/memory.ts';
+import { encodeAtD890PrivateContactRecord } from '@integrations/radio-io/radios/at-d890uv/talkGroupCodec.ts';
+import {
+  changedRegions,
+  LIB_A,
+  LIB_B,
+  snapshot,
+  write,
+  type Lib,
+} from './__fixtures__/singlePartWrite.ts';
+import {
+  radioHolding,
+  radioHoldingA,
+  REGIONS,
+  type StatefulD890,
+} from './__fixtures__/statefulD890.ts';
 
 allowLeakedD890MarkersInThisFile();
 
@@ -60,4 +75,206 @@ describe.each(PROFILES)('%s: the Contacts list order table', (profileId) => {
     },
     SLOW,
   );
+});
+
+/** B's library, with one of A's contacts renamed in it. */
+const LIBRARY: Lib = { ...LIB_B, contacts: [['PRIV-A2 NEW', 5000002], ...LIB_B.contacts] };
+const CONTACTS_ONLY = { codeplug: false, contacts: true };
+const LIST_REGIONS = [
+  'Contacts list',
+  'Contacts list bitmap',
+  'Contacts list order',
+  'Contacts list position',
+];
+const RECORD = 200;
+const PRIVATE = 0;
+
+/** [slot, name, call type, ID] of every record the bitmap marks as used. */
+function contactList(pipe: StatefulD890): [number, string, number, number][] {
+  const set = pipe.peek(D890_MAP.TalkgroupSet, 0x4f0);
+  const out: [number, string, number, number][] = [];
+  for (let slot = 0; slot < 10_000; slot += 1) {
+    if ((set[slot >> 3]! >> (slot & 7)) & 1) continue;
+    const r = pipe.peek(talkgroupAddress(slot), RECORD);
+    const name = new TextDecoder('utf-16le').decode(r.slice(6, 0x26)).split('\0')[0]!;
+    const id = [...r.slice(2, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    out.push([slot, name, r[0]!, Number(id)]);
+  }
+  return out;
+}
+
+/** Change bytes on the radio behind the app's back. */
+function poke(pipe: StatefulD890, address: number, bytes: Uint8Array) {
+  bytes.forEach((byte, i) => {
+    const at = address + i;
+    const cell = pipe.peek(at & ~15, 16);
+    cell[at & 15] = byte;
+    pipe.cells.set(at & ~15, cell);
+  });
+}
+
+function plantContact(pipe: StatefulD890, slot: number, name: string, digitalId: number) {
+  const text = { callsign: '', city: '', province: '', country: '', remark: '' };
+  poke(
+    pipe,
+    talkgroupAddress(slot),
+    encodeAtD890PrivateContactRecord({ wireName: name, digitalId, ...text }),
+  );
+  const at = D890_MAP.TalkgroupSet + (slot >> 3);
+  poke(
+    pipe,
+    at,
+    pipe.peek(at, 1).map((b) => b & ~(1 << (slot & 7))),
+  );
+}
+
+const readsAfterFirstWrite = (pipe: StatefulD890) => {
+  const first = pipe.frames.findIndex((f) => f.kind === 'W');
+  return first < 0 ? [] : pipe.frames.slice(first).filter((f) => f.kind === 'R');
+};
+
+describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
+  it.each(['library', 'both'] as const)('%s: adds and updates contacts only', async (source) => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    const before = snapshot(pipe.cells);
+    const old = contactList(pipe);
+    pipe.erases = true;
+    const run = await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, source);
+
+    expect(changedRegions(before, pipe.cells, REGIONS)).toEqual(
+      source === 'both' ? [...LIST_REGIONS, 'ID database'] : LIST_REGIONS,
+    );
+    const now = contactList(pipe);
+    expect(now.slice(0, old.length)).toEqual(
+      old.map(([slot, name, type, id]) => [slot, id === 5000002 ? 'PRIV-A2 NEW' : name, type, id]),
+    );
+    expect(
+      now
+        .slice(old.length)
+        .map(([, , type, id]) => [type, id])
+        .sort(),
+    ).toEqual([
+      [PRIVATE, 6000001],
+      [PRIVATE, 6000002],
+      [PRIVATE, 6000003],
+    ]);
+    expect(orderTable(pipe)).toHaveLength(now.length);
+    const counted = { added: 3, updated: 1, leftOut: [], removed: [] };
+    expect(run.review?.contactList).toEqual(counted);
+    expect(run.result.contactList).toEqual(counted);
+
+    const stages = ['Preserving untouched settings', 'Contacts'];
+    if (source === 'both') stages.push('Digital contacts');
+    expect(run.review?.plan?.map((s) => s.label)).toEqual(stages);
+    const sending = run.progress.map((p) => p.stage);
+    expect(sending).toContain('Contacts');
+    expect(sending).not.toContain('Upload');
+    expect(run.prepared.warnings.join()).not.toMatch(/talk groups go first/i);
+    // F275: a read after the first write of a session loses the unit being written.
+    expect(readsAfterFirstWrite(pipe)).toEqual([]);
+  });
+
+  it('with settings, also sends the changed setting', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    const before = snapshot(pipe.cells);
+    await write(await open(), profileId, LIBRARY, { ...CONTACTS_ONLY, settings: true }, 'library', {
+      settingsOverrides: [{ fieldId: 'language', value: 2 }],
+      beforeTransmit: async () => 'apply' as const,
+    });
+    const changed = changedRegions(before, pipe.cells, REGIONS);
+    expect(changed).toEqual(expect.arrayContaining(LIST_REGIONS));
+    expect(changed).toHaveLength(LIST_REGIONS.length + 1);
+  });
+
+  it('a second Write of the same library sends nothing', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    const first = await open();
+    await write(first, profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    await closeRadioSession(first);
+    await pipe.flush();
+    pipe.watch();
+    const again = await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    expect(again.review?.contactList).toEqual({ added: 0, updated: 0, leftOut: [], removed: [] });
+    expect(pipe.written).toEqual([]);
+  });
+
+  it('keeps every other byte of a contact it renames, and updates both records of one ID', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    plantContact(pipe, 7, 'TWIN', 5000002);
+    poke(pipe, talkgroupAddress(7) + 1, Uint8Array.of(1));
+    plantContact(pipe, 20, 'OWN', 1234567);
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    const list = contactList(pipe);
+    expect(list.filter(([, , , id]) => id === 5000002).map(([, name]) => name)).toEqual([
+      'PRIV-A2 NEW',
+      'PRIV-A2 NEW',
+    ]);
+    expect(pipe.peek(talkgroupAddress(7) + 1, 1)[0]).toBe(1);
+    expect(list).toContainEqual([20, 'OWN', PRIVATE, 1234567]);
+    // Empty slots are filled lowest first.
+    expect(list.map(([slot]) => slot)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 20]);
+  });
+
+  it(
+    'a list over 512 gets an order entry for every record, in one erase unit',
+    async () => {
+      const { pipe, open } = await radioHolding(profileId, LIB_A);
+      const lib = withContacts(LIB_B, 1_100);
+      await write(await open(), profileId, lib, CONTACTS_ONLY, 'library');
+      const records = LIB_A.tgs.length + LIB_A.contacts.length + lib.contacts.length;
+      expect(contactList(pipe)).toHaveLength(records);
+      expect(new Set(orderTable(pipe).map(([, slot]) => slot)).size).toBe(records);
+      const sent = pipe.written.filter((a) => a >= D890_MAP.TalkgroupOrder);
+      expect(sent.every((a) => a < 0x3f40000)).toBe(true);
+      expect(readsAfterFirstWrite(pipe)).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
+    'a full list leaves the rest out, says so before sending, and Cancel sends nothing',
+    async () => {
+      const { pipe, open } = await radioHoldingA(profileId);
+      for (let slot = contactList(pipe).length + 1; slot < 10_000; slot += 1) {
+        plantContact(pipe, slot, 'OWN', 1_000_000 + slot);
+      }
+      const before = snapshot(pipe.cells);
+      await expect(
+        write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+          beforeTransmit: async (ctx) => {
+            expect(ctx.contactList).toMatchObject({ added: 1, updated: 1, removed: [] });
+            expect(ctx.contactList?.leftOut).toHaveLength(2);
+            expect(pipe.written).toEqual([]);
+            throw new Error('cancelled at Review');
+          },
+        }),
+      ).rejects.toThrow('cancelled at Review');
+      expect(pipe.written).toEqual([]);
+      expect(changedRegions(before, pipe.cells, REGIONS)).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it('a failed read sends nothing', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    const session = await open();
+    session.radio.download = () => Promise.reject(new Error('read failed'));
+    await expect(write(session, profileId, LIBRARY, CONTACTS_ONLY, 'library')).rejects.toThrow(
+      'read failed',
+    );
+    expect(pipe.written).toEqual([]);
+  });
+
+  it('stops when the radio no longer matches what Review counted', async () => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    await expect(
+      write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library', {
+        beforeTransmit: async () => plantContact(pipe, 9, 'ADDED', 6_000_001),
+      }),
+    ).rejects.toMatchObject({
+      sent: 'nothing-sent',
+      message: expect.stringContaining('contacts changed after Studio read them'),
+    });
+    expect(pipe.written).toEqual([]);
+  });
 });

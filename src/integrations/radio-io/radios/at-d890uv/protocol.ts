@@ -38,6 +38,12 @@ import {
 } from './constants.ts';
 import { listSetBits } from './bitmap.ts';
 import {
+  atD890ContactListChunks,
+  atD890ContactSlotSpans,
+  mergeAtD890ContactList,
+  occupiedAtD890ContactSlots,
+} from './contactListMerge.ts';
+import {
   atD890EnterProgram,
   atD890ExitProgram,
   atD890ProbeIdent,
@@ -98,6 +104,9 @@ import {
 } from './writeMemoryVerify.ts';
 import { assertAtD890TransmitAddress } from './writableExtents.ts';
 import { restoreAtD890FromBackup, type AtD890RestoreArchive } from './restoreFromBackup.ts';
+import { assertContactsAsReviewed } from '../../kit/reviewedContacts.ts';
+import type { RadioDigitalContactDto } from '../../radioWriteProjection.ts';
+import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import { adviseRadioError, RadioProtocolError } from '../../kit/errors.ts';
 import { assertAtD890NoStunKill, atD890StunKillState } from './stunKillGuard.ts';
@@ -604,6 +613,7 @@ export class AtD890uvProtocol implements CloneImageRadio {
   private pipe: BytePipe | null = null;
   private cache: AtD890DownloadCache | null = null;
   private programming = false;
+  private reviewedContacts: ContactListOutcome | null = null;
   private readBlockSize = AT_D890_BLOCK_SIZE;
   private identRaw: Uint8Array | null = null;
   private identBandCode = 0;
@@ -696,6 +706,7 @@ export class AtD890uvProtocol implements CloneImageRadio {
     void opts?.settleScale;
     this.pipe = pipe;
     this.cache = { blocks: new Map() };
+    this.reviewedContacts = null;
     this.programming = false;
     this.readBlockSize = AT_D890_BLOCK_SIZE;
     this.localInfoFlags = null;
@@ -862,6 +873,10 @@ export class AtD890uvProtocol implements CloneImageRadio {
       });
       return;
     }
+    if (this.uploadBankIntent.mergeContacts) {
+      await this.uploadMergedContacts(this.uploadBankIntent.mergeContacts, opts);
+      return;
+    }
     const freshScanListSet = await atD890ReadMemory(
       this.pipe,
       D890_MAP.ScanListSet,
@@ -903,6 +918,59 @@ export class AtD890uvProtocol implements CloneImageRadio {
         ...atD890NxdnOwnedUnits(this.uploadBankIntent),
       ],
       preUploadCache,
+      opts,
+    });
+  }
+
+  /**
+   * What adding the library's contacts does to the list as read, for Review. Null for a Write that
+   * doesn't. {@link upload} reads the list again and stops when the answer is no longer this one.
+   */
+  contactOutcome(): ContactListOutcome | null {
+    const contacts = this.uploadBankIntent.mergeContacts;
+    this.reviewedContacts =
+      contacts && this.cache ? mergeAtD890ContactList(this.cache, contacts).outcome : null;
+    return this.reviewedContacts;
+  }
+
+  /**
+   * Add `contacts` to the radio's Contacts list. Every read comes before the first `W`: a read after
+   * one makes the radio drop the unit being written (protocol.md, F275).
+   */
+  private async uploadMergedContacts(
+    contacts: readonly RadioDigitalContactDto[],
+    opts: { onProgress?: ProgressFn; signal?: AbortSignal },
+  ): Promise<void> {
+    const pipe = this.pipe!;
+    const settingsPatches = this.uploadBankIntent.settingsPatches ?? [];
+    const list: AtD890DownloadCache = { blocks: new Map() };
+    const read = (address: number, length: number) =>
+      readRegion(pipe, list, address, length, opts.signal, this.readBlockSize);
+    const readSlots = async (slots: readonly number[]) => {
+      for (const { start, length } of atD890ContactSlotSpans(slots)) {
+        throwIfAborted(opts.signal);
+        await read(start, length);
+      }
+    };
+    reportProgress(
+      opts.onProgress,
+      { cur: 0, max: 1, msg: 'Reading the contact list…', stage: 'Preserving untouched settings' },
+      opts.signal,
+    );
+    await read(D890_MAP.TalkgroupSet, AT_D890_LIMITS.TALKGROUP_SET_BYTES);
+    await readSlots(occupiedAtD890ContactSlots(list));
+    const merge = mergeAtD890ContactList(list, contacts);
+    assertContactsAsReviewed(this.reviewedContacts, merge.outcome);
+    await readSlots(merge.addedSlots);
+    const modelledChunks = atD890ContactListChunks(list, merge);
+    await this.rmwStageAndTransmit({
+      updateDownloadCache: true,
+      modelledChunks,
+      touchedUnits: listTouchedEraseUnits(modelledChunks.map((c) => c.address)),
+      settingsPatches,
+      nxdnOwnIdPatches: [],
+      ownedUnits: [],
+      uploadStage: 'Contacts',
       opts,
     });
   }
@@ -1008,6 +1076,8 @@ export class AtD890uvProtocol implements CloneImageRadio {
     updateDownloadCache: boolean;
     /** Cache as it stood before the write image was applied; unset skips the staleness guard. */
     preUploadCache?: AtD890DownloadCache;
+    /** Progress stage of the frames sent. */
+    uploadStage?: string;
     opts: { onProgress?: ProgressFn; signal?: AbortSignal };
   }): Promise<void> {
     const pipe = this.pipe;
@@ -1016,6 +1086,7 @@ export class AtD890uvProtocol implements CloneImageRadio {
     }
     const { modelledChunks, settingsPatches, nxdnOwnIdPatches, ownedUnits, preUploadCache, opts } =
       args;
+    const uploadStage = args.uploadStage ?? 'Upload';
     const ownedUnitSet = new Set(ownedUnits);
     // Last line of defence: nothing outside the allow-list reaches the wire, whoever built the patch.
     assertAtD890SettingsPatchesPermitted(settingsPatches);
@@ -1198,7 +1269,7 @@ export class AtD890uvProtocol implements CloneImageRadio {
             cur: 0,
             max: transmittedChunks.length,
             msg: 'Writing sparse regions…',
-            stage: 'Upload',
+            stage: uploadStage,
           },
           opts.signal,
         );
@@ -1213,7 +1284,7 @@ export class AtD890uvProtocol implements CloneImageRadio {
             cur: i + 1,
             max: transmittedChunks.length,
             msg: `Writing 0x${address.toString(16)}`,
-            stage: 'Upload',
+            stage: uploadStage,
           },
           opts.signal,
         );

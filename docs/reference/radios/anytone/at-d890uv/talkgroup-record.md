@@ -87,7 +87,9 @@ Studio `RadioWriteProjection` carries NeonPlug quick-contact call types (`0x03` 
 
 ## Studio writes (Contacts list, #1433)
 
-The talk-group list is the radio's **Contacts list**: the entries listed under Contacts and selectable as a channel TX contact or RX-group member. Studio writes:
+### With the codeplug
+
+The talk-group list is the radio's **Contacts list**: the entries listed under Contacts and selectable as a channel TX contact or RX-group member. With Codeplug ticked Studio replaces the list with:
 
 1. the build's talk groups as group calls (wire `1`), from index 1;
 2. then the build's library contacts as private calls (wire `0`), with the five extra fields above.
@@ -97,6 +99,17 @@ Only DMR talk groups and contacts are written to this list, to RX-group members 
 Both share `TALK_GROUPS_MAX` (10,000). Talk groups take slots first; contacts past the cap are not written (a warning, and a channel that calls one gets no TX contact). A contact with DMR ID 0 gets no slot and leaves no gap. Channel TX contact (`+0x14`) and RX-group members point at these indices. The same ID as a group and as a private call gives two order keys one apart, so both stay in the order table.
 
 The separate DMR contact DB (the **ID database**, `DigitalContact*`) is written only when the Write's Contacts part is ticked. The firmware names a caller from that DB first and the talk-group list second, so a private ID in both is harmless.
+
+### Library contacts without the codeplug
+
+With Digital contacts ticked (source Contacts or Both) and Codeplug not, Studio adds to the list the radio has (`contactListMerge.ts`):
+
+- Talk groups, all-calls and records of an unknown call type stay byte for byte. No record moves and none is removed, so every channel, VFO and RX group still points at the same one.
+- A private record with the DMR ID of a library contact gets its name, city, callsign, state, country and remark. Every record with that ID is updated. A field the library leaves empty stays as it is on the radio, and so do the other bytes of the record.
+- A new contact takes the lowest empty slot, in library order. Of two library contacts with one ID the first is used. Contacts that find no empty slot are left out, and Review counts them before anything is sent.
+- When a record is added, the occupied bitmap, order table and position table are rebuilt from every record then on the radio.
+
+The upload reads the whole list again, and every erase unit it will change, before its first `W`. If the list no longer gives the counts Review showed, nothing is sent. Only blocks in those erase units are sent. The ID database is left alone with **Contacts** as the source, and written after the list with **Both**.
 
 ## TalkgroupOrder (`0x3f00000`)
 
