@@ -131,6 +131,48 @@ export function orderTable(pipe: StatefulD890): [number, number][] {
   return out;
 }
 
+/** Change bytes on the radio behind the app's back. */
+export function poke(pipe: StatefulD890, address: number, bytes: Uint8Array) {
+  bytes.forEach((byte, i) => {
+    const at = address + i;
+    const cell = pipe.peek(at & ~15, 16);
+    cell[at & 15] = byte;
+    pipe.cells.set(at & ~15, cell);
+  });
+}
+
+/** Delete records the way a radio does: the bitmap bit goes, the record's bytes stay. */
+export function freeSlots(pipe: StatefulD890, slots: readonly number[]) {
+  for (const slot of slots) {
+    const at = D890_MAP.TalkgroupSet + (slot >> 3);
+    poke(
+      pipe,
+      at,
+      pipe.peek(at, 1).map((b) => b | (1 << (slot & 7))),
+    );
+  }
+}
+
+/** The position table with one row per entry of `rows`, blank after. */
+export function setPositionTable(pipe: StatefulD890, rows: readonly number[]) {
+  const table = new Uint8Array(10_000 * 4).fill(0xff);
+  new Uint32Array(table.buffer).set(rows);
+  for (let at = 0; at < table.length; at += 16)
+    pipe.cells.set(D890_MAP.TalkgroupPosition + at, table.slice(at, at + 16));
+}
+
+/**
+ * The rows the radio shows under Contacts, by slot: it counts the entries before the first blank one
+ * in the position table, and row `n` is the record that entry `n` names, used or not.
+ */
+export function shownSlots(pipe: StatefulD890): number[] {
+  const table = pipe.peek(D890_MAP.TalkgroupPosition, 10_000 * 4);
+  const rows: number[] = [];
+  for (let at = 0; at < table.length && u32(table, at) !== 0xffffffff; at += 4)
+    rows.push(u32(table, at));
+  return rows;
+}
+
 /** [slot, name, call type, ID] of every record the bitmap marks as used. */
 export function contactList(pipe: StatefulD890): [number, string, number, number][] {
   const set = pipe.peek(D890_MAP.TalkgroupSet, 0x4f0);

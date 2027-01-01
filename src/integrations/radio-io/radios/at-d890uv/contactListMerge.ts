@@ -3,8 +3,8 @@
  *
  * Talk groups and private contacts share the list, and channels and RX groups name a record by its
  * slot. So no record moves and none is removed: a contact already there gets the library's text, a
- * new one takes the lowest empty slot. The order and position tables are rebuilt from every record
- * the radio then holds. See docs/reference/radios/anytone/at-d890uv/talkgroup-record.md.
+ * new one takes the lowest empty slot. The order table is rebuilt from every record the radio then
+ * holds; the position table keeps the radio's own list order, with the new ones after it. See docs/reference/radios/anytone/at-d890uv/talkgroup-record.md.
  */
 
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
@@ -25,7 +25,7 @@ import {
 import {
   encodeAtD890PrivateContactRecord,
   encodeAtD890TalkgroupOrderEntries,
-  encodeAtD890TalkgroupPositionTable,
+  encodeAtD890TalkgroupPositions,
   talkgroupOrderKeyFromRecord,
   updateAtD890ContactText,
 } from './talkGroupCodec.ts';
@@ -34,6 +34,10 @@ import { assertAtD890WritableSpan } from './writableExtents.ts';
 const SLOTS = AT_D890UV_LIMITS.TALK_GROUPS_MAX;
 const RECORD = AT_D890_LIMITS.TALKGROUP_RECORD_SIZE;
 const PRIVATE = 0;
+/** The position table, and how much of it is read at a time after the part that should hold it. */
+const POSITION_BYTES = SLOTS * 4;
+const POSITION_STEP = 0x1000;
+const NO_ROW = 0xffffffff;
 
 export interface AtD890ContactListMerge {
   outcome: ContactListOutcome;
@@ -81,18 +85,69 @@ export function atD890ContactSlotSpans(
   return spans;
 }
 
-/** The used part of the order and position tables of a list of `count` records, with its end marker. */
-export function atD890ContactTableSpans(count: number): { start: number; length: number }[] {
-  return [
-    { start: D890_MAP.TalkgroupPosition, entry: 4 },
-    { start: D890_MAP.TalkgroupOrder, entry: 8 },
-  ].map(({ start, entry }) =>
-    alignedSpanForAtD890Region(start, Math.min(count + 1, SLOTS) * entry),
-  );
+/** The used part of the order table of a list of `count` records, with its end marker. */
+export function atD890ContactOrderSpan(count: number): { start: number; length: number } {
+  return alignedSpanForAtD890Region(D890_MAP.TalkgroupOrder, Math.min(count + 1, SLOTS) * 8);
 }
 
-/** Order and position tables, at full length, for the records in `list` (by slot). */
-function tablesFor(list: ReadonlyMap<number, Uint8Array>) {
+/** The slots a position table names, up to its first empty entry. */
+function positionRows(table: Uint8Array): { rows: number[]; ended: boolean } {
+  const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const rows: number[] = [];
+  for (let at = 0; at + 4 <= table.length; at += 4) {
+    const slot = view.getUint32(at, true);
+    if (slot === NO_ROW) return { rows, ended: true };
+    rows.push(slot);
+  }
+  return { rows, ended: false };
+}
+
+/**
+ * Read the position table into `cache` up to its first empty entry. A table with rows for deleted
+ * records is longer than the list of `count` records it belongs to.
+ */
+export async function readAtD890ContactPositions(
+  cache: AtD890DownloadCache,
+  count: number,
+  read: (address: number, length: number) => Promise<unknown>,
+): Promise<void> {
+  const first = alignedSpanForAtD890Region(
+    D890_MAP.TalkgroupPosition,
+    Math.min(count + 1, SLOTS) * 4,
+  ).length;
+  for (let from = 0, to = first; from < POSITION_BYTES;) {
+    const start = D890_MAP.TalkgroupPosition + from;
+    await read(start, to - from);
+    if (positionRows(getCacheBytes(cache, start, to - from)).ended) return;
+    from = to;
+    to = Math.min(to + POSITION_STEP, POSITION_BYTES);
+  }
+}
+
+/** The rows of the position table in `cache`, which must hold it up to its first empty entry. */
+function cachedPositionRows(cache: AtD890DownloadCache): number[] {
+  const all: number[] = [];
+  for (let at = 0; at < POSITION_BYTES; at += AT_D890_BLOCK_SIZE) {
+    const block = readBytes(cache, D890_MAP.TalkgroupPosition + at, AT_D890_BLOCK_SIZE);
+    const { rows, ended } = positionRows(block);
+    all.push(...rows);
+    if (ended) break;
+  }
+  return all;
+}
+
+/**
+ * The order to list `used` slots (lowest first) in: that of `rows`, without rows that repeat or name
+ * an empty slot, which the radio would show as deleted or blank contacts. Used slots `rows` doesn't
+ * name follow, so a table that names none of them gives the slots in order.
+ */
+function listOrder(used: readonly number[], rows: readonly number[]): number[] {
+  const left = new Set(used);
+  return [...rows.filter((slot) => left.delete(slot)), ...left];
+}
+
+/** Order and position tables, at full length, for the records in `list` (by slot), shown as `rows`. */
+function tablesFor(list: ReadonlyMap<number, Uint8Array>, rows: readonly number[]) {
   const slots = [...list.keys()].sort((a, b) => a - b);
   const order = new Uint8Array(D890_MAP.TalkgroupOrderLength).fill(0xff);
   order.set(
@@ -103,16 +158,18 @@ function tablesFor(list: ReadonlyMap<number, Uint8Array>) {
         .filter((entry) => entry.key > 1),
     ),
   );
-  return { order, position: encodeAtD890TalkgroupPositionTable(slots) };
+  return { order, position: encodeAtD890TalkgroupPositions(rows) };
 }
 
 /**
  * The order and position tables that belong to the Contacts list `read` gives: what Restore writes
- * and its check expects, since an older backup holds no table or only the start of one. No call of `read`
- * crosses an erase unit.
+ * and its check expects, since an older backup holds no table or only the start of one. The list is
+ * shown in the order of `position`, a position table; null gives the slots in order. No call of
+ * `read` crosses an erase unit.
  */
 export async function atD890ContactListTables(
   read: (address: number, length: number) => Promise<Uint8Array>,
+  position: Uint8Array | null,
 ): Promise<{ address: number; bytes: Uint8Array }[]> {
   const cache: AtD890DownloadCache = { blocks: new Map() };
   const load = async (start: number, length: number) => {
@@ -127,16 +184,17 @@ export async function atD890ContactListTables(
   await load(set.start, set.length);
   const occupied = occupiedAtD890ContactSlots(cache);
   for (const { start, length } of atD890ContactSlotSpans(occupied)) await load(start, length);
-  const { order, position } = tablesFor(
+  const tables = tablesFor(
     new Map(occupied.map((slot) => [slot, readBytes(cache, talkgroupAddress(slot), RECORD)])),
+    listOrder(occupied, position ? positionRows(position).rows : []),
   );
   return [
-    { address: D890_MAP.TalkgroupPosition, bytes: position },
-    { address: D890_MAP.TalkgroupOrder, bytes: order },
+    { address: D890_MAP.TalkgroupPosition, bytes: tables.position },
+    { address: D890_MAP.TalkgroupOrder, bytes: tables.order },
   ];
 }
 
-/** `cache` holds the bitmap and every occupied record; `contacts` are in library order. */
+/** `cache` holds the bitmap, the position table and every occupied record; `contacts` are in library order. */
 export function mergeAtD890ContactList(
   cache: AtD890DownloadCache,
   contacts: readonly RadioDigitalContactDto[],
@@ -190,7 +248,10 @@ export function mergeAtD890ContactList(
 
   const set = readBytes(cache, D890_MAP.TalkgroupSet, AT_D890_LIMITS.TALKGROUP_SET_BYTES);
   for (const slot of addedSlots) setBitmapBit(set, slot, true, true);
-  return { outcome, addedSlots, records, tables: { set, ...tablesFor(list) } };
+  // The radio's own rows are matched before the new slots count as used: a row left from a deleted
+  // record may name one of them.
+  const rows = [...listOrder(occupied, cachedPositionRows(cache)), ...addedSlots];
+  return { outcome, addedSlots, records, tables: { set, ...tablesFor(list, rows) } };
 }
 
 /**

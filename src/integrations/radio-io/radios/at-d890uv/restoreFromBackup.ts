@@ -50,27 +50,56 @@ function canReadArchive(image: MemoryMap, address: number, length: number): bool
   return address >= 0 && length > 0 && address + length <= image.size;
 }
 
+const CONTACT_POSITIONS = {
+  start: D890_MAP.TalkgroupPosition,
+  length: AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4,
+};
+const CONTACT_SET = { start: D890_MAP.TalkgroupSet, length: AT_D890_LIMITS.TALKGROUP_SET_BYTES };
 const CONTACT_TABLES = [
-  { start: D890_MAP.TalkgroupPosition, length: AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4 },
+  CONTACT_POSITIONS,
   { start: D890_MAP.TalkgroupOrder, length: D890_MAP.TalkgroupOrderLength },
 ];
 const CONTACT_LIST = [
   ...CONTACT_TABLES,
-  { start: D890_MAP.TalkgroupSet, length: AT_D890_LIMITS.TALKGROUP_SET_BYTES },
+  CONTACT_SET,
   { start: D890_MAP.TalkgroupData, length: D890_MAP.TalkgroupOrder - D890_MAP.TalkgroupData },
 ];
 
 /**
  * True when Restore touches the Contacts list (bitmap, records or tables). It then rebuilds the order
  * and position tables from the restored list: an older backup holds neither, or the first 512 order
- * entries, and either would leave the radio with tables of another list.
+ * entries, and either would leave the radio with tables of another list. The backup's position table
+ * gives the order to list it in.
  */
 export function restoresAtD890ContactList(regions: readonly RadioBackupRegionV1[]): boolean {
   return regions.some(
-    ({ restoreRole, address, byteLength }) =>
-      restoreRole === 'restorable' &&
-      CONTACT_LIST.some((r) => address < r.start + r.length && address + byteLength > r.start),
+    (region) =>
+      region.restoreRole === 'restorable' && CONTACT_LIST.some((r) => overlaps(region, r)),
   );
+}
+
+const overlaps = (
+  region: RadioBackupRegionV1,
+  { start, length }: { start: number; length: number },
+) => region.address < start + length && region.address + region.byteLength > start;
+
+/** The backup's position table, blank past what it holds. Null when it holds none. */
+export function archivedAtD890Positions(archive: AtD890RestoreArchive): Uint8Array | null {
+  const { start, length } = CONTACT_POSITIONS;
+  const parts = archive.manifest.regions.filter(
+    (r) =>
+      r.restoreRole === 'restorable' &&
+      overlaps(r, CONTACT_POSITIONS) &&
+      canReadArchive(archive.image, r.address, r.byteLength),
+  );
+  if (parts.length === 0) return null;
+  const table = new Uint8Array(length).fill(0xff);
+  for (const { address, byteLength } of parts) {
+    const from = Math.max(address, start);
+    const to = Math.min(address + byteLength, start + length);
+    table.set(archive.image.get(from, to - from), from - start);
+  }
+  return table;
 }
 
 /** True when Restore writes this block's archive bytes (the read-back check compares the same blocks). */
@@ -135,9 +164,8 @@ export async function restoreAtD890FromBackup(
   },
 ): Promise<void> {
   const modelledChunks = listAtD890RestoreModelledChunks(archive, opts.regionIds);
-  const rebuildTables = restoresAtD890ContactList(
-    archive.manifest.regions.filter((r) => opts.regionIds.includes(r.id)),
-  );
+  const selected = archive.manifest.regions.filter((r) => opts.regionIds.includes(r.id));
+  const rebuildTables = restoresAtD890ContactList(selected);
   if (modelledChunks.length === 0 && !rebuildTables) {
     throw new RadioProtocolError('D890 restore has no restorable archive chunks to write');
   }
@@ -194,13 +222,23 @@ export async function restoreAtD890FromBackup(
 
   if (rebuildTables) {
     // Still before the first `W`: a record outside the restored units is read from the radio.
-    const tables = await atD890ContactListTables(async (address, length) => {
+    const read = async (address: number, length: number) => {
       const unitBase = eraseUnitBaseFor(address);
       const unit = mergedUnits.get(unitBase);
       return unit
         ? unit.slice(address - unitBase, address - unitBase + length)
         : atD890ReadMemory(pipe, address, length, opts.signal, readBlockSize);
-    });
+    };
+    // With neither the backup's list nor its position table chosen, the radio keeps its own order.
+    const fromBackup = selected.some(
+      (r) => overlaps(r, CONTACT_POSITIONS) || overlaps(r, CONTACT_SET),
+    );
+    const tables = await atD890ContactListTables(
+      read,
+      fromBackup
+        ? archivedAtD890Positions(archive)
+        : await read(CONTACT_POSITIONS.start, CONTACT_POSITIONS.length),
+    );
     const tableChunks = tables.flatMap(({ address, bytes }) =>
       Array.from({ length: bytes.length / AT_D890_BLOCK_SIZE }, (_, i) => ({
         address: address + i * AT_D890_BLOCK_SIZE,

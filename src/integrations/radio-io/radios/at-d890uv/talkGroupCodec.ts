@@ -67,13 +67,16 @@ function talkgroupPositionPrefixLength(slots: readonly number[]): number {
 }
 
 /** Identity prefix, then `0xFFFFFFFF` through the end of the search window. */
-export function encodeAtD890TalkgroupPositionTable(slots: readonly number[]): Uint8Array {
-  const table = new Uint8Array(AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4);
-  table.fill(0xff);
-  const n = talkgroupPositionPrefixLength(slots);
-  for (let i = 0; i < n; i++) {
-    writeU32Le(table, i * 4, i);
-  }
+function encodeAtD890TalkgroupPositionTable(slots: readonly number[]): Uint8Array {
+  return encodeAtD890TalkgroupPositions(
+    Array.from({ length: talkgroupPositionPrefixLength(slots) }, (_, i) => i),
+  );
+}
+
+/** One entry per row the radio lists, `0xFFFFFFFF` after them: `rows` are slots, in list order. */
+export function encodeAtD890TalkgroupPositions(rows: readonly number[]): Uint8Array {
+  const table = new Uint8Array(AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4).fill(0xff);
+  rows.forEach((slot, i) => writeU32Le(table, i * 4, slot));
   return table;
 }
 

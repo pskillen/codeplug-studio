@@ -7,8 +7,11 @@ import type { MemoryMap, RadioSession } from '@integrations/radio-io/types.ts';
 import { LIB_A, LIB_B, type Lib } from './__fixtures__/singlePartWrite.ts';
 import {
   contactList,
+  freeSlots,
   orderTable,
   radioHolding,
+  setPositionTable,
+  shownSlots,
   type StatefulD890,
 } from './__fixtures__/statefulD890.ts';
 import { checkAtD890RestoredRegions } from './dangerZone/atD890RestoreCheck.ts';
@@ -35,14 +38,6 @@ const holding = (profileId: string, lib: Lib, more: number, firstId: number) =>
     ],
   });
 
-/** The number of records the radio counts: entries before the first empty one. */
-function listCount(pipe: StatefulD890): number {
-  const table = pipe.peek(D890_MAP.TalkgroupPosition, AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4);
-  for (let i = 0; i < table.length; i += 4)
-    if (table.subarray(i, i + 4).every((b) => b === 0xff)) return i / 4;
-  return table.length / 4;
-}
-
 const tables = (pipe: StatefulD890) => ({
   list: contactList(pipe),
   order: orderTable(pipe),
@@ -50,7 +45,7 @@ const tables = (pipe: StatefulD890) => ({
     .peek(D890_MAP.TalkgroupOrder, D890_MAP.TalkgroupOrderLength)
     .subarray((orderTable(pipe).length + 1) * 8)
     .every((b) => b === 0xff),
-  count: listCount(pipe),
+  rows: shownSlots(pipe),
 });
 
 async function backupOf(radio: Awaited<ReturnType<typeof radioHolding>>) {
@@ -88,7 +83,7 @@ describe.each(PROFILES)('%s: the Contacts list through backup and restore', (pro
       const regionBytes = (id: string) =>
         backup.manifest.regions.find((r) => r.id === id)?.byteLength ?? 0;
       expect(regionBytes('talkgroup-order')).toBeGreaterThan(before.order.length * 8);
-      expect(regionBytes('talkgroup-position')).toBeGreaterThan(before.count * 4);
+      expect(regionBytes('talkgroup-position')).toBeGreaterThan(before.rows.length * 4);
       const archive = orderBytes === null ? backup : olderBackup(backup, orderBytes);
 
       // A radio with a longer list, so anything left of its tables shows.
@@ -108,6 +103,55 @@ describe.each(PROFILES)('%s: the Contacts list through backup and restore', (pro
     SLOW,
   );
 
+  it.each([
+    ['its own list order', (own: number[]) => own, false],
+    ['slot order from an older backup', (own: number[]) => [...own].sort((a, b) => a - b), true],
+  ] as const)(
+    'a list with gaps comes back whole in %s',
+    async (_, expected, older) => {
+      const source = await holding(profileId, LIB_A, 600, 4_000_000);
+      const gaps = [3, 4, 100, 604];
+      freeSlots(source.pipe, gaps);
+      const used = contactList(source.pipe).map(([slot]) => slot);
+      const own = [...used].reverse();
+      // A row of a deleted record, and one left out, as a table this list should not have.
+      setPositionTable(source.pipe, [100, ...own.slice(0, -1)]);
+      const backup = await backupOf(source);
+      const archive = older ? olderBackup(backup, OLD_ORDER_BYTES) : backup;
+
+      const { pipe, open } = await holding(profileId, LIB_B, 900, 4_500_000);
+      pipe.erases = true;
+      const session = (await open()) as RadioSession;
+      await restoreRadioBackup(session, archive);
+      await closeRadioSession(session);
+      expect(contactList(pipe)).toEqual(contactList(source.pipe));
+      expect(shownSlots(pipe)).toEqual(expected(own));
+
+      const again = (await open()) as RadioSession;
+      const check = await checkAtD890RestoredRegions(again.pipe, archive);
+      await closeRadioSession(again);
+      expect(check.differences).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
+    'the records alone leave the radio its own list order',
+    async () => {
+      const source = await holding(profileId, LIB_A, 20, 4_000_000);
+      const archive = await backupOf(source);
+      const { pipe, open } = await holding(profileId, LIB_B, 20, 4_500_000);
+      pipe.erases = true;
+      const own = shownSlots(pipe).reverse();
+      setPositionTable(pipe, own);
+      const session = (await open()) as RadioSession;
+      await restoreRadioBackup(session, archive, { regionIds: ['talkgroup-data'] });
+      await closeRadioSession(session);
+      expect(shownSlots(pipe)).toEqual(own);
+    },
+    SLOW,
+  );
+
   it(
     'an empty list replaces the one on the radio, tables included',
     async () => {
@@ -123,11 +167,11 @@ describe.each(PROFILES)('%s: the Contacts list through backup and restore', (pro
 
       const { pipe, open } = await holding(profileId, LIB_B, 0, 0);
       pipe.erases = true;
-      expect(tables(pipe).count).toBeGreaterThan(0);
+      expect(tables(pipe).rows.length).toBeGreaterThan(0);
       const session = (await open()) as RadioSession;
       await restoreRadioBackup(session, archive);
       await closeRadioSession(session);
-      expect(tables(pipe)).toEqual({ list: [], order: [], orderTail: true, count: 0 });
+      expect(tables(pipe)).toEqual({ list: [], order: [], orderTail: true, rows: [] });
     },
     SLOW,
   );

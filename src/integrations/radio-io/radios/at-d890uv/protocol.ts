@@ -40,9 +40,10 @@ import { listSetBits } from './bitmap.ts';
 import {
   atD890ContactListChunks,
   atD890ContactSlotSpans,
-  atD890ContactTableSpans,
+  atD890ContactOrderSpan,
   mergeAtD890ContactList,
   occupiedAtD890ContactSlots,
+  readAtD890ContactPositions,
 } from './contactListMerge.ts';
 import {
   atD890EnterProgram,
@@ -416,12 +417,14 @@ export async function downloadAtD890SparseRegions(
     await readRegion(pipe, cache, start, length, signal, readBlockSize);
   }
   // The list's two tables, as far as they are used, so a backup holds the units Restore rebuilds.
-  for (const { start, length } of atD890ContactTableSpans(
-    occupiedAtD890ContactSlots(cache).length,
-  )) {
+  const listed = occupiedAtD890ContactSlots(cache).length;
+  await readAtD890ContactPositions(cache, listed, (start, length) => {
     throwIfAborted(signal);
-    await readRegion(pipe, cache, start, length, signal, readBlockSize);
-  }
+    return readRegion(pipe, cache, start, length, signal, readBlockSize);
+  });
+  const order = atD890ContactOrderSpan(listed);
+  throwIfAborted(signal);
+  await readRegion(pipe, cache, order.start, order.length, signal, readBlockSize);
 
   stage('Reading RX groups…');
   await readRegion(
@@ -966,7 +969,9 @@ export class AtD890uvProtocol implements CloneImageRadio {
       opts.signal,
     );
     await read(D890_MAP.TalkgroupSet, AT_D890_LIMITS.TALKGROUP_SET_BYTES);
-    await readSlots(occupiedAtD890ContactSlots(list));
+    const occupied = occupiedAtD890ContactSlots(list);
+    await readSlots(occupied);
+    await readAtD890ContactPositions(list, occupied.length, read);
     const merge = mergeAtD890ContactList(list, contacts);
     assertContactsAsReviewed(this.reviewedContacts, merge.outcome);
     await readSlots(merge.addedSlots);

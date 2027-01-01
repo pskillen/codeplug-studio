@@ -14,10 +14,14 @@ import {
 } from './__fixtures__/singlePartWrite.ts';
 import {
   contactList,
+  freeSlots,
   orderTable,
+  poke,
   radioHolding,
   radioHoldingA,
   REGIONS,
+  setPositionTable,
+  shownSlots,
   type StatefulD890,
 } from './__fixtures__/statefulD890.ts';
 
@@ -77,16 +81,6 @@ const LIST_REGIONS = [
   'Contacts list position',
 ];
 const PRIVATE = 0;
-
-/** Change bytes on the radio behind the app's back. */
-function poke(pipe: StatefulD890, address: number, bytes: Uint8Array) {
-  bytes.forEach((byte, i) => {
-    const at = address + i;
-    const cell = pipe.peek(at & ~15, 16);
-    cell[at & 15] = byte;
-    pipe.cells.set(at & ~15, cell);
-  });
-}
 
 function plantContact(pipe: StatefulD890, slot: number, name: string, digitalId: number) {
   const text = { callsign: '', city: '', province: '', country: '', remark: '' };
@@ -188,6 +182,34 @@ describe.each(PROFILES)('%s: library contacts alone', (profileId) => {
     expect(list).toContainEqual([20, 'OWN', PRIVATE, 1234567]);
     // Empty slots are filled lowest first.
     expect(list.map(([slot]) => slot)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 20]);
+  });
+
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
+  it.each([
+    // The radio's list order, its rows compact after the deletes.
+    ['in its own order', [9, 3, 0, 1, 8, 2, 4, 3000], [9, 3, 0, 1, 8, 2, 4, 3000]],
+    // Rows for deleted records, a row twice, and one of a slot that gets a new contact.
+    ['with rows that show nothing', [4, 5, 3, 3, 6, 9999, 0], [4, 3, 0, 1, 2, 8, 9, 3000]],
+    // One row per slot up to the highest, longer than the list itself.
+    ['with a row for every gap', upTo(3001), [0, 1, 2, 3, 4, 8, 9, 3000]],
+    ['with a blank table', [], [0, 1, 2, 3, 4, 8, 9, 3000]],
+  ] as const)('a list with gaps %s shows every contact once', async (_, before, kept) => {
+    const { pipe, open } = await radioHoldingA(profileId);
+    for (const slot of [5, 6, 7, 8, 9, 3000]) plantContact(pipe, slot, 'OWN', 1_000_000 + slot);
+    freeSlots(pipe, [5, 6, 7]);
+    setPositionTable(pipe, before);
+    pipe.erases = true;
+    await write(await open(), profileId, LIBRARY, CONTACTS_ONLY, 'library');
+    expect(shownSlots(pipe)).toEqual([...kept, 5, 6, 7]);
+    const list = contactList(pipe);
+    expect([...shownSlots(pipe)].sort((a, b) => a - b)).toEqual(list.map(([slot]) => slot));
+    expect(
+      list
+        .slice(5, 8)
+        .map(([, , , id]) => id)
+        .sort(),
+    ).toEqual([6000001, 6000002, 6000003]);
+    expect(readsAfterFirstWrite(pipe)).toEqual([]);
   });
 
   it(
