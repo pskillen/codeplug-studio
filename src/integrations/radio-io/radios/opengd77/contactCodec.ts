@@ -89,6 +89,16 @@ export function encodeContactRecord(dto: OpenGd77ContactDto): Uint8Array {
   return out;
 }
 
+/** A library contact as the private call record of the bank. */
+export function encodePrivateContactRecord(contact: RadioDigitalContactDto): Uint8Array {
+  return encodeContactRecord({
+    index: 0,
+    wireName: contact.wireName || contact.callsign || `ID${contact.digitalId}`,
+    digitalId: contact.digitalId,
+    callType: 1,
+  });
+}
+
 export function decodeContactRecord(
   raw: Uint8Array,
   index1Based: number,

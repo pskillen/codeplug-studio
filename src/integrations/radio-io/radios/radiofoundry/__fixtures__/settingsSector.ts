@@ -18,6 +18,7 @@ import {
   firstSettingsEntry,
   readRadioFoundrySettingsArea,
 } from '@core/import-export/formats/radiofoundry/settingsArea.ts';
+import { encodeRadioFoundrySettingsSector } from '@core/import-export/formats/radiofoundry/settingsAreaWrite.ts';
 import { BLOCK_SIZE, EEPROM_IMAGE_END } from '../constants.ts';
 import { FakeRadioFoundryRadio, type FakeRadioFoundryOptions } from './fakeRadioFoundryRadio.ts';
 
@@ -31,6 +32,21 @@ export function eepromWithSecretKey0305(): Uint8Array {
   const eeprom = new Uint8Array(EEPROM_IMAGE_END).fill(0xff);
   eeprom.set(sector, SETTINGS_AREA_ADDRESS);
   return eeprom;
+}
+
+/** Where the settings are, and a sector that holds one setting of one byte. */
+export function settingsSectorWith(key: number, value: number) {
+  const encoded = encodeRadioFoundrySettingsSector([{ key, value: Uint8Array.of(value) }]);
+  if (!encoded.ok) throw new Error('settings do not fit');
+  return { address: SETTINGS_AREA_ADDRESS, sector: encoded.sector };
+}
+
+/** The settings in a radio's memory, as key and bytes. */
+export function settingsIn(read: (address: number) => number): [number, number[]][] {
+  const sector = Uint8Array.from({ length: SETTINGS_AREA_SIZE }, (_, i) =>
+    read(SETTINGS_AREA_ADDRESS + i),
+  );
+  return readRadioFoundrySettingsArea(sector).entries.map((e) => [e.key, [...e.value]]);
 }
 
 /** A fake radio whose 0xE000 block is `sector` (4096 bytes, tail 0xFF if shorter). */

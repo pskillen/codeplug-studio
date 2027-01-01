@@ -92,7 +92,6 @@ async function atReview(image: Uint8Array, buildId = 'none') {
         identity: { ...tx.identity, ...gate.identity },
         parts: { codeplug: true, contacts: false, settings: false, keps: false },
         channelCount: tx.channelCount,
-        contactsNote: null,
         kepsCount: null,
         estimateSeconds: null,
         identityOnly: tx.identityOnly,

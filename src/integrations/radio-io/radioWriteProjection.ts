@@ -92,9 +92,11 @@ export interface RadioRxGroupDto {
    * RX member payload (up to 32).
    * - `radio-io-dm32uv`: DMR IDs (24-bit LE on wire).
    * - `radio-io-at-d890uv`: 0-based talkgroup bank slot indices (u32 LE on wire).
-   * - `radio-io-opengd77-*`: 1-based DMR contact bank indices when timeslot clones apply.
+   * - `radio-io-opengd77-*`: 1-based DMR contact bank indices with `membersAreContactSlots`.
    */
   memberDigitalIds: readonly number[];
+  /** OpenGD77: `memberDigitalIds` holds contact bank indices. Otherwise they are DMR IDs to look up. */
+  membersAreContactSlots?: boolean;
   /**
    * Parallel to `memberDigitalIds` on the MM9PDY targets.
    * AT-D890UV: `1` / `2` write `0x01` / `0x02` at RX-group stride `+0x120 + index`;
@@ -202,6 +204,30 @@ export interface RadioAprsDto {
  * UV-5R Mini ignores this; DM-32UV encodes replaced regions.
  */
 export interface RadioWriteOrganisation {
+  /**
+   * Write only the radio's separate contact store: the ID / callsign lookup database, or the
+   * DM-32UV address book. The channels and every other field here then only describe the build: an
+   * encoder must leave all of them as the radio holds them.
+   */
+  contactStoreOnly?: boolean;
+  /**
+   * What happens to the contact list a radio keeps with its channels. Absent: the lists here
+   * replace it. `fit`: the radio keeps its own contacts, the talk groups and contacts here (only
+   * those a channel or RX list calls) are placed around them, and channels and RX lists follow.
+   * `merge`: `digitalContacts` are added to the radio's list or update it, and nothing else of the
+   * codeplug is sent; every other field then only describes the build.
+   */
+  contactTable?: 'fit' | 'merge';
+  /**
+   * `fit`: all the library's contacts, in library order, to compare with those the radio keeps.
+   * They are not sent; `digitalContacts` holds the ones that are.
+   */
+  libraryContacts?: readonly RadioDigitalContactDto[];
+  /**
+   * AT-D890UV `merge`: the library's contacts for the radio's Contacts list, in library order.
+   * `digitalContacts` is that radio's ID database.
+   */
+  contactListAdditions?: readonly RadioDigitalContactDto[];
   zones?: readonly RadioZoneDto[];
   scanLists?: readonly RadioScanListDto[];
   talkGroups?: readonly RadioTalkGroupDto[];

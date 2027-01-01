@@ -32,6 +32,7 @@ import {
   type SettingsAreaHeadWrite,
 } from '@core/import-export/formats/radiofoundry/settingsAreaWrite.ts';
 import type { AssembledBuild } from '@core/services/assemble.ts';
+import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { crc32Ieee } from '../../kit/checksums.ts';
 import {
   summariseRadioFoundryBuild,
@@ -48,6 +49,7 @@ import {
 } from '../../kit/errors.ts';
 import { memoryMapFromBytes } from '../../kit/memoryMap.ts';
 import { reportProgress } from '../../kit/progress.ts';
+import { assertContactsAsReviewed, refuseUnsent } from '../../kit/reviewedContacts.ts';
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
 import type { BytePipe, CloneImageRadio, IdentResult, MemoryMap, ProgressFn } from '../../types.ts';
 import {
@@ -97,8 +99,9 @@ import {
   RADIOFOUNDRY_VERSION_TIMEOUT_MS,
 } from './version.ts';
 import {
+  fitContactTable,
   gateRadioFoundryM17Contacts,
-  isRadioFoundryContactTableBlock,
+  needsRadioContactBytes,
   keepRadioKindContacts,
   ownedPrivateContactBlocks,
   radioFoundryWriteOwnsChannelTable,
@@ -125,6 +128,8 @@ export type RadioFoundryStorageInfoReply =
 export const PRE_WRITE_STAGE = 'Pre-write read';
 export const BLOCK_CHECKSUMS_STAGE = 'Block checksums';
 const BLOCKS_STAGE = 'Codeplug blocks';
+const ID_DATABASE_STAGE = 'ID database';
+const CONTACTS_STAGE = 'Contacts';
 export const RF_STORAGE_FOREIGN_INTERLOCK = 'rf-storage-foreign';
 
 export const STORAGE_FOREIGN_REFUSAL =
@@ -273,12 +278,20 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
   private readBlocks: Map<number, Uint8Array> | null = null;
   /** A failed download needs an explicit retry. A settings refresh cannot complete it. */
   private readIncomplete = false;
+  /** Blocks of `readBlocks` filled in from the armed write, which owned them, and never read. */
+  private filledIn = new Set<number>();
   /** Per-block SUMS metadata from the last download; used when a write skips READ on owned blocks. */
   private blockSums: Map<number, BlockSum> | null = null;
   private armed: RadioFoundryWriteSource | null = null;
   /** The armed source with the radio's own kind contacts kept, for the blocks it was built from. */
-  private merged: { blocks: Map<number, Uint8Array>; source: RadioFoundryWriteSource } | null =
-    null;
+  private merged: {
+    blocks: Map<number, Uint8Array>;
+    source: RadioFoundryWriteSource;
+    /** Set when the contacts were fitted to the radio's own (`fitContactTable`). */
+    contacts?: ContactListOutcome;
+  } | null = null;
+  /** What Review was told the write does to the radio's contacts. */
+  private reviewedContacts: ContactListOutcome | null = null;
   /** Settings sector from a CRC-checked read in this write attempt. Never a synthesised block. */
   private settingsSector: Uint8Array | null = null;
   private settingsFresh = false;
@@ -460,6 +473,14 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     // M17 contact records go only to a firmware that says it stores them.
     this.armed = gateRadioFoundryM17Contacts(source, this.version?.features);
     this.merged = null;
+    this.reviewedContacts = null;
+    // Another selection may keep what the last one was about to replace: read that for real.
+    for (const addr of this.filledIn) {
+      if (needsRadioContactBytes(this.armed, addr) || !blockFullyOwned(addr, this.armed)) {
+        this.invalidateReadCache();
+        break;
+      }
+    }
     // A new write attempt must not reuse a settings sector from an earlier read.
     this.forgetSettings();
   }
@@ -524,7 +545,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const addresses = this.readAddresses();
     let read = 0;
     for (const addr of addresses) {
-      if (isRadioFoundryContactTableBlock(addr) || !blockFullyOwned(addr, source)) read += 1;
+      if (needsRadioContactBytes(source, addr) || !blockFullyOwned(addr, source)) read += 1;
     }
     const area2Blocks = source.area2?.length
       ? dmrIdDatabaseArea2Blocks(source.area2.length, this.info.imageEnd).length
@@ -602,12 +623,13 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       const skipRead =
         preWrite &&
         addr !== SETTINGS_AREA_ADDRESS &&
-        !isRadioFoundryContactTableBlock(addr) &&
+        !needsRadioContactBytes(this.armed!, addr) &&
         blockFullyOwned(addr, this.armed!);
       let block: Uint8Array;
       if (skipRead) {
         const seed = sum.blank ? blankBlock() : new Uint8Array(BLOCK_SIZE).fill(0xff);
         block = mergeBlock(seed, addr, this.armed!);
+        this.filledIn.add(addr);
       } else {
         block = sum.blank ? blankBlock() : await this.readBlock(addr, sum.crc, opts.signal);
         if (crc32Ieee(block) !== sum.crc) {
@@ -680,17 +702,39 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         onProgress: (p) => opts.onProgress?.({ ...p, dataSent: false }),
         progressStage: PRE_WRITE_STAGE,
       });
+    } else if (this.readBlocks) {
+      // The user may have taken any time at Review, and the radio works while they do.
+      reportProgress(
+        opts.onProgress,
+        {
+          cur: 0,
+          max: 1,
+          stage: this.blocksStage(),
+          msg: 'Checking that the radio has not changed',
+          dataSent: false,
+        },
+        opts.signal,
+      );
+      await this.refreshChangedBlocks(this.readBlocks, opts.signal);
     }
     this.assertSettingsWritable();
     const jobs = this.changedBlocks();
+    assertContactsAsReviewed(this.reviewedContacts, this.merged?.contacts ?? null);
+    const stage = this.blocksStage();
+    const what =
+      stage === ID_DATABASE_STAGE
+        ? 'ID database'
+        : stage === CONTACTS_STAGE
+          ? 'contacts'
+          : 'codeplug';
     // Nothing reaches the flash before the first BLOCK, and Cancel says so (`dataSent`).
     reportProgress(
       opts.onProgress,
       {
         cur: 0,
         max: Math.max(1, jobs.length),
-        stage: BLOCKS_STAGE,
-        msg: 'Writing codeplug',
+        stage,
+        msg: `Writing ${what}`,
         dataSent: false,
       },
       opts.signal,
@@ -703,7 +747,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         {
           cur: 0,
           max: Math.max(1, jobs.length),
-          stage: BLOCKS_STAGE,
+          stage,
           msg: 'No contact blocks changed',
           dataSent: false,
         },
@@ -716,8 +760,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         {
           cur: 1,
           max: 1,
-          stage: BLOCKS_STAGE,
-          msg: 'No codeplug blocks changed',
+          stage,
+          msg: `No ${what} blocks changed`,
           dataSent: false,
         },
         opts.signal,
@@ -739,8 +783,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
           {
             cur: 0,
             max: jobs.length,
-            stage: BLOCKS_STAGE,
-            msg: 'Writing codeplug',
+            stage,
+            msg: `Writing ${what}`,
             dataSent: true,
           },
           opts.signal,
@@ -754,8 +798,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
           {
             cur: i + 1,
             max: jobs.length,
-            stage: BLOCKS_STAGE,
-            msg: 'Writing codeplug',
+            stage,
+            msg: `Writing ${what}`,
           },
           opts.signal,
         );
@@ -767,7 +811,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     }
     reportProgress(
       opts.onProgress,
-      { cur: 1, max: 1, stage: COMMIT_STAGE, msg: 'Committing codeplug', dataSent: true },
+      { cur: 1, max: 1, stage: COMMIT_STAGE, msg: `Committing ${what}`, dataSent: true },
       opts.signal,
     );
     try {
@@ -777,6 +821,48 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       throw err;
     }
     this.invalidateReadCache();
+  }
+
+  /**
+   * Bring the read this write was planned from up to date: a checksum of every codeplug block, and
+   * a new read of the blocks that differ. What was planned on a changed block is planned again.
+   * The ID database past the codeplug is left out: a write owns it, whatever the radio has there.
+   */
+  private async refreshChangedBlocks(
+    blocks: Map<number, Uint8Array>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const addresses = [...blocks.keys()].filter((addr) => addr < RADIOFOUNDRY_IMAGE_SIZE);
+    const now = await this.readSums(addresses, signal);
+    for (const addr of addresses) {
+      const sum = now.get(addr);
+      if (!sum) throw new RadioProtocolError(`No checksum for block ${hex(addr)}.`);
+      const before = this.blockSums?.get(addr);
+      if (before && before.crc === sum.crc && before.blank === sum.blank) continue;
+      // A block this write owns in full was never read, and only its checksum is used.
+      if (!this.filledIn.has(addr)) {
+        blocks.set(addr, sum.blank ? blankBlock() : await this.readBlock(addr, sum.crc, signal));
+        this.merged = null;
+      }
+      this.blockSums?.set(addr, sum);
+      if (addr === SETTINGS_AREA_ADDRESS) this.rememberSettings(requireBlock(blocks, addr));
+    }
+  }
+
+  /** The stage the changed blocks are written under: what this write sends. */
+  blocksStage(): string {
+    if (this.armed?.contactTable?.kind === 'merge') return CONTACTS_STAGE;
+    return this.armed?.idDatabaseOnly ? ID_DATABASE_STAGE : BLOCKS_STAGE;
+  }
+
+  /**
+   * What the armed write does to the radio's own contacts, from the pre-write read; null when it
+   * replaces the table. The upload compares the radio with that read again and stops if this no
+   * longer holds.
+   */
+  contactOutcome(): ContactListOutcome | null {
+    this.writeSource();
+    return (this.reviewedContacts = this.merged?.contacts ?? null);
   }
 
   decodeChannels(image: MemoryMap): RadioChannelDto[] {
@@ -956,6 +1042,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
 
   private invalidateReadCache(): void {
     this.readBlocks = null;
+    this.filledIn.clear();
     this.readIncomplete = false;
     this.merged = null;
     this.blockSums = null;
@@ -1220,16 +1307,32 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     const armed = this.requireArmed();
     const blocks = this.requireReadBlocks();
     if (this.merged?.blocks === blocks) return this.merged.source;
-    const tableBytes = RADIOFOUNDRY_LIMITS.CONTACTS_MAX * CONTACT_RECORD_SIZE;
-    const table = new Uint8Array(tableBytes).fill(0xff);
-    const first = CONTACT_BASE - (CONTACT_BASE % BLOCK_SIZE);
-    for (let addr = first; addr < CONTACT_BASE + tableBytes; addr += BLOCK_SIZE) {
-      const block = blocks.get(addr);
-      if (!block) continue;
-      const from = Math.max(addr, CONTACT_BASE);
-      const to = Math.min(addr + BLOCK_SIZE, CONTACT_BASE + tableBytes);
-      table.set(block.subarray(from - addr, to - addr), from - CONTACT_BASE);
+    const radio = (address: number, length: number, complete = true) => {
+      const out = new Uint8Array(length).fill(0xff);
+      for (
+        let addr = address - (address % BLOCK_SIZE);
+        addr < address + length;
+        addr += BLOCK_SIZE
+      ) {
+        // A block taken for blank would read as an empty contact list, and the radio's be lost.
+        const block = complete ? requireBlock(blocks, addr) : blocks.get(addr);
+        if (!block) continue;
+        const from = Math.max(addr, address);
+        const to = Math.min(addr + BLOCK_SIZE, address + length);
+        out.set(block.subarray(from - addr, to - addr), from - address);
+      }
+      return out;
+    };
+    if (armed.contactTable) {
+      const { source, outcome } = refuseUnsent(() => fitContactTable(armed, radio));
+      this.merged = { blocks, source, contacts: outcome };
+      return source;
     }
+    const table = radio(
+      CONTACT_BASE,
+      RADIOFOUNDRY_LIMITS.CONTACTS_MAX * CONTACT_RECORD_SIZE,
+      false,
+    );
     const source = keepRadioKindContacts(armed, table);
     this.merged = { blocks, source };
     return source;

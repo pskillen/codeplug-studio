@@ -249,6 +249,22 @@ function settingsOnlyPlan(): PlannedStage[] {
   ];
 }
 
+/** Erase units a contact merge rewrites: bitmap, order, position and usually one record bank. */
+const MERGE_UNITS = 4;
+
+/** Library contacts alone: the radio's list is read again, then its changed units are sent. */
+function contactMergePlan(ctx: RadioPlanContext): PlannedStage[] {
+  const contacts = ctx.prepared?.organisation.contactListAdditions?.length ?? 0;
+  const units = MERGE_UNITS + (ctx.parts?.settings ? 1 : 0);
+  return [
+    { label: 'Preserving untouched settings', weight: units * AT_D890_ERASE_UNIT_BYTES },
+    {
+      label: 'Contacts',
+      weight: 0x4000 + contacts * AT_D890_LIMITS.TALKGROUP_RECORD_SIZE,
+    },
+  ];
+}
+
 function writePlan(ctx: RadioPlanContext): PlannedStage[] {
   if (isSettingsOnly(ctx)) return settingsOnlyPlan();
   const counts = countsFor(ctx);
@@ -256,6 +272,14 @@ function writePlan(ctx: RadioPlanContext): PlannedStage[] {
   const stages: PlannedStage[] = [];
   // The download stages appear only when the Write has to read first (no in-session cache).
   if (!cache) stages.push(...d890DownloadStages(counts));
+  if (ctx.prepared?.organisation.contactStoreOnly) {
+    // The ID directory alone: no codeplug unit, and the settings unit only when settings are ticked.
+    return [...stages, ...(ctx.parts?.settings ? settingsOnlyPlan() : []), ...contactStages(ctx)];
+  }
+  if (ctx.prepared?.organisation.contactTable === 'merge') {
+    const directory = ctx.prepared.organisation.digitalContacts !== undefined;
+    return [...stages, ...contactMergePlan(ctx), ...(directory ? contactStages(ctx) : [])];
+  }
 
   const exact = cache ? writeWeightsFromCache(cache, ctx) : undefined;
   const units = exact?.units ?? NOMINAL_TOUCHED_UNITS;

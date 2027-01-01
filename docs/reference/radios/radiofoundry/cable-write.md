@@ -4,19 +4,35 @@ What a cable write sends and refuses, for every board running RadioFoundry. Each
 
 ## Digital contacts
 
-Ticking **Digital contacts** chooses Contacts, ID directory, or Both. Leaving it unticked releases the private-contact (DMR, NXDN and P25) and M17-contact slots this write would have filled, so those slots stay as the radio had them. It does not change channels, zones, talk groups, or RX lists. Every other contact slot is still written. An unused slot is the empty record.
+The **Digital contacts** tick chooses Contacts, ID directory, or Both. What happens to the radio's contact table depends on both ticks, because channels, RX lists and the VFOs point into it by slot number:
 
-| Source       | What is sent                                                                                                                                                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contacts     | Private DMR contacts already stored in the codeplug contact table. If those bytes match the radio, progress says no contact blocks changed.                                                                                                 |
-| ID directory | DMR ID database. Header `Id`, format `N`, 27-byte records sorted by DMR ID, at image `0x50000` (256 KB). Rows past that continue at image `0xD8000` and stop at the board's image end. Studio sends image offsets, never the physical base. |
-| Both         | The contact table and the DMR ID database.                                                                                                                                                                                                  |
+| Ticked                                   | Contact table                                                                                                                   | Everything else                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Codeplug, with Contacts or Both          | Replaced by the build's talk groups and contacts                                                                                | Codeplug written; Both also writes the DMR ID database         |
+| Codeplug alone, or with ID directory     | [Fitted](#codeplug-without-library-contacts): the build's talk groups and the contacts it uses, beside the radio's own contacts | Codeplug written; ID directory also writes the DMR ID database |
+| Digital contacts alone, Contacts or Both | [Merged](#contacts-without-the-codeplug): contacts are added and updated                                                        | Nothing else is sent, except the DMR ID database for Both      |
+| Digital contacts alone, ID directory     | Not sent                                                                                                                        | Only the DMR ID database is sent                               |
+
+The DMR ID database has header `Id`, format `N` and 27-byte records sorted by DMR ID, at image `0x50000` (256 KB). Rows past that continue at image `0xD8000` and stop at the board's image end. Studio sends image offsets, never the physical base.
 
 Rows that do not fit before the board's image end are dropped with a warning. The voice-prompt area, and the gap between the codeplug image and `0xD8000`, are not written. A codeplug-only write leaves `0x50000` and `0xD8000` unowned. An empty chosen source does not claim that contacts will be written.
 
+### Codeplug without library contacts
+
+Studio reads the contact table, the RX lists and the VFOs, then places the build beside what is there:
+
+- Library contacts that no channel or RX list uses are not sent.
+- A record the radio already has keeps its slot (a private contact keeps the name it has on the radio too), and each channel and RX list is written with the slots its contacts really have. Talk groups can therefore be in another order than after a Write with Contacts ticked; Review then says so and waits for **Write**. It also waits when a kept contact has another name in the library.
+- The radio's private contacts stay, and so does every record a VFO calls or hears through its RX list. Its other talk groups are replaced, as before.
+- When the table is too full, the radio's own private contacts are removed from the highest slot down, never one a VFO uses. Review counts them and waits for **Write**. If there is still no room, the Write stops before anything is sent.
+
+### Contacts without the codeplug
+
+A library contact whose ID is on the radio gets its name updated in place; the rest of its record stays. A new one takes the lowest empty slot that no channel, RX list or VFO on the radio names, because whatever names a slot calls the contact in it. Slots that are named are used last. Nothing is removed. Contacts that do not fit are left out. Review always shows the counts and waits for **Write**. Talk groups, all-calls, channels, zones, RX lists, settings, channel tags and APRS are not sent. The [firmware gate](#contacts-made-on-the-radio) for M17 contacts applies here too.
+
 ## Contacts made on the radio
 
-The contact table is always read before a write, and the write keeps what it does not hold or understand:
+The contact table is always read before a write. This is what a Write with **Codeplug** and **Contacts** (or Both) ticked keeps; the other choices are [above](#digital-contacts).
 
 | On the radio                                                               | After a cable write                                                                                                                                 |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,10 +51,12 @@ A cable write replaces every byte of a channel, zone, contact, talk group, or RX
 
 During download, block checksums (**Block checksums** progress) run before any block read. On a write pre-read, a block the armed source owns in full is compared to the radio by CRC instead of being read. The blocks of the contact table are the exception: they are always read.
 
+The radio keeps working while Review is open, so **Write** asks for the codeplug's checksums again before the session with the radio begins. A block that changed is read again and the write is planned again on it. The radio's own contacts added or renamed in the meantime stay that way, and so do moved VFOs. What you ticked still replaces what is there. If that changes what Review said about contacts, the Write stops with nothing sent, and the next try counts again.
+
 - A channel that is in use is all 56 bytes. Unmodelled fields are zero, which means: TX timeout follows the radio-wide timeout, SFR is off, beep is on, power saving is on, the channel is not roaming or out of band, VOX and talkaround are off, the vendor power and squelch bits are clear, channel byte 0x2D is 0, talker-alias APRS bits are clear, flag 2 holds only the timeslot, STE is off, and the VFO offset and step are zero. The text bit of talker alias still follows the library. Byte 0x2D is the OpenGD77 APRS index. This firmware does not read it, so the channel report slot is not stored there.
 - An unused channel record is not written. The in-use bitmap is owned and cleared, and a clear bit means that record is empty.
 - The zone bitmap and every zone record are owned. An unused zone slot is the zeroed empty record.
-- Every contact slot is owned. Talk groups, private contacts and M17 contacts share the table. An unused slot is `0xFF` throughout, the empty record, unless it takes a contact kept from the radio. A slot after the last written contact does not keep a numeric contact that used to be there. Unticking Digital contacts releases only the private-contact and M17-contact records, as above.
+- Every contact slot is owned. Talk groups, private contacts and M17 contacts share the table. An unused slot is `0xFF` throughout, the empty record, unless it takes a contact kept from the radio. A slot after the last written contact does not keep a numeric contact that used to be there. This is the Write with library contacts; the other ticks [fit or merge](#digital-contacts) the table instead.
 - The RX-list length table is owned and zeroed. 0 means unused. The firmware does not read a list record whose length byte is 0, so that record is not written. A list with members is replaced in full.
 
 ## APRS
@@ -55,7 +73,7 @@ Codeplug writes own eight [APRS records](../../export-formats/radiofoundry/READM
 
 A live record starts with a name byte other than 00 or FF and ends in 52 41 or 53 41. Studio copies sender byte `+0x08` as the firmware decodes it, mapping values above 15 to zero. Without a library configuration Studio clears the record to FF except for that decoded sender and the original magic. The erased name keeps it empty. Repeated clears retain those bytes. A later write can recover a sender from this exact empty form when the byte is 0–15. With nothing to recover, a new configuration writes zero and the report asks the operator to check the SSID. A previous nonzero marker can make the radio apply zero.
 
-**Contacts alone** leave the destination key alone but still send the original serialised APRS records. That path can overwrite the sender with zero or erase all records. Keps alone do not write the codeplug.
+**Digital contacts** without **Codeplug** sends no APRS records, channels or settings, whichever source is chosen, so the sender SSID and the destination stay as the radio had them. Keps alone do not write the codeplug.
 
 ## What is not written
 

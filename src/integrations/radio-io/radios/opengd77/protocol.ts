@@ -4,6 +4,7 @@
  * qdmr opengd77_interface.cc (facts only; GPL-3).
  */
 
+import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import type { BytePipe, CloneImageRadio, IdentResult, MemoryMap, ProgressFn } from '../../types.ts';
 import type { RadioBackupManifestV1 } from '../../backup/types.ts';
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
@@ -33,6 +34,7 @@ import {
 } from '../../kit/errors.ts';
 import { FrameTrace, TracingPipe, hexBytes } from '../../kit/frameTrace.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
+import { assertContactsAsReviewed, refuseUnsent } from '../../kit/reviewedContacts.ts';
 import {
   DM1701_RADIO_TYPES,
   type OpenGd77PowerStep,
@@ -98,7 +100,7 @@ import {
   type OpenGd77WritePhase,
 } from './writeErrors.ts';
 import { openGd77KeptRegionLength, openGd77KeptRegions } from './writeVerifySupport.ts';
-import { encodeOpenGd77WriteImageFromPrior } from './hydration.ts';
+import { planOpenGd77WriteFromPrior } from './hydration.ts';
 import { ADDITIONAL_SETTINGS_BYTES, overlaySatelliteBank } from './satelliteCodec.ts';
 import type { WriteVerifyStagingSnapshot } from '../../writeVerify.ts';
 import { OPENGD77_FAMILY_LIMITS } from '@core/radios/opengd77/limits.ts';
@@ -280,7 +282,10 @@ export class OpenGd77Protocol implements CloneImageRadio {
     channels: readonly RadioChannelDto[];
     organisation?: RadioWriteOrganisation;
   } | null = null;
+  /** What Review was told the armed write does to the radio's own contacts. */
+  private reviewedContacts: ContactListOutcome | null = null;
   private lastDirtySectorCount = 0;
+  private lastUploadContactStoreOnly = false;
   private lastUploadStaging: WriteVerifyStagingSnapshot | undefined;
   private lastUploadKept: Map<string, Uint8Array> | undefined;
   private lastUploadUserDatabase: OpenGd77UserDatabaseVerifySnapshot | undefined;
@@ -322,6 +327,11 @@ export class OpenGd77Protocol implements CloneImageRadio {
     return this.powerSteps;
   }
 
+  /** True when the last upload was asked to write contacts, the ID directory or both, and nothing else. */
+  wasLastUploadContactStoreOnly(): boolean {
+    return this.lastUploadContactStoreOnly;
+  }
+
   getLastDirtySectorCount(): number {
     return this.lastDirtySectorCount;
   }
@@ -336,6 +346,21 @@ export class OpenGd77Protocol implements CloneImageRadio {
     organisation?: RadioWriteOrganisation,
   ): void {
     this.pendingWriteProjection = { channels, organisation };
+    this.reviewedContacts = null;
+  }
+
+  /**
+   * What the armed write does to the radio's own contacts, from the in-session read; null when it
+   * replaces them. {@link upload} reads the radio again and stops if this no longer holds.
+   */
+  contactOutcome(): ContactListOutcome | null {
+    const pending = this.pendingWriteProjection;
+    this.reviewedContacts = pending
+      ? planOpenGd77WriteFromPrior(this.priorImage, pending.channels, pending.organisation, {
+          powerSteps: this.powerSteps,
+        }).contacts
+      : null;
+    return this.reviewedContacts;
   }
 
   getFirmwareInfo(): OpenGd77FirmwareInfo | null {
@@ -759,13 +784,23 @@ export class OpenGd77Protocol implements CloneImageRadio {
 
     let intended = image;
     let userDatabaseContacts: readonly RadioDigitalContactDto[] | undefined;
+    this.lastUploadContactStoreOnly = false;
+    let sectorStage = 'FLASH sectors';
     if (this.pendingWriteProjection) {
       const pending = this.pendingWriteProjection;
       this.pendingWriteProjection = null;
       userDatabaseContacts = pending.organisation?.userDatabaseContacts;
-      intended = encodeOpenGd77WriteImageFromPrior(prior, pending.channels, pending.organisation, {
-        powerSteps: this.powerSteps,
-      });
+      const contactsOnly = pending.organisation?.contactTable === 'merge';
+      if (contactsOnly) sectorStage = 'Contacts';
+      this.lastUploadContactStoreOnly =
+        contactsOnly || pending.organisation?.contactStoreOnly === true;
+      const plan = refuseUnsent(() =>
+        planOpenGd77WriteFromPrior(prior, pending.channels, pending.organisation, {
+          powerSteps: this.powerSteps,
+        }),
+      );
+      assertContactsAsReviewed(this.reviewedContacts, plan.contacts);
+      intended = plan.image;
     }
 
     // Decide the User Database cap (probing the voice prompts) before the first sector is
@@ -786,7 +821,7 @@ export class OpenGd77Protocol implements CloneImageRadio {
     }
     this.lastUploadKept = kept;
 
-    if (sectors.length === 0) {
+    if (sectors.length === 0 && !this.lastUploadContactStoreOnly) {
       reportProgress(opts.onProgress, {
         cur: 1,
         max: 1,
@@ -808,7 +843,7 @@ export class OpenGd77Protocol implements CloneImageRadio {
         cur: i + 1,
         max: Math.max(sectors.length, 1),
         msg: `Writing FLASH sector 0x${sector.sectorAbs.toString(16)}`,
-        stage: 'FLASH sectors',
+        stage: sectorStage,
       });
     }
 

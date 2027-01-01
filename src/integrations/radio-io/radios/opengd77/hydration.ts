@@ -7,18 +7,37 @@ import {
   radioCloneImageBytes,
   type RadioCloneHydrationBag,
 } from '@core/models/radioCloneHydration.ts';
+import type { ContactListOutcome } from '@core/domain/contactListOutcome.ts';
+import {
+  fitCodeplugContacts,
+  mergeLibraryContacts,
+  namedContactSlots,
+} from '@core/import-export/formats/radiofoundry/contactTableMerge.ts';
 import type { MemoryMap } from '../../types.ts';
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
 import type { RadioWriteOrganisation } from '../../radioWriteProjection.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
-import { OPENUV380_IMAGE_SIZE, type OpenGd77PowerStep } from './constants.ts';
+import {
+  OPENGD77_CONTACT_COUNT,
+  OPENGD77_CONTACT_SIZE,
+  OPENUV380_IMAGE_SIZE,
+  OPENUV380_OFFSET,
+  type OpenGd77PowerStep,
+} from './constants.ts';
 import { encodeChannelsIntoImage } from './channelCodec.ts';
 import {
   contactIndexByDigitalId,
   encodeContactsIntoImage,
+  encodePrivateContactRecord,
   mergeOrganisationContacts,
 } from './contactCodec.ts';
-import { createOpenUv380Image, openUv380ImageFromBytes, openUv380ImageToBytes } from './memory.ts';
+import {
+  createOpenUv380Image,
+  openUv380ImageFromBytes,
+  openUv380ImageToBytes,
+  readAbs,
+  writeAbs,
+} from './memory.ts';
 import { encodeRxGroupsIntoImage } from './rxGroupCodec.ts';
 import { encodeZonesIntoImage } from './zoneCodec.ts';
 
@@ -86,12 +105,7 @@ export function encodeOpenGd77ProjectionOntoImage(
     );
     encodeContactsIntoImage(next, contacts);
     const byDigitalId = contactIndexByDigitalId(contacts);
-    const useContactIndices = (organisation?.talkGroups ?? []).some(
-      (tg) => tg.timeSlotOverride != null,
-    );
-    encodeRxGroupsIntoImage(next, organisation?.rxGroups ?? [], byDigitalId, {
-      memberIdsAreContactIndices: useContactIndices,
-    });
+    encodeRxGroupsIntoImage(next, organisation?.rxGroups ?? [], byDigitalId);
   }
   encodeChannelsIntoImage(next, channels, {
     clearUnlisted: true,
@@ -101,17 +115,53 @@ export function encodeOpenGd77ProjectionOntoImage(
   return next;
 }
 
-/** Encode modelled overlay onto an in-session FLASH prior. Empty / undersized prior is refused. */
-export function encodeOpenGd77WriteImageFromPrior(
+/**
+ * The image a Write sends, encoded onto an in-session FLASH prior, and what it does to the radio's
+ * own contacts (null when it replaces them). Empty / undersized prior is refused.
+ */
+export function planOpenGd77WriteFromPrior(
   prior: MemoryMap | null | undefined,
   channels: readonly RadioChannelDto[],
   organisation?: RadioWriteOrganisation,
   opts?: { powerSteps?: readonly OpenGd77PowerStep[] },
-): MemoryMap {
+): { image: MemoryMap; contacts: ContactListOutcome | null } {
   if (!prior || prior.size !== OPENUV380_IMAGE_SIZE) {
     throw new RadioProtocolError(OPENGD77_EMPTY_WRITE_PRIOR_MESSAGE);
   }
-  return encodeOpenGd77ProjectionOntoImage(prior, channels, organisation, opts);
+  // The User Database is written beside the image, which then goes back as it was read.
+  if (organisation?.contactStoreOnly) {
+    return { image: openUv380ImageFromBytes(prior.bytes), contacts: null };
+  }
+  const radio = (address: number, length: number) => readAbs(prior, address, length);
+  if (organisation?.contactTable === 'merge') {
+    const image = openUv380ImageFromBytes(prior.bytes);
+    const { contacts, outcome } = mergeLibraryContacts(
+      radio(OPENUV380_OFFSET.contacts, OPENGD77_CONTACT_COUNT * OPENGD77_CONTACT_SIZE),
+      (organisation.digitalContacts ?? []).map(encodePrivateContactRecord),
+      namedContactSlots(radio),
+    );
+    writeAbs(image, OPENUV380_OFFSET.contacts, contacts);
+    return { image, contacts: outcome };
+  }
+  const image = encodeOpenGd77ProjectionOntoImage(prior, channels, organisation, opts);
+  if (organisation?.contactTable !== 'fit') return { image, contacts: null };
+  const built = openUv380ImageFromBytes(image.bytes);
+  const { writes, outcome } = fitCodeplugContacts(
+    radio,
+    (address, length) => readAbs(built, address, length),
+    (organisation.libraryContacts ?? []).map(encodePrivateContactRecord),
+  );
+  // Unused RX lists are cleared, as in any other Write.
+  encodeRxGroupsIntoImage(image, [], new Map());
+  for (const write of writes) writeAbs(image, write.address, write.bytes);
+  return { image, contacts: outcome };
+}
+
+/** The image of {@link planOpenGd77WriteFromPrior}. */
+export function encodeOpenGd77WriteImageFromPrior(
+  ...args: Parameters<typeof planOpenGd77WriteFromPrior>
+): MemoryMap {
+  return planOpenGd77WriteFromPrior(...args).image;
 }
 
 /**

@@ -97,7 +97,11 @@ export const AT_D890_WRITABLE_EXTENTS: readonly AtD890MemoryExtent[] = [
     start: D890_MAP.TalkgroupData,
     length: D890_MAP.TalkgroupOrder - D890_MAP.TalkgroupData,
   },
-  { id: 'TalkgroupOrder', start: D890_MAP.TalkgroupOrder, length: 0x1000 },
+  {
+    id: 'TalkgroupOrder',
+    start: D890_MAP.TalkgroupOrder,
+    length: D890_MAP.TalkgroupOrderLength,
+  },
   {
     id: 'TalkgroupPosition',
     start: D890_MAP.TalkgroupPosition,

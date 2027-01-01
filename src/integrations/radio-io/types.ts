@@ -376,6 +376,11 @@ export interface CloneImageRadio {
   ): MemoryMap;
   readFirmware(image: MemoryMap): string | undefined;
   /**
+   * After the pre-write read: what the armed Write does to the contact list the radio keeps. Null when it replaces
+   * the list or sends none. `upload` must refuse, with nothing sent, if the radio no longer gives this answer.
+   */
+  contactOutcome?(): import('@core/domain/contactListOutcome.ts').ContactListOutcome | null;
+  /**
    * Pre-write read plus encode, for a radio that overlays the build on this session's read. When present, the
    * Write session calls it instead of a per-radio branch and joins `findings` to Review's radio warnings.
    */

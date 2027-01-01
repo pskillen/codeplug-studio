@@ -8,6 +8,7 @@
 
 import type { PlannedStage, RadioOperation, RadioPlanContext } from '../../types.ts';
 import { DM32_BLOCK_SIZE, DM32_CHANNEL_RECORD_SIZE } from './constants.ts';
+import { DM32_CONTACT_ENTRY_SIZE } from './contactCodec.ts';
 
 /** Bytes moved by one pass of memory-map discovery (one probe byte per block, with framing). */
 const DISCOVER_BYTES = 0x1000;
@@ -38,10 +39,20 @@ export function planDm32Stages(op: RadioOperation, ctx: RadioPlanContext): Plann
     { label: 'Settings & other', weight: SETTINGS_BLOCKS * DM32_BLOCK_SIZE, optional: true },
   ];
   const readBytes = groups.reduce((sum, g) => sum + g.weight, 0);
+  // Contacts alone: the whole codeplug is still read, and only the address book is written.
+  const written: PlannedStage[] = org?.contactStoreOnly
+    ? [
+        {
+          label: 'Digital contacts',
+          weight:
+            blocks(org.digitalContacts?.length ?? 0, DM32_CONTACT_ENTRY_SIZE) * DM32_BLOCK_SIZE,
+        },
+      ]
+    : groups;
   return [
     { label: 'Discover memory map', weight: DISCOVER_BYTES },
     { label: 'Pre-write read', weight: readBytes, passes: groups.length },
     { label: 'Discover memory map', weight: DISCOVER_BYTES },
-    ...groups,
+    ...written,
   ];
 }

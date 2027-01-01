@@ -18,7 +18,7 @@ One part in the Write stepper's "What to write" list (#1393): a tick, a title, a
 ## Usage
 
 ```tsx
-<WritePartRow title="Digital contacts" summary="Replaces the radio's contact list" checked={on} onCheckedChange={setOn}>
+<WritePartRow title="Digital contacts" summary="Adds and updates contacts" checked={on} onCheckedChange={setOn}>
   <SegmentedControl … />
 </WritePartRow>
 ```

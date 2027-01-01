@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import {
   AT_D890_BACKUP_REGION_SPANS,
   atD890BackupRestoreRole,
@@ -60,6 +61,15 @@ describe('AT_D890_BACKUP_REGION_SPANS', () => {
     expect(atD890BackupRestoreRole(scanListAddress(32), 0x10)).toBe('restorable');
     expect(atD890BackupRestoreRole(0x210_4000, 0x10)).toBe('inspect-only');
     expect(atD890BackupSpanForAddress(0x214_0000)).toBeUndefined();
+  });
+
+  it('covers the whole order and position tables of the Contacts list', () => {
+    const last = D890_MAP.TalkgroupOrder + D890_MAP.TalkgroupOrderLength - 0x10;
+    expect(atD890BackupSpanForAddress(last)?.id).toBe('talkgroup-order');
+    expect(atD890BackupRestoreRole(last, 0x10)).toBe('restorable');
+    const lastCount = D890_MAP.TalkgroupPosition + AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4 - 0x10;
+    expect(atD890BackupSpanForAddress(lastCount)?.id).toBe('talkgroup-position');
+    expect(atD890BackupRestoreRole(lastCount, 0x10)).toBe('restorable');
   });
 
   it('names LocalInfo and channel-data spans', () => {

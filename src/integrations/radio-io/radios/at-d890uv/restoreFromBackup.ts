@@ -4,13 +4,20 @@
  * Write-codeplug cache overlay (`applyAtD890WriteImageToCache` / listWriteChunks).
  */
 
+import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import type { BytePipe, MemoryMap, ProgressFn } from '../../types.ts';
 import type { RadioBackupManifestV1, RadioBackupRegionV1 } from '../../backup/types.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import { reportProgress, throwIfAborted } from '../../kit/progress.ts';
 import { atD890ReadMemory, atD890WriteMemory } from './connection.ts';
 import { gateAtD890Write } from './programSession.ts';
-import { AT_D890_BLOCK_SIZE, AT_D890_SAFE_SKIP_WRITE_ADDR, D890_MAP } from './constants.ts';
+import { atD890ContactListTables, atD890ContactRecordStart } from './contactListMerge.ts';
+import {
+  AT_D890_BLOCK_SIZE,
+  AT_D890_LIMITS,
+  AT_D890_SAFE_SKIP_WRITE_ADDR,
+  D890_MAP,
+} from './constants.ts';
 import {
   isAtD890ChannelDataAddress,
   isAtD890ChannelDataRealAddress,
@@ -43,6 +50,75 @@ function canReadArchive(image: MemoryMap, address: number, length: number): bool
   return address >= 0 && length > 0 && address + length <= image.size;
 }
 
+const CONTACT_POSITIONS = {
+  start: D890_MAP.TalkgroupPosition,
+  length: AT_D890UV_LIMITS.TALK_GROUPS_MAX * 4,
+};
+const CONTACT_SET = { start: D890_MAP.TalkgroupSet, length: AT_D890_LIMITS.TALKGROUP_SET_BYTES };
+const CONTACT_TABLES = [
+  CONTACT_POSITIONS,
+  { start: D890_MAP.TalkgroupOrder, length: D890_MAP.TalkgroupOrderLength },
+];
+const CONTACT_LIST = [
+  ...CONTACT_TABLES,
+  CONTACT_SET,
+  { start: D890_MAP.TalkgroupData, length: D890_MAP.TalkgroupOrder - D890_MAP.TalkgroupData },
+];
+
+/**
+ * True when Restore touches the Contacts list (bitmap, records or tables). It then rebuilds the order
+ * and position tables from the restored list: an older backup holds neither, or the first 512 order
+ * entries, and either would leave the radio with tables of another list. The backup's position table
+ * gives the order to list it in.
+ */
+export function restoresAtD890ContactList(regions: readonly RadioBackupRegionV1[]): boolean {
+  return regions.some(
+    (region) =>
+      region.restoreRole === 'restorable' && CONTACT_LIST.some((r) => overlaps(region, r)),
+  );
+}
+
+const overlaps = (
+  region: RadioBackupRegionV1,
+  { start, length }: { start: number; length: number },
+) => region.address < start + length && region.address + region.byteLength > start;
+
+/** The backup's position table, blank past what it holds. Null when it holds none. */
+export function archivedAtD890Positions(archive: AtD890RestoreArchive): Uint8Array | null {
+  const { start, length } = CONTACT_POSITIONS;
+  const parts = archive.manifest.regions.filter(
+    (r) =>
+      r.restoreRole === 'restorable' &&
+      overlaps(r, CONTACT_POSITIONS) &&
+      canReadArchive(archive.image, r.address, r.byteLength),
+  );
+  if (parts.length === 0) return null;
+  const table = new Uint8Array(length).fill(0xff);
+  for (const { address, byteLength } of parts) {
+    const from = Math.max(address, start);
+    const to = Math.min(address + byteLength, start + length);
+    table.set(archive.image.get(from, to - from), from - start);
+  }
+  return table;
+}
+
+/**
+ * True for a byte of a contact record that `region` holds only in part. A backup reads whole 16-byte
+ * blocks, so it can hold the start or end of a record next to those it saved. Restore leaves those
+ * bytes as they are on the radio, where that record may be in use.
+ */
+export function isPartOfUnsavedAtD890Contact(
+  region: RadioBackupRegionV1,
+  address: number,
+): boolean {
+  const start = atD890ContactRecordStart(address);
+  if (start === null) return false;
+  return (
+    start < region.address ||
+    start + AT_D890_LIMITS.TALKGROUP_RECORD_SIZE > region.address + region.byteLength
+  );
+}
+
 /** True when Restore writes this block's archive bytes (the read-back check compares the same blocks). */
 export function shouldOverlayArchiveAddress(address: number): boolean {
   if (address === AT_D890_SAFE_SKIP_WRITE_ADDR) return false;
@@ -50,6 +126,8 @@ export function shouldOverlayArchiveAddress(address: number): boolean {
   if (isAtD890ChannelDataAddress(address) && !isAtD890ChannelDataRealAddress(address)) {
     return false;
   }
+  // Rebuilt from the restored list, never copied.
+  if (CONTACT_TABLES.some((r) => address >= r.start && address < r.start + r.length)) return false;
   return !isAtD890RestoreNeverWriteAddress(address);
 }
 
@@ -103,12 +181,16 @@ export async function restoreAtD890FromBackup(
   },
 ): Promise<void> {
   const modelledChunks = listAtD890RestoreModelledChunks(archive, opts.regionIds);
-  if (modelledChunks.length === 0) {
+  const selected = archive.manifest.regions.filter((r) => opts.regionIds.includes(r.id));
+  const rebuildTables = restoresAtD890ContactList(selected);
+  if (modelledChunks.length === 0 && !rebuildTables) {
     throw new RadioProtocolError('D890 restore has no restorable archive chunks to write');
   }
 
-  const modelledAddresses = modelledAddressSetFromChunks(modelledChunks);
-  const touchedUnits = listTouchedEraseUnits(modelledChunks.map((c) => c.address));
+  const touchedUnits = listTouchedEraseUnits([
+    ...modelledChunks.map((c) => c.address),
+    ...(rebuildTables ? [D890_MAP.TalkgroupPosition, D890_MAP.TalkgroupOrder] : []),
+  ]);
   const touchedUnitSet = new Set(touchedUnits);
   const readBlockSize = opts.readBlockSize ?? AT_D890_BLOCK_SIZE;
 
@@ -147,10 +229,51 @@ export async function restoreAtD890FromBackup(
   for (const [base, data] of freshUnits) {
     mergedUnits.set(base, data.slice());
   }
-  for (const unitBase of touchedUnits) {
-    const unitChunks = modelledChunks.filter((c) => eraseUnitBaseFor(c.address) === unitBase);
-    overlayModelledChunksOntoUnit(unitBase, mergedUnits.get(unitBase)!, unitChunks);
+  const overlay = (chunks: readonly AtD890StagingChunk[]) => {
+    for (const unitBase of touchedUnits) {
+      const unitChunks = chunks.filter((c) => eraseUnitBaseFor(c.address) === unitBase);
+      overlayModelledChunksOntoUnit(unitBase, mergedUnits.get(unitBase)!, unitChunks);
+    }
+  };
+  for (const { address, data } of modelledChunks) {
+    const region = selected.find((r) => address >= r.address && address < r.address + r.byteLength);
+    const unitBase = eraseUnitBaseFor(address);
+    for (let i = 0; region && i < data.length; i++) {
+      if (!isPartOfUnsavedAtD890Contact(region, address + i)) continue;
+      data[i] = freshUnits.get(unitBase)![address + i - unitBase]!;
+    }
   }
+  overlay(modelledChunks);
+
+  if (rebuildTables) {
+    // Still before the first `W`: a record outside the restored units is read from the radio.
+    const read = async (address: number, length: number) => {
+      const unitBase = eraseUnitBaseFor(address);
+      const unit = mergedUnits.get(unitBase);
+      return unit
+        ? unit.slice(address - unitBase, address - unitBase + length)
+        : atD890ReadMemory(pipe, address, length, opts.signal, readBlockSize);
+    };
+    // With neither the backup's list nor its position table chosen, the radio keeps its own order.
+    const fromBackup = selected.some(
+      (r) => overlaps(r, CONTACT_POSITIONS) || overlaps(r, CONTACT_SET),
+    );
+    const tables = await atD890ContactListTables(
+      read,
+      fromBackup
+        ? archivedAtD890Positions(archive)
+        : await read(CONTACT_POSITIONS.start, CONTACT_POSITIONS.length),
+    );
+    const tableChunks = tables.flatMap(({ address, bytes }) =>
+      Array.from({ length: bytes.length / AT_D890_BLOCK_SIZE }, (_, i) => ({
+        address: address + i * AT_D890_BLOCK_SIZE,
+        data: bytes.slice(i * AT_D890_BLOCK_SIZE, (i + 1) * AT_D890_BLOCK_SIZE),
+      })),
+    );
+    overlay(tableChunks);
+    modelledChunks.push(...tableChunks);
+  }
+  const modelledAddresses = modelledAddressSetFromChunks(modelledChunks);
 
   const stagingChunks = listSparseStagingChunks(mergedUnits, modelledAddresses);
   assertPreservedBytesMatchFreshRead(stagingChunks, freshUnits, modelledAddresses);
@@ -165,11 +288,18 @@ export async function restoreAtD890FromBackup(
     if (isAtD890EraseUnitBookkeepingAddress(c.address)) return false;
     return !inLocalInfo(c.address);
   });
+  // Blocks that are all 0xFF are not sent, so an empty list sends nothing into the units of its
+  // bitmap and tables. They still have to be erased, or the radio keeps the list it had.
+  const listUnits = rebuildTables
+    ? [D890_MAP.TalkgroupSet, D890_MAP.TalkgroupPosition, D890_MAP.TalkgroupOrder].map(
+        eraseUnitBaseFor,
+      )
+    : [];
   // A pending unit with nothing to send into it still has to be erased (see Write).
   const transmittedChunks = [
     ...sendable,
     ...listEraseOnlyChunks(
-      mustRewrite.filter((u) => touchedUnitSet.has(u)),
+      [...new Set([...mustRewrite, ...listUnits])].filter((u) => touchedUnitSet.has(u)),
       sendable,
       eraseAnchorsFromModelled(
         modelledChunks,

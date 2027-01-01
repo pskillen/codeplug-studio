@@ -18,6 +18,7 @@ import classes from '../RadioWriteStepper.module.css';
 import type { WriteFlowActions, WriteFlowView, WriteStepperConfig } from '../types.ts';
 import { changesLabel } from '../../../../lib/atD890RadioSettingsText.ts';
 import { contactSourceHint } from '../contactSourceHint.ts';
+import { contactsStepNotes } from '../contactsText.ts';
 import { tickedPartCount } from '../writeParts.ts';
 
 const CONTACT_SOURCE_OPTIONS: {
@@ -38,6 +39,13 @@ interface StepProps {
 export function WhatToWriteBody({ config, view, actions }: StepProps) {
   const { parts } = view;
   const { parts: support } = config.options;
+  const contactNotes = contactsStepNotes(
+    config.options.contactStore,
+    config.options.contactList,
+    parts,
+    view.contactSource,
+    config.codeplugContacts,
+  );
   const set = (patch: Partial<typeof parts>) => actions.onPartsChange({ ...parts, ...patch });
 
   return (
@@ -55,6 +63,11 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
           {config.channelLocationNote ? (
             <Text size="xs" c="dimmed" data-testid="write-radio-channel-location-note">
               {config.channelLocationNote}
+            </Text>
+          ) : null}
+          {contactNotes.codeplug ? (
+            <Text size="xs" c="dimmed" data-testid="write-codeplug-contacts-note">
+              {contactNotes.codeplug}
             </Text>
           ) : null}
           {config.stepKeys ? (
@@ -94,10 +107,15 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
         {support.contacts ? (
           <WritePartRow
             title="Digital contacts"
-            summary="Replaces the radio's contact list"
+            summary={contactNotes.summary}
             checked={parts.contacts}
             onCheckedChange={(contacts) => set({ contacts })}
           >
+            {contactNotes.contacts ? (
+              <Text size="sm" data-testid="write-contacts-note">
+                {contactNotes.contacts}
+              </Text>
+            ) : null}
             {view.contactDirectoryStatus === 'checking' ? (
               <Text size="sm" role="status">
                 Checking ID directory…
@@ -117,8 +135,8 @@ export function WhatToWriteBody({ config, view, actions }: StepProps) {
               label="Contact source"
               hint={contactSourceHint(
                 config.options.contactStore,
-                config.options.radioLabel,
                 config.options.contactBankSlots,
+                parts.codeplug,
               )}
             >
               <SegmentedControl

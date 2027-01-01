@@ -18,19 +18,27 @@ export function planRadioFoundryStages(op: RadioOperation, ctx: RadioPlanContext
   if (op !== 'write') return [];
   const radio = ctx.session?.radio;
   const counts = radio && isRadioFoundryCableRadio(radio) ? radio.plannedBlockCounts() : null;
+  const blocksStage =
+    radio && isRadioFoundryCableRadio(radio) && counts
+      ? radio.blocksStage()
+      : ctx.prepared?.organisation.contactStoreOnly
+        ? 'ID database'
+        : ctx.prepared?.organisation.contactTable === 'merge'
+          ? 'Contacts'
+          : 'Codeplug blocks';
   if (!counts) {
     const servedBlocks = READ_BYTES / BLOCK_SIZE;
     return [
       { label: BLOCK_CHECKSUMS_STAGE, weight: servedBlocks * CHECKSUM_BYTES_PER_BLOCK },
       { label: PRE_WRITE_STAGE, weight: READ_BYTES },
-      { label: 'Codeplug blocks', weight: NOMINAL_CHANGED_BLOCKS * BLOCK_SIZE },
+      { label: blocksStage, weight: NOMINAL_CHANGED_BLOCKS * BLOCK_SIZE },
       { label: 'Commit', weight: 32 },
     ];
   }
   return [
     { label: BLOCK_CHECKSUMS_STAGE, weight: counts.checksum * CHECKSUM_BYTES_PER_BLOCK },
     { label: PRE_WRITE_STAGE, weight: counts.read * BLOCK_SIZE },
-    { label: 'Codeplug blocks', weight: counts.write * BLOCK_SIZE },
+    { label: blocksStage, weight: counts.write * BLOCK_SIZE },
     { label: 'Commit', weight: 32 },
   ];
 }

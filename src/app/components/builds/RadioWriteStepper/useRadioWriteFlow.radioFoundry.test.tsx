@@ -17,7 +17,7 @@ import {
   OP_SUMS,
 } from '@integrations/radio-io/radios/radiofoundry/constants.ts';
 import { DM32_RADIOFOUNDRY_DESCRIPTOR } from '@integrations/radio-io/radios/radiofoundry/descriptor.ts';
-import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/protocol.test.ts';
+import { ScriptedPipe } from '@integrations/radio-io/radios/radiofoundry/__fixtures__/scriptedPipe.ts';
 import {
   SAT_OP_COMMIT,
   SAT_OP_DATA,

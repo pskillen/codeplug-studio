@@ -31,7 +31,7 @@ import {
 import { DM32UV_RADIOFOUNDRY_CABLE_BOARD } from './board.ts';
 import { radioWithSettingsSector } from './__fixtures__/settingsSector.ts';
 import { RadioFoundryCableProtocol, RF_SETTINGS_NEWER, RF_SETTINGS_STALE } from './protocol.ts';
-import { ScriptedPipe } from './protocol.test.ts';
+import { ScriptedPipe } from './__fixtures__/scriptedPipe.ts';
 import {
   radioFoundryWriteSourceFromAssembled,
   type RadioFoundryCableSettingsIntent,

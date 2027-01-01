@@ -2,7 +2,7 @@
  * Mountable Write dialog: stepper on {@link EgressShell}, verify-report modal, and `open`/`busy` for any page.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Stack } from '@mantine/core';
 import {
   isRadioFoundryRadioIoProfileId,
@@ -17,7 +17,7 @@ import { persistence } from '../../../state/persistence.ts';
 import { BuildService } from '../../../state/buildService.ts';
 import { useProjects } from '../../../state/useProjects.ts';
 import {
-  channelLocationNoteForWrite,
+  codeplugNotesForWrite,
   descriptorsForEgress,
   isRadioSerialSupported,
 } from '../../../services/radioIoSession.ts';
@@ -116,32 +116,34 @@ export function useRadioWriteDialog(args: {
     (isRt95Write && rt95SettingsSession.writeSettingsRequested);
 
   const [verifyReportOpen, setVerifyReportOpen] = useState(false);
-  const [channelLocationNote, setChannelLocationNote] = useState<string | null>(null);
+  const [codeplugNotes, setCodeplugNotes] =
+    useState<ReturnType<typeof codeplugNotesForWrite>>(null);
+
+  const readCodeplugNotes = useCallback(async () => {
+    if (!activeProjectId) return null;
+    try {
+      const library = await loadLibrarySlice(persistence, activeProjectId);
+      return codeplugNotesForWrite(build, egress, library);
+    } catch {
+      return null;
+    }
+  }, [activeProjectId, build, egress]);
 
   useEffect(() => {
     if (!writeSettingsRequested) return;
     if (isAtD890Write) setWriteSettingsRequested(build.id, false);
     if (isRt95Write) setRt95WriteSettingsRequested(build.id, false);
     flow.open({ codeplug: false, contacts: false, keps: false, settings: true });
-  }, [writeSettingsRequested, build.id, isAtD890Write, isRt95Write, flow]);
-
-  async function loadChannelLocationNote() {
-    if (!activeProjectId) return;
-    try {
-      const library = await loadLibrarySlice(persistence, activeProjectId);
-      setChannelLocationNote(channelLocationNoteForWrite(build, egress, library));
-    } catch {
-      setChannelLocationNote(null);
-    }
-  }
+    void readCodeplugNotes().then(setCodeplugNotes);
+  }, [writeSettingsRequested, build.id, isAtD890Write, isRt95Write, flow, readCodeplugNotes]);
 
   function open(initialParts?: Partial<WriteParts>) {
-    setChannelLocationNote(null);
+    setCodeplugNotes(null);
 
     const now = new Date();
     if (isRadioFoundryRadioIoProfileId(egress.profileId)) flow.open(initialParts, now);
     else flow.open(initialParts);
-    void loadChannelLocationNote();
+    void readCodeplugNotes().then(setCodeplugNotes);
   }
 
   async function handleAssignMm9pdyStepKeys(checked: boolean) {
@@ -170,7 +172,8 @@ export function useRadioWriteDialog(args: {
         />
       ) : null,
     kepsLastUpdatedIso: activeProject?.satelliteLibraryLastUpdated,
-    channelLocationNote,
+    channelLocationNote: codeplugNotes?.channelLocation,
+    codeplugContacts: codeplugNotes?.contacts,
     ...(isAtD890Write
       ? {
           radioSettings: {

@@ -1018,8 +1018,10 @@ describe('buildRadioWriteProjection', () => {
         },
       },
     });
-    expect(projection.organisation.digitalContacts).toBeUndefined();
-    expect(projection.organisation.talkGroups).toBeUndefined();
+    // No channel calls Alice, so she is not sent; the radio's own contacts stay (`fit`).
+    expect(projection.organisation.contactTable).toBe('fit');
+    expect(projection.organisation.digitalContacts).toEqual([]);
+    expect(projection.organisation.talkGroups).toEqual([]);
     expect(projection.organisation.userDatabaseContacts).toEqual([
       expect.objectContaining({ digitalId: 2002, wireName: 'Dir' }),
     ]);

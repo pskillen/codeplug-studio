@@ -12,6 +12,7 @@ export function demoShellOptions(overrides: Partial<WriteShellOptions> = {}): Wr
     radioLabel: 'AT-D890UV',
     parts: { contacts: true, keps: true, settings: false },
     contactStore: 'separate-lookup-database',
+    contactList: 'with-id-directory',
     readPlan: true,
     programHoldSafeMs: Number.POSITIVE_INFINITY,
     restartAfterEndSeconds: 20,
@@ -33,6 +34,7 @@ export function demoStepperConfig(overrides: Partial<WriteStepperConfig> = {}): 
     linkOk: true,
     writeHidden: false,
     options: demoShellOptions(),
+    codeplugContacts: 'some',
     ...overrides,
   };
 }

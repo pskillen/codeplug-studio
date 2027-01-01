@@ -21,6 +21,13 @@ interface StepProps {
   actions: WriteFlowActions;
 }
 
+const NOTHING_TO_WRITE = {
+  'already-there': 'The radio already has everything this Write would send. Press Cancel to close.',
+  'list-full':
+    "There is nothing this Write can send: the radio's contact list is full. Press Cancel to close.",
+  'left-out': 'There is nothing this Write can send. Press Cancel to close.',
+};
+
 export function ReviewBody({ config, view }: StepProps) {
   const review = view.review;
   if (!review) return null;
@@ -33,8 +40,14 @@ export function ReviewBody({ config, view }: StepProps) {
         {view.earlierTryStopped
           ? nothingSentYetText('write')
           : 'Nothing has been written to the radio.'}{' '}
-        Press {writeButtonLabel(review.effectiveParts ?? view.parts)} to write, or Cancel to leave
-        the radio as it is.
+        {review.nothingToWrite
+          ? NOTHING_TO_WRITE[review.nothingToWrite]
+          : `Press ${writeButtonLabel(review.effectiveParts ?? view.parts)} to write, or Cancel to leave the radio as it is.`}
+        {review.warnings?.map((text) => (
+          <Text key={text} size="sm" fw={600} mt="xs" data-testid="review-contacts-warning">
+            {text}
+          </Text>
+        ))}
       </Alert>
       {review.sections.map((section, i) => (
         <Fragment key={i}>{section}</Fragment>

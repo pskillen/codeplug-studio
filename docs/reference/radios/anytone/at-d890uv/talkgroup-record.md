@@ -87,7 +87,9 @@ Studio `RadioWriteProjection` carries NeonPlug quick-contact call types (`0x03` 
 
 ## Studio writes (Contacts list, #1433)
 
-The talk-group list is the radio's **Contacts list**: the entries listed under Contacts and selectable as a channel TX contact or RX-group member. Studio writes:
+### With the codeplug
+
+The talk-group list is the radio's **Contacts list**: the entries listed under Contacts and selectable as a channel TX contact or RX-group member. With Codeplug ticked Studio replaces the list with:
 
 1. the build's talk groups as group calls (wire `1`), from index 1;
 2. then the build's library contacts as private calls (wire `0`), with the five extra fields above.
@@ -98,9 +100,21 @@ Both share `TALK_GROUPS_MAX` (10,000). Talk groups take slots first; contacts pa
 
 The separate DMR contact DB (the **ID database**, `DigitalContact*`) is written only when the Write's Contacts part is ticked. The firmware names a caller from that DB first and the talk-group list second, so a private ID in both is harmless.
 
+### Library contacts without the codeplug
+
+With Digital contacts ticked (source Contacts or Both) and Codeplug not, Studio adds to the list the radio has (`contactListMerge.ts`):
+
+- Talk groups, all-calls and records of an unknown call type stay byte for byte. No record moves and none is removed, so every channel, VFO and RX group still points at the same one.
+- A private record with the DMR ID of a library contact gets its name, city, callsign, state, country and remark. Every record with that ID is updated. A field the library leaves empty stays as it is on the radio, and so do the other bytes of the record.
+- New contacts go after the last used slot, in library order. They fill the gaps before it, lowest first, only when there is no room after it. Studio does not look at what names a slot, so a channel or RX group that still names a deleted contact calls the new one in its slot. That can happen for a contact deleted at the very end of the list, and for any deleted contact once gaps are filled.
+- Of two library contacts with one ID the first is used. Contacts that find no empty slot are left out. Review shows the counts and waits for **Write** before anything is sent.
+- When a record is added, the occupied bitmap and order table are rebuilt from every record then on the radio. The position table keeps [the radio's own order](#talkgroup-position-table-0x3900000), with the new contacts last.
+
+The upload reads the whole list again, and every erase unit it will change, before its first `W`. If the list no longer gives the counts Review showed, nothing is sent. Only blocks in those erase units are sent. The ID database is left alone with **Contacts** as the source, and written after the list with **Both**.
+
 ## TalkgroupOrder (`0x3f00000`)
 
-Companion write rebuilt whenever the talkgroup bank is encoded (anytone-cps `writeTalkgroupData`). Studio mirrors this on Write.
+Companion write rebuilt whenever the talkgroup bank is encoded (anytone-cps `writeTalkgroupData`). Studio mirrors this on Write. [Restore](backup-restore.md#restore-path) rebuilds it, and the position table, from the restored list.
 
 Each entry is two little-endian u32s: the key, then the 0-based talkgroup index (`tg.index - 1`). Entries sort by unsigned key. After that sort, a later entry whose key equals the previous one is dropped. An odd entry count is followed by one `FF×8` pad. An even count has no pad.
 
@@ -109,18 +123,20 @@ The key is the four BCD ID bytes read as one big-endian integer, times 2, plus 1
 | Fact         | Value                                                                        |
 | ------------ | ---------------------------------------------------------------------------- |
 | Base         | `0x3f00000`                                                                  |
+| Size         | 80,000 bytes (`0x13880`): 10,000 entries, one per slot, in one erase unit    |
 | Record shape | Sorted 8-byte pairs: **key** (u32 LE) + **index** (u32 LE, 0-based TG index) |
 | Key          | BCD bytes as a big-endian integer, times 2, plus 1 for a group call          |
 | Collision    | Private and all-call share a key; the later duplicate is dropped             |
 | Padding      | Odd entry count: one `FF×8`. Even count: none                                |
+| After that   | `FF` to the end of the table, so nothing of a longer older list stays        |
 
 DMR ID `9` group at index 0 is `13 00 00 00  00 00 00 00` (key `0x13`). DMR ID `99` group at index 0 is `33 01 00 00  00 00 00 00` (key `0x133`). DMR ID `2351234` group at index 0 is `69 24 6A 04  00 00 00 00` (key `0x046A2469`). Private or all-call ID `9` is key `0x12`.
 
 ## Talkgroup position table (`0x3900000`)
 
-The radio counts the talkgroup list by binary-searching this table for the boundary between a non-`0xFFFFFFFF` entry and `0xFFFFFFFF`. That boundary is the list count. The order table above is not the list. The upper half at `0x3940000` is not written.
+The radio counts the talkgroup list by binary-searching this table for the boundary between a non-`0xFFFFFFFF` entry and `0xFFFFFFFF`. That boundary is the list count. Row `r` of the list then shows the record in the slot that entry `r` names, occupied or not. The order table above is not the list. The upper half at `0x3940000` is not written.
 
-Studio writes the identity the CPS writes. Entry `i` is u32 little-endian `i` for the `n` records just written, then `0xFFFFFFFF` through index `TALK_GROUPS_MAX - 1`.
+With the codeplug, Studio writes the identity the CPS writes. Entry `i` is u32 little-endian `i` for the `n` records just written, then `0xFFFFFFFF` through index `TALK_GROUPS_MAX - 1`.
 
 `n` is the number of records this call writes (the same skips as the record encode: `digitalId <= 0`, index below 1). When those slots are not exactly `{0 .. n-1}`, `n` is one past the highest written slot, so every written slot sits in the prefix and a hole stays an identity entry. An empty write is `n = 0`, so entry 0 is `0xFFFFFFFF`.
 
@@ -132,6 +148,13 @@ Studio writes the identity the CPS writes. Entry `i` is u32 little-endian `i` fo
 | List count | The `n` / `0xFFFFFFFF` boundary                                        |
 
 [#1122](https://github.com/pskillen/codeplug-studio/issues/1122).
+
+Library contacts without the codeplug, and [Restore](backup-restore.md#restore-path), work on a list that can have empty slots between its records. There every occupied slot gets one entry and no empty slot gets any (`contactListMerge.ts`):
+
+1. The entries of the table as it is, in their order, up to the first `0xFFFFFFFF`. An entry that names an empty slot, or one already listed, is dropped. The table is the radio's own, or the backup's for Restore.
+2. Occupied slots that table does not name, lowest first. A blank or unusable table therefore gives the slots in order.
+3. New contacts, in library order.
+4. `0xFFFFFFFF` to the end of the table.
 
 ## Studio module
 

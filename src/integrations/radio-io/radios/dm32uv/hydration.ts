@@ -155,6 +155,9 @@ export function allocateDm32ContactBankForWrite(
   return addrs;
 }
 
+export const DM32_NO_ADDRESS_BOOK_MESSAGE =
+  'This radio did not report where its address book is, so Studio cannot write Digital contacts by themselves. Nothing was sent.';
+
 /** Overlay the build projection onto an existing sparse DM-32 image (live cache; stash merge is inspect-only). */
 export function encodeDm32uvProjectionOntoImage(
   image: MemoryMap,
@@ -163,6 +166,11 @@ export function encodeDm32uvProjectionOntoImage(
   organisation?: RadioWriteOrganisation,
 ): MemoryMap {
   let next = image;
+  const addressBookOnly = organisation?.contactStoreOnly === true;
+  cache.addressBookOnly = addressBookOnly;
+  if (addressBookOnly && (cache.contactsBase == null || !organisation?.digitalContacts)) {
+    throw new RadioProtocolError(DM32_NO_ADDRESS_BOOK_MESSAGE);
+  }
   if (organisation?.digitalContacts && cache.contactsBase != null) {
     allocateDm32ContactBankForWrite(cache, organisation.digitalContacts.length);
     next = memoryMapFromDm32Cache(cache);
@@ -172,7 +180,7 @@ export function encodeDm32uvProjectionOntoImage(
     discovered: cache.discovered,
   };
   // Indices before channel FK bytes
-  if (organisation?.talkGroups) {
+  if (organisation?.talkGroups && !addressBookOnly) {
     next = encodeTalkGroupsIntoDm32Image(next, ctx, organisation.talkGroups);
   }
   if (organisation?.digitalContacts && cache.contactsBase != null) {
@@ -186,6 +194,11 @@ export function encodeDm32uvProjectionOntoImage(
       },
       organisation.digitalContacts,
     );
+  }
+  if (addressBookOnly) {
+    cache.zoneWriteAddresses = undefined;
+    cache.locationWritePages = undefined;
+    return next;
   }
   if (organisation?.rxGroups) {
     next = encodeRxGroupsIntoDm32Image(next, ctx, organisation.rxGroups, {

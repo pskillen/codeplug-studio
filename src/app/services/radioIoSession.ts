@@ -6,6 +6,7 @@
 import { reconcileNameWarnings } from '@core/import-export/dedupeWarnings.ts';
 import { outputReport, recordExpansion } from '@core/services/outputReport.ts';
 import { type ChannelBehaviourSummary } from '@core/import-export/channelBehaviourDefaults/buildDefaultNotes.ts';
+import { losesContacts, type ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { defaultOwnDigitalId } from '@core/domain/ownDigitalIds.ts';
 import type { RadioBuild } from '@core/models/radioBuild.ts';
 import type { EgressPath } from '@core/models/egressPath.ts';
@@ -69,6 +70,7 @@ import {
   assembledHasM17Channels,
   assembledHasNxdnContent,
   buildRadioWriteProjection,
+  contactTableWrite,
   channelsInCableWrite,
   type BuildRadioWriteProjectionContext,
 } from './radioIoWriteProjection.ts';
@@ -847,7 +849,13 @@ export async function prepareRadioWriteImage(
     ...reconcileNameWarnings(projection.warnings, radioFoundry?.warnings ?? []),
     ...droppedNotes,
   ];
-  const organisation: RadioWriteOrganisation = { ...projection.organisation };
+  const contactStoreOnly = writesOnlyContactStore(egress.profileId, opts?.dualBank);
+  const contactTable = contactTableWrite(egress.profileId, opts?.dualBank);
+  const organisation: RadioWriteOrganisation = {
+    ...projection.organisation,
+    ...(contactStoreOnly ? { contactStoreOnly } : {}),
+    ...(contactTable ? { contactTable } : {}),
+  };
   if (radioFoundry && radioFoundryOptions) {
     const reviewed = radioFoundryReviewContacts(
       assembled,
@@ -862,8 +870,10 @@ export async function prepareRadioWriteImage(
     ).deciseconds;
   }
   let nxdn: AtD890NxdnWriteVariant | undefined;
+  const contactsOnly = contactStoreOnly || contactTable === 'merge';
   // A default NXDN Digital ID alone is NXDN output too: the radio's NXDN ID is written from it.
   if (
+    !contactsOnly &&
     isMm9pdyAtD890RadioIoProfileId(egress.profileId) &&
     (assembledHasNxdnContent(assembled) ||
       defaultOwnDigitalId(assembled.ownDigitalIds ?? [], 'nxdn') !== null)
@@ -882,7 +892,11 @@ export async function prepareRadioWriteImage(
   return {
     warnings,
     channelSettings: choicesFor(projection),
-    contactWarnings: projectionWarnings,
+    // The contact encoders can leave rows out; without the codeplug that is the whole Write.
+    contactWarnings:
+      radioFoundry && opts?.dualBank?.mode === 'digitalIdList'
+        ? [...projectionWarnings, ...radioFoundry.warnings]
+        : projectionWarnings,
     organisation,
     channels: projection.channels,
     includesM17: assembledHasM17Channels(assembled),
@@ -906,6 +920,8 @@ export async function prepareRadioWriteImage(
             bytes: radioFoundry.bytes,
             owned: radioFoundry.owned,
             ...(radioFoundry.settings ? { settings: radioFoundry.settings } : {}),
+            ...(radioFoundry.idDatabaseOnly ? { idDatabaseOnly: true } : {}),
+            ...(radioFoundry.contactTable ? { contactTable: radioFoundry.contactTable } : {}),
             ...(radioFoundry.area2
               ? { area2: radioFoundry.area2, area2Owned: radioFoundry.area2Owned }
               : {}),
@@ -913,6 +929,21 @@ export async function prepareRadioWriteImage(
         }
       : {}),
   };
+}
+
+/**
+ * Digital contacts ticked without Codeplug, from a source the radio keeps apart from its channels:
+ * the DM-32UV address book (either source), or the ID directory anywhere. Library contacts on the
+ * other radios share a table that channels and RX lists point into.
+ */
+function writesOnlyContactStore(
+  profileId: string,
+  dualBank: DualBankRadioWritePrepareOptions | undefined,
+): boolean {
+  if (dualBank?.mode !== 'digitalIdList') return false;
+  const { includeLibraryContacts, includeDigitalIdDirectory } = dualBank.options;
+  if (isDm32RadioIoProfileId(profileId)) return includeLibraryContacts || includeDigitalIdDirectory;
+  return includeDigitalIdDirectory && !includeLibraryContacts;
 }
 
 /** A radio with the generic hook reads and encodes itself; radio errors keep their advice, encode errors refuse. */
@@ -1069,7 +1100,10 @@ async function resolveRadioWriteImageForUpload(
 export function openGd77WriteWarnings(session: RadioSession): ExportWarning[] {
   if (!(session.radio instanceof OpenGd77Protocol)) return [];
   const warnings: ExportWarning[] = [];
-  if (session.radio.getLastDirtySectorCount() === 0) {
+  if (
+    session.radio.getLastDirtySectorCount() === 0 &&
+    !session.radio.wasLastUploadContactStoreOnly()
+  ) {
     pushGeneralInfoWarning(warnings, OPENGD77_ZERO_DIRTY_SECTORS_MESSAGE, 'Radio settings');
   }
   for (const userDb of session.radio.getLastUserDatabaseWarnings()) {
@@ -1079,14 +1113,15 @@ export function openGd77WriteWarnings(session: RadioSession): ExportWarning[] {
 }
 
 /**
- * Write radio popup note about MM9PDY channel positions (#1383), or `null`.
+ * What the Write dialog says about a codeplug before anything is read: the note about MM9PDY channel
+ * positions (#1383), and whether the build has DMR talk groups or contacts. `null` for other radios.
  * Runs the same assemble + Write projection as Write, without contacts or a session.
  */
-export function channelLocationNoteForWrite(
+export function codeplugNotesForWrite(
   build: RadioBuild,
   egress: EgressPath,
   library: LibrarySlice,
-): string | null {
+): { channelLocation: string | null; contacts: 'some' | 'none' } | null {
   if (!isAtD890RadioIoProfileId(egress.profileId) && !isDm32RadioIoProfileId(egress.profileId)) {
     return null;
   }
@@ -1095,7 +1130,14 @@ export function channelLocationNoteForWrite(
     profileId: egress.profileId,
   });
   const projection = buildRadioWriteProjection(assembled, build, library, egress);
-  return channelLocationWriteRadioNote(build.radioTargetId, projection.channelLocations);
+  return {
+    channelLocation: channelLocationWriteRadioNote(
+      build.radioTargetId,
+      projection.channelLocations,
+    ),
+    // On the AT-D890UV `talkGroups` is the whole Contacts list (DMR only), the library's contacts included.
+    contacts: projection.organisation.talkGroups?.length ? 'some' : 'none',
+  };
 }
 
 /**
@@ -1164,6 +1206,8 @@ export interface BeforeTransmitContext {
   rt95?: { chipGuard: Rt95ChipGuardResult };
   /** RT95: settings snapshot and overrides for Review and the fleet choice. */
   rt95Settings?: Rt95PreTransmitContext;
+  /** What the Write does to the radio's own contact list, when it keeps that list. */
+  contactList?: ContactListOutcome;
   /** Radio-derived warnings known at the pause (NXDN gate, reset protocol, …). */
   radioWarnings?: ExportWarning[];
 }
@@ -1292,6 +1336,8 @@ export async function uploadPreparedRadioWrite(
   },
 ): Promise<{
   writeVerifyPending?: WriteVerifyCaptureResult;
+  /** What was done to the radio's own contact list, when the Write kept it. */
+  contactList?: ContactListOutcome;
   warnings?: ExportWarning[];
   /** The projection warnings that apply to what was sent; set only when `opts.nxdn` was given. */
   projectionWarnings?: ExportWarning[];
@@ -1334,6 +1380,8 @@ export async function uploadPreparedRadioWrite(
     let resetProtocolReplaced = false;
     if (
       session.radio instanceof AtD890uvProtocol &&
+      !opts?.organisation?.contactStoreOnly &&
+      opts?.organisation?.contactTable !== 'merge' &&
       (opts?.nxdn || isMm9pdyAtD890RadioIoProfileId(egress.profileId))
     ) {
       let cache = session.radio.getDownloadCache();
@@ -1448,6 +1496,14 @@ export async function uploadPreparedRadioWrite(
     if (resetProtocolReplaced) {
       pushGeneralInfoWarning(radioWarnings, ATD890_RESET_PROTOCOL_OFF_NOTICE, 'Radio settings');
     }
+    const contactList = session.radio.contactOutcome?.() ?? undefined;
+    if (!opts?.beforeTransmit && contactList && losesContacts(contactList)) {
+      throw new RadioWriteBlockedError(
+        'This Write would remove contacts from the radio or leave some out, and nobody was asked. Nothing was sent.',
+        undefined,
+        { retry: 'none', sent: 'nothing-sent' },
+      );
+    }
     if (opts?.beforeTransmit) {
       timing?.timeline.markPauseStart();
       const result = await opts.beforeTransmit({
@@ -1477,6 +1533,7 @@ export async function uploadPreparedRadioWrite(
               rt95Settings: buildRt95PreTransmitContext(resolved, rt95Overrides, egress.profileId),
             }
           : {}),
+        ...(contactList ? { contactList } : {}),
         ...(radioWarnings.length > 0 ? { radioWarnings } : {}),
       });
       timing?.timeline.markPauseEnd();
@@ -1574,6 +1631,7 @@ export async function uploadPreparedRadioWrite(
     });
     return {
       ...(captured ? { writeVerifyPending: captured } : {}),
+      ...(contactList ? { contactList } : {}),
       ...(warnings.length ? { warnings } : {}),
       ...(nxdnOutcome
         ? {

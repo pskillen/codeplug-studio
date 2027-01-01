@@ -18,8 +18,15 @@ import {
   ownDigitalIdOptionLabel,
 } from '@core/domain/ownDigitalIds.ts';
 import { DEFAULT_ID_DATABASE_FIELDS, type RadioBuild } from '@core/models/radioBuild.ts';
-import type { AssembledBuild, LibrarySlice } from '@core/services/assemble.ts';
-import type { DualBankDirectorySlice } from './dualBankRadioWrite.ts';
+import {
+  withOnlyCalledContacts,
+  type AssembledBuild,
+  type LibrarySlice,
+} from '@core/services/assemble.ts';
+import type {
+  DualBankDirectorySlice,
+  DualBankRadioWritePrepareOptions,
+} from './dualBankRadioWrite.ts';
 import {
   expandAllMxNChannels,
   expandMxNZoneMemberNumbers,
@@ -155,7 +162,6 @@ import {
 import {
   isDigitalEntityOfMode,
   isDmrDigitalEntity,
-  keepDmrTalkGroupsAndContacts,
   keepDigitalModeTalkGroupsAndContacts,
   leaveOutM17Contacts,
   hasDmrOnlyContactBanks,
@@ -511,6 +517,8 @@ function buildTalkGroupsAndRx(
   egress: RadioWireEgressIds,
   warnings: ExportWarning[],
   includeLibraryContacts = true,
+  /** The contacts go into the list the radio has, so the build's own list takes none. */
+  mergesContacts = false,
 ): {
   talkGroups: RadioTalkGroupDto[];
   rxGroups: RadioRxGroupDto[];
@@ -618,7 +626,7 @@ function buildTalkGroupsAndRx(
     }
   }
 
-  if (isAtD890) {
+  if (isAtD890 && !mergesContacts) {
     // Contacts list (talk-group list) is shared: talk groups first, then private contacts.
     let dropped = 0;
     for (const row of assembled.digitalContacts) {
@@ -1341,6 +1349,8 @@ function buildOpenGd77ContactsAndRx(
   egress: RadioWireEgressIds,
   warnings: ExportWarning[],
   includeLibraryContacts = true,
+  /** Contacts go into the radio's own list: its free slots are the limit, not the build's. */
+  everyContact = false,
 ): {
   talkGroups: RadioTalkGroupDto[];
   rxGroups: RadioRxGroupDto[];
@@ -1422,7 +1432,7 @@ function buildOpenGd77ContactsAndRx(
   let nextContactIndex = talkGroups.length + 1;
   if (includeLibraryContacts) {
     for (const row of assembled.digitalContacts) {
-      if (nextContactIndex > maxContacts) break;
+      if (!everyContact && nextContactIndex > maxContacts) break;
       const wireName = resolvedWireName(
         warnings,
         'Contact',
@@ -1479,7 +1489,12 @@ function buildOpenGd77ContactsAndRx(
       }
     }
     const index = rxGroups.length + 1;
-    rxGroups.push({ index, wireName, memberDigitalIds });
+    rxGroups.push({
+      index,
+      wireName,
+      memberDigitalIds,
+      ...(cloneIndex ? { membersAreContactSlots: true } : {}),
+    });
     rxGroupIndexById.set(row.entity.id, index - 1);
   }
 
@@ -1931,7 +1946,7 @@ function pushAtD890UnlistedContactChannelWarning(
     const ref = dmr?.contactRef;
     if (ref?.kind !== 'digitalContact') continue;
     if (contactIdByEntityId?.has(ref.id)) continue;
-    // Non-DMR contacts have their own warning (keepDmrTalkGroupsAndContacts).
+    // Non-DMR contacts have their own warning (keepDigitalModeTalkGroupsAndContacts).
     if (nonDmrContactIds.has(ref.id)) continue;
     n++;
   }
@@ -1963,6 +1978,34 @@ export function assembledHasM17Channels(assembled: AssembledBuild): boolean {
   );
 }
 
+/**
+ * Where a radio keeps the contacts its channels call: in one table with its talk groups, or in a
+ * list beside a separate ID directory. Undefined when a Write can't add to that list.
+ */
+export function radioContactListKind(
+  profileId: string,
+): 'with-talk-groups' | 'with-id-directory' | undefined {
+  if (isOpenGd77RadioIoEgress(profileId) || isRadioFoundryRadioIoProfileId(profileId))
+    return 'with-talk-groups';
+  return isAtD890RadioIoProfileId(profileId) ? 'with-id-directory' : undefined;
+}
+
+/**
+ * What a Write does to the contact list a radio keeps with its channels
+ * ({@link RadioWriteOrganisation.contactTable}). The DM-32UV has none: its contacts are an address
+ * book apart. The AT-D890UV needs no `fit`: its codeplug always brought the contacts it calls.
+ */
+export function contactTableWrite(
+  profileId: string,
+  dualBank: Pick<DualBankRadioWritePrepareOptions, 'mode' | 'options'> | undefined,
+): 'fit' | 'merge' | undefined {
+  const withCodeplug = dualBank?.mode !== 'digitalIdList';
+  const library = dualBank?.options.includeLibraryContacts ?? true;
+  const list = radioContactListKind(profileId);
+  if (withCodeplug) return list === 'with-talk-groups' && !library ? 'fit' : undefined;
+  return library && list ? 'merge' : undefined;
+}
+
 export function buildRadioWriteProjection(
   sourceAssembled: AssembledBuild,
   build: RadioBuild,
@@ -1978,14 +2021,18 @@ export function buildRadioWriteProjection(
   const withoutM17 = isRadioFoundryRadioIoProfileId(egress.profileId)
     ? sourceAssembled
     : leaveOutM17Contacts(sourceAssembled, warnings);
+  // RadioFoundry stores NXDN and P25 contacts too, through its own encoder, which has its own notes.
   const assembled = hasDmrOnlyContactBanks(egress.formatId, egress.profileId)
-    ? keepDmrTalkGroupsAndContacts(withoutM17, warnings)
+    ? keepDigitalModeTalkGroupsAndContacts(withoutM17, 'dmr', warnings, {
+        quiet: isRadioFoundryRadioIoProfileId(egress.profileId),
+      })
     : withoutM17;
   const dualBank = context?.dualBank;
   const includeLibraryContacts = dualBank?.options.includeLibraryContacts ?? true;
   const includeDigitalIdDirectory = dualBank?.options.includeDigitalIdDirectory ?? false;
   const dualBankMode = dualBank?.mode ?? 'codeplug';
   const directorySlice = dualBank?.directorySlice;
+  const contactTable = contactTableWrite(egress.profileId, dualBank);
   let fkMaps: RadioChannelFkMaps | undefined;
   let talkGroups: RadioTalkGroupDto[] = [];
   let rxGroups: RadioRxGroupDto[] = [];
@@ -2004,6 +2051,7 @@ export function buildRadioWriteProjection(
       egress,
       warnings,
       includeLibraryContacts,
+      contactTable === 'merge',
     );
     talkGroups = tgRx.talkGroups;
     rxGroups = tgRx.rxGroups;
@@ -2073,8 +2121,13 @@ export function buildRadioWriteProjection(
         nxdnRxGroupIndexById: nxdnLists.nxdnRxGroupIndexById,
       };
     }
-    if (isAtD890RadioIoProfileId(egress.profileId) && dualBank) {
+    if (
+      isAtD890RadioIoProfileId(egress.profileId) &&
+      dualBank &&
+      (contactTable !== 'merge' || includeDigitalIdDirectory)
+    ) {
       // AT-D890 ID database: written only when the Contacts part supplies a dual-bank context.
+      // Library contacts alone leave it: they would replace every directory entry on the radio.
       atD890Db = mergeLookupStoreContacts(
         tgRx.digitalContacts,
         directorySlice?.digitalContacts ?? [],
@@ -2091,12 +2144,13 @@ export function buildRadioWriteProjection(
     }
   } else if (isOpenGd77RadioIoEgress(egress.profileId)) {
     const tgRx = buildOpenGd77ContactsAndRx(
-      assembled,
+      contactTable === 'fit' ? withOnlyCalledContacts(assembled) : assembled,
       build,
       library,
       egress,
       warnings,
-      includeLibraryContacts,
+      includeLibraryContacts || contactTable === 'fit',
+      contactTable === 'merge',
     );
     talkGroups = tgRx.talkGroups;
     rxGroups = tgRx.rxGroups;
@@ -2218,6 +2272,7 @@ export function buildRadioWriteProjection(
       ...(nxdnLists?.lists ? { nxdnLists: nxdnLists.lists } : {}),
       ...(ownId ?? {}),
       radioIds: atD890RadioIds,
+      ...(contactTable === 'merge' ? { contactListAdditions: digitalContacts } : {}),
       ...(atD890Db !== undefined
         ? {
             digitalContacts: atD890Db,
@@ -2245,7 +2300,24 @@ export function buildRadioWriteProjection(
         numbersBySourceChannelId,
         warnings,
       ),
-      ...(includeLibraryContacts ? { talkGroups, rxGroups, digitalContacts } : {}),
+      ...(includeLibraryContacts || contactTable === 'fit'
+        ? { talkGroups, rxGroups, digitalContacts }
+        : {}),
+      ...(contactTable ? { contactTable } : {}),
+      ...(contactTable === 'fit'
+        ? {
+            // Compared, not sent: a warning about one of these would be about nothing in the Write.
+            libraryContacts: buildOpenGd77ContactsAndRx(
+              assembled,
+              build,
+              library,
+              egress,
+              [],
+              true,
+              true,
+            ).digitalContacts,
+          }
+        : {}),
       ...(dualBank?.options.includeDigitalIdDirectory
         ? { userDatabaseContacts: directorySlice?.digitalContacts ?? [] }
         : {}),

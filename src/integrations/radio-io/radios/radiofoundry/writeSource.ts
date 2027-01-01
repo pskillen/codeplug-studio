@@ -1,10 +1,10 @@
 /**
  * The bytes a cable write may send: the same image as `codeplug.bin`, plus the
  * mask of addresses that serialiser stored. The DMR ID database is added only
- * when the write source includes the directory. Private contacts stay in the
- * contact table the serialiser already fills; leaving them out clears their
- * ownership so those slots stay as the radio had them. Unused slots stay
- * owned and empty.
+ * when the write source includes the directory. With the library's contacts in
+ * the write, the contact table is replaced. Without them, or with contacts
+ * alone, `contactTable` says how it is fitted to the radio's own table, which
+ * is known only after the pre-write read (`fitContactTable`).
  */
 
 import { contactIdForMode, contactModes } from '@core/domain/digitalContactModes.ts';
@@ -14,12 +14,19 @@ import {
   pushGeneralWarning,
   type ExportWarning,
 } from '@core/import-export/exportWarning.ts';
+import { skipContacts, type ContactListOutcome } from '@core/domain/contactListOutcome.ts';
 import { normalizeM17ContactCallsign } from '@core/domain/m17Address.ts';
 import {
   M17_CONTACT_TYPE,
   RADIOFOUNDRY_M17_CONTACTS_FEATURE,
   mergeRadioKindContacts,
 } from '@core/import-export/formats/radiofoundry/contactRecords.ts';
+import {
+  fitCodeplugContacts,
+  mergeLibraryContacts,
+  namedContactSlots,
+  type ReadStored,
+} from '@core/import-export/formats/radiofoundry/contactTableMerge.ts';
 import type { CpsExportOptions } from '@core/import-export/types.ts';
 import {
   ALL_CALL_DMR_ID,
@@ -27,16 +34,20 @@ import {
   CHANNELS_PER_BANK,
   CONTACT_BASE,
   CONTACT_RECORD_SIZE,
+  RADIOFOUNDRY_IMAGE_SIZE,
+  RX_LIST_BASE,
   RX_LIST_LENGTH,
+  RX_LIST_RECORD_SIZE,
   channelSlotAddress,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
 import {
   RADIOFOUNDRY_TALK_TARGET_RANGE,
   SETTINGS_AREA_KEPT_NOTE,
+  radioFoundryLibraryContactRecords,
   serialiseRadioFoundryCodeplug,
 } from '@core/import-export/formats/radiofoundry/serialise.ts';
 import { RADIOFOUNDRY_LIMITS } from '@core/radios/radiofoundry/limits.ts';
-import type { AssembledBuild } from '@core/services/assemble.ts';
+import { withOnlyCalledContacts, type AssembledBuild } from '@core/services/assemble.ts';
 import type { RadioDigitalContactDto } from '../../radioWriteProjection.ts';
 import { DM32UV_RADIOFOUNDRY_CABLE_BOARD, type RadioFoundryCableBoard } from './board.ts';
 import { BLOCK_SIZE } from './constants.ts';
@@ -51,6 +62,7 @@ import {
 const CONTACT_CALL_TYPE_OFFSET = 0x14;
 const PRIVATE_CALL_TYPE = 1;
 const CONTACT_TABLE_BYTES = RADIOFOUNDRY_LIMITS.CONTACTS_MAX * CONTACT_RECORD_SIZE;
+const RX_LISTS_BYTES = RADIOFOUNDRY_LIMITS.RX_GROUPS_MAX * RX_LIST_RECORD_SIZE;
 
 export const RADIOFOUNDRY_CABLE_M17_CONTACTS_NOTE =
   "This codeplug's M17 contacts replace the M17 contacts on the radio, including any made on the radio. Contacts of a kind Studio does not know are kept where there is room.";
@@ -102,15 +114,28 @@ export interface RadioFoundryWriteSource {
    */
   area2?: Uint8Array;
   area2Owned?: Uint8Array;
+  /** This write owns the ID database and nothing else: progress names it. */
+  idDatabaseOnly?: boolean;
+  /**
+   * How the contact table goes in. Absent: this source's table replaces the radio's.
+   * `fit`: the build is placed around the contacts the radio keeps, and its channels and RX lists
+   * follow; `records` are only compared with what is kept. `merge`: `records` are added to the
+   * radio's table and nothing else of the codeplug is sent. `records` are all the library's contacts.
+   */
+  contactTable?: {
+    kind: 'fit' | 'merge';
+    records: readonly Uint8Array[];
+    /** M17 contacts taken out because the firmware stores none. */
+    m17LeftOut?: number;
+  };
 }
 
 export interface RadioFoundryCableWriteOptions {
-  /** Contacts alone retain the existing serialised record behaviour. */
+  /** False: no codeplug. Library contacts are merged into the radio's table. */
   codeplug?: boolean;
   /**
-   * Private contacts from the assembled build. Default keeps them.
-   * False releases ownership of those records so the radio's bytes stay.
-   * Unused contact slots are still written empty.
+   * The build's digital contacts. Default sends them all in place of the radio's. False sends only
+   * those its channels and RX lists call, and the radio keeps its own.
    */
   includeLibraryContacts?: boolean;
   /** ID-directory rows. Omitted or empty leaves 0x50000 unowned. */
@@ -122,14 +147,14 @@ export interface RadioFoundryCableWriteOptions {
 }
 
 export function radioFoundryWriteSourceFromAssembled(
-  assembled: AssembledBuild,
+  sourceAssembled: AssembledBuild,
   options?: RadioFoundryCableWriteOptions,
 ): RadioFoundryWriteSource {
+  if (options?.codeplug === false) return contactsWriteSource(sourceAssembled, options);
+  const keepsRadioContacts = options?.includeLibraryContacts === false;
+  const assembled = keepsRadioContacts ? withOnlyCalledContacts(sourceAssembled) : sourceAssembled;
   const image = serialiseRadioFoundryCodeplug(assembled, options?.exportOptions);
-  if (options?.includeLibraryContacts === false) {
-    releaseLibraryContacts(image.bytes, image.owned);
-  }
-  const m17ContactCount = ownedM17ContactSlots(image).length;
+  const m17ContactCount = keepsRadioContacts ? 0 : ownedM17ContactSlots(image).length;
   if (m17ContactCount > 0) {
     pushGeneralInfoWarning(
       image.warnings,
@@ -149,10 +174,7 @@ export function radioFoundryWriteSourceFromAssembled(
         )
       : undefined;
   const modeSettings = image.modeSettings;
-  const aprs =
-    options?.codeplug === false
-      ? undefined
-      : radioFoundryAprsDestination(assembled.aprsConfiguration?.channelSlots ?? []);
+  const aprs = radioFoundryAprsDestination(assembled.aprsConfiguration?.channelSlots ?? []);
   if (aprs) {
     const note = aprs.problem ? pushGeneralWarning : pushGeneralInfoWarning;
     note(
@@ -178,7 +200,7 @@ export function radioFoundryWriteSourceFromAssembled(
     warnings: cableSettingsWarnings(image.warnings, modeSettings),
     settings: {
       ownsChannelTable: radioFoundryWriteOwnsChannelTable(image.owned),
-      mergeAprsRecord: options?.codeplug !== false,
+      mergeAprsRecord: true,
       ...(aprs?.id != null ? { aprsDestination: aprs.id } : {}),
       channelTags: modeSettings?.channelTags ?? new Map(),
       ...(modeSettings?.callsignRecord ? { callsignRecord: modeSettings.callsignRecord } : {}),
@@ -191,6 +213,59 @@ export function radioFoundryWriteSourceFromAssembled(
         : {}),
     },
     m17ContactCount,
+    ...(keepsRadioContacts
+      ? {
+          contactTable: {
+            kind: 'fit' as const,
+            // Nothing is sent from these, so what can't be encoded needs no warning.
+            records: libraryContactRecords(sourceAssembled, options, []),
+          },
+        }
+      : {}),
+    ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),
+  };
+}
+
+const libraryContactRecords = (
+  assembled: AssembledBuild,
+  options: RadioFoundryCableWriteOptions,
+  warnings: ExportWarning[],
+) =>
+  radioFoundryLibraryContactRecords(
+    assembled,
+    options.exportOptions?.profileId ?? assembled.profileId,
+    warnings,
+  );
+
+/**
+ * Contacts without the codeplug: the ID directory, the library's contacts for the radio's own
+ * table, or both. No other codeplug byte is owned and the settings area is not edited.
+ */
+function contactsWriteSource(
+  assembled: AssembledBuild,
+  options: RadioFoundryCableWriteOptions,
+): RadioFoundryWriteSource {
+  const bytes = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE).fill(0xff);
+  const owned = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE);
+  const warnings: ExportWarning[] = [];
+  const area2 = writeIdDatabase(
+    bytes,
+    owned,
+    options.directoryRows ?? [],
+    warnings,
+    options.board ?? DM32UV_RADIOFOUNDRY_CABLE_BOARD,
+  );
+  const records =
+    options.includeLibraryContacts === false
+      ? null
+      : libraryContactRecords(assembled, options, warnings);
+  return {
+    bytes,
+    owned,
+    warnings,
+    settings: { ownsChannelTable: false, mergeAprsRecord: false, channelTags: new Map() },
+    m17ContactCount: records?.filter(isM17Record).length ?? 0,
+    ...(records ? { contactTable: { kind: 'merge' as const, records } } : { idDatabaseOnly: true }),
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),
   };
 }
@@ -302,19 +377,7 @@ export function ownedPrivateContactBlocks(source: {
   return addrs;
 }
 
-/** The library's contacts: private contacts and M17 contacts. Talk groups stay owned. */
-function releaseLibraryContacts(bytes: Uint8Array, owned: Uint8Array): void {
-  const end = Math.min(bytes.length, RX_LIST_LENGTH);
-  for (
-    let offset = CONTACT_BASE;
-    offset + CONTACT_RECORD_SIZE <= end;
-    offset += CONTACT_RECORD_SIZE
-  ) {
-    const type = bytes[offset + CONTACT_CALL_TYPE_OFFSET];
-    if (type !== PRIVATE_CALL_TYPE && type !== M17_CONTACT_TYPE) continue;
-    owned.fill(0, offset, offset + CONTACT_RECORD_SIZE);
-  }
-}
+const isM17Record = (record: Uint8Array) => record[CONTACT_CALL_TYPE_OFFSET] === M17_CONTACT_TYPE;
 
 /** Offsets of the contact slots where this source stores an M17 contact. */
 function ownedM17ContactSlots(source: { bytes: Uint8Array; owned: Uint8Array }): number[] {
@@ -345,6 +408,12 @@ export function gateRadioFoundryM17Contacts(
   features: readonly string[] | undefined,
 ): RadioFoundryWriteSource {
   if (features?.includes(RADIOFOUNDRY_M17_CONTACTS_FEATURE)) return source;
+  if (source.contactTable?.kind === 'merge') {
+    const all = source.contactTable.records;
+    const records = all.filter((record) => !isM17Record(record));
+    const m17LeftOut = all.length - records.length;
+    return { ...source, contactTable: { kind: 'merge', records, m17LeftOut }, m17ContactCount: 0 };
+  }
   const slots = ownedM17ContactSlots(source);
   if (slots.length === 0) return source;
   const bytes = source.bytes.slice();
@@ -376,6 +445,56 @@ export function keepRadioKindContacts(
   const bytes = source.bytes.slice();
   bytes.set(merge.table, CONTACT_BASE);
   return { ...source, bytes };
+}
+
+/**
+ * Fit this source to the contact, RX list and VFO bytes the radio holds, as its `contactTable`
+ * says. `radio` reads an image range from the pre-write read. Throws `ContactTableRefusal` when
+ * the build has no room beside what the radio must keep. The source is not changed.
+ */
+export function fitContactTable(
+  source: RadioFoundryWriteSource,
+  radio: ReadStored,
+): { source: RadioFoundryWriteSource; outcome: ContactListOutcome } {
+  const how = source.contactTable;
+  if (!how) throw new Error('This write replaces the contact table.');
+  const bytes = source.bytes.slice();
+  const owned = source.owned.slice();
+  const own = (address: number, data: Uint8Array) => {
+    bytes.set(data, address);
+    owned.fill(1, address, address + data.length);
+  };
+  if (how.kind === 'merge') {
+    const { contacts, outcome } = mergeLibraryContacts(
+      radio(CONTACT_BASE, CONTACT_TABLE_BYTES),
+      how.records,
+      namedContactSlots(radio),
+    );
+    skipContacts(outcome, 'no-m17-contacts', how.m17LeftOut ?? 0);
+    own(CONTACT_BASE, contacts);
+    return { source: { ...source, bytes, owned }, outcome };
+  }
+  const { writes, outcome } = fitCodeplugContacts(
+    radio,
+    (address, length) => source.bytes.subarray(address, address + length),
+    how.records,
+  );
+  // The record of an unused list stays as the radio has it, as in any other write.
+  owned.fill(0, RX_LIST_BASE, RX_LIST_BASE + RX_LISTS_BYTES);
+  for (const write of writes) own(write.address, write.bytes);
+  return { source: { ...source, bytes, owned }, outcome };
+}
+
+/**
+ * True for a block the pre-write read must fetch even when this write owns all of it: what goes
+ * there depends on what the radio has.
+ */
+export function needsRadioContactBytes(source: RadioFoundryWriteSource, addr: number): boolean {
+  if (isRadioFoundryContactTableBlock(addr)) return true;
+  if (source.contactTable?.kind !== 'fit') return false;
+  const overlaps = (start: number, end: number) => addr < end && addr + BLOCK_SIZE > start;
+  // The VFOs' block also holds settings no write owns, so it is always read.
+  return overlaps(RX_LIST_LENGTH, RX_LIST_BASE + RX_LISTS_BYTES);
 }
 
 function writeIdDatabase(

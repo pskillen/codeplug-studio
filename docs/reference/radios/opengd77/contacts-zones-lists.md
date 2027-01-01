@@ -83,6 +83,11 @@ Prefer Limit **68** over older Doxygen “250 zones” text.
 
 On Web Serial Write, the **entire** contact, zone, and RX group list banks are replaced from the build projection (empty projection wipes prior payload). Settings / APRS / DTMF regions stay Read-retained — see [channel-record.md](channel-record.md) Write defaults for per-channel unmodelled fields.
 
+That holds for a Write with **Codeplug** and library contacts ticked. The contact bank is treated differently in two cases, because channels, RX lists and the VFOs hold 1-based contact slots:
+
+- **Codeplug without library contacts** (Digital contacts unticked, or ID directory): the radio's private contacts and every record its VFOs use stay. The build's talk groups, and the contacts its channels and RX lists use, take slots beside them, and the channels and RX lists are written with those slots. The order of talk groups can differ from a Write with library contacts. When the bank is too full, the radio's own private contacts are removed from the highest slot down. Review opens first when contacts would be removed, when talk groups end up in another order than in the library, or when a kept contact has another name there.
+- **Library contacts without Codeplug:** contacts are matched by DMR ID and renamed, or added in the lowest empty slots, those that a channel, RX list or VFO names last. Review always shows the counts first. Nothing else in the bank, and no channel, zone or RX list, is sent.
+
 ### Talk-group timeslot clones (Write + CSV)
 
 When the build has `talkGroupTimeslotClones`, group contacts encode **Force TS1** (`0x00`) or **Force TS2** (`0x02`) at `0x17` on clone rows ([#764](https://github.com/pskillen/codeplug-studio/issues/764)). The library keeps one talk group; Write projects the same clone set as OpenGD77 CSV export. RX-group member indices reference **contact bank slots**, not bare DMR IDs (duplicate IDs across TS1/TS2 clones).

@@ -249,7 +249,13 @@ export const AT_D890_MEMORY_REGIONS: readonly AtD890MemoryRegion[] = [
     D890_MAP.TalkgroupData,
     D890_MAP.TalkgroupOrder - D890_MAP.TalkgroupData,
   ),
-  region('talkgroupOrder', 'Talkgroup order table', 'talkgroups', D890_MAP.TalkgroupOrder, 0x1000),
+  region(
+    'talkgroupOrder',
+    'Talkgroup order table',
+    'talkgroups',
+    D890_MAP.TalkgroupOrder,
+    D890_MAP.TalkgroupOrderLength,
+  ),
   region(
     'receiveGroupSet',
     'RX-group occupancy bitmap',

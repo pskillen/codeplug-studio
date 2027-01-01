@@ -33,6 +33,10 @@ export const ZONE_LAYOUT_BYTE = 0x806f;
 /** Open-firmware 16-channel zone record. 68 of these (spec §7.2). */
 export const ZONE_RECORD_SIZE_16 = 0x30;
 
+/** VFO A and B, stored as channel records. */
+export const VFO_A = 0x7590;
+export const VFO_B = 0x75c8;
+
 export const CONTACT_BASE = 0xa7620;
 export const CONTACT_RECORD_SIZE = 24;
 

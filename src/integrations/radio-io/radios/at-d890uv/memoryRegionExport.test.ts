@@ -45,6 +45,11 @@ describe('AT_D890_MEMORY_REGIONS', () => {
     }
   });
 
+  it('the talk group order table is saved whole, one entry per possible contact', () => {
+    const order = AT_D890_MEMORY_REGIONS.find((r) => r.id === 'talkgroupOrder')!;
+    expect(order.chunks).toEqual([{ address: 0x3f0_0000, length: 80_000 }]);
+  });
+
   it('dump/verify probe spans cover bitmap capacity beyond product encode caps', () => {
     const zonesName = AT_D890_MEMORY_REGIONS.find((r) => r.id === 'zonesName')!;
     const zoneChannels = AT_D890_MEMORY_REGIONS.find((r) => r.id === 'zoneChannels')!;

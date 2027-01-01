@@ -12,7 +12,11 @@ export {
 import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { createMemoryMap } from '../../kit/memoryMap.ts';
 import type { MemoryMap } from '../../types.ts';
-import type { RadioNxdnListsDto, RadioWriteOrganisation } from '../../radioWriteProjection.ts';
+import type {
+  RadioDigitalContactDto,
+  RadioNxdnListsDto,
+  RadioWriteOrganisation,
+} from '../../radioWriteProjection.ts';
 import type { RadioChannelDto } from '../../radioChannelDto.ts';
 import type { ChannelDistanceUnit } from '@core/models/radioBuild.ts';
 import {
@@ -249,7 +253,7 @@ export function clearTalkgroupDataBlocksFromCache(cache: AtD890DownloadCache): v
 /** Drop cached TalkgroupOrder blocks before rewriting the order table on upload. */
 export function clearTalkgroupOrderBlocksFromCache(cache: AtD890DownloadCache): void {
   const base = D890_MAP.TalkgroupOrder;
-  const end = base + 0x1000;
+  const end = base + D890_MAP.TalkgroupOrderLength;
   for (const addr of [...cache.blocks.keys()]) {
     if (addr >= base && addr < end) cache.blocks.delete(addr);
   }
@@ -322,6 +326,13 @@ export function mergeImageRegionIntoCache(
 
 /** Upload intent for banks that hydration encodes but Read may not have cached. */
 export type AtD890UploadBankIntent = {
+  /** Only the ID database is written: no codeplug unit is touched, only settings patches if any. */
+  contactStoreOnly?: boolean;
+  /**
+   * These contacts are added to the radio's Contacts list, or update it. No other codeplug unit is
+   * touched, and settings only by their patches.
+   */
+  mergeContacts?: readonly RadioDigitalContactDto[];
   /** When true, stage AmAir/AmZone from the write image (both keys were projected). */
   replaceAmAirBank: boolean;
   /** When true, stage TalkgroupOrder rebuilt in the write image. */
@@ -372,6 +383,10 @@ export function atD890UploadBankIntentFromOrganisation(
     settingsPatches.push(atD890ResetDigitalProtocolOffPatch());
   }
   return {
+    ...(organisation?.contactStoreOnly ? { contactStoreOnly: true } : {}),
+    ...(organisation?.contactTable === 'merge'
+      ? { mergeContacts: organisation.contactListAdditions ?? [] }
+      : {}),
     replaceAmAirBank:
       organisation?.amAirChannels !== undefined && organisation?.amZones !== undefined,
     replaceTalkgroupOrder: organisation?.talkGroups !== undefined,
@@ -605,7 +620,7 @@ export function applyAtD890WriteImageToCache(
 
   if (intent.replaceTalkgroupOrder) {
     clearTalkgroupOrderBlocksFromCache(cache);
-    mergeImageRegionIntoCache(cache, image, D890_MAP.TalkgroupOrder, 0x1000);
+    mergeImageRegionIntoCache(cache, image, D890_MAP.TalkgroupOrder, D890_MAP.TalkgroupOrderLength);
     clearTalkgroupPositionBlocksFromCache(cache);
     mergeImageRegionIntoCache(
       cache,

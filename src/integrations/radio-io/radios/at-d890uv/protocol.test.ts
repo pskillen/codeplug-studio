@@ -904,6 +904,10 @@ describe('AtD890uvProtocol', () => {
       new Uint8Array(0x4f0).fill(0xff),
       NEGOTIATED_READ_BLOCK,
     );
+    // The empty list's tables: their end marker only.
+    for (const table of [D890_MAP.TalkgroupPosition, D890_MAP.TalkgroupOrder]) {
+      enqueueAtD890ReadReply(pipe, table, new Uint8Array(0x10).fill(0xff), NEGOTIATED_READ_BLOCK);
+    }
     enqueueAtD890ReadReply(
       pipe,
       D890_MAP.ReceiveGroupSet,

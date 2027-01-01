@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AT_D890UV_LIMITS } from '@core/radios/anytone/at-d890uv/limits.ts';
 import { RadioProtocolError } from '../../kit/errors.ts';
 import {
   AT_D890_CHANNEL_LOCATION,
@@ -15,6 +16,7 @@ import {
   scanListAddress,
   type AtD890DownloadCache,
 } from './memory.ts';
+import { eraseUnitBaseFor } from './eraseUnits.ts';
 import {
   assertAtD890NotHardDenied,
   assertAtD890TransmitAddress,
@@ -42,6 +44,17 @@ describe('AT_D890 writable extents', () => {
     expect(receiveGroupData.length).toBe(
       AT_D890_LIMITS.RX_GROUP_STRIDE * AT_D890_LIMITS.RX_GROUP_SET_BYTES * 8,
     );
+  });
+
+  it('TalkgroupOrder takes one entry per Contacts list slot and not a byte more', () => {
+    const start = D890_MAP.TalkgroupOrder;
+    const last = start + AT_D890UV_LIMITS.TALK_GROUPS_MAX * 8 - 1;
+    expect(last).toBe(0x3f1387f);
+    expect(isAtD890WritableAddress(last)).toBe(true);
+    expect(isAtD890WritableAddress(last + 1)).toBe(false);
+    expect(() => assertAtD890WritableSpan(start, last - start + 1)).not.toThrow();
+    expect(() => assertAtD890WritableSpan(start, last - start + 2)).toThrow(RadioProtocolError);
+    expect(eraseUnitBaseFor(last)).toBe(start);
   });
 
   it('includes modelled static banks', () => {

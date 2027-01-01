@@ -129,6 +129,28 @@ describe('encodeDm32uvWriteImageFromDownloadCache', () => {
     expect(image.bytes[off + 0x10]).toBe('D'.charCodeAt(0));
   });
 
+  it('the address book alone leaves the talk group pages as the radio has them', () => {
+    const page = makeBlock(DM32_METADATA.TALK_GROUPS, (b) => b.fill(0x5a, 0, 64));
+    const cache: Dm32DownloadCache = {
+      addressBase: 0x1000,
+      mapSize: DM32_BLOCK_SIZE,
+      discovered: [{ address: 0x1000, metadata: DM32_METADATA.TALK_GROUPS, type: 'unknown' }],
+      blocks: new Map([[0x1000, page.slice()]]),
+      contactsBase: 0x4000,
+    };
+    const organisation = {
+      talkGroups: [{ index: 1, wireName: 'TG', digitalId: 9, callType: 0 }],
+      digitalContacts: [],
+    };
+    const talkGroupPage = (contactStoreOnly: boolean) =>
+      encodeDm32uvWriteImageFromDownloadCache(cache, [], {
+        ...organisation,
+        contactStoreOnly,
+      }).bytes.slice(0x1000 - cache.addressBase, 0x2000 - cache.addressBase);
+    expect(talkGroupPage(true)).toEqual(page);
+    expect(talkGroupPage(false)).not.toEqual(page);
+  });
+
   it('records a claimed zone page without inserting it into sparse blocks', () => {
     const zone = makeBlock(DM32_METADATA.ZONE);
     const calibration = makeBlock(DM32_METADATA.CALIBRATION, (b) => {

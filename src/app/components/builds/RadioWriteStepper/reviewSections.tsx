@@ -25,6 +25,7 @@ import {
 import type { AtD890ReviewController } from './d890/atD890ReviewController.ts';
 import type { Rt95ReviewController } from './rt95/rt95ReviewController.ts';
 import type { RadioIdentityView } from './types.ts';
+import type { ContactsReview } from './contactsText.ts';
 import type { WriteParts } from './writeParts.ts';
 import { nothingSentYetText } from '../../../services/egress/writeErrorOutcome.ts';
 import type { RadioReviewGate } from '../../../services/egress/radioSettingsParts.ts';
@@ -33,7 +34,10 @@ export interface ReviewContext {
   identity: RadioIdentityView | null;
   parts: WriteParts;
   channelCount: number;
-  contactsNote: string | null;
+  /** What the Write does to contacts, and what the user has to agree to. */
+  contacts?: ContactsReview;
+  /** The radio's contacts are not as the earlier Review counted them. */
+  contactsChanged?: boolean;
   kepsCount: number | null;
   kepsReview?: {
     summary: string;
@@ -88,6 +92,18 @@ export type ReviewPauseReason =
   /** Write would send nothing (settings alone with Keep, or no override left). */
   | 'satellite-selection'
   | 'nothing-to-write'
+  /** The radio's contact list is full: some of its own contacts would go. */
+  | 'contacts-removed'
+  /** The radio's contact list is full: some library contacts would not be sent. */
+  | 'contacts-left-out'
+  /** Library contacts without the codeplug: the user sees the counts first. */
+  | 'contacts-only'
+  /** The radio keeps contacts of its own under other names than the library's. */
+  | 'contacts-other-names'
+  /** The radio will list the talk groups in another order than the library. */
+  | 'talk-groups-reordered'
+  /** The radio's contacts changed after the user agreed to what an earlier Review counted. */
+  | 'contacts-changed'
   /** AT-D890UV: channels the radio's range makes receive-only. */
   | 'receive-only-channels'
   /** AT-D890UV: Master Id is on, so per-channel IDs have no effect. */
@@ -128,6 +144,16 @@ export function registerReviewSectionProvider(provider: ReviewSectionProvider): 
     const i = providers.indexOf(provider);
     if (i >= 0) providers.splice(i, 1);
   };
+}
+
+/** What the user has to agree to about contacts. The Review step puts it in the notice at its top. */
+export function reviewContactWarnings(ctx: ReviewContext): string[] {
+  return [
+    ...(ctx.contactsChanged
+      ? ["The radio's contacts changed after you pressed Write, so Studio counted them again."]
+      : []),
+    ...(ctx.contacts?.warnings ?? []),
+  ];
 }
 
 /** Sections every radio gets, in order. */
@@ -177,10 +203,15 @@ export function genericReviewSections(
       </Section>,
     );
   }
-  if (ctx.parts.contacts && ctx.contactsNote) {
+  const contactNotes = ctx.contacts?.notes ?? [];
+  if (contactNotes.length > 0) {
     out.push(
       <Section key="contacts" title="Contacts">
-        <Text size="sm">{ctx.contactsNote}</Text>
+        {contactNotes.map((text) => (
+          <Text key={text} size="sm">
+            {text}
+          </Text>
+        ))}
       </Section>,
     );
   }
@@ -246,6 +277,8 @@ export function reviewPauseReasons(
   if (ctx.parts.keps) lead.push('satellite-selection');
   if (hasProblemWarnings(ctx.buildWarnings ?? [])) lead.push('build-problems');
   if (hasProblemWarnings(ctx.radioWarnings ?? [])) lead.push('radio-findings');
+  if (ctx.contactsChanged) lead.push('contacts-changed');
+  lead.push(...(ctx.contacts?.reasons ?? []));
   const reasons = providers
     .filter((p) => p.matches(descriptor))
     .flatMap((p) => {

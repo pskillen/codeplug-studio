@@ -6,8 +6,9 @@ official CPS and by Studio. Layout of the bank (meta, order table, block-hopped 
 
 The AT-D890UV is dual-bank ([#1433](https://github.com/pskillen/codeplug-studio/issues/1433)): the build's
 library contacts go to the **Contacts list** (talk-group records, as private calls after the talk groups;
-[talkgroup-record.md](talkgroup-record.md)) with every image Write. This bank is filled only when the Write's
-**Digital contacts** part is ticked, from the build's contacts, the ID directory or both.
+[talkgroup-record.md](talkgroup-record.md)) with every image Write, or added to the list on the radio when the codeplug is not written. This bank
+is filled only when the Write's **Digital contacts** part is ticked: with the codeplug, from the build's
+contacts, the ID directory or both; without it, only when the source is ID directory or Both.
 Firmware facts are from the firmware repo's findings F274 to F278 (F279 is the emulator harness they were run in) and Q82 to Q83
 ([findings.md](https://github.com/pskillen/anytone-d890-firmware/blob/main/docs/initial-re/findings.md)).
 

@@ -1754,6 +1754,19 @@ function collectContacts(
   return { rows, cloneIndex };
 }
 
+/**
+ * The build's contacts as contact records, in library order with DMR before the other modes, for a
+ * Write that adds them to the radio's own list. No limit: the radio's free slots decide what fits.
+ */
+export function radioFoundryLibraryContactRecords(
+  assembled: AssembledBuild,
+  profileId: string,
+  warnings: ExportWarning[],
+): Uint8Array[] {
+  const contactsOnly = { ...assembled, channels: [], talkGroups: [], rxGroupLists: [] };
+  return collectContacts(contactsOnly, warnings, profileId).rows.map((row) => row.record);
+}
+
 /** The modes whose channels read a numeric contact as their talk target, besides DMR. */
 function numericPoolMode(mode: string | null | undefined): 'nxdn' | 'p25' | null {
   return mode === 'nxdn' || mode === 'p25' ? mode : null;
