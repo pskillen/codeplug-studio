@@ -27,6 +27,7 @@ import {
   CHANNELS_PER_BANK,
   CONTACT_BASE,
   CONTACT_RECORD_SIZE,
+  RADIOFOUNDRY_IMAGE_SIZE,
   RX_LIST_LENGTH,
   channelSlotAddress,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
@@ -102,6 +103,8 @@ export interface RadioFoundryWriteSource {
    */
   area2?: Uint8Array;
   area2Owned?: Uint8Array;
+  /** This write owns the ID database and nothing else: progress names it. */
+  idDatabaseOnly?: boolean;
 }
 
 export interface RadioFoundryCableWriteOptions {
@@ -125,6 +128,9 @@ export function radioFoundryWriteSourceFromAssembled(
   assembled: AssembledBuild,
   options?: RadioFoundryCableWriteOptions,
 ): RadioFoundryWriteSource {
+  if (options?.codeplug === false && options.includeLibraryContacts === false) {
+    return idDatabaseWriteSource(options);
+  }
   const image = serialiseRadioFoundryCodeplug(assembled, options?.exportOptions);
   if (options?.includeLibraryContacts === false) {
     releaseLibraryContacts(image.bytes, image.owned);
@@ -191,6 +197,29 @@ export function radioFoundryWriteSourceFromAssembled(
         : {}),
     },
     m17ContactCount,
+    ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),
+  };
+}
+
+/** The ID directory alone: no codeplug byte is owned and the settings area is not edited. */
+function idDatabaseWriteSource(options: RadioFoundryCableWriteOptions): RadioFoundryWriteSource {
+  const bytes = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE).fill(0xff);
+  const owned = new Uint8Array(RADIOFOUNDRY_IMAGE_SIZE);
+  const warnings: ExportWarning[] = [];
+  const area2 = writeIdDatabase(
+    bytes,
+    owned,
+    options.directoryRows ?? [],
+    warnings,
+    options.board ?? DM32UV_RADIOFOUNDRY_CABLE_BOARD,
+  );
+  return {
+    bytes,
+    owned,
+    warnings,
+    settings: { ownsChannelTable: false, mergeAprsRecord: false, channelTags: new Map() },
+    m17ContactCount: 0,
+    idDatabaseOnly: true,
     ...(area2 ? { area2: area2.bytes, area2Owned: area2.owned } : {}),
   };
 }

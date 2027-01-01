@@ -125,6 +125,7 @@ export type RadioFoundryStorageInfoReply =
 export const PRE_WRITE_STAGE = 'Pre-write read';
 export const BLOCK_CHECKSUMS_STAGE = 'Block checksums';
 const BLOCKS_STAGE = 'Codeplug blocks';
+const ID_DATABASE_STAGE = 'ID database';
 export const RF_STORAGE_FOREIGN_INTERLOCK = 'rf-storage-foreign';
 
 export const STORAGE_FOREIGN_REFUSAL =
@@ -683,14 +684,16 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     }
     this.assertSettingsWritable();
     const jobs = this.changedBlocks();
+    const stage = this.blocksStage();
+    const what = this.armed?.idDatabaseOnly ? 'ID database' : 'codeplug';
     // Nothing reaches the flash before the first BLOCK, and Cancel says so (`dataSent`).
     reportProgress(
       opts.onProgress,
       {
         cur: 0,
         max: Math.max(1, jobs.length),
-        stage: BLOCKS_STAGE,
-        msg: 'Writing codeplug',
+        stage,
+        msg: `Writing ${what}`,
         dataSent: false,
       },
       opts.signal,
@@ -703,7 +706,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         {
           cur: 0,
           max: Math.max(1, jobs.length),
-          stage: BLOCKS_STAGE,
+          stage,
           msg: 'No contact blocks changed',
           dataSent: false,
         },
@@ -716,8 +719,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
         {
           cur: 1,
           max: 1,
-          stage: BLOCKS_STAGE,
-          msg: 'No codeplug blocks changed',
+          stage,
+          msg: `No ${what} blocks changed`,
           dataSent: false,
         },
         opts.signal,
@@ -739,8 +742,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
           {
             cur: 0,
             max: jobs.length,
-            stage: BLOCKS_STAGE,
-            msg: 'Writing codeplug',
+            stage,
+            msg: `Writing ${what}`,
             dataSent: true,
           },
           opts.signal,
@@ -754,8 +757,8 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
           {
             cur: i + 1,
             max: jobs.length,
-            stage: BLOCKS_STAGE,
-            msg: 'Writing codeplug',
+            stage,
+            msg: `Writing ${what}`,
           },
           opts.signal,
         );
@@ -767,7 +770,7 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
     }
     reportProgress(
       opts.onProgress,
-      { cur: 1, max: 1, stage: COMMIT_STAGE, msg: 'Committing codeplug', dataSent: true },
+      { cur: 1, max: 1, stage: COMMIT_STAGE, msg: `Committing ${what}`, dataSent: true },
       opts.signal,
     );
     try {
@@ -777,6 +780,11 @@ export class RadioFoundryCableProtocol implements CloneImageRadio {
       throw err;
     }
     this.invalidateReadCache();
+  }
+
+  /** The stage the changed blocks are written under: what this write sends. */
+  blocksStage(): string {
+    return this.armed?.idDatabaseOnly ? ID_DATABASE_STAGE : BLOCKS_STAGE;
   }
 
   decodeChannels(image: MemoryMap): RadioChannelDto[] {
