@@ -23,7 +23,7 @@ const KEPT = 'Channels, zones and talk groups stay as they are on the radio.';
 const LIST_REPLACED =
   "Replaces the radio's contact list with this build's talk groups and contacts.";
 const LIST_STAYS =
-  "This build has no talk groups or contacts, so the radio's contact list stays as it is.";
+  "This build has no DMR talk groups or contacts, so the radio's contact list stays as it is.";
 const DIRECTORY_KEPT =
   "The ID directory on the radio stays as it is. For an ID in both, the radio shows the directory's name.";
 

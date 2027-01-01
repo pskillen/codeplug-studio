@@ -9,6 +9,7 @@ import {
   LIB_A,
   LIB_B,
   LIB_NO_CONTACTS,
+  LIB_NXDN_ONLY,
   snapshot,
   write,
   type Lib,
@@ -17,6 +18,7 @@ import {
   contactList,
   freeSlots,
   orderTable,
+  enableNxdn,
   poke,
   radioHolding,
   radioHoldingA,
@@ -103,7 +105,11 @@ const readsAfterFirstWrite = (pipe: StatefulD890) => {
   return first < 0 ? [] : pipe.frames.slice(first).filter((f) => f.kind === 'R');
 };
 
-describe.each(PROFILES)('%s: a codeplug with no talk groups and no contacts', (profileId) => {
+describe.each([
+  ...PROFILES.map((p) => [p, 'no talk groups and no contacts', LIB_NO_CONTACTS, false] as const),
+  ...PROFILES.map((p) => [p, 'only NXDN ones', LIB_NXDN_ONLY, false] as const),
+  [PROFILES[1], 'only NXDN ones, NXDN on in the radio', LIB_NXDN_ONLY, true] as const,
+])('%s: a codeplug with %s', (profileId, _, lib, nxdnOn) => {
   it.each([
     [false, false],
     [true, false],
@@ -114,13 +120,16 @@ describe.each(PROFILES)('%s: a codeplug with no talk groups and no contacts', (p
     async (erases, contacts) => {
       const { pipe, open } = await radioHolding(profileId, LIB_A);
       pipe.erases = erases;
+      if (nxdnOn) enableNxdn(pipe);
       const before = snapshot(pipe.cells);
       const source = contacts ? 'library' : 'none';
-      await write(await open(), profileId, LIB_NO_CONTACTS, { codeplug: true, contacts }, source);
+      await write(await open(), profileId, lib, { codeplug: true, contacts }, source);
       const changed = changedRegions(before, pipe.cells, REGIONS);
       expect(changed).toContain('channels');
       expect(changed.filter((name) => name.startsWith('Contacts list'))).toEqual([]);
       expect(pipe.written.filter((a) => a >= 0x3900000 && a < 0x4000000)).toEqual([]);
+      // The radio's NXDN list is another one, and is written only when NXDN is on.
+      expect(pipe.written.some((a) => a >= 0x18000000 && a < 0x181c0000)).toBe(nxdnOn);
     },
     SLOW,
   );

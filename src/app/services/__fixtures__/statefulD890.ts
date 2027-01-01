@@ -7,6 +7,11 @@ import {
 } from '@integrations/radio-io/radios/at-d890uv/__fixtures__/scriptedPipe.ts';
 import { AT_D890_LIMITS, D890_MAP } from '@integrations/radio-io/radios/at-d890uv/constants.ts';
 import { talkgroupAddress } from '@integrations/radio-io/radios/at-d890uv/memory.ts';
+import {
+  MM9PDY_SETTINGS_STORE_LENGTH,
+  MM9PDY_SETTINGS_STORE_VERSION,
+  MM9PDY_STORE_NXDN_ENABLED_OFFSET,
+} from '@integrations/radio-io/radios/at-d890uv/mm9pdySettingsStore.ts';
 import { AtD890uvProtocol } from '@integrations/radio-io/radios/at-d890uv/protocol.ts';
 import { AT_D890_SENTINEL_EXTENTS } from '@integrations/radio-io/radios/at-d890uv/writableExtents.ts';
 import { closeRadioSession } from '../radioIoSession.ts';
@@ -139,6 +144,15 @@ export function poke(pipe: StatefulD890, address: number, bytes: Uint8Array) {
     cell[at & 15] = byte;
     pipe.cells.set(at & ~15, cell);
   });
+}
+
+/** Turn NXDN on in an MM9PDY radio's settings record. */
+export function enableNxdn(pipe: StatefulD890) {
+  const record = new Uint8Array(MM9PDY_SETTINGS_STORE_LENGTH);
+  record.set([0x4d, 0x36, MM9PDY_SETTINGS_STORE_VERSION]);
+  record[MM9PDY_STORE_NXDN_ENABLED_OFFSET] = 1;
+  record[31] = record.reduce((sum, b) => sum + b, 0);
+  poke(pipe, D890_MAP.SettingsStore, record);
 }
 
 /** Delete records the way a radio does: the bitmap bit goes, the record's bytes stay. */

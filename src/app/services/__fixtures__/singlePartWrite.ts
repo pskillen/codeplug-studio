@@ -42,6 +42,8 @@ export interface Lib {
   ownId: [string, number][];
   /** Add an M17 channel, which carries channel tags on RadioFoundry. */
   m17?: boolean;
+  /** Add NXDN talk groups and contacts, and an NXDN channel that calls the first talk group. */
+  nxdn?: { tgs: [string, number][]; contacts: [string, number][] };
   aprs?: LibrarySlice['aprsConfiguration'];
 }
 
@@ -78,6 +80,11 @@ export const LIB_B: Lib = {
 };
 /** A codeplug with no talk groups and no contacts. */
 export const LIB_NO_CONTACTS: Lib = { ...LIB_B, tgs: [], contacts: [], calls: [''], rx: [] };
+/** A codeplug whose only talk groups and contacts are NXDN. */
+export const LIB_NXDN_ONLY: Lib = {
+  ...LIB_NO_CONTACTS,
+  nxdn: { tgs: [['TG-NX', 1234]], contacts: [['PRIV-NX', 5678]] },
+};
 
 export function buildFor(profileId: string, lib: Lib) {
   const tgs = lib.tgs.map(([n, id]) => ({ ...newTalkGroup(P, n, id), id: `id-${n}` }));
@@ -85,6 +92,10 @@ export function buildFor(profileId: string, lib: Lib) {
     ...newDigitalContact(P, n, id, 'dmr'),
     id: `id-${n}`,
   }));
+  for (const [n, id] of lib.nxdn?.tgs ?? [])
+    tgs.push({ ...newTalkGroup(P, n, id, 'nxdn'), id: `id-${n}` });
+  for (const [n, id] of lib.nxdn?.contacts ?? [])
+    contacts.push({ ...newDigitalContact(P, n, id, 'nxdn'), id: `id-${n}` });
   const ref = (n: string) => ({
     kind: n.startsWith('TG') ? ('talkGroup' as const) : ('digitalContact' as const),
     id: `id-${n}`,
@@ -126,6 +137,23 @@ export function buildFor(profileId: string, lib: Lib) {
         },
       ],
     } as unknown as LibrarySlice['channels'][number]);
+  if (lib.nxdn)
+    channels.push({
+      ...channels[0]!,
+      id: `ch-${lib.tag}-nxdn`,
+      name: `NXDN-${lib.tag}`,
+      modeProfiles: [
+        {
+          mode: 'nxdn',
+          rxRan: 1,
+          txRan: 1,
+          ownDigitalIdId: null,
+          contactRef: ref(lib.nxdn.tgs[0]![0]),
+          rxGroupListId: null,
+          nxdnRate: 'nxdn48',
+        },
+      ],
+    });
   const zone = {
     ...newZone(P, `ZONE-${lib.tag}`),
     id: `zone-${lib.tag}`,

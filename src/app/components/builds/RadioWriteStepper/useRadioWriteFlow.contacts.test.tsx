@@ -19,6 +19,7 @@ import {
   LIB_A,
   LIB_B,
   LIB_NO_CONTACTS,
+  LIB_NXDN_ONLY,
   snapshot,
   type Lib,
 } from '../../../services/__fixtures__/singlePartWrite.ts';
@@ -75,6 +76,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const CODEPLUG = { codeplug: true, contacts: false, settings: false, keps: false };
+const BOTH_PARTS = { ...CODEPLUG, contacts: true };
 const CONTACTS = { codeplug: false, contacts: true, settings: false, keps: false };
 
 function dialog(
@@ -360,26 +362,29 @@ describe.each(['radio-io-at-d890uv', 'radio-io-at-d890uv-mm9pdy'])('%s', (profil
   }, 60_000);
 
   it.each([
-    ['codeplug alone', CODEPLUG],
-    ['codeplug and contacts', { ...CODEPLUG, contacts: true }],
+    ['no talk groups or contacts, codeplug alone', LIB_NO_CONTACTS, CODEPLUG],
+    ['no talk groups or contacts, codeplug and contacts', LIB_NO_CONTACTS, BOTH_PARTS],
+    ['only NXDN ones, codeplug alone', LIB_NXDN_ONLY, CODEPLUG],
+    ['only NXDN ones, codeplug and contacts', LIB_NXDN_ONLY, BOTH_PARTS],
   ])(
-    'no talk groups or contacts, %s: step 1 and Review say the list stays, and it does',
-    async (_, parts) => {
+    '%s: step 1 and Review say the list stays, and it does',
+    async (_, lib, parts) => {
       const STAYS =
-        "This build has no talk groups or contacts, so the radio's contact list stays as it is.";
+        "This build has no DMR talk groups or contacts, so the radio's contact list stays as it is.";
       const REPLACED = "Replaces the radio's contact list";
       const { pipe, open } = await radioHoldingA(profileId);
       pipe.erases = true;
       const list = () => [contactList(pipe), orderTable(pipe), shownSlots(pipe)];
       const before = list();
       expect(before[0]).toHaveLength(LIB_A.tgs.length + LIB_A.contacts.length);
-      const { result, text, until, finish } = dialog(profileId, LIB_NO_CONTACTS, parts, open);
+      const { result, text, until, finish } = dialog(profileId, lib, parts, open);
       expect(text('what').shown).toContain(STAYS);
       expect(text('what').shown).not.toContain(REPLACED);
       await act(async () => result.current.actions.onConnectAndRead());
       await until('review', 'restartCheck', 'done');
-      // A list that stays is no reason to stop: only the MM9PDY radio has another one here.
-      const stops = profileId.endsWith('mm9pdy');
+      // A list that stays is no reason to stop. MM9PDY has another one here, and so has an NXDN
+      // build: its talk groups and contacts are left out of the DMR list.
+      const stops = profileId.endsWith('mm9pdy') || Boolean(lib.nxdn);
       expect(result.current.view.step === 'review').toBe(stops);
       if (stops) {
         expect(text('review').shown).toContain(STAYS);

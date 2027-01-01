@@ -1114,7 +1114,7 @@ export function openGd77WriteWarnings(session: RadioSession): ExportWarning[] {
 
 /**
  * What the Write dialog says about a codeplug before anything is read: the note about MM9PDY channel
- * positions (#1383), and whether the build has talk groups or contacts. `null` for other radios.
+ * positions (#1383), and whether the build has DMR talk groups or contacts. `null` for other radios.
  * Runs the same assemble + Write projection as Write, without contacts or a session.
  */
 export function codeplugNotesForWrite(
@@ -1135,7 +1135,7 @@ export function codeplugNotesForWrite(
       build.radioTargetId,
       projection.channelLocations,
     ),
-    // On the AT-D890UV `talkGroups` is the whole Contacts list, the library's contacts included.
+    // On the AT-D890UV `talkGroups` is the whole Contacts list (DMR only), the library's contacts included.
     contacts: projection.organisation.talkGroups?.length ? 'some' : 'none',
   };
 }

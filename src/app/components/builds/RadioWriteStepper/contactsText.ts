@@ -46,9 +46,9 @@ export function contactsSent(
 const KEPT = 'Channels, zones and talk groups stay as they are on the radio.';
 const LIST_REPLACED =
   "Replaces the radio's contact list with this build's talk groups and contacts.";
-/** The AT-D890UV sends no contact list when the build has nothing to put in it. */
+/** The AT-D890UV sends no contact list when the build has nothing to put in it. NXDN has its own list. */
 const LIST_STAYS =
-  "This build has no talk groups or contacts, so the radio's contact list stays as it is.";
+  "This build has no DMR talk groups or contacts, so the radio's contact list stays as it is.";
 const NOT_REMOVED = 'Contacts already on the radio are not removed.';
 const DIRECTORY_KEPT =
   "The ID directory on the radio stays as it is. For an ID in both, the radio shows the directory's name.";
