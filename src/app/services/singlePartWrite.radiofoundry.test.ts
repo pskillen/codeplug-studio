@@ -21,14 +21,17 @@ const REGIONS: readonly Region[] = [
   ['ID database', 0xd8000, 0x1000000],
 ];
 
-/** Memory after a both-ticked Write, taken on the code before the single-part fix. */
+/**
+ * Memory after a both-ticked Write, taken on the code before the single-part fix, with contact
+ * modes: each numeric contact holds its scope and check bytes.
+ */
 const CRC: Record<string, { library: string; both: string }> = {
-  'radio-io-dm32uv-radiofoundry': { library: '35373526', both: 'efdc472b' },
-  'radio-io-dm1701-radiofoundry': { library: '35373526', both: 'efdc472b' },
-  'radio-io-rt84-radiofoundry': { library: '35373526', both: 'efdc472b' },
-  'radio-io-at-d890uv-radiofoundry': { library: '35373526', both: 'efdc472b' },
-  'radio-io-md9600-radiofoundry': { library: 'dd93e213', both: '0842741a' },
-  'radio-io-rt90-radiofoundry': { library: 'dd93e213', both: '0842741a' },
+  'radio-io-dm32uv-radiofoundry': { library: 'e7e5b962', both: '3d0ecb6f' },
+  'radio-io-dm1701-radiofoundry': { library: 'e7e5b962', both: '3d0ecb6f' },
+  'radio-io-rt84-radiofoundry': { library: 'e7e5b962', both: '3d0ecb6f' },
+  'radio-io-at-d890uv-radiofoundry': { library: 'e7e5b962', both: '3d0ecb6f' },
+  'radio-io-md9600-radiofoundry': { library: '0f416e57', both: 'da90f85e' },
+  'radio-io-rt90-radiofoundry': { library: '0f416e57', both: 'da90f85e' },
 };
 
 /** An APRS set and an M17 channel, so the settings area and the channel tags are in play too. */
