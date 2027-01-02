@@ -1,0 +1,53 @@
+# Keep the build context lean and reproducible. Everything listed here is unused
+# by `npm run build`; do NOT add data/, scripts/, src/, public/, config files, or
+# docker/ (the Dockerfile COPYs them).
+
+# VCS / CI
+.git
+.github
+.gitattributes
+
+# Image build files (docker/ holds nginx.conf, which IS needed)
+Dockerfile
+.dockerignore
+
+# Secrets and local env — the image takes build ARGs instead
+.env
+.env.*
+
+# Installed/built artifacts (rebuilt inside the image)
+node_modules
+dist
+coverage
+test-results
+tmp
+*.log
+
+# Docs and marketing
+docs
+assets
+*.md
+
+# Not needed for the web build
+android
+cps-verify
+dev-tools
+e2e
+functions
+playwright.config.ts
+eslint.config.js
+prettier.config.js
+prettier.config.cjs
+sample-codeplugs
+sample-exports
+test-data
+wrangler.toml
+
+# Editor / agent tooling
+.aiignore
+.claude
+.cursor
+.vscode
+.editorconfig
+.worktreeinclude
+codeplug-studio.iml
