@@ -113,7 +113,7 @@ Radios with trait `separateDigitalIdList` expose separate **library contact** an
 | **Write codeplug**      | Off until chosen | Off until chosen  |
 | **Write contacts only** | Per source       | Per source        |
 
-A RadioFoundry radio has one contact table for every mode. Studio merges the build's DMR, NXDN and P25 talk groups and contacts and its M17 contacts into it, rows a channel or RX list uses first ([contact table](../../reference/export-formats/radiofoundry/README.md#contact-table)); the RadioID directory stays out of that table and goes to the DMR ID database as before.
+A RadioFoundry radio has one contact table for every mode. Studio merges the build's DMR, NXDN and P25 talk groups and contacts and its M17 contacts into it, rows a channel or RX list uses first ([contact table](../../reference/export-formats/radiofoundry/README.md#contact-table)); the RadioID directory stays out of that table and goes to the DMR ID database as before. Each numeric record is written with its modes, and importing a `codeplug.bin` gives them back ([contact modes](../../reference/export-formats/radiofoundry/README.md#contact-modes)). RadioFoundry firmware that reads contact modes uses them to pick names and filter contact lists; a contact is then listed on channels of its modes until **Show all contacts**.
 
 #### Contacts and the codeplug on separate ticks
 

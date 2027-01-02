@@ -40,8 +40,8 @@ import {
   RX_LIST_RECORD_SIZE,
   channelSlotAddress,
 } from '@core/import-export/formats/radiofoundry/layout.ts';
+import { RADIOFOUNDRY_TALK_TARGET_RANGE } from '@core/import-export/formats/radiofoundry/contactScope.ts';
 import {
-  RADIOFOUNDRY_TALK_TARGET_RANGE,
   SETTINGS_AREA_KEPT_NOTE,
   radioFoundryLibraryContactRecords,
   serialiseRadioFoundryCodeplug,
